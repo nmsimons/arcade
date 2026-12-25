@@ -1,6 +1,5 @@
 import { attachTether } from './tether.ts'
 import { converse, startConversation } from './conversation.ts'
-import { collapseTime } from './parachute.ts'
 import { fromPump, handleHose, reach } from './hose.ts'
 import { helpHiker } from './rescue.ts'
 import { paceLimit } from './injury.ts'
@@ -21,7 +20,6 @@ import { canExit, nearTruck, truckStep, updateTruck } from './pickup.ts'
 import { passingTraffic } from './traffic.ts'
 import { bagAction, startTransfer, tendCargoDoors, transferDuration } from './supplies.ts'
 import type { Flight, Controls } from './flight.ts'
-import { takeWheel, raiseGate } from './mine.ts'
 import { crossChimney } from './mineDoor.ts'
 import { carryRadius, clearSolids, holdingPatient, pilotPassage } from './pilotClearance.ts'
 import { footbridge } from './footbridge.ts'
@@ -56,6 +54,7 @@ export type FootInput = {
   y: number
   jump?: boolean
   push?: number
+  ropeBearing?: number
   throttle?: number
   climb?: number
   across?: number
@@ -425,6 +424,29 @@ function walk(f: Flight, move: FootInput, dt: number, speed = runSpeed) {
   return brush
 }
 
+// Contact planes are relative to the pilot's position and heading.
+// Scripted steps must refresh them too, or a hand can still be bracing
+// against the cabin after the pilot steps back and turns to the seat.
+function updatePassage(f: Flight, brush?: Brush) {
+  const p = f.pilot, t = p.travel
+  t.passage =
+    !f.rooms?.cut &&
+    !t.driveStep &&
+    !t.edge &&
+    (t.mode === 'air' || t.mode === 'ground' || t.mode === 'wall')
+      ? pilotPassage(f)
+      : undefined
+  if (brush) {
+    // Keep the passing arm inside the available space.
+    const dx = brush.x - p.x,
+      dy = brush.y - p.y
+    const angle = Math.atan2(dy, dx) - p.yaw
+    const gap = Math.hypot(dx, dy) - brush.radius
+    const space = (t.passage ??= { post: undefined, wall: undefined })
+    if (!space.post || space.post.gap > gap) space.post = { x: Math.cos(angle), y: Math.sin(angle), gap }
+  }
+}
+
 // Take the last step with the normal gait. Keep both feet planted while
 // reaching down or passing through the door.
 function lineUp(f: Flight, target: { x: number; y: number; yaw: number }, dt: number) {
@@ -436,10 +458,17 @@ function lineUp(f: Flight, target: { x: number; y: number; yaw: number }, dt: nu
   if (!shuffle || p.speed > 0.32) {
     const brake = shuffle || (p.speed > walkSpeed && distance < (p.speed * p.speed) / 38)
     const rate = brake ? 0 : Math.min(walkSpeed * 1.2, Math.sqrt(16 * distance)) / distance / runSpeed
-    walk(f, { x: dx * rate, y: dy * rate }, dt)
+    const brush = walk(f, { x: dx * rate, y: dy * rate }, dt)
+    updatePassage(f, brush)
     return false
   }
-  return stepToMark(p, target, dt, (x, y) => footing(f, x, y, p.z))
+  p.travel.stop = null
+  const ready = stepToMark(p, target, dt, (x, y) => footing(f, x, y, p.z))
+  // At the mark the transfer owns the contacts. An arm must be able
+  // to reach through an open hatch to the seat or a cargo handle.
+  if (ready) p.travel.passage = undefined
+  else updatePassage(f)
+  return ready
 }
 
 // A separate call leaves X free for the rear door and any passengers.
@@ -542,8 +571,6 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
   if (greeting) converse(f, input, use)
   if ((!f.region || f.training) && (f.parking.mask || p.mode === 'walking')) p.parking = f.parking
   const t = p.travel
-  if (t.releasedCanopy && (t.releasedCanopy.age += dt) >= collapseTime) t.releasedCanopy = null
-  t.canopyView = Math.max(0, Math.min(1, t.canopyView + (t.parachute ? dt / 0.61 : -dt / 1.24)))
   updatePassenger(f, dt)
   p.ballast = passengers
   const parked = f.grounded && !f.bouncing && !f.crash && f.lever < 0.45 && Math.hypot(f.vx, f.vy) < 0.1
@@ -563,15 +590,6 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
     if (f.sliders.handle && (input.vehicle || (input.interact && !f.rider)) && nearDoor(f))
       f.sliders.handle = null
     if (tendSlider(f, dt, use, lineUp)) return
-    if (f.mine.lifting) {
-      raiseGate(f, dt, lineUp, input)
-      return
-    }
-    // G / RT can still pick up a patient resting beside the wheel.
-    if (use && takeWheel(f)) {
-      stand(p, true)
-      return
-    }
     if (f.day && helpHiker(f, input, dt, use, lineUp)) return
     if (input.inspecting && t.mode === 'ground') {
       // Plant immediately, even mid-sprint. Don't bank an action for
@@ -750,21 +768,6 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
     if (f.mine.inside) mineSteps(p, dt)
     else if (p.bed || t.wetBoots || t.ripples.length) wetSteps(p, dt)
     moveRopes(f, dt)
-    t.passage =
-      !f.rooms?.cut &&
-      !t.driveStep &&
-      !t.edge &&
-      (t.mode === 'air' || t.mode === 'ground' || t.mode === 'wall')
-        ? pilotPassage(f)
-        : undefined
-    if (brush) {
-      // Keep the passing arm inside the available space.
-      const dx = brush.x - p.x,
-        dy = brush.y - p.y
-      const angle = Math.atan2(dy, dx) - p.yaw
-      const gap = Math.hypot(dx, dy) - brush.radius
-      const space = (t.passage ??= { post: undefined, wall: undefined })
-      if (!space.post || space.post.gap > gap) space.post = { x: Math.cos(angle), y: Math.sin(angle), gap }
-    }
+    updatePassage(f, brush)
   }
 }

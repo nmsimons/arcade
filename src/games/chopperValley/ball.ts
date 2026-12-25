@@ -100,7 +100,7 @@ export function freeHand(f: Flight, airborne = false) {
   const p = f.pilot
   return (
     p.mode === 'walking' &&
-    (p.travel.mode === 'ground' || (airborne && p.travel.mode === 'air' && !p.travel.parachute)) &&
+    (p.travel.mode === 'ground' || (airborne && p.travel.mode === 'air')) &&
     (!f.rooms?.cut || !f.rooms.contains(p.x, p.y, p.z)) &&
     !f.conversation &&
     !f.carry &&

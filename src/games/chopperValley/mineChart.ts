@@ -1,7 +1,7 @@
 import type { Flight } from './flight.ts'
 import { winchSite } from './rescueWinch.ts'
 import { banks, runnel } from './mineWater.ts'
-import { gateX, mineBounds, mineHeight, mineLadder, chimney } from './mine.ts'
+import { mineBounds, mineHeight, mineLadder, chimney } from './mine.ts'
 
 const upper = '#bd8852', lower = '#477e81', paper = '#fff2cb', ink = '#0a201f'
 
@@ -86,11 +86,6 @@ export function mineChart(c: CanvasRenderingContext2D, f: Flight, w: number, h: 
     c.fill()
     if (!small) text('Hoist', x(hook.x), y(13.65), ink, 'center')
   }
-  const open = f.mine.raised === 1
-  const gate = open ? '#7bf2b4' : '#ff8d68'
-  c.fillStyle = gate
-  for (const row of [24, 30]) c.fillRect(x(gateX) - 2, y(row), 4, (row === 24 ? 1 : -1) * (open ? 1 : 3) * scale)
-  text(open ? 'Gate open' : 'Gate shut', x(gateX), y(30) + 15, gate, 'center')
   text('Upper level', 14, height - 12, '#edbb78')
   text('Lower level', width - 14, height - 12, '#93d8d6', 'right')
 

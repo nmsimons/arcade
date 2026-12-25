@@ -333,14 +333,12 @@ export function framing(
   const sprint = walking * (1 - overhead) * (followGround ? followGround.run(run, !!pilot.turn) : run)
   // A short lens puts the eye just behind the pilot, with enough floor
   // left below the boots to judge a landing. Keep the wide overview and
-  // let the room, canopy and vehicle take over on their existing blends.
+  // let the room and vehicle take over on their existing blends.
   const reveal = f.rooms?.focus ?? 0
   const room = followGround ? followGround.room(reveal) : reveal
   const shaft = inChimney(pilot)
   const depthBelow = shaft ? chimney.z - pilot.z : 0
-  // A full outdoor parachute view would pull the camera outside the rock.
-  const canopy = ease(pilot.travel.canopyView) * (1 - .29 * (f.mine.inside ? 1 : ease(depthBelow / 3)))
-  const stride = wide ? 0 : walking * (1 - room) * (1 - canopy) * (1 - overhead)
+  const stride = wide ? 0 : walking * (1 - room) * (1 - overhead)
   const drop = walkingDrop(steep) * stride
   const level = clamp(base - drop + tilt * tiltScale(tilt, base, drop) -
     (.185 - .11 * stride) * sprint, .36 + (lowPitch - .36) * walking, 1.23)
@@ -359,7 +357,6 @@ export function framing(
   // Stay near the pickup so the verge and bridge rails sweep past the cab.
   // Keep a little pullback at speed and when looking past queued traffic.
   const roadScale = 1 + driving * (0.014 * Math.max(f.truck.pace, 9 * f.truck.queue) - 0.12)
-  // Pull out as the parachute fills, then ease back to walking scale.
   const alarm = f.day?.shift?.alarm
   const atBed = alarm ? 1 - ease((f.time - alarm.time - 2.4) / 3.7) : 0
   const push = eye ? 1 + 0.62 * ease(eye.blend * 2) : 1 + .92 * atBed
@@ -374,7 +371,7 @@ export function framing(
   const zoom =
     (1 + .58 * insideShaft * stride + lift * (.34 - .19 * insideShaft)) * (1 + work * (wide ? .36 : .85)) *
     (1 + close * 1.17) * (passenger ? 4.9 ** passenger : 1) * push *
-    ((1 + focus * (0.94 - 0.52 * canopy) + .81 * stride) / (roadScale + 0.083 * sprint)) *
+    ((1 + focus * 0.94 + .81 * stride) / (roadScale + 0.083 * sprint)) *
     (flightScale * (1 - focus) + scale * focus)
   // Widen perspective with filtered ground speed from 6 m/s to cruise.
   // Neither the height above the ground nor the direction of travel
@@ -410,8 +407,20 @@ export function framing(
   const bias = inset * Math.min(.86, .19 * Math.min(w,h) / (zoom * Math.max(1,Math.hypot(roomX,roomY))))
   // Follow the offsets themselves. When the door falls out of range
   // its centre goes away, while the camera still has a little travel.
-  const aimX = followGround ? followGround.room(roomX * bias, 1) : roomX * bias
-  const aimY = followGround ? followGround.room(roomY * bias, 2) : roomY * bias
+  // Leave a little of the swing in frame. Keep the pilot in view even
+  // on a long arc, then ease back to the usual framing on release.
+  const ride = pilot.travel.mode === 'rappel' && pilot.travel.ride
+  const line = pilot.rappel
+  let x = roomX * bias, y = roomY * bias
+  if (ride && line) {
+    const span = .13 * Math.min(w, h) / zoom
+    const sway = .61 * span / Math.hypot(span, ride.away, ride.lateral)
+    const u = Math.cos(line.yaw), v = Math.sin(line.yaw)
+    x += (u * ride.away + v * ride.lateral) * sway
+    y += (v * ride.away - u * ride.lateral) * sway
+  }
+  const aimX = followGround ? followGround.room(x, 1) : x
+  const aimY = followGround ? followGround.room(y, 2) : y
   const aimZ = followGround ? followGround.room(inset, 3) : inset
   const centerX = subject.x + focus * (f.pilot.x - subject.x) - s * lead + aimX - 2.8 * work * Math.sin(f.yaw)
   const centerY = subject.y + focus * (f.pilot.y - subject.y) - c * lead + aimY + 2.8 * work * Math.cos(f.yaw)
@@ -419,17 +428,13 @@ export function framing(
   // below the launch surface so long drops never leave the screen.
   const { travel, z } = f.pilot
   // Follow the surface during a swim. Only the swimmer should bob.
-  let shoulder = z + 0.48 * canopy
+  let shoulder = z
   if (travel.mode === 'swim') shoulder += (travel.waterZ - 0.92 - z) * ease((travel.immersion - 0.68) / 0.32)
   else if (travel.mode === 'hang' && travel.hold?.fromWater) {
     const lift = ease(travel.time / travel.hold.settle)
     shoulder += (travel.waterZ - 0.92 - travel.start.z) * ease((travel.immersion - 0.68) / 0.32) * (1 - lift)
   }
-  if (followGround)
-    shoulder = followGround.drop(
-      shoulder,
-      travel.mode === 'air' && travel.freeFall && travel.vz < 0 && !travel.parachute,
-    )
+  if (followGround) shoulder = followGround.drop(shoulder, travel.mode === 'air' && travel.freeFall && travel.vz < 0)
   // Keep the cab below the lane ahead as the driving view widens.
   const centerZ =
     (f.z - framedHeight * .53 + 1.5 + work * .53 * altitude) * (1 - focus) +
@@ -754,7 +759,7 @@ export function orbitPilot(
     // Integrate in displayed radians, including when the stick crosses
     // the resting pitch. A shorter upward arc must not slow the return.
     const base = presetPitch(steep)
-    const drop = wide || f.rooms?.cut ? 0 : walkingDrop(steep) * p.focus * (1 - ease(p.travel.canopyView))
+    const drop = wide || f.rooms?.cut ? 0 : walkingDrop(steep) * p.focus
     const next = camera.tilt * tiltScale(camera.tilt, base, drop) + camera.lift * dt
     camera.tilt = clamp(next / tiltScale(next, base, drop), lowPitch - base, .5)
   }

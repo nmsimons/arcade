@@ -67,8 +67,8 @@ export function liftEye(h: RescueWinch): Point {
   const hand = hold(0, -h.site.side, h.site.side)
   const side = h.caught?.side ?? -1
   const raise = ease((fitTime(h) - 1.06) / .64)
-  const centre = ease((fitTime(h) - 1.36) / .39)
-  return [mix(mix(.285, .216, raise), hand[0], home), mix(mix(side * .448, .035, centre), hand[1], home),
+  const centre = ease((fitTime(h) - 1.56) / .37)
+  return [mix(mix(.285, .216, raise), hand[0], home), mix(mix(side * .448, -.035, centre), hand[1], home),
     mix(mix(1.155, 1.914, raise) + .134 * lineTension(h), hand[2], home)]
 }
 
@@ -174,8 +174,11 @@ function stop(f: Flight, h: RescueWinch) {
 }
 
 export function winchStandOff(h: RescueWinch) {
-  const brace = h.phase === 'board' ? ease((h.time - loadDelay - .43) / .8) : 0
-  return mix(transferDistance, pilotStation.across, brace)
+  if (h.phase !== 'board') return transferDistance
+  // Move the pair toward the tread as the knee lifts. Reaching it
+  // from full suspension would pull the pilot's hips below the belt.
+  const plant = ease(h.time / .34) * (1 - ease((h.time - .56) / .66))
+  return mix(transferDistance - .113 * plant, pilotStation.across, ease((h.time - loadDelay - .43) / .8))
 }
 
 // Travel vertically past the lip. Only once the boots have cleared it

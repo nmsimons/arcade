@@ -1,8 +1,7 @@
 import { chimney, chimneyFoot, chimneyHold, inChimney, rappelEdge } from './chimney.ts'
 export { chimney, chimneyRim, inChimney, onChimney, overChimney } from './chimney.ts'
-import type { LineUp } from './carry.ts'
 import type { Line } from './access.ts'
-import type { Controls, Flight } from './flight.ts'
+import type { Flight } from './flight.ts'
 
 // The chimney is the only connection between the canyon and the mine.
 export const eastShelf = { name: 'East shelf', x: 1287, y: 2, z: 8, surface: 'grass' } as const
@@ -11,41 +10,17 @@ export const mineSign = { x: 1055.8, y: 39, w: 1.41, d: .13, h: 8.19 }
 export const mineClimb = { x: 1292, y: 15, z: 8 }
 export const upperPitch = { x: 1296, y: 21, z: 19 }
 export const mineLadder: Line = { x: 1389, y: 17.32, dx: 0, dy: -1, ladder: true, top: 13, base: 9 }
+// Under the clear span of each lintel, inboard of the diagonal braces.
+export const railLamps = [[1361, 12.08, 15.89], [1371, 28.08, 11.89]] as const
 export const falls = { x: 1398, y: 22, z: 9 }
 export const refuge = { x: 1402.65, y: 28.36, z: 9, yaw: 3.05 }
-export const gateX = 1376
-export const wheel = { x: gateX - 3, y: 24.92, z: 9 }
-export const brokenWheel = { ...wheel, x: 2 * gateX - wheel.x }
-const wheelAngle = .59
-const nx = Math.cos(wheelAngle), ny = Math.sin(wheelAngle)
-export const wheelMark = { x: wheel.x + .18 + nx * .69, y: wheel.y + ny * .69, yaw: wheelAngle - Math.PI }
-export function wheelPoint(angle: number, radius: number, depth = 0): [number, number, number] {
-  const across = radius * Math.cos(angle)
-  return [wheel.x + .18 + nx * depth + ny * across, wheel.y + ny * depth - nx * across,
-    wheel.z + 1.23 + radius * Math.sin(angle)]
-}
-const fullLift = 4 * Math.PI
-export const gateStrokes = 12
-export const crankAngle = (raised: number) => fullLift * raised - .35
 
-type Crank = {
-  reach: number
-  target: number
-  releasing: boolean
-  last?: number
-  sweep: number
-  peak: number
-}
 type Mine = {
   inside: boolean
   headlamp?: number
-  raised: number
-  lifting: boolean
-  approach: number
-  crank?: Crank
   hoist?: NonNullable<Flight['pilot']['rappel']>
 }
-export const oldWorkings = (): Mine => ({ inside: false, raised: 0, lifting: false, approach: 0 })
+export const oldWorkings = (): Mine => ({ inside: false })
 type XY = { x: number; y: number }
 const distance = (a: XY, b: XY) => Math.hypot(a.x - b.x, a.y - b.y)
 
@@ -128,12 +103,9 @@ export const mineFloor = (x: number, y: number) => mineHeight(x, y) ?? 32
 export const belowRidge = (a: XY & { z: number }) =>
   a.z < 18 && a.x >= mineBounds.left && a.x < mineBounds.right && a.y >= mineBounds.top && a.y < mineBounds.bottom
 
-export function mineClear(f: Flight, x: number, y: number, radius: number) {
+export function mineClear(x: number, y: number, radius: number) {
   if (x > 1379 - radius && x < 1380 && y < 14) return false
   if (Math.abs(x - 1376) < radius + 1.38 && Math.abs(y - 16) < radius + .84) return false
-  const drive = x < gateX ? wheel : brokenWheel
-  if (Math.abs(x - drive.x) < radius + .32 && y < drive.y + radius && y > 24) return false
-  if (f.mine.raised < 1 && Math.abs(x - gateX) < radius + .15 && y >= 24 && y <= 30) return false
   for (let u = Math.floor(x - radius); u <= x + radius; u++)
     for (let v = Math.floor(y - radius); v <= y + radius; v++)
       if (survey(u, v) === undefined) return false
@@ -197,8 +169,6 @@ export function mineTurn(f: Flight, to: XY) {
     return { ...mineLadder, z: mineLadder.top, label: 'Ladder' }
   if (p.x >= 1359 && p.x < 1382 && (p.y < 14 || p.x >= 1373 && p.y < 18) && (to.y >= 18 || to.x < 1359))
     return { ...hookSpot, label: 'Chimney' }
-  if (!back && to.x > gateX && f.mine.raised < 1 && p.x < gateX && p.y >= 23)
-    return { ...wheel, label: 'Wheel' }
   const labels = back ? ['', 'Chimney', 'Hollow', 'Hollow', 'Rock slope', 'Rails', 'Shallows']
     : ['', 'Rock slope', 'Hollow', 'Hollow', 'Rails', 'Cavern', 'Shallows']
   const from = alongRoute(p), end = alongRoute(to), step = back ? -1 : 1
@@ -212,17 +182,6 @@ export function wayOut(f: Flight) {
   return mineTurn(f, hookSpot) ?? { ...hookSpot, y: chimney.inside.y + .8, label: 'Climb' }
 }
 
-export function atWheel(f: Flight) {
-  return f.mine.inside && f.mine.raised < 1 && f.pilot.x < gateX && distance(f.pilot, wheel) < 2.7
-}
-
-function mineAction(f: Flight) {
-  const p = f.pilot
-  if (f.region || p.mode !== 'walking' || p.travel.mode !== 'ground' || f.carry?.move ||
-      f.kit.transfer || f.hose.place !== 'pump' || f.hose.transfer || f.conversation) return
-  if (atWheel(f)) return 'wheel'
-}
-
 export function mineHint(f: Flight, action: string, jump = 'Space', chart = 'C') {
   const p = f.pilot
   if (!f.region && p.mode === 'walking' && !f.mine.inside) {
@@ -230,7 +189,7 @@ export function mineHint(f: Flight, action: string, jump = 'Space', chart = 'C')
       if (p.travel.mode === 'climb') return '↑ ↓  Climb    ← →  Traverse    ' + (jump === 'Space' ? 'Q' : 'B / ○') + '  Let go'
       if (chimneyHold(p)) return p.travel.mode === 'air' ? action + '  Catch the wall' :
         '↓  Rappel    ↑  ' + (p.travel.mode === 'rappel' ? 'Hoist' : 'Climb rope') + '    ' + action + '  Grab rock'
-      if (p.travel.mode === 'air') return p.travel.parachute ? 'Chimney · On the reserve' : 'Chimney · Free fall'
+      if (p.travel.mode === 'air') return 'Chimney · Free fall'
       if (p.travel.mode === 'rappel') return '↓  Rappel    ↑  Hoist to the chopper'
       if (p.travel.mode === 'abseil')
         return '↓  Rappel    ↑  Climb    Release to hold · ' + Math.max(1, Math.ceil(p.z - chimney.floor)) + ' m to go'
@@ -248,13 +207,6 @@ export function mineHint(f: Flight, action: string, jump = 'Space', chart = 'C')
       }
     }
   }
-  if (f.mine.lifting) {
-    if (f.mine.raised === 1) return 'Ore gate open'
-    if (f.mine.crank?.releasing) return 'Gate secured'
-    return action === 'E' ? 'Tap X or E to wind    Q  Let go' : 'Tap ' + action + ' or rotate left stick    B / ○  Let go'
-  }
-  if (mineAction(f) === 'wheel' && !f.carry)
-    return action + (f.mine.raised ? '  Resume winding' : '  Take the wheel')
   if (!f.mine.inside || f.carry) return
   if (p.travel.mode === 'hang' && p.y > 17 && p.y < 18 && p.x >= 1395)
     return 'Shimmy right along the seam · ↑  Pull up'
@@ -262,8 +214,6 @@ export function mineHint(f: Flight, action: string, jump = 'Space', chart = 'C')
   if (chimneyFoot(p)) return action + '  Climb the chimney'
   if (p.z === mineLadder.top && Math.abs(p.x - mineLadder.x) < 1.3 && p.y > mineLadder.y - 2.4)
     return 'Walk into the ladder to descend'
-  if (p.y > 23 && p.y < 31 && f.mine.raised < 1 && Math.abs(p.x - gateX) < 5)
-    return p.x < gateX ? 'Gate wheel · Beside the north rail' : 'Broken wheel'
   if (p.y < 14 && p.x > 1360 && p.x < 1375) {
     if (p.z < 12) return jump + '  Jump back onto either ledge'
     if ((p.x < 1364) === (Math.cos(p.yaw) > 0)) return jump + '  Running jump at the broken rails'
@@ -276,85 +226,4 @@ export function mineHint(f: Flight, action: string, jump = 'Space', chart = 'C')
   if (p.x > 1396 && p.y < 7) return 'Quartz grotto · Daylight through the fault'
   if (p.x < 1358 || (p.idle > 2 && distance(p, mineLadder) > 2 && distance(p, refuge) > 3))
     return 'Hold ' + chart + '  Mine survey'
-}
-
-export function takeWheel(f: Flight) {
-  if (mineAction(f) !== 'wheel' || f.kit.place === 'hands' || f.ball?.place === 'hand') return false
-  if (f.carry) {
-    f.pilot.feedback = 'Set ' + f.carry.person.profile.name.split(' ')[0] + ' down to turn the wheel'
-    f.pilot.messageUntil = f.time + 1.7
-    return true
-  }
-  f.mine.lifting = true
-  f.mine.crank = { reach: 0, target: f.mine.raised, releasing: false, sweep: 0, peak: 0 }
-  f.pilot.feedback = ''
-  return true
-}
-
-// One continuous sweep can be clockwise or anticlockwise. Only an
-// increase in its extent winds the ratchet. Rocking the stick back
-// and forth, passing through centre and holding it still do no work.
-function wind(crank: Crank, input: Controls) {
-  const x = input.walk?.across ?? 0, y = -(input.walk?.climb ?? 0)
-  let pull = input.action || input.interact ? 1 / gateStrokes : 0
-  if (Math.hypot(x, y) < .43) {
-    delete crank.last
-    crank.sweep = crank.peak = 0
-  } else {
-    const angle = Math.atan2(y, x)
-    if (crank.last !== undefined) {
-      const d = angle - crank.last
-      const arc = Math.atan2(Math.sin(d), Math.cos(d))
-      // A flick directly across the diameter has no direction.
-      if (Math.abs(arc) < 2.1) crank.sweep += arc
-      const extent = Math.abs(crank.sweep)
-      if (extent > .18 && extent > crank.peak) {
-        pull += (extent - crank.peak) / fullLift
-        crank.peak = extent
-      }
-    }
-    crank.last = angle
-  }
-  crank.target = Math.min(1, crank.target + pull)
-  if (crank.target > 1 - 1e-6) crank.target = 1
-}
-
-// The hand, handle and gate all use the same shaft angle. Queue real
-// strokes during the approach, but don't turn until the grip closes.
-export function raiseGate(f: Flight, dt: number, lineUp: LineUp, input: Controls) {
-  const mine = f.mine, crank = mine.crank!
-  if (input.walk?.drop) crank.releasing = true
-  if (crank.releasing) {
-    crank.reach = Math.max(0, crank.reach - dt / .22)
-    if (!crank.reach) {
-      delete mine.crank
-      mine.lifting = false
-      mine.approach = 0
-    }
-    return
-  }
-  if (!input.chart) wind(crank, input)
-  if (!crank.reach && !lineUp(f, wheelMark, dt)) {
-    mine.approach += dt
-    if (mine.approach > 3.5) {
-      mine.approach = 0
-      crank.releasing = true
-      f.pilot.feedback = 'Leave room beside the wheel'
-      f.pilot.messageUntil = f.time + 2
-    }
-    return
-  }
-  mine.approach = 0
-  if (crank.reach < 1) {
-    crank.reach = Math.min(1, crank.reach + dt / .27)
-    return
-  }
-  const rate = Math.min(.63, .05 + (crank.target - mine.raised) * 23)
-  mine.raised = Math.min(crank.target, mine.raised + rate * dt)
-  if (mine.raised === 1) {
-    crank.releasing = true
-    if (f.day?.shift) f.day.shift.oreGate = true
-    f.pilot.feedback = 'Ore gate open'
-    f.pilot.messageUntil = f.time + 1.3
-  }
 }

@@ -50,7 +50,7 @@ The following `?practice=` starts require the local development build. They are 
 | 31 | `kestrels` | Join Ed and Lou on Fox ridge. Hold **B**, look just above the horizon with **↑** and tap **Space** to watch the pair. |
 | 33 | `first-to-notice` | Fly the line solo. Settle in hover near a span. Inspect with **Space** or **A / ×**. A wrong position leaves you free to keep looking. |
 | 37 | `mine-trail` | Climb both walls, rappel from a corner and climb back out along the seam. Test an unprotected fall and dream restart. Explore the broken siding and the gold ladder. Look behind the falls for the quartz grotto. |
-| 37 | `mine-chimney` | Rappel straight to the gallery. Wind the gate with taps and a stick rotation and carry Sam back through the shallows. Watch the pilot fasten the collar to the same line and Sam hold on. Hoist, pause, lower and unclip. Try again and fly Sam to Sal. |
+| 37 | `mine-chimney` | Rappel into the chimney. Brake and swing toward the rock, then descend to the gallery. Carry Sam back through the shallows and along the rails. Watch the pilot fasten the collar to the same line and Sam hold on. Hoist, pause, lower and unclip. Try again and fly Sam to Sal. |
 | 37 | `mine-rim` | Rappel to the summit and descend on foot from the rim. Bring Sam under the chimney. Watch the loose end clear the rock and descend. Cancel before it arrives and confirm the helicopter returns to the original hover. |
 | 40 | `postcards` | Hover over the engine. Open **J → Extra work** and take Evie’s order. Frame the train, the trestle and the optional springs print. |
 | 42, 54 | `dark-pier`, `dark-bank` | Switch on the searchlight with **L**. Check the two flashes and radio reply. Try lifting the patient beside the pilot line from a steady hover. |

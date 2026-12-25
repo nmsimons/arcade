@@ -1,4 +1,4 @@
-import { brokenWheel, chimney, wheel } from './mine.ts'
+import { chimney, railLamps } from './mine.ts'
 import { mineCutCount } from './mineView.ts'
 
 // The underground pass uses the same world vertices and projection as
@@ -93,16 +93,14 @@ bool opens(vec4 pilot,vec4 aim,vec4 eye,bool wall){
   vec2 back=aim.xy;
   vec2 right=vec2(back.y,-back.x);
   float rise=aim.z;
-  if(material>=19 && material<=21){
-    // The shoe and cap belong to the post, and the drum, lamp and
-    // cable guides are one assembly. All parts get the same weight.
+  if(material==19){
+    // The shoe and cap fade with the post.
     vec2 post=vec2(round(world.x),world.y<20.?11.:27.);
     post.y+=sign(world.y-post.y)*2.72;
-    if(material>=20)post=vec2(material==20?${wheel.x.toFixed(2)}:${brokenWheel.x.toFixed(2)},${wheel.y}-.26);
     vec2 delta=post-pilot.xy;
     float depth=dot(delta,back);
     float gap=abs(dot(delta,right));
-    return depth>.08 && depth*rise<(world.y<20.?17.:13.)-pilot.z && gap<(material>=20?1.04:.74)+.1*depth;
+    return depth>.08 && depth*rise<(world.y<20.?17.:13.)-pilot.z && gap<.74+.1*depth;
   }
   if(material==17){
     // Lift a whole crossbeam with its diagonal braces.
@@ -153,15 +151,13 @@ void main(){
   float poolAtFeet=pool(rel-vec3(0.,0.,.6),.25);
   float head=lampOrigin.w*(.17*poolAtFeet+(.18+1.41*focus)*pool(beam,.053));
   if(lamp.w==3.)head*=1.-smoothstep(31.,33.,viewer.z);
-  float warm=pool(world-vec3(${wheel.x.toFixed(2)},${wheel.y},11.6),.35)
-            +.64*pool(world-vec3(${brokenWheel.x.toFixed(2)},${brokenWheel.y},11.6),.35)
-            +pool(world-vec3(1387.7,16.5,14.04),.32);
+  float warm=pool(world-vec3(1387.7,16.5,14.04),.32);
   // Preserve the individual pools, including the light at the first
   // trestle. The two galleries are separated by solid rock.
   if(world.y>20.){
-    warm+=pool(world-vec3(1371.,29.14,11.98),.43);
+    warm+=pool(world-vec3(${railLamps[1].join(',')}),.43);
   }else{
-    warm+=pool(world-vec3(1361.,13.14,15.98),.43)+pool(world-vec3(1376.,17.62,15.77),.43);
+    warm+=pool(world-vec3(${railLamps[0].join(',')}),.43)+pool(world-vec3(1376.,17.62,15.77),.43);
   }
   warm*=.43+.57*sqrt(warm);
   vec3 outside=mix(vec3(1.,.98,.9),vec3(.2,.36,.63),dusk);
@@ -220,7 +216,7 @@ void main(){
       c+=vec3(.026,.069,.08)*wet*(.31+.69*step(.59,sand));
     }
   }
-  if(wall || material==22 || material==2 || (material>=17 && material<=21) || material==3){
+  if(wall || material==22 || material==2 || (material>=17 && material<=19) || material==3){
     // Fine chips on the timber grain and mineral streaks along the
     // bedding planes.
     if(color.r>color.b*1.3 && color.g<.64 && color.r>.26 && !wall){
@@ -331,7 +327,7 @@ void main(){
   if(material==10)c=color;
   if(material==28)c=mix(vec3(.14,.19,.23),color*1.55,lampOrigin.w);
   if(material==12)c=vec3(.68,1.13,1.12);
-  if((material<=3 || wall || (material>=17 && material<=21)) && !actor && color.r>.93 && color.g>.65)c=max(c,color*.98);
+  if((material<=3 || wall || (material>=17 && material<=19)) && !actor && color.r>.93 && color.g>.65)c=max(c,color*.98);
   if(!actor){
     if(!entering && rel.z<.2)c*=1.-.58*exp(-dot(rel.xy,rel.xy)*3.8-abs(rel.z)*.65);
     vec3 guest=world-patient;

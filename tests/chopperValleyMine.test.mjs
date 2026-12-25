@@ -4,7 +4,9 @@ import { practiceSession, workingSession } from '../src/games/chopperValley/auto
 import { basis } from '../src/games/chopperValley/aircraft.ts'
 import { cockpitPose } from '../src/games/chopperValley/cabin.ts'
 import { carryPose } from '../src/games/chopperValley/carryPose.ts'
-import { fitCollar, suspendedPose } from '../src/games/chopperValley/rescueWinchModel.ts'
+import { traveller } from '../src/games/chopperValley/crew.ts'
+import { pilotId } from '../src/games/chopperValley/pilot.ts'
+import { drawRescueCollar, fitCollar, suspendedPose } from '../src/games/chopperValley/rescueWinchModel.ts'
 import { handleMark } from '../src/games/chopperValley/boarding.ts'
 import { worldPoint } from '../src/games/chopperValley/buildings/axes.ts'
 import { landing, trail } from '../src/games/chopperValley/canyon.ts'
@@ -17,7 +19,7 @@ import { helicopter, LiveMesh, Mesh } from '../src/games/chopperValley/geometry.
 import { onFoot } from '../src/games/chopperValley/input.ts'
 import { chartRoute } from '../src/games/chopperValley/heldChart.ts'
 import { jobGoal, jobHint, jobSites, jobSite, jobVia, order, waypoint } from '../src/games/chopperValley/jobs.ts'
-import { atWheel, brokenWheel, crankAngle, eastShelf, gateStrokes, gateX, mineClear, mineFloor, mineHeight, mineHint, mineLadder, mineSign, mineClimb, upperPitch, chimney, chimneyHover, hookSpot, haulRoute, wheel, overChimney, refuge } from '../src/games/chopperValley/mine.ts'
+import { eastShelf, mineClear, mineFloor, mineHeight, mineHint, mineLadder, mineSign, mineClimb, upperPitch, chimney, chimneyHover, hookSpot, haulRoute, overChimney, refuge } from '../src/games/chopperValley/mine.ts'
 import { canyonSide, gallerySide, mineExposure } from '../src/games/chopperValley/mineDoor.ts'
 import { inStream } from '../src/games/chopperValley/mineWater.ts'
 import { chimneyExposure, chimneyWindow } from '../src/games/chopperValley/mineView.ts'
@@ -26,15 +28,14 @@ import { behind, doorwayView, eyeView, footCamera, framing, groundFollow, orbitP
 import { mineModel } from '../src/games/chopperValley/mineModel.ts'
 import { moonLamps } from '../src/games/chopperValley/moonlight.ts'
 import { surfaceHeight, surfaceOrigin, surfaceWidth } from '../src/games/chopperValley/surface.ts'
-import { atLine, chimneyTarget, lineLength, rig } from '../src/games/chopperValley/rappel.ts'
+import { atLine, chimneyTarget, hanging, lineLength, rig } from '../src/games/chopperValley/rappel.ts'
 import { atWinch, cableHead, collarFit, embrace, fitTime, lineClip, loadDelay, winchSite, winchStandOff } from '../src/games/chopperValley/rescueWinch.ts'
 import { rescueHint } from '../src/games/chopperValley/rescue.ts'
 import { summerPlan } from '../src/games/chopperValley/summerSchedule.ts'
-import { collectKeepsakes } from '../src/games/chopperValley/summerStories.ts'
 import { outdoorPose } from '../src/games/chopperValley/traversalPose.ts'
 import { nearLine, surface } from '../src/games/chopperValley/traversal.ts'
 import { ground, obstruction, pads, walkingHeight } from '../src/games/chopperValley/valley.ts'
-import { startDay, summerMorning } from '../src/games/chopperValley/workingDay.ts'
+import { summerMorning } from '../src/games/chopperValley/workingDay.ts'
 
 function route(session, store) {
   let f = session.flight, p = f.pilot
@@ -108,22 +109,6 @@ function route(session, store) {
     assert.ok(Math.abs(p.x - chimney.inside.x) < .3)
     tick(23)
   }
-  function taps(n = gateStrokes) {
-    for (let i = 0; i < n; i++) {
-      tick(1, {}, { action: true })
-      tick(12, {}, { actionHeld: true })
-    }
-  }
-  function open() {
-    use()
-    tick(130)
-    assert.equal(f.mine.raised, 0)
-    assert.equal(f.mine.crank.reach, 1)
-    taps()
-    tick(40)
-    assert.equal(f.mine.raised, 1)
-    assert.ok(!f.mine.lifting)
-  }
   function descend() {
     use()
     tick(95, { climb: -1 })
@@ -161,12 +146,9 @@ function route(session, store) {
     for (const point of haulRoute.slice(1, 5)) go(point.x, point.y)
     assert.equal(p.z, 9)
     assert.equal(p.travel.mode, 'ground')
-    go(wheel.x - .65, wheel.y + 1.35)
   }
   function toFalls() {
     throughHollow()
-    if (f.mine.raised < 1) open()
-    go(1374, 27)
     go(1389, 27)
   }
   function findSam() {
@@ -191,7 +173,7 @@ function route(session, store) {
     for (let i = 0; i < limit && !check(); i++) tick(1, controls)
     assert.ok(check(), 'Timed out at ' + [p.x, p.y, p.z, p.travel.mode, f.carry?.winch?.phase])
   }
-  return { tick, use, go, reload, reachRim, enter, taps, open, descend, rappelIn, throughHollow, toFalls,
+  return { tick, use, go, reload, reachRim, enter, descend, rappelIn, throughHollow, toFalls,
     findSam, carryBack, until, state: () => f }
 }
 
@@ -375,6 +357,10 @@ test('the rim approach can brake, lower, cancel and resume with one line and one
   until(() => !winch())
   assert.equal(state().mine.hoist, line)
   assert.equal(line.tail, cable)
+  // The aircraft banks while recovering its hover. Compare the deployed
+  // length with the current fairlead height, then check the settled run.
+  assert.ok(Math.abs(cable.p[0][2] - cable.length - chimney.z) < .2)
+  tick(120)
   assert.ok(Math.abs(cable.length - rimLength) < .2)
   assert.ok(state().mine.hoist.tail && atWinch(state()) && state().carry)
   assert.deepEqual(state().hoverAnchor, home)
@@ -414,18 +400,45 @@ test('the rim approach can brake, lower, cancel and resume with one line and one
   assert.equal(state().riders.length, 1)
   assert.equal(state().rider.person.profile.id, 'sam')
   assert.ok(!state().carry && !state().pilot.rappel && !state().mine.inside)
-  const next = summerMorning(3)
-  next.number = 38
-  next.season.keepsakes = collectKeepsakes(state().day)
-  next.season.plan = summerPlan(next.season, next.number)
-  assert.equal(startDay(next).mine.raised, 1)
-  assert.match(summerPlan(next.season, 37).jobs[0].terms.request, /gate you opened/)
   const damaged = saved()
-  damaged.state.mine.raised = 1.5
+  damaged.state.mine.inside = true
   const fallback = workingSession({ getItem: () => JSON.stringify(damaged), setItem: () => {} })
   assert.match(fallback.warning, /morning checkpoint/)
-  assert.deepEqual(fallback.flight.mine, { inside: false, lifting: false, raised: 0, approach: 0 })
+  assert.deepEqual(fallback.flight.mine, { inside: false })
 })
+
+// Use the actual head transforms, including the pilot's lean on the step.
+// A strap can cut across a face even with both endpoints well clear.
+function checkWebbing(f, h, pilot, sam) {
+  const p = f.pilot, mesh = new Mesh()
+  function head(position, yaw, id, pose, person) {
+    let centre, index = 0
+    mesh.stamp = function () {
+      // The head follows the vest and, on Sam, the hiking pack.
+      if (index++ === (person ? 2 : 1)) centre = this.transform([0, 0, .16])
+    }
+    traveller(mesh, f, position, yaw, id, pose, person)
+    return centre
+  }
+  const heads = [
+    head([p.x, p.y, p.z], p.yaw, pilotId, pilot),
+    head(sam.position, sam.yaw, 0, sam.pose, f.carry.person),
+  ]
+  let risers = 0
+  mesh.tube = (a, b, r) => {
+    if (b[2] - a[2] > .47) risers++
+    const d = b.map((v, k) => v - a[k])
+    const length = d[0]**2 + d[1]**2 + d[2]**2
+    for (const centre of heads) {
+      const w = centre.map((v, k) => v - a[k])
+      const dot = w[0]*d[0] + w[1]*d[1] + w[2]*d[2]
+      const t = Math.max(0, Math.min(1, dot / (length || 1)))
+      assert.ok(Math.hypot(...w.map((v, k) => v - d[k]*t)) > .14 + r, 'strap crossed a head')
+    }
+  }
+  drawRescueCollar(mesh, f, h, pilot, sam)
+  if (h.phase === 'ride') assert.equal(risers, 2)
+}
 
 test('one line takes the pilot down and brings the embracing pair back to the skid', () => {
   const { state, rappelIn, findSam, carryBack, use } = route(practiceSession('mine-chimney'))
@@ -474,6 +487,7 @@ test('one line takes the pilot down and brings the embracing pair back to the sk
         const pilot = suspendedPose(f, h)
         const sam = carryPose(f, pilot, side => cockpitPose(side, 0, false, true).pose)
         fitCollar(f, h, pilot, sam)
+        if (h.phase === 'board' || i % 10 === 0) checkWebbing(f, h, pilot, sam)
         if (h.phase === 'ride') {
           assert.equal(embrace(h), 1)
           assert.equal(collarFit(h), 1)
@@ -691,35 +705,33 @@ test('the mine is still explorable on foot, but a patient must wait for an aircr
   assert.equal(f.rider.person, sam)
 })
 
-test('the pilot can cancel the wheel approach, and an earlier visit keeps the inner gate open', () => {
-  const { state, enter, throughHollow, use, tick, reload, taps } = savedPractice('mine-trail')
-  enter()
-  throughHollow()
+test('the view down the chimney includes the falling rope and the full tail before the pilot crosses the lip', () => {
+  const { state, use, tick } = route(practiceSession('mine-chimney'))
+  const f = state(), p = f.pilot, mesh = new LiveMesh()
+  function lowest() {
+    const vertices = helicopter(gallerySide(f), 0, undefined, mesh)
+    let z = Infinity
+    // The canyon window draws only the part of the gallery before the pilot.
+    for (let i = 0; i < mesh.pilotStart; i += 5)
+      if (vertices[i + 4] === 27) z = Math.min(z, vertices[i + 2])
+    return z
+  }
   use()
-  tick(8)
-  tick(1, { drop: true })
-  tick(75)
-  assert.ok(!state().mine.lifting && state().mine.raised === 0)
-  use()
-  tick(130)
-  taps(4)
-  tick(25)
-  const raised = state().mine.raised
-  assert.ok(raised > .2 && raised < .5)
-  reload()
-  assert.equal(state().mine.raised, raised)
-  taps(8)
-  tick(70)
-  assert.equal(state().mine.raised, 1)
-  reload()
-  assert.ok(state().day.shift.oreGate)
-  const next = summerMorning(3)
-  next.number = 37
-  next.season.keepsakes = collectKeepsakes(state().day)
-  next.season.plan = summerPlan(next.season, 37)
-  const f = startDay(next)
-  assert.equal(f.mine.raised, 1)
-  assert.match(next.season.plan.jobs[0].terms.request, /gate you opened/)
+  assert.equal(lowest(), Infinity)
+  tick(120)
+  assert.equal(p.mode, 'exiting')
+  const tail = p.rappel.tail
+  const falling = lowest()
+  assert.ok(falling < chimney.z && falling > chimney.floor + 1)
+  assert.ok(Math.abs(falling - tail.p[tail.n][2]) < .3)
+  tick(90)
+  assert.equal(p.travel.mode, 'rappel')
+  assert.equal(p.z, p.rappel.top)
+  for (let k = 0; k <= 8; k++) {
+    assert.ok(p.z > chimney.z)
+    assert.ok(Math.abs(lowest() - chimney.floor) < .3)
+    if (k < 8) tick(20, { climb: -1 })
+  }
 })
 
 test('a missed trestle jump has a catch shelf, and the white seam climbs back to the upper level', () => {
@@ -837,8 +849,7 @@ test('the surface hoist stays available through repeated chimney trips in free f
   tick(265, { climb: -1 })
   const hoist = p.rappel
   assert.ok(hoist && !f.day)
-  for (const raised of [0, 1]) {
-    f.mine.raised = raised
+  for (let trip = 0; trip < 2; trip++) {
     assert.equal(p.travel.mode, 'ground')
     assert.equal(p.rappel, hoist)
     assert.match(mineHint(f, 'E'), /Q .*Rappel/)
@@ -1065,6 +1076,54 @@ test('only a landing within the 50 m payout detaches the pilot at the gallery fl
   }
 })
 
+test('swinging into the shaft or a corner keeps the boots inside and leaves the rock within reach', () => {
+  for (const keys of [['KeyD'], ['KeyW','KeyD'], ['KeyA','KeyS'], ['KeyA']]) {
+    const { state, tick, use } = route(practiceSession('mine-chimney'))
+    const f = state(), p = f.pilot, mesh = new Mesh()
+    use()
+    tick(206)
+    tick(264, onFoot(new Set(['KeyS']), 0, undefined, 'rappel'))
+    tick(30)
+    assert.ok(p.z < chimney.z - 4 && p.z > chimneyShoulder)
+    const start = p.z
+    const walk = onFoot(new Set(keys), 0, undefined, 'rappel')
+    for (let i = 0; i < 140; i++) {
+      tick(1, { ...walk, push: i % 49 === 0 ? 1 : 0 })
+      const a = p.travel.ride
+      assert.ok(Math.abs(p.z - start - a.rise) < .001 && a.rise < .25, 'no hidden swing through rock')
+      if (i % 6) continue
+      mesh.data.length = 0
+      traveller(mesh, f, [p.x, p.y, p.z], p.yaw, pilotId, hanging(p))
+      for (let j = 0; j < mesh.data.length; j += 5)
+        assert.ok(overChimney(mesh.data[j], mesh.data[j+1]), 'pilot crossed a shaft wall')
+    }
+    assert.match(mineHint(f, 'X'), /Grab rock/)
+    use()
+    tick(24)
+    assert.equal(p.travel.mode, 'climb')
+    assert.ok(!p.travel.ride && p.rappel)
+  }
+})
+
+test('a diagonal pull from the skid can steer and rappel through the rim without clipping it', () => {
+  const { state, tick, use } = route(practiceSession('mine-chimney'))
+  const f = state(), p = f.pilot
+  use()
+  tick(206)
+  const walk = onFoot(new Set(['KeyD', 'KeyS']), Math.PI / 2, undefined, 'rappel')
+  let swung = false
+  for (let k = 0; !f.mine.inside; k++) {
+    assert.ok(k < 520)
+    tick(1, walk)
+    if (f.mine.inside) break
+    if (Math.hypot(p.x - chimney.x, p.y - chimney.y - 2.5) > 1) swung = true
+    if (p.z <= chimney.z) assert.ok(overChimney(p.x, p.y))
+    for (const [x,y,z] of p.rappel.tail.p.slice(0, p.rappel.tail.n + 1))
+      if (z < chimney.z && z > chimneyShoulder) assert.ok(overChimney(x,y))
+  }
+  assert.ok(swung && p.z === chimney.floor && atLine(f))
+})
+
 test('a higher working hover stops at 50 m and lets the pilot transfer to a nearby chimney wall', () => {
   const { state, tick, use } = route(practiceSession('mine-chimney'))
   const f = state(), p = f.pilot
@@ -1087,10 +1146,9 @@ test('a higher working hover stops at 50 m and lets the pilot transfer to a near
   assert.ok(f.mine.inside && p.z === chimney.floor && !atLine(f))
 })
 
-test('releasing the helicopter line in the chimney keeps the reserve inside the walls', async () => {
-  const { LiveMesh } = await import('../src/games/chopperValley/geometry.ts')
-  const { drawParachute } = await import('../src/games/chopperValley/parachute.ts')
-  const { state, tick, use } = route(practiceSession('mine-chimney'))
+test('releasing the line high in the chimney falls to the gallery and restarts the day', () => {
+  const session = practiceSession('mine-chimney')
+  const { state, tick, use } = route(session)
   const f = state(), p = f.pilot
   f.y = f.hoverAnchor.y = chimney.y + .26 - 1.86 * p.side
   f.z = chimney.z + 21
@@ -1100,17 +1158,17 @@ test('releasing the helicopter line in the chimney keeps the reserve inside the 
   tick(330, { climb: -1 })
   tick(40)
   tick(1, { drop: true })
-  tick(70)
-  assert.ok(p.travel.parachute && p.z > chimneyShoulder)
-  const mesh = new LiveMesh()
-  drawParachute(mesh, p)
-  assert.ok(mesh.length > 0)
-  for (let i = 0; i < mesh.length; i += 5) {
-    assert.ok(overChimney(mesh.buffer[i], mesh.buffer[i + 1]))
-    assert.ok(Number.isFinite(mesh.buffer[i + 2]))
+  assert.equal(p.travel.mode, 'air')
+  assert.ok(p.travel.freeFall && p.z > chimney.floor + 10)
+  for (let i = 0; i < 220 && !f.fall; i++) {
+    assert.ok(overChimney(p.x, p.y))
+    session.tick(neutral(), 0)
   }
-  tick(320)
-  assert.ok(f.mine.inside && p.z === chimney.floor && p.travel.mode === 'ground')
+  assert.ok(f.fall && f.mine.inside && p.z === chimney.floor)
+  for (let i = 0; i < 170; i++) session.tick(neutral(), 0)
+  assert.ok(readyToWake(f))
+  const retry = session.restart()
+  assert.ok(retry.day.dream && !retry.fall && !retry.mine.inside)
 })
 
 test('the whole lip accepts a rope on either side of every corner', () => {
@@ -1129,7 +1187,7 @@ test('the whole lip accepts a rope on either side of every corner', () => {
     assert.equal(p.travel.mode, 'abseil')
     tick(220, { climb: -1 })
     assert.ok(f.mine.inside && p.z === chimney.floor)
-    assert.ok(mineClear(f, p.x, p.y, .29))
+    assert.ok(mineClear(p.x, p.y, .29))
   }
 })
 
@@ -1188,7 +1246,7 @@ test('steps and jumps into the chimney fall to the workings and use the usual dr
     let lowest = Infinity, last = p.z, exposed = false
     for (let i = 0; i < 200 && !f.fall; i++) {
       session.tick({ ...neutral(), walk: { x: 0, y: .55, jump: jump && i < 26 } }, 0)
-      assert.ok(!f.crash && !p.travel.lifeline && !p.travel.parachute)
+      assert.ok(!f.crash && !p.travel.lifeline)
       if (p.z < chimney.z && !f.mine.inside) {
         assert.equal(p.travel.mode, 'air')
         assert.ok(overChimney(p.x, p.y) && last > p.z)
@@ -1227,7 +1285,6 @@ test('reloading during a chimney fall resumes the drop and reloading on impact p
   f.rooms.update(f, dt)
   stand(p, true)
   f.engine.fuel = 91
-  f.mine.raised = 1
   session.save()
   for (let i = 0; i < 82; i++) session.tick({ ...neutral(), walk: { x: 0, y: .37 } }, 0)
   assert.ok(p.z > chimney.floor && p.z < chimney.z && !f.fall)
@@ -1246,7 +1303,6 @@ test('reloading during a chimney fall resumes the drop and reloading on impact p
     assert.equal(back.day.morning.season.seed, morning.season.seed)
     assert.equal(back.day.morning.balance, morning.balance)
     assert.equal(back.engine.fuel, morning.aircraft.fuel)
-    assert.equal(back.mine.raised, 0)
     assert.equal(back.time, 0)
   }
 })
@@ -1275,30 +1331,17 @@ test('the seam behind the waterfall takes a catch, a sideways traverse and a pul
   assert.match(mineHint(f, 'E'), /Quartz grotto/)
 })
 
-test('the broken control cannot move the ore gate and the landing is closed to the valley', () => {
-  const { state, enter, throughHollow, go, use, open, tick } = route(practiceSession('mine-trail'))
+test('the lower rails are clear in both directions and the landing stays closed to the valley', () => {
+  const { state, enter, throughHollow, go, tick } = route(practiceSession('mine-trail'))
   const f = state()
   enter()
   throughHollow()
-  assert.ok(!mineClear(f, gateX, 27, .39))
-  assert.ok(atWheel(f))
-  open()
-  go(1374, 27)
-  go(brokenWheel.x, 27)
-  go(brokenWheel.x - .55, brokenWheel.y + .66)
-  assert.ok(!mineClear(f, brokenWheel.x, brokenWheel.y, .39))
-  for (const raised of [0, .5, 1]) {
-    f.mine.raised = raised
-    assert.equal(atWheel(f), false)
-    if (raised < 1) assert.match(mineHint(f, 'X'), /Broken wheel/)
-    else assert.doesNotMatch(mineHint(f, 'X') ?? '', /wind|Take the wheel/)
-    use()
-    for (let i = 0; i < 36; i++) tick(1, { across: Math.cos(i), climb: Math.sin(i) }, { action: i % 3 === 0 })
-    assert.equal(f.mine.raised, raised)
-    assert.ok(!f.mine.lifting && !f.mine.crank)
+  for (const x of [1373, 1376, 1379]) {
+    for (const y of [24.92, 27, 29]) assert.ok(mineClear(x, y, .39))
+    assert.equal(surface(f, x, 27), 9)
   }
-  f.mine.raised = 1
-  go(brokenWheel.x, 27)
+  go(1383, 27)
+  go(1379, 27)
   tick(220, { x: -1 })
   assert.ok(f.mine.inside && f.pilot.x > 1365)
   assert.equal(mineHeight(1364.9, 27), undefined)
@@ -1306,7 +1349,7 @@ test('the broken control cannot move the ore gate and the landing is closed to t
 
 test('free flight reaches the chimney from Box Canyon and can climb back out without a job', () => {
   const f = initialFlight(undefined, pads.indexOf(landing), true)
-  const { tick, go, enter, throughHollow, open, use } = route({ flight: f, tick: input => step(f, input) })
+  const { tick, go, enter, throughHollow, use } = route({ flight: f, tick: input => step(f, input) })
   tick(1, {}, { vehicle: true })
   tick(205)
   assert.equal(f.pilot.mode, 'walking')
@@ -1318,14 +1361,13 @@ test('free flight reaches the chimney from Box Canyon and can climb back out wit
   go(1296, 8)
   enter()
   throughHollow()
-  open()
   go(1372, 27)
   for (const point of haulRoute.slice(0, 5).reverse()) go(point.x, point.y)
   go(hookSpot.x, chimney.inside.y + .8)
   use()
   tick(700, { climb: 1 })
   tick(26)
-  assert.ok(!f.day && !f.mine.inside && f.mine.raised === 1)
+  assert.ok(!f.day && !f.mine.inside)
   assert.ok(Math.abs(f.pilot.z - chimney.z) < .02)
 })
 
@@ -1350,72 +1392,6 @@ test('the old lower mouth is ordinary canyon rock, with no lantern, entrance or 
   const data = mineModel(new Mesh())
   assert.ok(data.every(Number.isFinite))
   for (let i = 4; i < data.length; i += 5) assert.notEqual(data[i], 5)
-})
-
-test('the crank waits for the hand, follows strokes and holds position with no input', () => {
-  const { state, enter, throughHollow, use, tick, taps } = route(practiceSession('mine-trail'))
-  const f = state()
-  enter()
-  throughHollow()
-  use()
-  // A second press on the way to the mark should count, but the gate
-  // and handle must remain still until the hand reaches the handle.
-  tick(1, {}, { action: true })
-  for (let i = 0; f.mine.crank.reach < 1 && i < 180; i++) {
-    tick(1, {}, { actionHeld: true })
-    assert.equal(f.mine.raised, 0)
-    assert.equal(crankAngle(f.mine.raised), -.35)
-  }
-  assert.equal(f.mine.crank.reach, 1)
-  tick(1)
-  assert.ok(f.mine.raised > 0 && f.mine.raised < 1 / gateStrokes)
-  assert.ok(crankAngle(f.mine.raised) > -.35)
-  tick(180, {}, { actionHeld: true })
-  assert.equal(f.mine.raised, 1 / gateStrokes)
-  taps(2)
-  tick(1, { drop: true })
-  tick(75)
-  assert.equal(f.mine.raised, .25)
-  assert.equal(surface(f, gateX, 27), undefined)
-  assert.ok(!f.day.shift.oreGate)
-  use()
-  tick(40)
-  taps(9)
-  tick(60)
-  assert.equal(f.mine.raised, 1)
-  assert.equal(f.day.shift.oreGate, true)
-  assert.equal(surface(f, gateX, 27), 9)
-})
-
-test('a continuous stick sweep winds in either direction without counting drift or repeated rocking', () => {
-  for (const direction of [1, -1]) {
-    const { state, enter, throughHollow, use, tick } = route(practiceSession('mine-trail'))
-    const f = state(), p = f.pilot
-    enter()
-    throughHollow()
-    use()
-    tick(150)
-    const spot = [p.x, p.y, p.yaw]
-    function sample(angle, r = .92) {
-      const x = r * Math.cos(direction * angle), y = r * Math.sin(direction * angle)
-      tick(1, { x, y, across: x, climb: -y })
-    }
-    for (let i = 0; i < 90; i++) sample(i * .18, .22)
-    for (let i = 0; i < 90; i++) sample(i % 2 ? Math.PI : 0)
-    for (let i = 0; i < 90; i++) sample(i % 2 ? .042 : 0)
-    assert.equal(f.mine.raised, 0)
-    for (let i = 0; i < 10; i++) {
-      sample(0)
-      sample(Math.PI / 2)
-    }
-    tick(50)
-    assert.ok(Math.abs(f.mine.raised - .125) < .0001)
-    assert.deepEqual([p.x, p.y, p.yaw], spot)
-    for (let i = 0; i <= 84; i++) sample(2.68 + i * Math.PI / 24)
-    tick(30)
-    assert.equal(f.mine.raised, 1)
-    assert.ok(!f.mine.lifting)
-  }
 })
 
 test('a view from the lower floor clears the upper track, rungs and quartz shelves all the way round', () => {

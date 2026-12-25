@@ -92,7 +92,6 @@ test('the controller can rappel straight in and hoist Sam out on the same line',
   await stick(0, 1, 9400)
   await rest(1500)
   await frame('threshold')
-  await expect(hud).toHaveAttribute('data-gate', '0.000')
   await expect(hud).toHaveAttribute('data-pilot-z', '13.00')
   await stick(0, 0, 160, 4)
   await frame('survey')
@@ -104,29 +103,10 @@ test('the controller can rappel straight in and hoist Sam out on the same line',
   await frame('hollow')
   await go(1362.35, 23.18)
   await frame('bend')
-  await go(1369, 27)
+  await go(1370, 27)
+  await frame('lower-track')
   await expect(hud).toHaveAttribute('data-pilot-z', '9.00')
-  await go(1372.35, 26.27)
-  await expect(tip).toContainText('Take the wheel')
-  await stick(0, 0, 2870, 2)
-  await frame('grip')
-  await expect(tip).toContainText('rotate left stick')
-  await expect(hud).toHaveAttribute('data-gate', '0.000')
-  await rest()
-  for (let i = 0; i < 6; i++) await use(110)
-  await frame('wheel')
-  await expect(hud).toHaveAttribute('data-gate', '0.500')
-  await stick(0, 0, 100, 1)
-  await rest()
-  await expect(tip).toContainText('Resume winding')
-  await use(680)
-  for (let i = 0; i <= 24; i++) {
-    const angle = i * Math.PI / 12
-    await stick(.9 * Math.cos(angle), .9 * Math.sin(angle), 60)
-  }
-  await rest(1800)
-  await expect(hud).toHaveAttribute('data-gate', '1.000')
-  await go(1374, 27)
+  await expect(page.locator('.valley-task')).toContainText('Cross the shallows')
   await go(1386, 27)
   await frame('cavern')
   await go(1396, 29.25)
@@ -139,6 +119,7 @@ test('the controller can rappel straight in and hoist Sam out on the same line',
   await go(1396, 29.25)
   await frame('shallows')
   await go(1386, 27)
+  await expect(page.locator('.valley-task')).toContainText('Follow the rails back to the slope with Sam')
   await go(1369, 27)
   await go(1362.35, 23.18)
   await frame('return')
@@ -207,7 +188,6 @@ test('the upper siding and the falls ladder are separate places to explore on fo
   await stick(0, 1, 3000)
   await rest()
   await frame('threshold')
-  await expect(hud).toHaveAttribute('data-gate', '0.000')
   await expect(hud).toHaveAttribute('data-pilot-z', '13.00')
   await stick(0, 0, 160, 4)
   await frame('survey')
@@ -499,7 +479,7 @@ test('a timber post fades both ways and can reverse before disappearing', async 
   expect(progress[37]).toBeLessThan(.02)
 })
 
-test('oblique views keep the stream, ore gate wall, ladder and quartz grotto intact', async ({ page }) => {
+test('oblique views keep the stream, lower gallery, ladder and quartz grotto intact', async ({ page }) => {
   test.setTimeout(60_000)
   await page.route('**/ore-wall', route =>
     route.fulfill({ contentType: 'text/html', body: '<canvas width="720" height="425"></canvas>' }))
@@ -622,7 +602,7 @@ test('the lower floor stays visible at the ladder and solid rock still occludes 
   expect(views.shelf).toBeGreaterThan(70)
 })
 
-test('the ore gate opens inside the mine and the former canyon entrance is solid rock', async ({ page }) => {
+test('the former canyon entrance stays solid rock with or without an active mine rescue', async ({ page }) => {
   test.setTimeout(120_000)
   await page.route('**/mine-window', route =>
     route.fulfill({ contentType: 'text/html', body: '<canvas width="400" height="236"></canvas>' }))
@@ -630,7 +610,6 @@ test('the ore gate opens inside the mine and the former canyon entrance is solid
   const result = await page.evaluate(async () => {
     const { createRenderer } = await import('/src/games/chopperValley/renderer.ts')
     const { practiceSession } = await import('/src/games/chopperValley/autosave.ts')
-    const { mineFloor, gateX } = await import('/src/games/chopperValley/mine.ts')
     const { stand } = await import('/src/games/chopperValley/footwork.ts')
     const { eyeView, behind } = await import('/src/games/chopperValley/view.ts')
     const gl = document.querySelector('canvas').getContext('webgl2', { alpha: false, antialias: false })
@@ -650,25 +629,14 @@ test('the ore gate opens inside the mine and the former canyon entrance is solid
       stand(p)
       capture()
       const canyon = capture()
-      f.mine.raised = 1
+      f.staff = f.staff.filter(person => person.profile.id !== 'sam')
       const after = capture()
       const outside = after.reduce((n, d, i) => n + Number(Math.abs(d - canyon[i]) > 12), 0)
-      f.mine.inside = true
-      f.mine.raised = 0
-      Object.assign(p, { x: gateX - 5, y: 27, z: 9, yaw: 0, floor: mineFloor })
-      stand(p)
-      const closed = capture()
-      f.mine.raised = 1
-      const open = capture()
-      let gate = 0
-      for (let i = 0; i < closed.length; i += 4)
-        if (Math.abs(closed[i] - open[i]) + Math.abs(closed[i + 1] - open[i + 1]) > 25) gate++
-      return { gate, outside, error: gl.getError() }
+      return { outside, error: gl.getError() }
     } finally {
       renderer.dispose()
     }
   })
   expect(result.error).toBe(0)
-  expect(result.gate).toBeGreaterThan(300)
   expect(result.outside).toBeLessThan(10)
 })

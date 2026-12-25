@@ -15,6 +15,7 @@ import { hospitalEntrance } from './shopWindows.ts'
 import { lettering } from './lettering.ts'
 import { searchLamp } from './lights.ts'
 import { drawLifeline } from './abseil.ts'
+import { drawShaftLine } from './rappel.ts'
 import { centreDeck, crossingState, footbridge, suspension } from './footbridge.ts'
 import { oldCrossings } from './oldCrossings.ts'
 import { buildings, door } from './buildings/inventory.ts'
@@ -27,7 +28,7 @@ import { distantPaint } from './vehicles.ts'
 import { inFrame, localScale } from './visibility.ts'
 import { cattleModels, drawCattle } from './cattle.ts'
 import { panels, shell } from './forms.ts'
-import { mineTrail, oreGate } from './mineModel.ts'
+import { mineTrail } from './mineModel.ts'
 import { accessGear } from './access.ts'
 import { aircraftCabin, drawCabin } from './cabin.ts'
 import { fleetModels, movement } from './life.ts'
@@ -965,8 +966,11 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
   if (f.mine.inside) {
     m.transform = p => p
     if (f.pilot.travel.lifeline) drawLifeline(m, f.pilot.travel.lifeline)
-    oreGate(m, f.mine.raised)
+    // The view through the mouth omits the pilot above the rim. The
+    // deployed line already hangs in the gallery, even during cabin exit.
+    drawShaftLine(m, f)
     activity(m, f, wind, v)
+    m.pilotStart = m.bodyStart = m.pilotEnd = m.length
     drawCabin(m, airframe(f), f, v?.zoom ?? Infinity, 'room')
     finishWithoutAircraft(m)
     return m.buffer.subarray(0, m.length)

@@ -134,7 +134,14 @@ export function carryPose(f: Flight, pilot: BoardingPose, seated: (side: number)
   const sway = (pilot.gait?.shift ?? 0) * .43
   const base = pilot.hips ?? pilot.gait?.height ?? .96
   const seat = base + .175 + .012 * Math.sin(f.time * 2.1) - .016 * Math.cos(2 * step) * pace
-  const x = .516, y = sway - (injury.kind === 'leg' ? .071 : .048)
+  // Once the boots are past the sill or the pilot's knees, draw the
+  // weight into the chest. The lower forearm slides under both thighs.
+  const close = ramp(.72, .984)
+  // Leave room for a hand guarding the head or a sling across the ribs.
+  const hug = injury.kind === 'head' ? .066 : injury.kind === 'arm' ? .082 : .099
+  const underKnee = injury.kind === 'leg' && injury.side > 0 ? .117 : .127
+  const x = .516 - (hug - .024 * pace) * close
+  const y = sway - (injury.kind === 'leg' ? .071 : .048)
   const c = Math.cos(p.yaw), s = Math.sin(p.yaw)
   const held: Point = [p.x + c * x - s * y, p.y + s * x + c * y, p.z]
   const facing = p.yaw + Math.PI / 2
@@ -162,8 +169,8 @@ export function carryPose(f: Flight, pilot: BoardingPose, seated: (side: number)
   pilot.hand = side => {
     const back = side < 0
     const held: Point = back
-      ? [.365, y + left, seat + .215]
-      : [.366, y + .2, seat - (injury.kind === 'leg' && injury.side > 0 ? .117 : .127)]
+      ? [.365 - .068 * close, y + left, seat + .215]
+      : [.366 - .026 * close, y + .2 + .014 * close, seat - underKnee + .028 * close]
     if (!move) return held
     if (door) {
       const hand = doorGrip(held, side, move.side, pack, u, ramp)

@@ -175,14 +175,16 @@ The chimney above Box Canyon is the only way in or out. To explore on foot, foll
 
 **To fly in**, engage auto-hover with the pilot’s skid over the opening. Check the rappel prompt before stepping out. It tells you where the line will land or how far short it will stop. The helicopter’s 50 m line reaches the gallery from up to 30 m above the rim. Press **Y / △** or **E** and descend straight to the gallery. Leave auto-hover on and keep an eye on the fuel gauge.
 
+To swing toward a wall from the pilot line, tilt the left stick lightly or tap **WASD** toward it. Hold the stick fully up or down to work the winch. Tap **X / □** or **E** when you can reach the rock to start climbing.
+
 The line stays where you landed and the loose end sways in the wind. To return alone, approach the strand and press **Y / △** or **E**. Push up or hold **W** to winch yourself back aboard. Release to hold your height. If you land on the rim, use **B / ○** or **Q** there to descend on your climbing rope. You can also take a nearby rock hold from either rope with **X / □** or **E**.
 
 **To climb out**, approach the seam below the opening at the end of the upper gallery. Press **X / □** or **E** to take hold. The same button lets you transfer from the rope to nearby rock or catch the wall early in a fall. Climb up or down and move sideways around the shaft above the gallery roof. Keep pushing up to pull over the rim, then release the stick before walking on. Your headlamp comes on inside. Hold **LB / L1** or **C** for the mine survey.
 
 **On day 37**, Bea calls at check-in. Sam has hurt his leg across the stream. Leave the chopper in auto-hover above the chimney. He needs a hoist to get out.
 
-1. Rappel to the gallery. Follow the trickle downhill around the limestone fin. The buried rails lead to the ore gate. At the red wheel press **X / □** or **E**, then tap repeatedly or rotate the left stick. The ratchet holds your progress if you let go with **B / ○** or **Q**. The far wheel is broken. Once open, the gate stays up on later mornings.
-2. Follow the tracks into the natural cavern. Wade through the shallows downstream of the falls. Press **X / □** or **E** beside Sam to pick him up. Carry him back through the open gate and follow the water uphill to the shaft. **RT / R2** or **G** sets him down on level ground.
+1. Rappel to the gallery. Follow the trickle downhill around the limestone fin, then follow the old rails into the cavern.
+2. Wade through the shallows downstream of the falls. Press **X / □** or **E** beside Sam to pick him up. Carry him back along the rails and follow the water uphill to the shaft. **RT / R2** or **G** sets him down on level ground.
 3. Carry Sam back to the hanging line and press **X / □** or **E**. If you landed on the rim, stand in the light under the chimney. The helicopter will move the end over the opening and lower it to you. The pilot fits a padded collar under Sam’s arms and they hold each other as the line goes taut.
 4. Push up or hold **W** to hoist both of you. Release to brake or pull down with the stick or **S** to lower. At the bottom you can unclip. At the skid the pilot helps Sam into the rear seat and climbs back into the cockpit.
 5. Release auto-hover, fly to Riverside and take Sam to Sal in Treatment. If you arrived on foot, set him down by the chimney, climb out and bring the helicopter back. He waits where you left him.

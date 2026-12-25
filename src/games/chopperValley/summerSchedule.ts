@@ -189,7 +189,7 @@ const mineRescue: Mission = {
   type: 'mine', client: 'sam', title: 'The Old Workings', from: 'Box Canyon', to: 'Riverside',
   side: 1, plan: 'Keeping weight off his ankle', arrival: 'Having his ankle checked',
   injury: { kind: 'leg', side: 1 }, contacts: [{ role: 'caller', person: 'bea' }],
-  request: 'Bea here. Sam’s fallen across the stream by the underground falls. He can’t walk. Keep the chopper hovering over the chimney. Rappel down, wind the ore gate open and hoist him out. Sal’s waiting at Riverside.',
+  request: 'Bea here. Sam’s hurt his leg across the stream by the underground falls. He can’t walk. Leave the chopper hovering over the chimney, rappel down and hoist him out. Sal’s waiting at Riverside.',
 }
 
 export function summerPlan(s: Summer, date: number): Plan {
@@ -228,8 +228,6 @@ export function summerPlan(s: Summer, date: number): Plan {
       ? { id, when: 'completed', after: 'star-home' } : calls[id]
     const call = old && !overnight && (page || ('after' in old && ids.includes(old.after)) || rescue) ? old : undefined
     const terms = { ...original }
-    if (id === 'old-workings' && s.keepsakes?.oreGate)
-      terms.request = 'Bea here. Sam’s fallen by the underground falls. He can’t walk. The ore gate you opened is still up. Leave the chopper hovering over the chimney and hoist Sam out. Fly him to Sal.'
     if (overnight && (id === 'pier' || id === 'cove')) terms.request += ' Sweep your light over the ' +
       (id === 'pier' ? 'end of the pier' : 'cabin path') + ' and watch for two flashes.'
     if (date > 10 && !rescue) {

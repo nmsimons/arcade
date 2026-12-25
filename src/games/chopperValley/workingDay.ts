@@ -85,7 +85,6 @@ export function startDay(
     const restart = season.keepsakes?.power ? 4 : 10
     f.parking.campRows = morning.number < restart ? 2 : morning.number < restart + 4 ? 3 : 4
   }
-  if (season?.keepsakes?.oreGate) f.mine.raised = 1
   f.memories = morning.memories
   const { fuel, ...position } = morning.aircraft
   Object.assign(f, plan?.part ? homePad : position)

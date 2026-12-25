@@ -19,6 +19,9 @@ export const bootTimes = {
   trail: { leaveSeat: 0.76, step: 1.38, leaveStep: 1.56, ground: 2.16 },
 }
 
+// Sole contacts on the front step while facing the cabin.
+export const tread = { lead: -.054, trail: .347, across: 1.166, height: .462 }
+
 export const cabBootTimes = {
   lead: { leaveSeat: 0.44, step: 1.02, leaveStep: 1.18, ground: 1.86 },
   trail: { leaveSeat: 0.81, step: 1.36, leaveStep: 1.62, ground: 2.28 },

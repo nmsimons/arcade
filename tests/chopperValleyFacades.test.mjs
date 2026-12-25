@@ -214,7 +214,7 @@ for (const [name, sites, source] of [
   }
 })
 
-test('mine rock edges, gate and timberwork have no competing front or end faces', () => {
+test('mine rock edges and timberwork have no competing front or end faces', () => {
   const d = mineModel(new Mesh())
   const trim = []
   // Check the end wall, timberwork, ore cart and ladder feet separately

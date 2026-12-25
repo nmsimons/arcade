@@ -62,7 +62,6 @@ export type Summer = {
 }
 
 export type Shift = {
-  oreGate?: true
   landmarks?: true
   // Undefined is the original morning restart. Zero opts in for the
   // next safe stop. Higher counts belong to the last protected handoff.

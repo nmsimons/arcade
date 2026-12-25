@@ -3,6 +3,60 @@ import { bentKnee, ease, plant } from './gait.ts'
 import type { Flight, Point } from './flight.ts'
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n))
 
+// Outer lower corners of the boarding step and runner in aircraft
+// coordinates, including the rope radius. Both cabins share the same
+// step height and track. The Finch has a shorter step and runners.
+export const fairleadTip = { out: 1.445, z: .81 }
+// The winch measures the drop at the boots. The pendulum starts at
+// the fairlead and ends at the upper glove, even at the top of the run.
+export const upperGrip = 1.63
+export const dockedSpan = 1.45 + fairleadTip.z - upperGrip
+const step = { out: 1.282, z: -1.076 }
+const runner = { out: 1.084, z: -1.466 }
+export const cableStops = [step, runner]
+
+// A loaded strand runs straight until it actually touches the aircraft.
+// Let each contact slide along the edge, free again on the return arc.
+export function clearSkid(path: Point[], side: number, utility: boolean) {
+  const grip = path[1]
+  let next = 1
+  for (const stop of cableStops) {
+    const top = path[next - 1]
+    if (grip[2] >= stop.z || top[2] <= stop.z) break
+    const t = (top[2] - stop.z) / (top[2] - grip[2])
+    if (side * (top[1] + t * (grip[1] - top[1])) >= stop.out) break
+    const x = top[0] + t * (grip[0] - top[0])
+    const along = stop === step
+      ? clamp(x, utility ? -1.32 : -.724, utility ? .63 : .533)
+      : clamp(x, utility ? -1.83 : -1.44, utility ? 1.85 : 1.61)
+    path.splice(next++, 0, [along, side * stop.out, stop.z])
+  }
+}
+
+// Keep a released line on the same side of the aircraft. A long free
+// link can cross the tread even when its lower end is below the skids.
+export function skidContact(f: Flight, axis: (x: number, y: number, z: number) => Point, side: number) {
+  const out = axis(0, side, 0), up = axis(0, 0, 1)
+  const local = (p: Point, n: Point) =>
+    (p[0] - f.x) * n[0] + (p[1] - f.y) * n[1] + (p[2] - f.z - 1.45) * n[2]
+  return (p: Point, above: Point) => {
+    const z = local(p, up)
+    const h = local(above, up)
+    if (h < runner.z && z < runner.z) return
+    const y = local(p, out), top = local(above, out)
+    let offset = 0
+    for (const stop of cableStops) {
+      if (h <= stop.z) continue
+      if (z >= stop.z) offset = Math.max(offset, stop.out - y)
+      else {
+        const t = (h - stop.z) / (h - z)
+        offset = Math.max(offset, (stop.out - top) / t + top - y)
+      }
+    }
+    if (offset > 0) for (let i = 0; i < 3; i++) p[i] += offset * out[i]
+  }
+}
+
 // A link can span a limb even if both particles clear it. Project
 // against a small sphere at the closest point along the segment.
 function avoid(b: Point, a: Point, o: Point, r: number) {

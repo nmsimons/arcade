@@ -105,7 +105,7 @@ export function chimneyHold(p: Flight['pilot']) {
   if (t.mode === 'abseil' || t.mode === 'rappel') {
     if (!onChimney(p) || t.time < .38 || p.z > chimney.z - 2 || p.z < chimney.floor + .34) return
   } else if (t.mode !== 'air' || t.lock > 0 || !overChimney(p.x, p.y) ||
-      p.z > chimney.z - 2 || p.z < chimney.floor + .34 || t.parachute ||
+      p.z > chimney.z - 2 || p.z < chimney.floor + .34 ||
       (t.apex ?? t.launchZ) > p.z + maxFall) return
   const rim = nearestRim(t.descent ? t.grip : p, t.descent ? .01 : .82)
   if (rim && (p.z >= chimneyShoulder || onSeam(rim))) return rim
@@ -153,16 +153,25 @@ export function shaftContact(p: Point) {
 
 // Once below the lip, slide along the fractured walls. Bring the boots
 // clear gradually so walking off a corner doesn't snap to the centre.
-export function chimneyClearance(p: XY & { vx: number; vy: number }, z: number, radius: number) {
+export function chimneyClearance(p: XY & { vx: number; vy: number }, z: number, radius: number, brace = false) {
   const margin = Math.min(radius, chimney.z - z)
+  let gap = Infinity
   for (const e of chimneyEdges) {
     const nx = e.dy, ny = -e.dx
     const distance = (p.x - e.x) * nx + (p.y - e.y) * ny
-    if (distance >= margin) continue
-    p.x += (margin - distance) * nx
-    p.y += (margin - distance) * ny
-    const into = Math.min(0, p.vx * nx + p.vy * ny)
+    gap = Math.min(gap, distance)
+    const room = distance - margin
+    if (room >= 0 && !brace) continue
+    if (room < 0) {
+      p.x -= room * nx
+      p.y -= room * ny
+    }
+    // A suspended pilot can bend their knees before contact. Bleed
+    // off speed normal to the wall while preserving the slide along it.
+    const approach = room > 0 ? Math.sqrt(1 + 24 * room) - 1 : 0
+    const into = Math.min(0, p.vx * nx + p.vy * ny + approach)
     p.vx -= into * nx
     p.vy -= into * ny
   }
+  return gap
 }

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { practiceSession } from '../src/games/chopperValley/autosave.ts'
-import { rearOpening, rearPosition } from '../src/games/chopperValley/boarding.ts'
+import { handleMark, rearOpening, rearPosition, takeSeat } from '../src/games/chopperValley/boarding.ts'
 import { walkAt } from '../src/games/chopperValley/buildings/walking.ts'
 import { local, worldPoint } from '../src/games/chopperValley/buildings/axes.ts'
 import { jambInset } from '../src/games/chopperValley/buildings/rooms.ts'
@@ -37,8 +37,8 @@ function rescue(name) {
   return { f, p, job, place, tick }
 }
 
-// Test the actual boots, cuffs, pack and helmet. Each rigid piece of the
-// traveller is stamped separately. No assumptions about their draw order.
+// Keep the actual boots, cuffs, pack and helmet in traveller stamp order
+// so the support checks can identify the forearms and gloves.
 function bodies(f) {
   const p = f.pilot
   const pilot = outdoorPose(p)
@@ -140,6 +140,57 @@ for (const name of ['arm','head','cliff']) {
     }
   })
 }
+
+test('after brushing either skid the pilot reaches forward for Sam and draws him against the chest', () => {
+  for (const side of [-1, 1]) {
+    const { f, p, job, place, tick } = rescue('mine-trail')
+    Object.assign(f, { x: 0, y: 0, z: 0, yaw: -Math.PI / 2 })
+    const mark = handleMark(f, side)
+    place(mark.x, mark.y, 0, mark.yaw)
+    const { person } = f.carry
+    f.carry = null
+    job.rescue.stage = 'pickup'
+    takeSeat(f, { person, mode: 'riding', assisted: true, side, path: [], clock: 0, ground: 0, wait: 0 })
+    for (let k = 0; k < 36; k++) tick(-side * .6)
+    for (let k = 0; k < 21; k++) tick()
+    assert.ok(p.travel.passage.wall.gap < .35)
+    tick(0, 0, true)
+    assert.equal(f.carry.move.kind, 'out')
+    for (let k = 0; f.carry.move; k++) {
+      assert.ok(k < 240)
+      if (f.carry.move.time > .5 && k % 4 === 0) {
+        const pair = bodies(f)
+        checkContact(pair)
+        // Check the rendered gloves, after the arm solver has applied any wall contact.
+        const face = [Math.cos(p.yaw), Math.sin(p.yaw), 0]
+        const origin = p.x * face[0] + p.y * face[1]
+        for (const glove of [pair.pilot[7], pair.pilot[13]])
+          assert.ok(span(glove, face)[0] > origin + .14, 'arm folded behind the pilot')
+      }
+      tick()
+    }
+    assert.equal(f.carry.person.profile.id, 'sam')
+    function close(a, b, gap) {
+      for (const dir of directions) {
+        const [u,v] = span(a,dir), [x,y] = span(b,dir)
+        assert.ok(Math.max(x-v, u-y) < gap, 'lost support during the carry')
+      }
+    }
+    for (let k = 0; k < 100; k++) {
+      if (k % 6 === 0) {
+        const pair = bodies(f)
+        checkContact(pair)
+        const { carried, pilot } = pair
+        close(carried[0], pilot[0], .065) // jacket to vest
+        close(carried[1], pilot[7], .03) // pack to supporting glove
+        close(carried[9], pilot[12], .04) // thigh to forearm
+      }
+      if (k < 52) tick(side, 0)
+      else if (k < 80) tick(0, 1)
+      else tick()
+    }
+  }
+})
 
 test('a steady carry along the fishing pier does not weave or brake between opposing posts', () => {
   const { end, height, shore, sides, rows, cap, radius } = fishingPier
@@ -277,9 +328,10 @@ test('reversing on the Treatment sill backs the patient through without pivoting
 
 test('carry through the hospital entrance and turn into Treatment off centre, then reach the cot', () => {
   const lot = riverside.surgery.lot
-  const { walls } = walkAt(lot)(0).floor
+  const { walls, doors } = walkAt(lot)(0).floor
+  const entrance = doors.findIndex(d => d.outside && d.y > 0 && d.x === 0)
   // A later arrival meets the two staff members at the same turn.
-  for (const [name, delay] of [['head',0],['arm',0],['cliff',0],['head',90],['cliff',95]]) {
+  for (const [name, delay] of [['head',0],['arm',0],['cliff',0],['mine-trail',0],['head',90],['cliff',95]]) {
     const { f, p, job, place, tick } = rescue(name)
     Object.assign(f, { x: 0, y: 0, z: 0 })
     job.aboard = true
@@ -321,6 +373,8 @@ test('carry through the hospital entrance and turn into Treatment off centre, th
         assert.equal(f.rooms.interior, 1)
         assert.equal(f.rooms.name, '')
       }
+      if (Math.abs(depth - doors[entrance].y) < .22)
+        assert.ok(f.rooms.openings.get(lot).leaves.get(entrance) < -.8, 'doors open into the lobby')
       if (i % 4 === 0) check()
     }
     for (const { x, y } of [worldPoint(lot, 0, -2.77), worldPoint(lot, -3.21, -3.06)]) {

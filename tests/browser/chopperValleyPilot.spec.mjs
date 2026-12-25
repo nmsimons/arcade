@@ -301,7 +301,7 @@ test('hover, rappel, brake, touch down and come back through the cockpit door', 
 })
 
 
-test('the 50 m line can end in midair and the pilot can release into a parachute', async ({ page }, info) => {
+test('the 50 m line can end in midair and releasing it starts a free fall', async ({ page }, info) => {
   const { advance, state, button } = await cockpit(page)
   await startTurbine(page)
   await button(7, 1)
@@ -330,26 +330,16 @@ test('the 50 m line can end in midair and the pilot can release into a parachute
   expect(end.motion).toBe('rappel')
   expect(top - Number(end.pilotZ)).toBeCloseTo(50, 1)
   await page.keyboard.press('q')
-  if (process.env.CHOPPER_VALLEY_REVIEW) {
-    for (const [ms, stage] of [[235, 'extract'], [175, 'spread'], [240, 'catch'], [480, 'full']]) {
-      await advance(ms)
-      await page.screenshot({ path: info.outputPath(stage + '.png') })
-    }
-  } else await advance(1200)
-  const open = await state()
-  expect(open.motion).toBe('air')
-  expect(open.descent).toBe('Parachute')
-  expect(Number(open.pilotZ)).toBeLessThan(Number(end.pilotZ) - 2)
-  if (process.env.CHOPPER_VALLEY_REVIEW) await page.screenshot({ path: info.outputPath('parachute.png') })
-  if (process.env.CHOPPER_VALLEY_REVIEW) {
-    await advance(Math.max(1, ((Number(open.pilotZ) - 1.6) / 3.6) * 1000))
-    for (let i = 0; i < 14 && (await state()).motion === 'air'; i++) await advance(65)
-    for (const [ms, stage] of [[40, 'touch'], [355, 'spill'], [310, 'fold'], [375, 'settle'], [650, 'gone']]) {
-      await advance(ms)
-      await page.screenshot({ path: info.outputPath(stage + '.png') })
-    }
-  } else await advance(11000)
-  expect((await state()).motion).toBe('ground')
+  await advance(1000)
+  const falling = await state()
+  expect(falling.motion).toBe('air')
+  expect(falling.descent).toBe('')
+  expect(Number(falling.pilotZ)).toBeLessThan(Number(end.pilotZ) - 4)
+  if (process.env.CHOPPER_VALLEY_REVIEW) await page.screenshot({ path: info.outputPath('free-fall.png') })
+  await advance(11000)
+  const ground = await state()
+  expect(ground.motion).toBe('ground')
+  expect(ground.flight).toBe('stopped')
 })
 
 test('binoculars zoom once per R3 press, clear the markers and put the pilot back on foot', async ({ page }, info) => {
@@ -748,7 +738,7 @@ test('vault both rails, catch the climbing wall, traverse, leap back and pull ov
   expect(Number(top.pilotZ)).toBeCloseTo(8.26)
 })
 
-test('catch the exposed hover line, swing both ways, push and jump off', async ({ page }, info) => {
+test('catch the hover line, swing in all four directions, push and jump off', async ({ page }, info) => {
   const { advance, state, button } = await cockpit(page)
   const stick = (x, y) =>
     page.evaluate(
@@ -801,14 +791,34 @@ test('catch the exposed hover line, swing both ways, push and jump off', async (
   expect(climb.motion).toBe('rappel')
   expect(Number(climb.pilotZ)).toBeGreaterThan(2)
   expect(Number(climb.pilotZ)).toBeLessThan(4)
+  const c = Math.cos(Number(climb.rotation)), s = Math.sin(Number(climb.rotation))
+  const displacement = q => {
+    const dx = q.pilotX - climb.pilotX, dy = q.pilotY - climb.pilotY
+    return { right: c * dx - s * dy, down: s * dx + c * dy }
+  }
+  const tip = page.locator('.chopper-valley-tip')
+  const braked = await tip.innerText()
+  expect(braked).toMatch(/Pilot line/i)
+  // Steer with the stick alone. Only a sustained vertical pull runs the drum.
+  await stick(0, -1)
+  await advance(150)
+  await stick(0, 0)
+  await advance(930)
+  expect(displacement(await capture('forward')).down).toBeLessThan(-.4)
+  expect(await tip.innerText()).toBe(braked)
+  await stick(0, 1)
+  await advance(150)
+  await stick(0, 0)
+  await advance(1150)
+  expect(displacement(await capture('backward')).down).toBeGreaterThan(.25)
+  expect(await tip.innerText()).toBe(braked)
   await stick(-1, 0)
   await advance(900)
-  const swing = await capture('swing')
-  expect(Number(swing.pilotY)).toBeGreaterThan(Number(feet.pilotY) + 1)
+  expect(displacement(await capture('swing')).right).toBeLessThan(-1)
   await stick(1, 0)
   await advance(1200)
-  const back = await state()
-  expect(Number(back.pilotY)).toBeLessThan(Number(feet.pilotY) - 1)
+  expect(displacement(await state()).right).toBeGreaterThan(1)
+  expect(await tip.innerText()).toBe(braked)
   await stick(0, 0)
   await button(7, 1)
   await advance(362)

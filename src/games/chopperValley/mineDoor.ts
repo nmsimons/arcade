@@ -51,8 +51,7 @@ function shaftPilot(p: Pilot, entering = true): Pilot {
     ...line, path: line.path.map(point),
     rope: { ...line.rope, line: shift(line.rope.line), p: line.rope.p.map(point), old: line.rope.old.map(point) },
   }
-  return { ...shift(p), floor: entering ? mineFloor : undefined, travel: { ...t, start: shift(t.start), end: shift(t.end), grip: shift(t.grip), lifeline,
-    releasedCanopy: t.releasedCanopy && shift(t.releasedCanopy) },
+  return { ...shift(p), floor: entering ? mineFloor : undefined, travel: { ...t, start: shift(t.start), end: shift(t.end), grip: shift(t.grip), lifeline },
     feet: p.feet.map(foot => ({ ...shift(foot), start: foot.start && shift(foot.start), landing: foot.landing && shift(foot.landing) })) }
 }
 

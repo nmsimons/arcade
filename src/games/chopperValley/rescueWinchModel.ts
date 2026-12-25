@@ -1,4 +1,5 @@
 import { basis } from './aircraft.ts'
+import { tread } from './boarding.ts'
 import { chimney } from './chimney.ts'
 import type { carryPose } from './carryPose.ts'
 import type { BoardingPose } from './crew.ts'
@@ -112,12 +113,12 @@ export function fitCollar(f: Flight, h: RescueWinch, pose: BoardingPose, patient
   const door = h.site.side
   const foot = pose.foot!
   const brace = ease(h.time / .34)
-  const reach = winchStandOff(h) - 1.166
+  const reach = winchStandOff(h) - tread.across
   pose.hipX = (pose.hipX ?? 0) + .075 * brace
   pose.foot = side => {
     const boot = foot(side)
     if (side !== door) return boot
-    const planted = mixFoot(boot, { x: reach, y: side * .13, yaw: 0, pitch: 0, clearance: .462 }, brace)
+    const planted = mixFoot(boot, { x: reach, y: side * .13, yaw: 0, pitch: 0, clearance: tread.height }, brace)
     planted.clearance += .14 * Math.sin(Math.PI * brace)
     return planted
   }
@@ -135,19 +136,29 @@ function frame([a, b, d]: Point, yaw: number) {
   return ([x, y, z]: Point): Point => [a + x * c - y * s, b + y * c + x * s, d + z]
 }
 
-// With a passenger the shoulder straps run up to the shared snap.
-function tandemHarness(m: LiveMesh, local: (p: Point) => Point, pilot: BoardingPose, eye: Point, fit: number) {
+// The two heads rest on opposite shoulders. The webbing meets at the
+// other two shoulders, then rises clear of both helmets to one snap.
+function tandemHarness(
+  m: LiveMesh, local: (p: Point) => Point, pilot: BoardingPose, eye: Point,
+  ring: (side: number) => Point, fit: number, tension: number,
+) {
   if (!fit) return
   const hips = pilot.hips ?? .92
   const hipX = pilot.hipX ?? 0, y = pilot.shift ?? 0
   for (const side of [-1, 1]) {
     const hip = local([hipX + .05, y + side * .18, hips + .084])
     const back = local([hipX - .14, y + side * .16, hips - .033])
-    const shoulder = local([hipX + .144, y + side * .173, hips + .411])
+    const shoulder = local([hipX + .105, y + side * .222, hips + .352])
     m.tube(hip, back, .039 * fit, pad, 6)
     m.tube(hip, shoulder, .034 * fit, web, 5)
-    const end = shoulder.map((v, k) => mix(v, eye[k], fit)) as Point
-    m.tube(shoulder, end, .019 * fit, web, 5)
+    const tab = ring(side)
+    const strap = shoulder.map((v, k) => mix(v, tab[k], fit)) as Point
+    m.tube(shoulder, strap, .029 * fit, web, 5)
+    m.tube(strap, [strap[0], strap[1], strap[2] + .042 * fit], .036 * fit, buckle, 6)
+    if (tension > 0) {
+      const end = tab.map((v, k) => mix(v, eye[k], tension)) as Point
+      m.tube(tab, end, .023 * fit, tape, 6)
+    }
   }
 }
 
@@ -190,14 +201,14 @@ function waistBelt(m: LiveMesh, local: (p: Point) => Point, pose: BoardingPose, 
   }
 }
 
-export function drawPilotHarness(m: LiveMesh, f: Flight, pose: BoardingPose, position?: Point, yaw = f.pilot.yaw) {
+export function drawPilotHarness(m: LiveMesh, f: Flight, pose: BoardingPose, crossing?: (p: Point) => Point) {
   const p = f.pilot, t = p.travel
   const line = p.rappel ?? f.mine.hoist
   if (!line || f.carry?.winch || line.docked === 'glove') return
-  const local = frame(position ?? [p.x, p.y, p.z], yaw)
+  const local = crossing ?? frame([p.x, p.y, p.z], p.yaw)
   const path = line.guides?.path
   let fit: number
-  if (position) {
+  if (crossing) {
     // Follow the moving hips all the way onto the skid, then unfasten.
     fit = line.docked ? 1 - p.clock / .45 : (p.mode === 'entering' ? crossingTime - p.clock : p.clock) - 1.46
   } else if (t.mode === 'rappel') {
@@ -230,13 +241,22 @@ export function drawPilotHarness(m: LiveMesh, f: Flight, pose: BoardingPose, pos
 // Everything below that fitting moves with the two bodies.
 export function drawRescueCollar(m: LiveMesh, f: Flight, h: RescueWinch, pilot: BoardingPose, patient: Patient) {
   const fit = collarFit(h)
-  const support = h.phase === 'board' ? 1 - ease((h.time - loadDelay - 1.36) / .56) : ease((fitTime(h) - 1.33) / .32)
+  const support = h.phase === 'board' ? 1 - ease((h.time - loadDelay - 1.48) / .42) : ease((fitTime(h) - 1.15) / .43)
+  const tension = h.phase === 'board' ? 1 - ease((h.time - loadDelay - 1.25) / .27) : ease((fitTime(h) - 1.72) / .24)
   if (!fit && !support) return
   const p = f.pilot
   const transform = m.transform, material = m.material
   const local = frame([p.x, p.y, p.z], p.yaw)
   const body = frame(patient.position, patient.yaw)
   const eye = local(liftEye(h))
+  // When the pilot plants a boot, slide the junctions back to either
+  // shoulder before turning the patient into the doorway.
+  const part = h.phase === 'board' ? ease((h.time - .36) / .36) : 0
+  const ring = (side: number) => local([
+    mix(.2 + side * .26, (pilot.hipX ?? 0) + .115 + side * .105, part),
+    mix(-.035 + side * .317, (pilot.shift ?? 0) + side * .43, part) + side * .056 * Math.sin(part * Math.PI),
+    mix(1.398, (pilot.hips ?? .92) + .504, part),
+  ])
   m.material = 26
   m.transform = v => v
   if (fit > 0) {
@@ -267,13 +287,14 @@ export function drawRescueCollar(m: LiveMesh, f: Flight, h: RescueWinch, pilot: 
     if (join > 0) {
       for (const i of [0, 20]) {
         const start = rings[i][2]
-        const end = start.map((v, k) => mix(v, eye[k], join)) as Point
+        const tab = ring(i ? -1 : 1)
+        const end = start.map((v, k) => mix(v, tab[k], join)) as Point
         m.tube(start, end, .023 * size, tape, 5)
         m.tube(start, rings[i][0], .036 * size, buckle, 6)
       }
     }
   }
-  tandemHarness(m, local, pilot, eye, support)
+  tandemHarness(m, local, pilot, eye, ring, support, tension)
   m.transform = transform
   m.material = material
 }

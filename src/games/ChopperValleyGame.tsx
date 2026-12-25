@@ -357,7 +357,7 @@ export default function ChopperValleyGame({
       fromPause = mode === 'Paused'
       if (next === 'Controls') {
         const travel = f.pilot.travel
-        setClimbing(!!travel.parachute || !['ground', 'air', 'vault', 'swim'].includes(travel.mode))
+        setClimbing(!['ground', 'air', 'vault', 'swim'].includes(travel.mode))
       }
       if (next === 'Flying') setPauseAction(undefined)
       if (next === 'Paused' || next === 'Save conflict' || next === 'New game') setPauseDay(practice ? undefined : session?.flight.day.morning.number)
@@ -872,11 +872,9 @@ export default function ChopperValleyGame({
           const outside = f.pilot.mode !== 'seated'
           const milling = !!millFor(f)?.operating
           const looking = (!!input.look || keys.has('KeyB')) && f.pilot.mode === 'walking' &&
-            f.pilot.travel.mode === 'ground' && !milling && !f.mine.lifting && !f.kit.transfer && !f.hose.transfer
+            f.pilot.travel.mode === 'ground' && !milling && !f.kit.transfer && !f.hose.transfer
           const inspecting = looking || !!orbit.eye
-          const walk = outside ? onFoot(keys, milling || f.mine.lifting ? 0 : inspecting ? orbit.rotation : orbit, pad, f.pilot.travel.mode) : undefined
-          // Use the left stick for the crank without steering the camera or walking.
-          if (f.mine.lifting && walk) walk.x = walk.y = 0
+          const walk = outside ? onFoot(keys, milling ? 0 : inspecting ? orbit.rotation : orbit, pad, f.pilot.travel.mode) : undefined
           if (milling && walk) {
             // Use full key travel and a linear stick, independent of
             // walking pace, camera bearing and the run modifier.
@@ -1248,7 +1246,7 @@ export default function ChopperValleyGame({
       hud.dataset.cutoff = f.engine.cutoffTime.toFixed(2)
       hud.dataset.pilot = f.pilot.mode
       const motion = f.pilot.travel.mode
-      const descent = f.pilot.travel.parachute ? 'Parachute' : motion === 'rappel' ? 'On line' : ''
+      const descent = motion === 'rappel' ? 'On line' : ''
       if (hud.dataset.descent !== descent) {
         hud.dataset.descent = descent
         setDescent(descent)
@@ -1257,10 +1255,6 @@ export default function ChopperValleyGame({
       hud.dataset.pilotZ = f.pilot.z.toFixed(2)
       hud.dataset.pilotX = f.pilot.x.toFixed(2)
       hud.dataset.pilotY = f.pilot.y.toFixed(2)
-      if (f.mine.inside) {
-        const height = f.mine.raised.toFixed(3)
-        if (hud.dataset.gate !== height) hud.dataset.gate = height
-      } else if (hud.dataset.gate) delete hud.dataset.gate
       const hintState = next ? 'active' : ''
       if (hud.dataset.hint !== hintState) hud.dataset.hint = hintState
       hud.dataset.flight = f.stopped ? 'stopped' : incident ? 'crashing' : f.grounded ? 'landed' : 'flying'

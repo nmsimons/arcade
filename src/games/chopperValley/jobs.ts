@@ -627,8 +627,8 @@ export function jobHint(f: WorkingFlight, job: Booking, pad = false): string {
       if (!f.mine.inside) return 'Carry ' + name + ' to the pilot line'
       if (hoist.label === 'Hoist') return 'Bring ' + name + ' under the chimney to clip in'
       if (hoist.label === 'Shallows') return 'Wade through the shallows with ' + name
-      return f.pilot.x > 1370 ? 'Carry ' + name + ' back through the gate' :
-        'Follow the water uphill to the chimney'
+      if (hoist.label === 'Rails' || hoist.label === 'Rock slope') return 'Follow the rails back to the slope with ' + name
+      return 'Follow the water uphill to the chimney'
     }
     if (f.mine.inside) return distance(f.pilot, hookSpot) < 3 ?
       'Set ' + name + ' down · Climb out and hover above the chimney' :

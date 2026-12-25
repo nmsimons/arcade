@@ -6,11 +6,10 @@ import { falling, untilLanding, fallDistance, maxFall } from './fall.ts'
 import { descend, fromRim, fromSlope, type Descent, type Lifeline } from './abseil.ts'
 import { atHolds } from './gym.ts'
 import { scaleFace, trunk, facade, type Ascent } from './ascent.ts'
-import { ropeArc, swingArc, type RopeArc } from './ropeArc.ts'
+import { ropeArc, wallArc, type RopeArc } from './ropeArc.ts'
 import { braceFeet, wallWalk, type WallWalk } from './ropeSupport.ts'
 import { intercept, type Anchor, type Cord } from './cord.ts'
 import { inReach, swing, type Swing } from './swing.ts'
-import { canopyPose, inflation } from './parachute.ts'
 import { pushOff, type Release } from './ledgeRelease.ts'
 import { scramble, type Scramble } from './scramble.ts'
 import { swimBlocked, swimDepth, standDepth, dockReach, paddle, waterline, type Ripple } from './swim.ts'
@@ -115,9 +114,6 @@ export const traversal = () => ({
   dropping: false,
   freeFall: false,
   releaseClimb: null as 'up' | 'down' | null,
-  parachute: false,
-  releasedCanopy: null as ReturnType<typeof canopyPose> | null,
-  canopyView: 0,
   buffer: 0,
   lift: 0,
   jumpCut: 0,
@@ -203,7 +199,7 @@ export function surface(
 ) {
   if (f.mine.inside) {
     const z = mineHeight(x, y)
-    if (z === undefined || !mineClear(f, x, y, holdingPatient(f) ? carryRadius : pilotRadius) ||
+    if (z === undefined || !mineClear(x, y, holdingPatient(f) ? carryRadius : pilotRadius) ||
         staffAt(f, x, y, z, .53, ignore)) return
     return z
   }
@@ -276,7 +272,7 @@ export function footing(f: Flight, x: number, y: number, fromZ: number, ignore?:
 }
 
 function barrier(f: Flight, x: number, y: number, margin: number, sweep: true | 'body' = true) {
-  if (f.mine.inside) return mineClear(f, x, y, margin) ? 0 : 32
+  if (f.mine.inside) return mineClear(x, y, margin) ? 0 : 32
   const top = f.region ? (f.region.walkingBarrier ?? f.region.obstruction)(x, y, margin) : deckHeight(x, y, margin, sweep, f.parking)
   // The generator's lifting bridle leaves no clear deck. Retain the same
   // exclusion as surface() when approaching its cover from above.
@@ -519,7 +515,6 @@ export function nearLine(p: Approach, rooms?: Flight['rooms']) {
 
 function moveTo(p: Pilot, mode: Motion) {
   const t = p.travel
-  if (t.parachute) t.releasedCanopy = canopyPose(p)
   t.letGo = null
   t.dismount = null
   t.wallGrace = 0
@@ -588,7 +583,6 @@ function moveTo(p: Pilot, mode: Motion) {
     if (t.transfer) t.transfer.duration = t.fromAir ? 0.234 : 0.26
   }
   t.mode = mode
-  t.parachute = false
   t.time = 0
   t.start = { x: p.x, y: p.y, z: p.z }
   t.facing = p.yaw
@@ -1572,7 +1566,7 @@ function climb(f: Flight, m: FootInput, dt: number, use = false) {
     const length = l.top + 0.19 - base - 1.58
     const nearTop = ease((base - limit + 0.52) / 0.52) * ease(up / 0.4)
     const brace = ease(t.support?.weight ?? 0)
-    swingArc(ride, length, across, use ? 1 : (m.push ?? 0), true, brace, dt, nearTop)
+    wallArc(ride, length, across, use ? 1 : (m.push ?? 0), brace, dt, nearTop)
     t.swingSpeed = ride.across
     t.swing = (ride.lateral * (l.top + 0.03)) / (length - ride.rise)
     t.lineSlope = t.catchDepth - ride.away / (length - ride.rise)
@@ -2055,7 +2049,6 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
     (!f.region || f.training) &&
     !t.lock &&
     !m.drop &&
-    !t.parachute &&
     (t.mode === 'air' || t.mode === 'wall') &&
     t.time > 0.102
   ) {
@@ -2068,7 +2061,7 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
     )
       return true
   }
-  if (!t.lock && !m.drop && !f.rooms?.cut && !t.parachute && (use || (t.held && len > 0.134))) {
+  if (!t.lock && !m.drop && !f.rooms?.cut && (use || (t.held && len > 0.134))) {
     if ((t.mode === 'air' && (use || t.time >= 0.09)) || (t.mode === 'ground' && (use || !t.buffer))) {
       const tree = trunk(f, dx, dy, use)
       if (tree) {
@@ -2209,18 +2202,12 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
   // the actual continuous drop, independent of gravity or wall drag.
   t.apex = Math.max(t.apex ?? t.launchZ, p.z)
   const shaft = !f.region && inChimney(p)
-  const open = inflation(p)
-  const ballistic = t.freeFall && !t.parachute
+  const ballistic = t.freeFall
   let fall = 0
   if (ballistic) fall = falling(p, dt)
   else {
     const gravity = t.vz <= 0 ? 24 : !t.lift ? t.jumpCut || 32 : t.time < t.lift ? 18 : 22
-    t.vz -= dt * gravity * (1 - open)
-  }
-  if (open) {
-    // Pull both toggles for the last couple of metres before touchdown.
-    const sink = 1.96 + 1.64 * ease((t.airGap - 0.22) / 1.65)
-    t.vz += (-sink - t.vz) * open * (1 - Math.exp(-dt * 9))
+    t.vz -= dt * gravity
   }
   // Keep the push for a beat, then progressively hand steering back.
   // Turning in the air follows the new arc, including a neutral kick.
@@ -2235,7 +2222,7 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
     // more control for reaching back to the lip.
     control = t.kickTurn ? 2.2 : Math.min(1.6, 0.014 * (p.speed * p.speed + t.vz * t.vz))
   }
-  const air = dt * mix(control, 5.2, open)
+  const air = dt * control
   if (len > 0.01) {
     const scale = (runSpeed * hillPace(p, dx, dy, true)) / Math.max(1, len)
     const ax = m.x * scale - p.vx,
@@ -2266,9 +2253,9 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
     // The stick bends the trajectory immediately. Let the body wind
     // into the turn and come to rest facing the next plant.
     const delta = len > 0.1 ? wrap(Math.atan2(dy, dx) - p.yaw) : 0
-    const limit = mix(6 + 3.9 * ease(Math.abs(delta) / 1.7), 2.75, open)
-    const target = clamp(delta / mix(0.048, 0.19, open), -limit, limit)
-    const turn = dt * mix(119, 9.6, open)
+    const limit = 6 + 3.9 * ease(Math.abs(delta) / 1.7)
+    const target = clamp(delta / 0.048, -limit, limit)
+    const turn = dt * 119
     t.spin += clamp(target - t.spin, -turn, turn)
     p.yaw += t.spin * dt
   }
@@ -2449,7 +2436,7 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
   }
   const contact = water ? level : floor
   if (next <= contact && t.vz <= 0) {
-    const fatal = !t.parachute && t.apex > contact + maxFall
+    const fatal = t.apex > contact + maxFall
     if (shaft) crossChimney(f, true)
     if (water) {
       beginSwim(f)

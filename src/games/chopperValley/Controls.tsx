@@ -101,10 +101,10 @@ export function Controls({
         ['Let go', 'Q', 'B / ○'],
         ['Clip into pilot line', 'E', door],
         ['Hoist or rappel', 'W / S', 'Left stick ↕'],
-        ['Steer parachute', 'WASD', 'Left stick'],
+        ['Swing on the pilot line', 'Tap WASD', 'Tilt lightly or flick'],
       )
       if (working) rows.push(['Fit rescue collar', 'E', action])
-      tip = 'The helicopter line reaches 50 m. Push up to hoist, pull down to rappel and release to brake. '
+      tip = 'The helicopter line reaches 50 m. Hold up to hoist or down to rappel. Centre the stick to brake. '
       if (working) tip += 'In auto-hover, bring anyone you can carry to the line. Fit the collar and ride up together. '
       tip += 'Walk into either end of a ladder and keep moving. Unprotected falls over 10 m end the flight.'
       break

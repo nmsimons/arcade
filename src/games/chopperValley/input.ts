@@ -135,8 +135,9 @@ export function onFoot(
     jump: keys.has('Space'),
     push: onLine ? triggerPressure(pad?.buttons[7]?.value) || Number(!!pad?.buttons[7]?.pressed) : 0,
     drop: keys.has('KeyQ') || !!pad?.buttons[1]?.pressed,
-    across: Math.max(-1, Math.min(1, x + a * axis)),
-    climb: Math.max(-1, Math.min(1, -y - b * axis)),
+    across: clamp(x + a * axis, -1, 1),
+    climb: clamp(-y - b * axis, -1, 1),
+    ropeBearing: mode === 'rappel' ? rotation : undefined,
     orbit: clamp(curve(pad?.axes[2] || 0) + pan * x, -1, 1),
     tilt: clamp(curve(pad?.axes[3] || 0) + pan * y, -1, 1),
   }

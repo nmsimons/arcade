@@ -6,14 +6,13 @@ import { minePassage, reflectivePaint } from './finishes.ts'
 import { chimneyEdges, chimneyShoulder } from './chimney.ts'
 import { pitch } from './gym.ts'
 import { cascade, crag } from './mineWater.ts'
-import { brokenWheel, chimney, chimneyRim, inHollow, limestone, crankAngle, gateX, mineBounds, mineHeight, mineLadder, mineSign, wheel, wheelPoint } from './mine.ts'
+import { chimney, chimneyRim, inHollow, limestone, mineBounds, mineHeight, mineLadder, mineSign, railLamps } from './mine.ts'
 
 const oak = 0x976343, tie = 0x75513f, end = 0xc5935c, iron = 0x434955
 const gold = 0xffb338, enamel = 0x22605c
 // East, south, west, north. Use the surveyed face, independent of
 // facet normals, for the wall and everything fastened to it.
 const wallFace = 13, northWall = wallFace + 3
-const identity = (p: Point) => p
 
 function arch(m: Mesh, x: number, y: number, z: number, half: number) {
   const kind = m.material
@@ -601,100 +600,20 @@ function workings(m: Mesh) {
   rails(m, 1369, 1386, 27, 9, false)
   m.material = 3
   for (const [y, z] of [[11, 13], [27, 9]]) {
-    for (const x of y === 11 ? [1361, 1371, 1379] : [1371, 1381]) {
-      arch(m, x, y, z, 2.72)
-      if (x === 1371 && y === 27 || x === 1361) {
-        m.material = wallFace + 1
-        m.box(x - .068, y + 2.06, z + 3.46, .136, .69, .09, iron)
-        lantern(m, x, y + 2.14, z + 2.89)
-        m.material = 3
-      }
-    }
+    for (const x of y === 11 ? [1361, 1371, 1379] : [1371, 1381]) arch(m, x, y, z, 2.72)
     m.material = northWall
     services(m, y, z)
     m.material = 3
   }
+  // The hanger and lantern belong to the crossbeam in a cutaway.
+  m.material = 17
+  for (const [x, y, z] of railLamps) {
+    m.box(x - .08, y - .08, z + .56, .16, .16, .12, iron)
+    lantern(m, x, y, z)
+  }
+  m.material = 3
   siding(m)
   shaft(m)
-  m.material = 3
-  arch(m, gateX, 27, 9, 2.74)
-  // Guide channels continue above the lintel. The cables wrap round
-  // the overhead drum and lift the gate by its two bottom corners.
-  for (const end of [24.38, 29.62]) {
-    m.box(gateX - .146, end - .072, 9, .292, .144, 4.35, 0x413b3b)
-    m.tube([gateX + .085, end - .15, 12.59], [gateX + .085, end + .15, 12.59], .273, iron, 12)
-    for (const side of [-1, 1]) {
-      const u = end + side * .14
-      m.tube([gateX + .085, u - .028, 12.59], [gateX + .085, u + .028, 12.59], .309, 0xba7044, 12)
-    }
-    for (const z of [9.33, 10.41, 11.51, 12.28])
-      m.box(gateX - .204, end - .17, z, .41, .34, .098, iron)
-  }
-  m.tube([gateX + .085, 24.12, 12.59], [gateX + .085, 29.82, 12.59], .098, iron, 8)
-  gateDrive(m, false)
-  gateDrive(m, true)
-}
-
-// Both stations ran off the same drum. Only the west side still has
-// a complete drive. Its moving wheel is drawn with the gate below.
-function gateDrive(m: Mesh, broken: boolean) {
-  const { x, y } = wheel
-  const place = m.transform
-  if (broken) m.transform = ([a, b, h]) => place([brokenWheel.x - (a - x), b, h])
-  // Lift each overhead assembly independently of its control box.
-  const drive = broken ? 21 : 20
-  m.material = drive
-  m.box(x - .09, 24, 12.1, .18, 1.13, .16, tie)
-  lantern(m, x, y, 11.6)
-  m.material = northWall
-  m.box(x - .26, 24.06, 9, .52, .71, 1.66, iron)
-  m.tube([x - .24, 24.67, 10.19], [x + .23, 24.96, 10.19], .13, 0xaa8a50)
-  m.tube([x - .27, 24.59, 10.19], [x + .07, 24.83, 10.19], .29, 0x623b28, 10)
-  m.box(x - .34, 24.03, 9, .71, .82, .19, 0x604335)
-  m.material = drive
-  for (const side of [-1, 1]) {
-    const a = x + .16 * side
-    if (broken) {
-      const elbow: Point = [a, 24.61, 12.05]
-      const tip: Point = [a + .25 * side, 24.78, 11.44 + .31 * side]
-      m.tube([a, 24.46, 12.61], elbow, .038, 0x322e30, 5)
-      m.tube(elbow, tip, .037, 0x462d23, 5)
-      for (const wire of [-1, 0, 1])
-        m.tube(tip, [tip[0] + .092 * wire, tip[1] + .045, tip[2] - (wire ? .14 : .21)], .014, 0xc68b57, 4)
-    } else m.tube([a, 24.46, 10.21], [a, 24.46, 12.61], .038, 0x322e30, 5)
-    m.tube([gateX + .08, 24.46, 12.59 + .16 * side], [x, 24.46, 12.59 + .16 * side], .038, 0x322e30, 5)
-    m.box(x - .29, 24.573, 9.43 + .18 * side, .582, .23, .067, 0x737175)
-  }
-  m.tube([x, 24.06, 12.59], [x, 24.57, 12.59], .22, 0x663f32, 10)
-  m.tube([x, 24.55, 12.59], [x, 24.62, 12.59], .14, iron, 8)
-  if (broken) wreckedWheel(m)
-  m.transform = place
-}
-
-function wreckedWheel(m: Mesh) {
-  m.material = northWall
-  const rust = 0x98462c, red = 0xbd3320, brass = 0xcb843b
-  const hub = wheelPoint(0, 0)
-  m.tube(wheelPoint(0, 0, -.26), wheelPoint(0, 0, .08), .113, rust, 8)
-  m.tube(wheelPoint(0, 0, .08), wheelPoint(0, 0, .11), .062, iron, 6)
-  // A bent crescent is still hanging by two spokes. Leave bright
-  // fracture faces where the other spokes sheared through.
-  const rim = (i: number) => wheelPoint(i * Math.PI / 8, .5, Math.max(0, i - 11) * .055)
-  for (let i = 6; i < 15; i++) m.tube(rim(i), rim(i + 1), .076, i === 6 || i === 14 ? rust : red, 6)
-  for (const i of [8, 12]) m.tube(hub, rim(i), .042, brass, 5)
-  for (const a of [0, Math.PI / 2]) {
-    m.tube(hub, wheelPoint(a, .205, -.034), .043, rust, 5)
-    m.tube(wheelPoint(a, .205, -.034), wheelPoint(a, .236, -.029), .042, 0xffcc7c, 5)
-  }
-  // The missing rim and grip lie in the dust by the pedestal.
-  const fallen = (i: number): Point => {
-    const a = i * Math.PI / 8
-    return [wheel.x + .31 + Math.cos(a) * .48, wheel.y - .11 + Math.sin(a) * .49, 9.082]
-  }
-  for (let i = 0; i < 6; i++) m.tube(fallen(i), fallen(i + 1), .075, i % 3 ? red : rust, 6)
-  const pin = fallen(2)
-  m.tube(pin, [pin[0], pin[1], 9.31], .056, iron, 6)
-  m.tube([pin[0], pin[1], 9.17], [pin[0], pin[1], 9.33], .077, end, 6)
 }
 
 function crystals(m: Mesh, x: number, y: number, z: number, size: number) {
@@ -747,7 +666,7 @@ function hollowRocks(m: Mesh) {
   // is tucked out of view unless you walk behind the rock.
   for (const [x, y, r] of [[1357.77, 20.33, .53], [1351.37, 19.91, 1.44], [1354.48, 23.62, .71],
     [1364.73, 18.66, .76], [1364.59, 22.73, .39]]) crystals(m, x, y, limestone(x, y), r)
-  // The timbers peter out on broken ground at both ends of the gate.
+  // The rails peter out on broken ground at both ends of the tunnel.
   for (const [x, dir] of [[1369, -1], [1386, 1]]) {
     m.material = 2
     for (const side of [-1, 1]) {
@@ -825,37 +744,4 @@ export function mineModel(m: Mesh) {
   hollowRocks(m)
   grotto(m)
   return new Float32Array(m.data)
-}
-
-export function oreGate(m: Mesh, raised: number) {
-  m.material = 3
-  const z = 9 + 3.4 * raised
-  for (let i = 0; i <= 16; i++) m.box(gateX - .05, 24.31 + i * .33, z, .1, .065, 3.42, iron)
-  for (const h of [.22, 1.57, 3.13]) m.box(gateX - .09, 24.29, z + h, .18, 5.41, .16, 0xc88242)
-  m.box(gateX - .11, 26.41, z + 1.26, .22, 1.18, .68, 0x9f2e1b)
-  for (const side of [-1, 1]) {
-    m.transform = ([u, v, h]) => [gateX - side * v, 27 + side * u, z + h]
-    lettering(m, 'GATE', 0, -.121, 1.44, .067, 0xffefb3)
-  }
-  m.transform = identity
-  const angle = crankAngle(raised)
-  for (const y of [24.38, 29.62]) {
-    m.tube([gateX + .34, y, z + .15], [gateX + .34, y, 12.59], .039, 0x2e2620, 5)
-    m.box(gateX + .058, y - .086, z + .116, .34, .172, .164, 0xbf8d56)
-    for (let i = 0; i < 8; i++) {
-      const a = angle + i * Math.PI / 4
-      const x = gateX + .085 + .28 * Math.cos(a), h = 12.59 + .28 * Math.sin(a)
-      m.tube([x, y - .132, h], [x, y + .132, h], .024, i % 2 ? 0x806347 : 0xb59670, 4)
-    }
-  }
-  m.material = northWall
-  const tip = (i: number) => wheelPoint(angle + i * Math.PI / 8, .5)
-  for (let i = 0; i < 16; i++) {
-    if (i % 4 === 0) m.tube(wheelPoint(0, 0), tip(i), .037, gold, 5)
-    m.tube(tip(i), tip(i + 1), .076, 0xe02013, 6)
-  }
-  m.tube(wheelPoint(0, 0, -.26), wheelPoint(0, 0, .086), .1, gold, 7)
-  m.tube(wheelPoint(angle, .317), wheelPoint(angle, .317, .24), .061, iron, 6)
-  m.tube(wheelPoint(angle, .317, .11), wheelPoint(angle, .317, .27), .077, end, 6)
-  m.material = 0
 }

@@ -376,23 +376,11 @@ function restoreFlightRecord(day: Day) {
   }
 }
 
-// Older flights have no mine state. The ratchet can hold any height,
-// but an active winding stroke needs a pilot and a valid grip.
+// Saves from before the mine was added can only resume above ground.
 function validMine({ mine, pilot }: ReturnType<typeof snapshot>) {
   if (mine === undefined) return !belowRidge(pilot)
-  if (!mine || typeof mine.inside !== 'boolean' || typeof mine.lifting !== 'boolean' ||
-      !Number.isFinite(mine.raised) || mine.raised < 0 || mine.raised > 1 ||
-      !Number.isFinite(mine.approach) || mine.approach < 0 || mine.approach > 3.5) return false
-  if (mine.inside !== belowRidge(pilot) ||
-      (mine.inside && (pilot.mode !== 'walking' || mineHeight(pilot.x, pilot.y) === undefined))) return false
-
-  const c = mine.crank
-  if (!mine.lifting) return !c && mine.approach === 0
-  return mine.inside && !!c && typeof c.releasing === 'boolean' && (mine.raised < 1 || c.releasing) &&
-    Number.isFinite(c.reach) && c.reach >= 0 && c.reach <= 1 &&
-    Number.isFinite(c.target) && c.target >= mine.raised && c.target <= 1 &&
-    Number.isFinite(c.sweep) && Number.isFinite(c.peak) && c.peak >= 0 &&
-    (c.last === undefined || Number.isFinite(c.last))
+  return !!mine && typeof mine.inside === 'boolean' && mine.inside === belowRidge(pilot) &&
+    (!mine.inside || (pilot.mode === 'walking' && mineHeight(pilot.x, pilot.y) !== undefined))
 }
 
 function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper'] }) {

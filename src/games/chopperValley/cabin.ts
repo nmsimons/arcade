@@ -1,15 +1,13 @@
-import { crankAngle, wheelPoint } from './mine.ts'
 import { greetPose } from './greeting.ts'
-import { drawParachute } from './parachute.ts'
 import { platform } from './linePlatform.ts'
 import { drawHose } from './hoseModel.ts'
 import { aircraftFittings } from './aircraftFittings.ts'
-import { flightSeat, utilityShip } from './aircraft.ts'
+import { basis, flightSeat, utilityShip } from './aircraft.ts'
 import { atDoor, capturePose } from './poseTransfer.ts'
 import { wake } from './swim.ts'
 import { streamSurface } from './mineWater.ts'
 import { fitCollar, drawPilotHarness, drawRescueCollar, suspendedPose } from './rescueWinchModel.ts'
-import { drawRappel, drawShaftLine, hanging, ontoLine, skidOffset, takeWeight } from './rappel.ts'
+import { drawRappel, hanging, ontoLine, skidOffset, takeWeight } from './rappel.ts'
 import { pilotPose } from './footwork.ts'
 import { millFor, operatorSpot } from './millStation.ts'
 import { craneDesk, leverTip, operator } from './lumber.ts'
@@ -17,7 +15,7 @@ import { carryPose, passengerSeat } from './carryPose.ts'
 import type { Passenger } from './passenger.ts'
 import { bagModel, drawBag, handlingBag, tendCargoPose } from './medicalBag.ts'
 import { sliderOpen } from './supplies.ts'
-import { benchPitch, bootTimes, frontDoor, rearOpening, rearSeat, slider } from './boarding.ts'
+import { benchPitch, bootTimes, frontDoor, rearOpening, rearSeat, slider, tread } from './boarding.ts'
 import { climbingLine, traveller, type BoardingPose } from './crew.ts'
 import { drawDoors, handleGrip, hingeGrip, slideOffset, slideTravel, takeGlass, type Leaf } from './doors.ts'
 import type { Flight, Point } from './flight.ts'
@@ -32,6 +30,7 @@ import { ballPose } from './ballPose.ts'
 import { dogOnSeat } from './dogs.ts'
 import { dogDoorPose, makeRoom, riding } from './dogRide.ts'
 
+const cabinOrigin = { x: 0, y: 0, z: 0, focus: 0 }
 const ivory = 0xfff0c9,
   rubber = 0x1a2529,
   alloy = 0xa4aca8
@@ -376,8 +375,10 @@ export function cockpitPose(
   entering: boolean,
   rear = false,
   groundZ = 0,
-  stance?: BoardingPose,
+  landing?: BoardingPose | 'line',
 ) {
+  const onLine = landing === 'line'
+  const stance = onLine ? undefined : landing
   const ramp = (start: number, end: number) => ease((t - start) / (end - start))
   const pivot = ramp(0.16, 0.88)
   const stand = rear ? ramp(.665, 1.374) : ramp(0.93, 1.62)
@@ -393,9 +394,13 @@ export function cockpitPose(
   const knees = steppingIn
     ? 0.354 * ramp(0.28, 0.59) * (1 - ramp(0.67, 0.895)) - 0.34 * ramp(0.76, 0.963) * (1 - ramp(1.345, 1.62))
     : (entering ? 0.46 : 0.18) * ramp(0.21, 0.67) * (1 - ramp(1.04, 1.52))
-  const x = rear ? seatX : seatX + (0.364 - seatX) * pivot - 0.83 * ramp(0.98, 2.12) - 0.164 * settle
+  // Step out past the jamb before moving aft to take the line. Keep
+  // the planted feet and bracing hand in the same aircraft frame.
+  const back = onLine ? ramp(1.32, 2.18) : ramp(0.98, 2.12)
+  const x = rear ? seatX : seatX + (0.364 - seatX) * pivot - 0.83 * back - 0.164 * settle
   const offset = rear ? (benchPitch - flightSeat.side) * (1 - pivot) : 0
-  const y = flightSeat.side + offset + 0.25 * pivot + 0.44 * stand + 0.322 * clear + 0.173 * overStep
+  const y = flightSeat.side + offset + 0.25 * pivot + 0.44 * stand + 0.322 * clear + 0.173 * overStep +
+    (onLine ? skidOffset * ramp(.96, 1.86) : 0)
   const yaw = ((side * Math.PI) / 2) * (entering ? -ramp(0.69, 1.97) : pivot)
   const c = Math.cos(yaw),
     s = Math.sin(yaw)
@@ -449,12 +454,12 @@ export function cockpitPose(
       const edge = steppingIn && d === side ? ramp(0.28, 0.615) * (1 - ramp(0.93, 1.327)) : 0
       const z =
         (rear ? 0.888 : 0.929 + (pedals.floor - 0.929) * extended) * (1 - lower) +
-        0.462 * lower +
-        (groundZ + (sole?.clearance ?? 0) - 0.462) * down +
+        tread.height * lower +
+        (groundZ + (sole?.clearance ?? 0) - tread.height) * down +
         0.045 * Math.sin(Math.PI * shuffle) +
         (rear ? 0 : (tuck ? 0.086 : 0.108) * Math.sin(Math.PI * across)) +
         0.105 * (Math.sin(Math.PI * on) + Math.sin(Math.PI * down))
-      const step = rear ? doorX + (outside ? -0.134 : 0.134) : tuck ? -0.054 : outside ? 0.104 : 0.347
+      const step = rear ? doorX + (outside ? -0.134 : 0.134) : tuck ? tread.lead : outside ? 0.104 : tread.trail
       const ground = doorX - (sole?.y ?? 0.132 * d) * side * facing
       const land = ground + (!rear && outside ? 0.072 * (1 - shuffle) : 0)
       const pedal = rear ? seatX + 0.493 : 0.878 + (pedals.x - 0.878) * extended
@@ -462,7 +467,7 @@ export function cockpitPose(
       const boot = local(
         pedal + (step - pedal) * on + (land - step) * down + 0.162 * edge,
         ((rear ? benchPitch : flightSeat.side) + spread * d * side) * (1 - across) +
-          1.166 * across + (rear ? .046 * (across - down) : 0) + (0.386 + facing * (sole?.x ?? 0)) * down + 0.366 * edge,
+          tread.across * across + (rear ? .046 * (across - down) : 0) + (0.386 + facing * (sole?.x ?? 0)) * down + 0.366 * edge,
         z + 0.091 * edge,
       )
       const rotation = ((side * Math.PI) / 2) * (entering ? -down : on)
@@ -729,8 +734,7 @@ function seated(
       pose.grip = undefined
       pose.hand = (d) => [0.351, 0.136 * d, 1.23]
     }
-    const origin = { x: 0, y: 0, z: 0, focus: 0 }
-    traveller(seat, { ...origin, pilot: origin, time: 0, crash: null }, [x, side ? y : 0, -1.45], yaw, id, pose, person)
+    traveller(seat, { ...cabinOrigin, pilot: cabinOrigin, time: 0, crash: null }, [x, side ? y : 0, -1.45], yaw, id, pose, person)
     cabin.seats.set(key, seat)
   }
   m.stamp(seat)
@@ -761,19 +765,6 @@ function waking(f: Flight): BoardingPose {
   }
 }
 
-function windGate(f: Flight, pose: BoardingPose) {
-  const reach = ease(f.mine.crank!.reach)
-  const angle = crankAngle(f.mine.raised)
-  const [x, y, z] = wheelPoint(angle, .317, .18)
-  const p = f.pilot, c = Math.cos(p.yaw), s = Math.sin(p.yaw)
-  pose.hand = () => [(x - p.x) * c + (y - p.y) * s, (y - p.y) * c - (x - p.x) * s, z - p.z]
-  pose.gripWeight = side => side === 1 ? reach : 0
-  pose.grip = side => side === 1 ? { axis: [1, 0, 0], amount: reach } : undefined
-  pose.twist = -.37 * reach
-  pose.duck += (.18 - .15 * Math.sin(angle)) * reach
-  pose.look = -.35 * reach
-}
-
 export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, scene: 'room' | 'offscreen' | 'full' = 'full') {
   const roomsOnly = scene === 'room'
   const p = f.pilot
@@ -784,7 +775,6 @@ export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, sc
   const open = crossing ? frontDoor(time) : 0
   const roped = p.travel.mode === 'rappel' && !crossing
   const winch = f.carry?.winch
-  if (p.travel.parachute || p.travel.releasedCanopy) drawParachute(m, p, f.mine.inside)
   if (!roomsOnly && !f.mine.inside && p.rappel && !roped) drawRappel(m, p, time, crossing)
   const dog=riding(f.pepper,'aircraft')
   const place = m.transform
@@ -802,7 +792,6 @@ export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, sc
     ballPose(f,pose)
     dogDoorPose(f, pose)
     tendDoor(f,pose)
-    if (f.mine.crank?.reach) windGate(f, pose)
     tendCargoPose(f, pose)
     const crane = millFor(f)
     if (crane?.operating && Math.hypot(p.x - operatorSpot.x, p.y - operatorSpot.y) < .1 &&
@@ -827,8 +816,7 @@ export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, sc
       const line=p.travel.line
       climbingLine(m, line,p.travel.swing,p.travel.cords.find(r=>r.line===line))
     }
-    if (f.mine.inside) drawShaftLine(m, f)
-    else if (roped) drawRappel(m, p, time, false)
+    if (roped && !f.mine.inside) drawRappel(m, p, time, false)
     if (roped || p.travel.transfer?.support === 'line') drawPilotHarness(m, f, pose)
     if (f.carry) {
       const patient = carryPose(f, pose, side => cockpitPose(side, 0, false, true).pose)
@@ -842,9 +830,9 @@ export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, sc
     traveller(m, f, [p.x, p.y, p.z], p.yaw, pilotId, pose, undefined, fallen?.frame)
     m.pilotEnd = m.length
     m.aircraftStart = m.length
-    if (roomsOnly) return
-    if (roofBag) drawBag(m, bag, f, pose)
+    if (roofBag && !roomsOnly) drawBag(m, bag, f, pose)
   }
+  if (roomsOnly) return
   if (!pose && (f.kit.place !== 'aboard' || !inside || zoom >= 19)) drawBag(m, bag, f)
   // The pilot, a carried patient, the hose and the bag all have their
   // own positions. Only the parked airframe and its seats can be skipped.
@@ -900,27 +888,41 @@ export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, sc
   if (inside) {
     seated(m, cabin, p.side, false, pilotId)
   } else if (crossing) {
-    const stance = !p.rappel && time > bootTimes.lead.leaveStep ? outdoorPose(p) : undefined
+    const landing = p.rappel ? 'line' : time > bootTimes.lead.leaveStep ? outdoorPose(p) : undefined
     const { x, y, yaw, pose } = cockpitPose(
       p.side,
       time,
       !!p.rappel || p.mode === 'entering',
       false,
       p.z - f.z,
-      stance,
+      landing,
     )
     if (f.pepper?.ride?.kind === 'aircraft') makeRoom(f.pepper.ride, p.clock, pose)
     // A blocked skid can commit the opposite door before the pilot
     // has left the seat. Slide past Pepper as she ducks out of the way.
     const pass = p.mode === 'exiting' && dog?.side === p.side ? 1 - ease(time / 0.82) : 0
-    const across = y - p.side * 1.08 * pass + (p.rappel ? p.side * skidOffset * takeWeight(time) : 0)
+    const across = y - p.side * 1.08 * pass
     const along = x - 0.16 * Math.sin(Math.PI * pass)
-    const transfer = p.rappel && time >= 1.26 ? ontoLine(p, pose, time, x, across, yaw) : pose
-    const position = place([along, across, -1.45])
     m.pilotStart = m.length
-    if (p.rappel) drawPilotHarness(m, f, transfer, position, f.yaw + yaw)
-    m.bodyStart = m.length
-    traveller(m, f, position, f.yaw + yaw, pilotId, transfer)
+    if (p.rappel) {
+      // Ride the bank of the aircraft while planted on the tread. As
+      // the line takes the weight, the pilot and harness hang upright.
+      const bank = 1 - takeWeight(time)
+      const axes = basis(f.yaw, f.pitch * bank, f.roll * bank)
+      const c = Math.cos(yaw), s = Math.sin(yaw)
+      const frame = ([a, b, h]: Point): Point => {
+        const [dx, dy, dz] = axes(along + c * a - s * b, across + s * a + c * b, h - 1.45)
+        return [f.x + dx, f.y + dy, f.z + 1.45 + dz]
+      }
+      const transfer = time >= bootTimes.lead.leaveStep ? ontoLine(p, pose, time, x, across, yaw) : pose
+      drawPilotHarness(m, f, transfer, frame)
+      m.bodyStart = m.length
+      const local = { ...cabinOrigin, pilot: cabinOrigin, time: f.time, crash: null }
+      traveller(m, local, [0, 0, 0], 0, pilotId, transfer, undefined, frame)
+    } else {
+      m.bodyStart = m.length
+      traveller(m, f, place([along, across, -1.45]), f.yaw + yaw, pilotId, pose)
+    }
     m.pilotEnd = m.length
   }
   m.aircraftShell = m.length

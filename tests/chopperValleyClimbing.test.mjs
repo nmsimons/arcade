@@ -1,17 +1,19 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { lines } from '../src/games/chopperValley/access.ts'
+import { bootTimes } from '../src/games/chopperValley/boarding.ts'
 import { worldPoint } from '../src/games/chopperValley/buildings/axes.ts'
 import { sill } from '../src/games/chopperValley/buildings/rooms.ts'
 import { walkAt } from '../src/games/chopperValley/buildings/walking.ts'
 import { riverside } from '../src/games/chopperValley/district.ts'
-import { hoverBlocker, hoverLever, initialFlight, neutral, step } from '../src/games/chopperValley/flight.ts'
+import { basis, hoverBlocker, hoverLever, initialFlight, neutral, step } from '../src/games/chopperValley/flight.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { plant } from '../src/games/chopperValley/gait.ts'
 import { onFoot } from '../src/games/chopperValley/input.ts'
 import { cottageRooms } from '../src/games/chopperValley/lakeBuildings.ts'
 import { rung } from '../src/games/chopperValley/ladder.ts'
-import { LiveMesh } from '../src/games/chopperValley/geometry.ts'
+import { helicopter, LiveMesh } from '../src/games/chopperValley/geometry.ts'
+import { crossingTime } from '../src/games/chopperValley/pilot.ts'
 import { beltEye, hanging, rig } from '../src/games/chopperValley/rappel.ts'
 import { drawPilotHarness } from '../src/games/chopperValley/rescueWinchModel.ts'
 import { footing } from '../src/games/chopperValley/traversal.ts'
@@ -439,6 +441,142 @@ test('one boot supports the pilot all the way from the upper rungs onto the roof
   }
 })
 
+function brakedLine(side, frames) {
+  const f = initialFlight(), p = f.pilot
+  p.side = side
+  Object.assign(f, { z: 16, grounded: false, yaw: -.76, lever: hoverLever(0), steadyTime: 1 })
+  step(f, { ...neutral(), toggleHover: true })
+  tick(f, 0, true)
+  for (let i = 0; i < 205; i++) tick(f)
+  for (let i = 0; i < frames; i++) tick(f, -1)
+  for (let i = 0; i < 30; i++) tick(f)
+  assert.equal(p.travel.mode, 'rappel')
+  return { f, p, line: p.rappel, arc: p.travel.ride }
+}
+
+// Check where each segment passes the underside of the tread and runner.
+// Its two endpoints can both be clear while the rope cuts through the skid.
+function checkSkid(path, side) {
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1], b = path[i]
+    for (const [z, edge] of [[-1.061, 1.26], [-1.447, 1.062]]) {
+      if (a[2] < z) continue
+      const t = b[2] < z ? (a[2] - z) / (a[2] - b[2]) : 1
+      assert.ok(side * (a[1] + t * (b[1] - a[1])) > edge + .015)
+    }
+  }
+}
+
+test('an inward swing rolls over each skid, reverses and swings free without hitting a stop', () => {
+  for (const side of [-1, 1]) {
+    const { f, p, line, arc } = brakedLine(side, 84)
+    const altitude = p.z
+    let under = 0, beyond = 0, contacts = 0
+    for (let i = 0; i < 270; i++) {
+      const speed = arc.speed
+      const walk = onFoot(new Set(i < 128 ? ['KeyD'] : []), -line.yaw, undefined, 'rappel')
+      step(f, { ...neutral(), walk })
+      assert.ok(Math.abs(p.z - arc.rise - altitude) < .001)
+      assert.ok(Math.abs(speed - arc.speed) < .17, 'abrupt change in swing velocity')
+      checkSkid(line.guides.path, side)
+      if (line.guides.path.length > 4) contacts++
+      under = Math.min(under, arc.away)
+      beyond = Math.max(beyond, arc.away)
+    }
+    assert.ok(contacts > 60 && under < -2 && beyond > 1)
+  }
+})
+
+test('shortening a swinging line gathers the arc smoothly all the way to the skid', () => {
+  for (const frames of [35, 84, 150]) {
+    const { f, p, line } = brakedLine(1, frames)
+    let velocity = [0, 0, 0]
+    for (let i = 0; i < 370 && p.mode === 'walking'; i++) {
+      const previous = [p.x, p.y, p.z]
+      const key = i < 91 ? (frames === 35 ? 'KeyA' : 'KeyD') : 'KeyW'
+      step(f, { ...neutral(), walk: onFoot(new Set([key]), -line.yaw, undefined, 'rappel') })
+      if (p.mode !== 'walking') break
+      const next = [p.x, p.y, p.z].map((v, k) => (v - previous[k]) * 60)
+      const change = Math.hypot(...next.map((v, k) => v - velocity[k]))
+      assert.ok(change < .45, 'the winch snapped the pilot back')
+      velocity = next
+    }
+    assert.equal(p.mode, 'entering')
+    assert.ok(Math.hypot(velocity[0], velocity[1]) < .5)
+  }
+})
+
+test('both boots clear the step and the reach stays smooth on the way to the line and back', () => {
+  const mesh = new LiveMesh()
+  for (const side of [-1, 1]) {
+    const f = hover(), p = f.pilot
+    p.side = side
+    tick(f, 0, true)
+    const planted = { exiting: 0, entering: 0 }
+    let previous
+    for (let i = 0; i < 550 && p.mode !== 'seated'; i++) {
+      const time = p.mode === 'entering' ? crossingTime - p.clock : p.clock
+      if (time >= bootTimes.lead.step && f.z - p.z < .85) {
+        const vertices = helicopter(f, 0, undefined, mesh)
+        const body = basis(f.yaw, f.pitch, f.roll)
+        const out = body(0, side, 0), up = body(0, 0, 1)
+        // A smooth wrist path can still flip the elbow or spin the sleeve.
+        // Track the rendered pilot between consecutive 60 Hz crossing frames.
+        const current = vertices.slice(mesh.bodyStart, mesh.pilotEnd)
+        let contact = false
+        for (let j = 0; j < current.length; j += 5) {
+          if (previous && p.mode !== 'walking') {
+            const distance = Math.hypot(
+              current[j] - previous[j], current[j + 1] - previous[j + 1], current[j + 2] - previous[j + 2],
+            )
+            assert.ok(distance < .1, 'pilot snapped between the door and the line')
+          }
+          const x = current[j] - f.x, y = current[j + 1] - f.y, h = current[j + 2] - f.z - 1.45
+          const r = x * out[0] + y * out[1] + h * out[2]
+          if (r < .987 || r > 1.249) continue
+          const z = x * up[0] + y * up[1] + h * up[2]
+          // Allow the sole to bear against the top as the aircraft rocks.
+          assert.ok(z >= -.99 || z <= -1.046, 'boot crossed through the tread')
+          if (Math.abs(z + .988) < .002) contact = true
+        }
+        previous = p.mode === 'walking' ? undefined : current
+        if (contact && p.mode !== 'walking') planted[p.mode]++
+      }
+      tick(f, i < 194 ? 0 : i < 226 ? -1 : i < 265 ? 0 : 1)
+    }
+    assert.equal(p.mode, 'seated')
+    assert.ok(planted.exiting >= 8 && planted.entering >= 8)
+  }
+})
+
+test('a gentle stick lean keeps the brake on and a release carries the tangent into free fall', () => {
+  for (const side of [-1, 1]) {
+    const { f, p, line, arc } = brakedLine(side, 84)
+    const altitude = p.z
+    const angle = -line.yaw - Math.PI / 2
+    const pad = { axes: [0, -.54, 0, 0], buttons: [] }
+    for (let k = 0; k < 53; k++) {
+      step(f, { ...neutral(), walk: onFoot(new Set(), angle, pad, 'rappel') })
+      assert.ok(Math.abs(p.z - arc.rise - altitude) < .001)
+    }
+    assert.ok(arc.away < -.6 && arc.speed < -1)
+    const speed = arc.speed, c = Math.cos(line.yaw), s = Math.sin(line.yaw)
+    step(f, { ...neutral(), walk: onFoot(new Set(['KeyQ']), angle, undefined, 'rappel') })
+    assert.equal(p.travel.mode, 'air')
+    assert.ok(Math.abs((p.vx - f.vx) * c + (p.vy - f.vy) * s + speed) < .02)
+    for (let k = 0; k < 30; k++) {
+      const body = basis(f.yaw, f.pitch, f.roll)
+      const out = body(0, 1, 0), up = body(0, 0, 1)
+      const path = line.tail.p.slice(0, line.tail.n + 1).map(([x, y, z]) => {
+        const dot = axis => (x-f.x)*axis[0] + (y-f.y)*axis[1] + (z-f.z-1.45)*axis[2]
+        return [0, dot(out), dot(up)]
+      })
+      checkSkid(path, side)
+      tick(f)
+    }
+  }
+})
+
 test('braking a rappel swings the boots through while the guide grip and altitude stay fixed', () => {
   for (const side of [-1, 1]) {
     const f = hover(),
@@ -559,7 +697,7 @@ test('auto-hover trims a controlled drift, holds through wind and hands back the
   assert.equal(f.hoverAnchor, null)
 })
 
-test('the rope stops at 50 m, can be hoisted back up or released for a steerable descent', () => {
+test('a release from high on the 50 m line carries the pilot into free fall', () => {
   for (const region of [undefined, airfield]) {
     const f = hover(region)
     f.z += 63
@@ -572,39 +710,39 @@ test('the rope stops at 50 m, can be hoisted back up or released for a steerable
     for (let i = 0; i < 70; i++) tick(f, 1)
     assert.ok(p.z > top - 46)
     step(f, { ...neutral(), toggleHover: true, walk: { x: 0, y: 0, drop: true } })
-    assert.ok(p.travel.parachute && f.autoHover)
-    const x = p.x
+    assert.ok(p.travel.freeFall && f.autoHover)
     for (let i = 0; i < 90; i++) step(f, { ...neutral(), walk: { x: 0.4, y: 0 } })
-    assert.ok(p.x > x + 1 && Math.abs(p.travel.vz + 3.6) < 0.1)
-    for (let i = 0; i < 420; i++) tick(f)
+    assert.ok(p.travel.vz < -9 && !f.fall)
+    for (let i = 0; i < 180 && !f.fall; i++) tick(f)
+    assert.ok(f.fall && !f.crash && f.z === top)
     assert.equal(p.travel.mode, 'ground')
-    assert.ok(!p.travel.parachute && f.z === top)
   }
 })
 
-test('a leap off the line keeps the kick and opens the reserve only above five metres', () => {
-  for (const height of [4, 5, 5.1, 31, 111]) {
+test('a release or jump off the line uses the actual drop from the peak, with a 10 m limit', () => {
+  for (const jump of [false, true]) for (const height of [5.1, 9.9, 10, 10.1, 31, 111]) {
     const f = hover(), p = f.pilot
     f.z = height + 50
     tick(f, 0, true)
     for (let i = 0; i < 880; i++) tick(f, -1)
     assert.equal(p.travel.mode, 'rappel')
     assert.ok(Math.abs(p.z - p.rappel.floor - height) < .001)
-    step(f, { ...neutral(), walk: { x: 0, y: 0, jump: true } })
+    step(f, { ...neutral(), walk: { x: 0, y: 0, jump, drop: !jump } })
     assert.equal(p.travel.mode, 'air')
-    assert.ok(p.travel.vz > 0 && p.speed > 2)
-    assert.equal(p.travel.parachute, height > 5)
-    let touchdown
-    for (let i = 0; i < 2400 && p.travel.mode === 'air'; i++) {
-      touchdown = p.travel.vz
+    if (jump) assert.ok(p.travel.vz > 0 && p.speed > 2)
+    let peak = p.z
+    for (let i = 0; i < 600 && p.travel.mode === 'air'; i++) {
+      assert.ok(!f.fall)
+      peak = Math.max(peak, p.z)
       tick(f)
     }
     assert.equal(p.travel.mode, 'ground')
-    if (height > 5) assert.ok(touchdown > -2.5 && touchdown < -1)
+    assert.equal(!!f.fall, peak - p.z > 10)
+    if (height === 10) assert.equal(!!f.fall, jump)
   }
 })
 
-test('without auto-hover the rope travels with the aircraft and a cut-away pilot survives its crash', () => {
+test('without auto-hover the falling pilot inherits the moving aircraft’s momentum', () => {
   const f = initialFlight(), p = f.pilot
   Object.assign(f, { grounded: false, z: 45, vx: 6, lever: hoverLever(0) })
   tick(f, 0, true)
@@ -612,55 +750,8 @@ test('without auto-hover the rope travels with the aircraft and a cut-away pilot
   assert.ok(!f.autoHover && f.z < 42 && f.x > 8 && p.z < f.z)
   assert.ok(Math.abs(p.x - f.x) < 2 && p.rappel.top === f.z)
   step(f, { ...neutral(), walk: { x: 0, y: 0, drop: true } })
-  assert.ok(p.travel.parachute && p.vx > 0)
-  for (let i = 0; i < 900; i++) tick(f)
-  assert.ok(f.crash && !f.stopped && !p.rappel)
+  assert.ok(p.travel.freeFall && p.vx > 0 && !p.rappel)
+  for (let i = 0; i < 300 && !f.fall; i++) tick(f)
+  assert.ok(f.fall)
   assert.equal(p.travel.mode, 'ground')
-  assert.equal(p.mode, 'walking')
-})
-
-test('the reserve extracts, inflates under load, flares and folds at the landing site', async () => {
-  const { LiveMesh } = await import('../src/games/chopperValley/geometry.ts')
-  const { drawParachute, inflation } = await import('../src/games/chopperValley/parachute.ts')
-  const f = hover(), p = f.pilot
-  f.z = 67
-  tick(f, 0, true)
-  for (let i = 0; i < 880; i++) tick(f, -1)
-  step(f, { ...neutral(), walk: { x: 0, y: 0, drop: true } })
-  const mesh = new LiveMesh()
-  function bounds() {
-    mesh.length = 0
-    drawParachute(mesh, p)
-    let left = Infinity, right = -Infinity, top = -Infinity
-    for (let k = 0; k < mesh.length; k += 5) {
-      left = Math.min(left, mesh.buffer[k])
-      right = Math.max(right, mesh.buffer[k])
-      top = Math.max(top, mesh.buffer[k + 2])
-    }
-    assert.ok(Number.isFinite(right - left + top))
-    return { span: right - left, top: top - p.z }
-  }
-  for (let i = 0; i < 12; i++) tick(f)
-  assert.equal(inflation(p), 0)
-  const bundle = bounds()
-  assert.ok(bundle.span < 1.3 && bundle.top > 2)
-  for (let i = 0; i < 16; i++) tick(f)
-  const opening = bounds()
-  assert.ok(opening.span > bundle.span && opening.span < 4)
-  const fall = p.travel.vz
-  for (let i = 0; i < 55; i++) tick(f)
-  assert.equal(inflation(p), 1)
-  assert.ok(bounds().span > 5 && fall < p.travel.vz - 2)
-  for (let i = 0; i < 360 && p.travel.mode === 'air'; i++) tick(f)
-  const fabric = p.travel.releasedCanopy
-  assert.ok(fabric.flare > 0.9 && !p.travel.parachute)
-  assert.ok(bounds().top > 6)
-  const { x, y } = fabric
-  for (let i = 0; i < 65; i++) step(f, { ...neutral(), walk: { x: 0, y: 0.5 } })
-  assert.ok(Math.hypot(p.x - x, p.y - y) > 1)
-  assert.deepEqual([fabric.x, fabric.y], [x, y])
-  assert.ok(bounds().top < 0.6 && bounds().span < 2)
-  for (let i = 0; i < 45; i++) tick(f)
-  assert.equal(p.travel.releasedCanopy, null)
-  assert.equal(p.travel.canopyView, 0)
 })

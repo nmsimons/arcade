@@ -1,4 +1,3 @@
-import { harnessPose } from './parachute.ts'
 import { abseilPose, seatBoots } from './abseil.ts'
 import { ascentPose } from './ascent.ts'
 import { swingPose } from './swing.ts'
@@ -168,7 +167,6 @@ function movingPose(p: Flight['pilot']): BoardingPose {
 
 function motionPose(p: Flight['pilot']): BoardingPose {
   const t = p.travel
-  if (t.parachute) return harnessPose(p)
   if (t.mode === 'ground') {
     const pose = pilotPose(p)
     // A relaxed pilot carries a little more weight over the rear foot.

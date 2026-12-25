@@ -2,7 +2,7 @@ import type { Flight, Controls } from './flight.ts'
 import { chimneyFoot, inChimney, rappelEdge } from './chimney.ts'
 import { winchGoal, winchSite } from './rescueWinch.ts'
 import { atLine, chimneyTarget, lineEnd, lineLength, rig } from './rappel.ts'
-import { atWheel, belowRidge, chimneyHover, gateX, hookSpot, mineClimb, upperPitch, chimney, onChimney, mineTurn, refuge, wayOut } from './mine.ts'
+import { belowRidge, chimneyHover, hookSpot, mineClimb, upperPitch, chimney, onChimney, mineTurn, refuge, wayOut } from './mine.ts'
 import { rememberMeeting } from './conversation.ts'
 import { actionButton, hoverButton } from './buttons.ts'
 import { canLift, carryable, carryHint, carryKey, handleCarry, lift, type LineUp } from './carry.ts'
@@ -139,9 +139,7 @@ export function rescueHint(f: Flight, controller: boolean) {
 
 export function liftHint(f: Flight, controller: boolean) {
   const r = rescueJob(f)?.rescue
-  // At the wheel the main action turns the crank. Leave the dedicated
-  // carry control visible for picking up someone blocking the approach.
-  if (!r || f.carry || f.pilot.rappel || f.mine.lifting || (r.resting !== undefined && !atWheel(f))) return
+  if (!r || f.carry || f.pilot.rappel || r.resting !== undefined) return
   const a = f.staff.find(person => person.profile.id === r.id)
   if (a && canLift(f, r, a)) return carryKey(controller) + '  Carry ' + a.profile.name.split(' ')[0]
 }
@@ -264,7 +262,7 @@ export function rescueTask(f: Flight, r: Rescue, a: Person, clue?: string, picku
         if (distance(f, chimneyHover) < 6.5 && !f.grounded) return 'Engage auto-hover above the chimney'
         return 'Hover above the chimney in Box Canyon · Leave the chopper there for the hoist'
       }
-      if (p.travel.mode === 'air' && inChimney(p)) return p.travel.parachute ? 'Descend to the upper workings' : 'Chimney · Free fall'
+      if (p.travel.mode === 'air' && inChimney(p)) return 'Chimney · Free fall'
       if (onChimney(p)) return p.travel.mode === 'climb' ? 'Climb to the rim or descend to the upper workings' :
         'Rappel down the chimney to the upper workings'
       if (r.stage === 'guide' && !p.rappel && !f.autoHover) return 'Bring the chopper back to the chimney for ' + first
@@ -280,7 +278,6 @@ export function rescueTask(f: Flight, r: Rescue, a: Person, clue?: string, picku
     if (p.x >= 1360 && p.x < 1382 && (p.y < 14 || p.x >= 1373 && p.y < 18))
       return 'Old siding · The hollow is back by the chimney'
     if (p.x < 1369) return 'Follow the water downhill to the old mine'
-    if (p.x < gateX && f.mine.raised < 1) return 'Wind the red wheel to raise the ore gate'
     if (r.found) return 'Go back for ' + first
     return 'Cross the shallows · Find ' + first + ' by the falls'
   }

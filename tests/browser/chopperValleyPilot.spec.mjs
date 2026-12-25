@@ -839,8 +839,18 @@ test('catch the hover line, swing in all four directions, push and jump off', as
   await advance(440)
   const pump = await capture('pump')
   expect(Number(pump.pilotX)).toBeGreaterThan(Number(feet.pilotX) + 1)
+  // Above 3 m a tap stays on the line. Leaving takes a fresh, held press.
+  expect(Number(pump.pilotZ)).toBeGreaterThan(3.2)
   await button(0, true)
   await advance(106)
+  await button(0, false)
+  await advance(60)
+  expect((await state()).motion).toBe('rappel')
+  await button(0, true)
+  await advance(350)
+  expect((await state()).motion).toBe('rappel')
+  await expect(tip).toContainText(/Hold A.* to jump/)
+  await advance(300)
   expect((await capture('jump')).motion).toBe('air')
 })
 

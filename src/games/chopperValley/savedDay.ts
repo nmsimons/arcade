@@ -19,6 +19,26 @@ export function validMorning(m: Morning) {
   )
 }
 
+type SavedMornings = { morning?: Morning; state?: { day?: { morning?: Morning } }; stop?: true | { day?: { morning?: Morning } } }
+
+// Each snapshot of a shift carries its own copy of the morning, without the
+// photographs. One bad entry in the ledger must not cost the whole summer.
+export function savedMornings(save: SavedMornings | null) {
+  if (!save) return []
+  const { postcard, keepsakes } = save.morning?.season ?? {}
+  const copies = [save.state, save.stop === true ? undefined : save.stop].map(point => {
+    const morning = point?.day?.morning
+    return morning?.season ? { ...morning, season: { ...morning.season, ...(postcard && { postcard }), ...(keepsakes && { keepsakes }) } } : morning
+  })
+  return [save.morning, ...copies].map(morning => {
+    try {
+      return morning && validMorning(morning) ? morning : undefined
+    } catch {
+      return undefined
+    }
+  })
+}
+
 // Keep the exact save shown on the title for the cross-tab check on confirmation.
 export function savedGame() {
   if (preview) return
@@ -26,9 +46,10 @@ export function savedGame() {
     const store = localStorage
     const current = store.getItem(saveKey)
     if (!current) return
-    const save = JSON.parse(current) as { morning: Morning; state?: { day?: { shift?: { final?: unknown } } } } | null
-    if (save && validMorning(save.morning)) {
-      return { number: save.morning.number, season: !!save.morning.season, ended: !!save.state?.day?.shift?.final, current, store }
+    const save = JSON.parse(current) as SavedMornings & { state?: { day?: { shift?: { final?: unknown } } } } | null
+    const morning = savedMornings(save).find(Boolean)
+    if (save && morning) {
+      return { number: morning.number, season: !!morning.season, ended: !!save.state?.day?.shift?.final, current, store }
     }
   } catch {
     /* Storage may be disabled in this browser. */

@@ -1,8 +1,8 @@
 import { belowRidge, mineFloor, mineHeight } from './mine.ts'
 import { lines } from './access.ts'
-import { saveKey, validMorning, type SavedGame } from './savedDay.ts'
+import { saveKey, savedMornings, type SavedGame } from './savedDay.ts'
 import { accident } from './fall.ts'
-import type { Controls, Flight } from './flight.ts'
+import { dt, type Controls, type Flight } from './flight.ts'
 import { cottageRooms, lots } from './lakeBuildings.ts'
 import { locate, type Journey, type Point } from './errands.ts'
 import { takeWalk, walkBetween } from './dailyLife.ts'
@@ -644,7 +644,26 @@ type Save = {
   tail?: Tick[]
   selected?: number
 }
-type Loaded = { flight: WorkingFlight; base?: string; inputs?: Tick[]; stop?: string; notice?: string }
+type Loaded = { flight: WorkingFlight; base?: string; inputs?: Tick[]; stop?: string; notice?: string; point?: Recovery }
+
+// Each step back gives up more of the day. A shift that loads and then
+// fails carries on down the same list as one that cannot be read.
+const recoveries = ['live', 'checkpoint', 'stop', 'morning'] as const
+export type Recovery = typeof recoveries[number]
+const recoveryNotice = {
+  live: undefined,
+  checkpoint: 'Restored the last checkpoint before the climb',
+  stop: 'Restored the last safe stop',
+  morning: 'Restored the morning checkpoint',
+}
+// Damage shows within a step or two. Later trouble may be the pilot's
+// own doing, so ask before giving up any of the day.
+const settling = 120
+
+function placed(f: Flight) {
+  const { pilot: p, truck: t } = f
+  return [f.x, f.y, f.z, p.x, p.y, p.z, t.x, t.y].every(Number.isFinite)
+}
 
 export type SaveProblem =
   | { kind: 'storage' | 'invalid'; message: string }
@@ -655,7 +674,7 @@ function conflict(other: string | null, again = false): SaveProblem {
   let day: number | undefined
   try {
     const save = other && JSON.parse(other)
-    if (save && validMorning(save.morning)) day = save.morning.number
+    day = savedMornings(save).find(Boolean)?.number
   } catch {
     // Never offer to load a missing or unreadable save.
   }
@@ -823,7 +842,7 @@ function rehearsal(value: string) {
 // A single atomic write contains the current shift and its morning. An
 // optional safe stop belongs to this same shift. Never resume a wreck,
 // even if the tab closes while the aircraft is still coming to rest.
-export function workingSession(store?: Store, opening = firstMorning, approachSave?: string) {
+export function workingSession(store?: Store, opening = firstMorning, approachSave?: string, from?: Recovery) {
   let current: string | null = null
   let problem: SaveProblem | undefined
   let notice = ''
@@ -839,9 +858,30 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
   let stop = ''
   let resumed = false
   let damaged: string | undefined
-  function load(data: string): Loaded {
-    const save = JSON.parse(data) as Save
-    if (!validMorning(save.morning) || (save.morning.season && !validSummerPlan(save.morning.season))) throw Error('Invalid morning')
+  let point: Recovery | undefined
+  let ticks = 0
+  function load(data: string, from: Recovery = 'live'): Loaded {
+    let fault: unknown = Error('Invalid morning')
+    for (const point of recoveries.slice(recoveries.indexOf(from)))
+      for (let copy = 0; copy < 3; copy++) {
+        // Replay mutates the flight. Start every attempt from fresh bytes, never
+        // a partially applied sequence of controls or payments.
+        const save = JSON.parse(data) as Save
+        const morning = savedMornings(save)[copy]
+        if (!morning) continue
+        try {
+          const loaded = loadPoint({ ...save, morning }, point)
+          if (loaded) return { ...loaded, point, notice: recoveryNotice[point] ?? (copy ? 'Repaired this save' : undefined) }
+        } catch (error) {
+          if (error instanceof Error && error.message === 'Newer survey') throw error
+          fault = error
+        }
+      }
+    throw fault
+  }
+
+  function loadPoint(save: Save, point: Recovery): Loaded | undefined {
+    if (save.morning.season && !validSummerPlan(save.morning.season)) throw Error('Invalid morning')
     const backup = save.stop === true ? undefined : save.stop
     const survey = save.state?.survey ?? save.survey ?? backup?.survey ?? 1
     if (survey > currentSurvey || (save.survey ?? 1) > currentSurvey)
@@ -849,42 +889,28 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
     if (save.morning.memories) save.morning.memories = restoreMemories(save.morning.memories)
     if (survey < hospitalSetback) moveAircraft(save.morning.aircraft, survey)
     if (survey < currentSurvey) movePickup(save.morning.pickup, survey)
-    if (save.state === undefined && save.stop === undefined && save.tail === undefined) {
-      refreshBriefs(save.morning)
-      return { flight: startDay(save.morning, save.dream) }
+    const { morning } = save
+    if (point === 'live') {
+      if (save.state) return readShift(save, save.state, survey)
+      if (save.stop !== undefined || save.tail !== undefined) return
+      refreshBriefs(morning)
+      return { flight: startDay(morning, save.dream) }
     }
-    try {
-      if (!save.state) throw Error('Missing shift')
-      return readShift(save, save.state, survey)
-    } catch {
-      // Replay mutates the flight. Retry from fresh bytes, never a partially
-      // applied sequence of controls or payments.
-      const original = JSON.parse(data) as Save
-      if (save.tail !== undefined && original.state) {
-        try {
-          const base = readShift({ ...original, morning: save.morning, tail: undefined, selected: undefined }, original.state, survey)
-          return { ...base, notice: 'Restored the last checkpoint before the climb' }
-        } catch {
-          // The underlying snapshot is damaged too.
-        }
-      }
-      const point = original.stop
-      if (point && point !== true && point.survey === currentSurvey &&
-          point.day?.morning?.number === save.morning.number &&
-          point.day.morning.season?.seed === save.morning.season?.seed) {
-        try {
-          const safe = readShift({ morning: save.morning, stop: true, recovered: true }, point, currentSurvey)
-          if (safe.stop) return { ...safe, notice: 'Restored the last safe stop' }
-        } catch {
-          // Only the independently validated morning remains.
-        }
-      }
-      refreshBriefs(save.morning)
-      return { flight: startDay(save.morning), notice: 'Restored the morning checkpoint' }
+    // An empty tail makes this the live save again. A damaged one may have no length.
+    if (point === 'checkpoint')
+      return save.state && save.tail && save.tail.length !== 0 ?
+        readShift({ ...save, tail: undefined, selected: undefined }, save.state, survey) : undefined
+    if (point === 'stop') {
+      if (!backup || backup.survey !== currentSurvey || backup.day?.morning?.number !== morning.number ||
+          backup.day.morning.season?.seed !== morning.season?.seed) return
+      const safe = readShift({ morning, stop: true, recovered: true }, backup, currentSurvey)
+      return safe.stop ? safe : undefined
     }
+    refreshBriefs(morning)
+    return { flight: startDay(morning) }
   }
 
-  function readShift(save: Save, state: NonNullable<Save['state']>, survey: number) {
+  function readShift(save: Save, state: NonNullable<Save['state']>, survey: number): Loaded {
     state.day.morning = save.morning
     if (state.memories) state.memories = restoreMemories(state.memories)
     const active = restore(state)
@@ -947,13 +973,15 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
   }
   // Build the replacement first. An unreadable save must leave the running
   // flight, its checkpoint and any mid-climb inputs together.
-  function resume(data: string) {
-    const loaded = load(data)
+  function resume(data: string, from?: Recovery) {
+    const loaded = load(data, from)
     current = data
     problem = undefined
     notice = loaded.notice ?? ''
     damaged = notice ? data : undefined
     resumed = loaded.base !== undefined
+    point = loaded.point
+    ticks = 0
     base = loaded.base ?? ''
     stop = loaded.stop ?? ''
     recent.length = 0
@@ -961,7 +989,7 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
     return loaded.flight
   }
   try {
-    f = current ? resume(current) : startDay(opening())
+    f = current ? resume(current, from) : startDay(opening())
   } catch (error) {
     const message = error instanceof Error && error.message === 'Newer survey'
       ? 'Saved by a newer version. Autosave is off.' : 'Saved day unreadable. Autosave is off.'
@@ -1067,6 +1095,21 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
     get resumed() {
       return resumed
     },
+    get age() {
+      return ticks * dt
+    },
+    // After a failure, the next point worth trying without asking the pilot.
+    get recovery(): Recovery | undefined {
+      if (!current || !point || ticks > settling) return
+      const later = recoveries.slice(recoveries.indexOf(point) + 1)
+      return later.find(next => next === 'morning' || (next === 'stop' ? this.safeStop : !!recent.length))
+    },
+    get point() {
+      return point
+    },
+    get safeStop() {
+      return !!stop && stop !== base
+    },
     save,
     checkForChanges() {
       if (!store || problem?.kind === 'conflict') return
@@ -1131,7 +1174,10 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
       const assignment = f.day.jobs[f.day.selected]
       const visits = assignment?.visits
       const firstPier = assignment?.firstPier
+      ticks++
       stepDay(f, input, wind)
+      // Never write a pilot who is nowhere. The last save still has them.
+      if (!placed(f)) throw Error('The pilot’s place in the valley was lost.')
       if (accident(f)) {
         if (!previous) save()
         return
@@ -1225,6 +1271,6 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
 
 // Story rehearsals keep the original calendar. A real pilot starts a
 // summer. Loading an existing unversioned day preserves its contract.
-export function summerSession(store?: Store) {
-  return workingSession(store, summerMorning)
+export function summerSession(store?: Store, from?: Recovery) {
+  return workingSession(store, summerMorning, undefined, from)
 }

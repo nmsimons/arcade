@@ -1419,7 +1419,8 @@ test('a failed frame preserves the last save and offers a working reload', async
     canvas.getContext('2d').clearRect = () => { throw Error('Interrupted instrument draw') }
   })
   await advance(100)
-  await expect(page.getByRole('alert')).toContainText('Interrupted instrument draw')
+  await expect(page.getByRole('alert')).toContainText('Your summer is safe')
+  await expect(page.getByRole('dialog', { name: 'Flight interrupted' })).toContainText('Interrupted instrument draw')
   await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
   expect(await read()).toEqual(saved)
   await button('Reload last save').click()

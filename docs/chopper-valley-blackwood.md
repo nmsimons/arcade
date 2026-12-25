@@ -329,6 +329,8 @@ The game [autosaves in this browser](../src/games/chopperValley/autosave.ts). It
 
 If the browser cannot save, a warning stays on screen while the game retries at each autosave. Keep the tab open until the warning clears. If another tab changes the save, play pauses. **Load other save** discards unsaved progress here. **Keep this session** replaces the other save. Choose **Stay paused** to check the other tab before deciding.
 
+A damaged save steps back one point at a time: the latest save, the last checkpoint before a climb, the last safe stop, then this morning. Each step can use the copy of the morning's accounts kept inside the shift. A save that opens and then crashes within two seconds takes the same steps without asking. After that **Flight interrupted** offers **Reload last save**, **Return to last safe stop** when there is one, and **Restart this morning**. The damaged bytes stay in a recovery slot. Seeded [damage](../tests/chopperValleySaveDamage.test.mjs) and [reload](../tests/chopperValleySaveReload.test.mjs) runs check this on every push.
+
 To start Blackwood over, choose **New game** from the main menu or pause menu, then **Start day 1**. This replaces your entire Blackwood save. Your flight school logbook and settings are kept.
 
 ## Ideas for later

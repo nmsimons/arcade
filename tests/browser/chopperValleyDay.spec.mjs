@@ -191,3 +191,63 @@ test('a grounded pilot can preview, cancel and book overnight recovery without r
     ),
   ).toEqual({ x: 0, y: 0, z: 0, yaw: -Math.PI / 2, fuel: 0 })
 })
+
+test('a save that crashes as it opens goes back to this morning without a click', async ({ page }) => {
+  await installFlightClock(page)
+  await page.goto('/chopper-valley/blackwood')
+  const hud = page.locator('canvas[data-day]')
+  await expect(hud).toHaveAttribute('data-day', '1', { timeout: 15000 })
+  await pauseFlight(page)
+  await advanceFlight(page, 8500)
+  await page.clock.resume()
+  await page.goto('/chopper-valley')
+  const broken = await page.evaluate(key => {
+    const save = JSON.parse(localStorage.getItem(key))
+    save.state.pilot.feet[1] = null
+    localStorage.setItem(key, JSON.stringify(save))
+    return localStorage.getItem(key)
+  }, saveKey)
+  await page.getByRole('link', { name: /Continue day 1/ }).click()
+  await expect(hud).toHaveAttribute('data-day', '1', { timeout: 15000 })
+  await advanceFlight(page, 9000)
+  await expect(page.getByRole('dialog', { name: 'Flight interrupted' })).toHaveCount(0)
+  await expect(hud).toHaveAttribute('data-flight', 'landed')
+  await expect.poll(() => page.evaluate(key => localStorage.getItem(key + ':recovery'), saveKey)).toBe(broken)
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).state.pilot.feet.length, saveKey)).toBe(2)
+})
+
+test('later trouble offers this morning again, and keeps the summer', async ({ page }) => {
+  await page.setViewportSize({ width: 568, height: 320 })
+  await installFlightClock(page)
+  await page.goto('/chopper-valley/blackwood')
+  const hud = page.locator('canvas[data-day]')
+  await expect(hud).toHaveAttribute('data-day', '1', { timeout: 15000 })
+  await pauseFlight(page)
+  await advanceFlight(page, 9000)
+  const seed = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).morning.season.seed, saveKey)
+  await page.evaluate(() => {
+    const { clearRect } = CanvasRenderingContext2D.prototype
+    CanvasRenderingContext2D.prototype.clearRect = () => {
+      CanvasRenderingContext2D.prototype.clearRect = clearRect
+      throw new Error('Test failure')
+    }
+  })
+  await advanceFlight(page, 200)
+  await page.clock.resume()
+  const screen = page.getByRole('dialog', { name: 'Flight interrupted' })
+  await expect(screen.getByRole('alert')).toContainText('Your summer is safe')
+  await expect(screen.getByRole('button', { name: 'Reload last save' })).toBeFocused()
+  await expect(screen.getByRole('button', { name: 'Return to last safe stop' })).toHaveCount(0)
+  const morning = screen.getByRole('button', { name: 'Restart this morning' })
+  await morning.scrollIntoViewIfNeeded()
+  await expect(morning).toBeInViewport({ ratio: 1 })
+  await page.screenshot({ path: test.info().outputPath('interrupted.png') })
+  await morning.click()
+  await expect(screen).toHaveCount(0)
+  await expect(hud).toHaveAttribute('data-day', '1', { timeout: 15000 })
+  await advanceFlight(page, 7000)
+  const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), saveKey)
+  expect(await page.evaluate(key => localStorage.getItem(key + ':recovery'), saveKey)).toBeTruthy()
+  expect(saved.morning.season.seed).toBe(seed)
+  expect(saved.state.time).toBeLessThan(9)
+})

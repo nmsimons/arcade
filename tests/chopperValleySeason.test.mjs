@@ -974,7 +974,7 @@ test('an active rescue can draw duty fuel anywhere. Return the unused portion an
   }
 })
 
-test('damaged live data falls back to the same opening, while an unreadable morning is left alone', () => {
+test('damaged live data falls back to the same opening, and a morning with no good copy is left alone', () => {
   const seed = storage(morning(3))
   const s = summerSession(seed)
   atBed(s.flight)
@@ -1008,6 +1008,11 @@ test('damaged live data falls back to the same opening, while an unreadable morn
     assert.equal(result.flight.day.earnings, 0)
   }
   initial.morning.season.plan.jobs[0].terms.client = 'nobody'
+  const repaired = summerSession(Object.assign(storage(), { value: JSON.stringify(initial) }))
+  assert.equal(repaired.warning, 'Repaired this save')
+  assert.equal(repaired.flight.day.shift.orders.active, 'rack')
+  // With no good copy left, never write over the only evidence.
+  initial.state.day.morning.season.plan.jobs[0].terms.client = 'nobody'
   const original = seed.value = JSON.stringify(initial)
   const unreadable = summerSession(seed)
   assert.equal(unreadable.problem.kind, 'invalid')

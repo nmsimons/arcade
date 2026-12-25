@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react'
 import {
   ArrowLeft, BookOpen, Camera, ChevronRight, ClipboardList, Gamepad2, Grid2X2,
   House, MapPin, Pause, Play, Radio, RotateCcw, Settings, Sunrise, Volume2,
@@ -65,7 +65,7 @@ import {
 } from './chopperValley/input'
 import { rotorSound } from './chopperValley/audio'
 import { createRumble, rumbleLevels, type RumbleLevel } from './chopperValley/rumble'
-import { practiceSession, saveKey, summerSession, type BoardAction, type SaveProblem } from './chopperValley/autosave'
+import { practiceSession, saveKey, summerSession, type BoardAction, type Recovery, type SaveProblem } from './chopperValley/autosave'
 import type { Settlement } from './chopperValley/season'
 import { shiftHint, shiftMark } from './chopperValley/shiftGuide'
 import { preview } from './chopperValley/story/book'
@@ -111,23 +111,49 @@ type GameProps = {
   region?: import('./chopperValley/region').Region
 }
 
+type Failure = { message: string; working?: boolean; safeStop?: boolean }
+
 // A failed simulation step may have left partially updated objects. Unmount
-// that session and recreate it from storage only when the player asks.
+// that session and recreate it from storage. A save that fails as soon as it
+// opens steps back to its safe stop, then to the morning, without asking.
 export default function ChopperValleyGame(props: GameProps) {
-  const [failure, setFailure] = useState('')
-  if (!failure) return <FlightSession {...props} onFailure={setFailure} />
+  const [failure, setFailure] = useState<Failure>()
+  const [attempt, setAttempt] = useState(0)
+  const recovery = useRef<Recovery>(undefined)
+  const retried = useRef(false)
+  const recover = useCallback((from?: Recovery) => {
+    recovery.current = from
+    setFailure(undefined)
+    setAttempt(n => n + 1)
+  }, [])
+  const failed = useCallback((failure: Failure, point?: Recovery, next?: Recovery) => {
+    if (!next) return setFailure(failure)
+    // Try the same save once more in case the first failure was a passing one.
+    const again = point === 'live' && !retried.current
+    retried.current = true
+    recover(again ? point : next)
+  }, [recover])
+  if (!failure) return <FlightSession key={attempt} {...props} recovery={recovery} onFailure={failed} />
   return <main className="chopper-valley">
     <KeyboardDialog globalMenu focusKey="interrupted" label="Flight interrupted" className="menu-overlay valley-menu"
       onClose={props.onMainMenu}>
       <section className="menu-surface">
         <div className="valley-menu-heading"><h2>Flight interrupted</h2></div>
-        <p role="alert">{failure}</p>
+        <p role="alert">The game ran into a problem and stopped.{failure.working &&
+          ` Your summer is safe. If reloading doesn’t help, ${failure.safeStop ? 'go back to your last safe stop or ' : ''}restart the morning. You’ll lose any work done after that.`}</p>
         <div className="valley-menu-list">
-          <button className="valley-play" onClick={() => setFailure('')}>
-            <RotateCcw /> {props.working && !props.drill ? 'Reload last save' : 'Restart flight'}
+          <button className="valley-play" onClick={() => recover()}>
+            <RotateCcw /> {failure.working ? 'Reload last save' : 'Restart flight'}
           </button>
+          {failure.safeStop && <button onClick={() => recover('stop')}>
+            <MapPin /> Return to last safe stop
+          </button>}
+          {failure.working && <button onClick={() => recover('morning')}>
+            <Sunrise /> Restart this morning
+          </button>}
           <button onClick={props.onMainMenu}><House /> Main menu</button>
         </div>
+        <p><small>{failure.message}</small></p>
         <DialogPad back="Main menu" />
       </section>
     </KeyboardDialog>
@@ -136,6 +162,7 @@ export default function ChopperValleyGame(props: GameProps) {
 
 function FlightSession({
   onFailure,
+  recovery,
   onMainMenu,
   region,
   start,
@@ -143,7 +170,10 @@ function FlightSession({
   working = false,
   drill,
   onChangeSite,
-}: GameProps & { onFailure: (message: string) => void }) {
+}: GameProps & {
+  recovery: RefObject<Recovery | undefined>
+  onFailure: (failure: Failure, point?: Recovery, next?: Recovery) => void
+}) {
   const training = !!region?.training
   const trainingFlight = drill && exercise(drill)
   const freeFlight = !working && !training
@@ -272,7 +302,7 @@ function FlightSession({
     let silentContext: AudioContext | undefined
     const practice = drill ? practiceSession(drill) :
       working && import.meta.env.DEV ? practiceSession(new URLSearchParams(location.search).get('practice')) : undefined
-    const session = working ? practice ?? summerSession() : undefined
+    const session = working ? practice ?? summerSession(undefined, recovery.current) : undefined
     const school = training && region ? schoolSession(region, start) : undefined
     let lastCoach: ReturnType<School['guidance']>
     const createFlight = () => {
@@ -894,7 +924,12 @@ function FlightSession({
         failed = true
         console.error('Chopper Valley frame failed', error)
         const detail = error instanceof Error ? error.message : String(error)
-        onFailure(detail || 'The game could not finish this frame.')
+        const saved = practice ? undefined : session
+        onFailure({
+          message: detail || 'The game could not finish this frame.',
+          working: !!saved,
+          safeStop: saved?.safeStop,
+        }, saved?.point, saved?.recovery)
       }
     }
     function drawFrame(now: number) {
@@ -1281,7 +1316,7 @@ function FlightSession({
         const incoming = call && !incident && !chart ? (call.overnight && alarm ? alarm.clock + ' · ' : '') + incomingMessage(call) : ''
         const account = (practice?'Practice · ':'')+'Day ' + day.morning.number + ' · ' + phase
           + (wind >= 0.5 ? ' · W ' + Math.round(wind) + ' m/s' : '')
-        const task = (f.time < 7 && !session.problem && session.warning) || (visiting && !incident && visitCaption(session.flight,visiting.id)) || (incident ? '' :
+        const task = (session.age < 7 && !session.problem && session.warning) || (visiting && !incident && visitCaption(session.flight,visiting.id)) || (incident ? '' :
           day.dream && f.time < 5 ? 'Just a bad dream. It’s morning again.' :
           camera || lens || orders?.mill?.operating ? '' :
           notice ? notice :
@@ -1396,6 +1431,7 @@ function FlightSession({
         setOnFootMode(f.pilot.mode !== 'seated')
         setDriving(f.pilot.mode === 'driving')
       }
+      recovery.current = undefined
       graphics()
       // Opening the audio device can stall the main thread for several
       // frames. Do it during startup, leaving playback gated on input.
@@ -1426,7 +1462,7 @@ function FlightSession({
       canvas.removeEventListener('webglcontextlost', lost)
       canvas.removeEventListener('webglcontextrestored', graphics)
     }
-  }, [region, landingSites, start, change, training, footStart, working, fullMoon, drill, onFailure])
+  }, [region, landingSites, start, change, training, footStart, working, fullMoon, drill, onFailure, recovery])
   const paused = menu === 'Paused',
     error = menu === 'Graphics unavailable'
   const conflict = saveProblem?.kind === 'conflict' ? saveProblem : undefined

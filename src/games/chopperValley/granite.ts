@@ -1,3 +1,4 @@
+import { chimney, chimneyRim, overChimney, upperPitch } from './mine.ts'
 import { channel, crags, riverLevel, width } from './canyon.ts'
 import { cracks, pitches, type Pitch } from './cliffRoutes.ts'
 import type { Point } from './flight.ts'
@@ -29,6 +30,9 @@ export function granite(rand: () => number) {
     return b.faces
   }
   function height(x: number, y: number, z: number) {
+    // Skids and the outdoor survey use the rim. Walking and falling
+    // pilots use the shaft floor in walkingFloor().
+    if (overChimney(x, y)) return chimney.z
     const bin = bins.get(Math.floor(x / 4) * 512 + Math.floor(y / 4))
     if (bin) for (const b of bin) {
       if (z >= b.top || Math.abs(x - b.x) > b.radius || Math.abs(y - b.y) > b.radius) continue
@@ -66,11 +70,15 @@ export function granite(rand: () => number) {
         level + (k===3 ? rise+slope : lean*tilt*1.56)]
     }))
     const cap = rings[3]
+    const rim = x === upperPitch.x && y === upperPitch.y
+      ? chimneyRim.map(([u, v]): Point => [chimney.x + u, chimney.y + v, chimney.z]) : undefined
     for(let i=0;i<sides.length;++i) {
       const j=(i+1)%sides.length
       // Leave the same headroom for sunlight as on the adjoining snowfield.
       const color = snowy ? 0xd7e5fa : ridge ? 0xa09b94 : 0xa99f8f
-      faces.push([cap[i],cap[j],crown,color - Math.round(7*rand())*0x010101])
+      const tint = color - Math.round(7*rand())*0x010101
+      if (rim) faces.push([cap[i], cap[j], rim[j], tint], [cap[i], rim[j], rim[i], tint + 0x040302])
+      else faces.push([cap[i],cap[j],crown,tint])
       if(!i)continue
       for(let k=1;k<rings.length;++k) {
         const a = rings[k-1][i], b = rings[k-1][j], c = rings[k][j], d = rings[k][i]

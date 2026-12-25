@@ -30,18 +30,20 @@ const foamTime = 0.78
 
 // A footfall displaces a small patch of water, even when the boot
 // is completely under. Never emit again from a planted foot.
-export function wetSteps(p: Pilot, dt: number) {
+export function wetSteps(p: Pilot, dt: number, shallows?: (x: number, y: number) => number | undefined) {
   const t = p.travel
   for (const r of t.ripples) r.age += dt
   while (t.ripples.length && t.ripples[0].age >= foamTime) t.ripples.shift()
   let wet = 0
-  if (t.mode === 'ground' && p.bed) {
+  if (t.mode === 'ground' && (p.bed || shallows)) {
     for (const boot of p.feet) {
-      if (boot.start || boot.z >= t.waterZ - 0.016) continue
+      if (boot.start) continue
+      const height = shallows ? shallows(boot.x, boot.y) : t.waterZ
+      if (height === undefined || boot.z >= height - .016) continue
       const bit = boot.side < 0 ? 1 : 2
       wet |= bit
       if (t.wetBoots & bit || p.speed < 0.1) continue
-      const lift = ease((t.waterZ - boot.z) / 1.21) * 0.64
+      const lift = ease((height - boot.z) / 1.21) * 0.64
       t.ripples.push({
         x: mix(boot.x, p.x, lift),
         y: mix(boot.y, p.y, lift),
@@ -349,14 +351,13 @@ function splash(m: LiveMesh, p: Pilot) {
 
 // Each sweep leaves a pair of small, broken ripples. They spread in
 // the water's frame and dwindle independently of the next stroke.
-export function wake(m: LiveMesh, p: Pilot) {
+export function wake(m: LiveMesh, p: Pilot, level?: (x: number, y: number) => number) {
   const t = p.travel
   if (t.mode === 'swim') splash(m, p)
-  drawRipples(m,t.ripples,t.waterZ)
+  drawRipples(m, t.ripples, level ?? t.waterZ)
 }
 
-export function drawRipples(m:LiveMesh, ripples:Ripple[], surface:number) {
-  const level = surface + 0.027
+export function drawRipples(m: LiveMesh, ripples: Ripple[], surface: number | ((x: number, y: number) => number)) {
   for (const r of ripples) {
     const step = r.kind === 'step', feet = r.kind === 'feet'
     const u = r.age / (step ? 0.55 : foamTime)
@@ -368,8 +369,11 @@ export function drawRipples(m:LiveMesh, ripples:Ripple[], surface:number) {
     for (const side of [-1, 1]) {
       const x = step ? 0 : -(feet ? 0.52 : 0.18) * travel
       const y = step ? 0.105 + 0.31 * travel : (feet ? 0.419 : 0.636) + travel * (feet ? 0.18 : 0.4)
-      const mark = (a: number, b: number, color = 0xc6eae1) =>
-        m.write(r.x + c * a - s * side * b, r.y + s * a + c * side * b, level, color, color === 0xc6eae1 ? 12 : 0)
+      const mark = (a: number, b: number, color = 0xc6eae1) => {
+        const x = r.x + c * a - s * side * b, y = r.y + s * a + c * side * b
+        const z = typeof surface === 'number' ? surface : surface(x, y)
+        m.write(x, y, z + .027, color, color === 0xc6eae1 ? 12 : 0)
+      }
       const radius = step ? y : 0.105 + 0.39 * travel
       // One curved crest, broken away at the ends. Leave a little
       // cooler water in its lee once the brightest foam has gone.

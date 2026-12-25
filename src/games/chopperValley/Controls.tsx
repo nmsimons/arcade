@@ -95,12 +95,18 @@ export function Controls({
         ['Shimmy, swing or turn', 'A / D', 'Left stick ↔'],
         ['Push off a rope', 'E', 'RT / R2'],
         ['Leap or wall jump', 'Space', jump],
-        ['Rappel from a ledge', '↓ while hanging', 'Left stick ↓ while hanging'],
+        ['Lower over a rim', 'Q', 'B / ○'],
+        ['Rappel from a ledge', 'S while hanging', 'Left stick ↓ while hanging'],
+        ['Grab chimney wall', 'E', action],
         ['Let go', 'Q', 'B / ○'],
         ['Clip into pilot line', 'E', door],
+        ['Hoist or rappel', 'W / S', 'Left stick ↕'],
         ['Steer parachute', 'WASD', 'Left stick'],
       )
-      tip = 'The helicopter line reaches 25 m. Climb all the way up to board. Your parachute opens automatically on long drops.'
+      if (working) rows.push(['Fit rescue collar', 'E', action])
+      tip = 'The helicopter line reaches 50 m. Push up to hoist, pull down to rappel and release to brake. '
+      if (working) tip += 'In auto-hover, bring anyone you can carry to the line. Fit the collar and ride up together. '
+      tip += 'Walk into either end of a ladder and keep moving. Unprotected falls over 10 m end the flight.'
       break
     case 'SUV':
       rows.push(

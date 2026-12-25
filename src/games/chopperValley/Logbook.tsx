@@ -155,13 +155,13 @@ export function Approaches({ current, close }: { current?: string; close: () => 
         </div>
       </div>
       <div className="school-list" data-menu-grid data-controller-scroll>
-        {['Passenger & sling work', 'High line'].map((title, column) => <section key={title} data-pad-column>
+        {['Valley work', 'High line'].map((title, column) => <section key={title} data-pad-column>
           <h3>{title}</h3>
-          {exercises.slice(column * 3, column * 3 + 3).map(({ id, title, brief }, index) =>
+          {exercises.slice(column * 4, column * 4 + 4).map(({ id, title, brief }, index) =>
             <button key={id} className="school-row" data-initial-focus={current === id || (!current && !column && !index) || undefined}
               aria-current={current === id ? 'step' : undefined}
               onClick={() => current === id ? close() : navigate('/chopper-valley/blackwood?drill=' + id, { replace: true })}>
-              <span>{column * 3 + index + 1}</span>
+              <span>{column * 4 + index + 1}</span>
               <div><strong>{title}</strong><small>{brief}</small></div>
               <ChevronRight size={17} />
             </button>)}

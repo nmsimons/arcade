@@ -1,3 +1,4 @@
+import { mineSign } from './mine.ts'
 import { inPowerClearing, powerFootings } from './powerGrid.ts'
 import { northWoods, ridge as foxRidge } from './northWoods.ts'
 import { blocks, houses, homes, shopFront, flues, ridge, overhang, riverside, hospitalGarden, gardenGate } from './district.ts'
@@ -465,6 +466,7 @@ export function pierAt(x: number, y: number, margin = 0) {
 
 const obstacles = [
   ...timberSolids,
+  mineSign,
   ...forecourtSolids,
   ...[jettyDeck, fishingPier, ...lakeDocks].flatMap(({ sides, rows, radius, cap }) =>
     sides.flatMap((x) =>

@@ -4,8 +4,10 @@ import { ease } from './gait.ts'
 // Use the simulation time of each depth sample. Pauses, frame rate and
 // delayed GPU results must not change how long an obstruction has lasted.
 export function occlusionFade(delay = 0.06, duration = 0.24) {
-  let start = 0, from = 0, phase = 0, covered = false
+  let start = 0, from = 0, phase = 0, covered = false, last = 0
   return (time: number, hidden: boolean, minimum = 0) => {
+    const limit = fadeToward(phase, minimum, time - last)
+    last = time
     if (covered !== hidden) {
       // A brief glimpse between two steps can reverse a fade. Resume
       // from its current opacity instead of replaying the initial delay.
@@ -16,10 +18,10 @@ export function occlusionFade(delay = 0.06, duration = 0.24) {
     const elapsed = Math.max(0, time - start)
     phase = hidden ? from + elapsed / duration : from - elapsed / 0.3
     phase = Math.max(0, Math.min(1, phase))
-    // A face crossing the near plane can cover the entire screen in a
-    // single frame. Carry that correction into the ordinary recovery.
-    if (phase < minimum) {
-      phase = from = minimum
+    // A near-plane hit can shorten the delay, but must still take
+    // several frames to clear. Reversing starts from the visible phase.
+    if (phase < limit) {
+      phase = from = limit
       start = time
     }
     return ease(phase)
@@ -29,15 +31,54 @@ export function occlusionFade(delay = 0.06, duration = 0.24) {
 // A tree or wall sweeping past the lens has this much warning.
 export const crossingDuration = .162
 
+// Follow continuous cover directly. Limit abrupt changes in either
+// direction, including a cliff appearing at the near plane.
+export function fadeToward(current: number, target: number, seconds: number) {
+  const step = Math.max(0, seconds) / crossingDuration
+  return Math.min(current + step, Math.max(current - step, target))
+}
+
+// Terrain and the road tunnel blend complete passes. Keep their
+// transitions independent of any one tree or building.
+export function terrainFades() {
+  let previous: object | undefined, last = 0, frame: View | undefined
+  let bank = 0, ridge = 0, backdrop = 0, exit = 0, depth = 0, arch = 0, exterior = 0
+  return (source: object, time: number, ground: number, cover: number, behind: number,
+    rim: number, portal: number, sky: number, view?: View) => {
+    // Several independent camera angles can be rendered at a single
+    // simulation time. Repainting the same paused view must stay put.
+    const separate = view && frame && last === time && (view.rotation !== frame.rotation ||
+      view.sin !== frame.sin || view.zoom !== frame.zoom || view.centerX !== frame.centerX ||
+      view.centerY !== frame.centerY || view.centerZ !== frame.centerZ)
+    const dt = !separate && source === previous && time >= last ? time - last : Infinity
+    frame = view
+    previous = source
+    last = time
+    bank = fadeToward(bank, ground, dt)
+    ridge = fadeToward(ridge, cover, dt)
+    backdrop = fadeToward(backdrop, behind, dt)
+    // Keep the last section in place as the camera clears the rock.
+    if (rim) depth = rim
+    exit = fadeToward(exit, rim ? 1 : 0, dt)
+    arch = fadeToward(arch, portal, dt)
+    exterior = fadeToward(exterior, sky, dt)
+    return { bank, ridge, backdrop: Math.max(backdrop, ridge, exit), exit, depth, arch, exterior, dt }
+  }
+}
+
 // A continuous obstruction can involve several different trees, vehicles
 // or walls. Give each one its own transition, including when the player
 // never reappears between them. Only retain objects while fading.
 export function objectFades() {
   const active = new Map<object, ReturnType<typeof occlusionFade>>()
   const opacity = new Map<object, number>()
-  let time = 0, start = 0
+  let time = 0, prior = 0, start = 0
   function begin(first: number, last: number) {
-    start = first
+    // The depth query can take two frames. Credit those samples even
+    // when a paused view is redrawn, without letting an old result
+    // skip the whole fade during a continuous pan.
+    if (last !== time) prior = Math.min(time, last)
+    start = Math.max(first, last - 2 * (last - prior))
     time = last
     opacity.clear()
   }
@@ -64,6 +105,7 @@ export function objectFades() {
   function reset() {
     active.clear()
     opacity.clear()
+    time = prior = 0
   }
   return { begin, update, reset, opacity, active }
 }
@@ -88,11 +130,12 @@ const walkingHalfAngle = Math.tan((walkingFov * Math.PI) / 360)
 const pickupHalfAngle = Math.tan((pickupFov * Math.PI) / 360)
 // Ease into the closer, wider lens while boarding. Keep the same projection
 // for the ground, markers, foreground sightlines and the WebGL camera.
-export function inverseFocal(v: Pick<View, 'zoom' | 'h' | 'overhead' | 'driving' | 'onFoot' | 'cruise'> & { firstPerson?: boolean }) {
+export function inverseFocal(v: Pick<View, 'zoom' | 'h' | 'overhead' | 'driving' | 'onFoot' | 'cruise' | 'shaft'> & { firstPerson?: boolean }) {
   if (v.firstPerson) return 1
   const angle = halfAngle + (cruiseHalfAngle - halfAngle) * (v.cruise ?? 0) +
     (walkingHalfAngle - halfAngle) * (v.onFoot ?? 0) + (pickupHalfAngle - halfAngle) * v.driving
-  return (2 * angle * (1 - v.overhead) * v.zoom) / v.h
+  const field = angle + (.72 - angle) * (v.shaft ?? 0)
+  return (2 * field * (1 - v.overhead) * v.zoom) / v.h
 }
 
 // Trace from the exposed part of the subject to the eye. A hill beside
@@ -190,6 +233,7 @@ export function ridgeView(
   v: View,
   { x, y, z }: { x: number; y: number; z: number },
   height: (x: number, y: number) => number,
+  sweep = 0,
 ) {
   const lens = inverseFocal(v)
   if (!lens || v.firstPerson) return { cover: 0, behind: 0, exit: 0 }
@@ -208,7 +252,17 @@ export function ridgeView(
   for (let d = stop; d >= 7;) {
     const line = z + 1.5 + dz * d / range
     const gap = line - height(x + dx * d / range, y + dy * d / range)
-    if (d === stop) behind = ease(1 - gap / 2)
+    if (d === stop) {
+      behind = ease(1 - gap / 2)
+      // A grazing crest may cross the near plane for just one frame.
+      // Start revealing it while the lens is still turning towards it,
+      // on both the way into a hillside and the way out.
+      if (sweep) {
+        const c = Math.cos(sweep), s = Math.sin(sweep)
+        const ahead = height(x + (dx * c + dy * s) * d / range, y + (dy * c - dx * s) * d / range)
+        if ((gap < 0) !== (line < ahead)) approach = 1
+      }
+    }
     if (previous > 0 && gap <= 0) return { cover: 1, behind: 1, exit }
     if (d < stop && previous <= 0 && gap > 0) {
       // Deep inside a slope, its underside can form a false ceiling

@@ -1,3 +1,6 @@
+import { mineExposure } from './mineDoor.ts'
+import { chimney, inChimney, onChimney } from './mine.ts'
+import { minePitch } from './mineView.ts'
 import { eyeRange, inverseFocal } from './visibility.ts'
 import { binoculars, focusLens, handMotion, type Binoculars } from './binoculars.ts'
 import { mapCenter, overviewRadius } from './relief.ts'
@@ -333,7 +336,10 @@ export function framing(
   // let the room, canopy and vehicle take over on their existing blends.
   const reveal = f.rooms?.focus ?? 0
   const room = followGround ? followGround.room(reveal) : reveal
-  const canopy = ease(pilot.travel.canopyView)
+  const shaft = inChimney(pilot)
+  const depthBelow = shaft ? chimney.z - pilot.z : 0
+  // A full outdoor parachute view would pull the camera outside the rock.
+  const canopy = ease(pilot.travel.canopyView) * (1 - .29 * (f.mine.inside ? 1 : ease(depthBelow / 3)))
   const stride = wide ? 0 : walking * (1 - room) * (1 - canopy) * (1 - overhead)
   const drop = walkingDrop(steep) * stride
   const level = clamp(base - drop + tilt * tiltScale(tilt, base, drop) -
@@ -359,8 +365,14 @@ export function framing(
   const push = eye ? 1 + 0.62 * ease(eye.blend * 2) : 1 + .92 * atBed
   const close = look?.close ?? 0
   const work = platformView(f) * (1 - focus) * (1 - overhead) * (1 - close)
+  // Look over the rim as the hands take the load. Once on the rope,
+  // follow inside the chimney and pull back as the chamber opens.
+  const overRim = ease(depthBelow / 1.85)
+  const insideShaft = ease((depthBelow - 1.52) / 3.5) * ease((pilot.z - chimney.floor) / 5.6)
+  const winch = f.carry?.winch
+  const lift = winch ? stride * ease(winch.rig / 1.65) * (winch.phase === 'board' ? 1 - ease((winch.time - .6) / 1.41) : 1) : 0
   const zoom =
-    (1 + work * (wide ? .36 : .85)) *
+    (1 + .58 * insideShaft * stride + lift * (.34 - .19 * insideShaft)) * (1 + work * (wide ? .36 : .85)) *
     (1 + close * 1.17) * (passenger ? 4.9 ** passenger : 1) * push *
     ((1 + focus * (0.94 - 0.52 * canopy) + .81 * stride) / (roadScale + 0.083 * sprint)) *
     (flightScale * (1 - focus) + scale * focus)
@@ -368,9 +380,13 @@ export function framing(
   // Neither the height above the ground nor the direction of travel
   // changes the lens, even once the camera has stopped pulling back.
   const cruise = (1 - focus) * ease((speedZoom - approachZoom) / (cruiseZoom - approachZoom))
-  const lens = inverseFocal({ zoom, h, overhead, driving, onFoot: stride, cruise })
+  const lens = inverseFocal({ zoom, h, overhead, driving, onFoot: stride, cruise, shaft: insideShaft })
   const outsidePitch = resting + overhead * (Math.PI / 2 - resting) + room * Math.min(0.32, 1.26 - resting)
-  const requested = outsidePitch * (1 - cab) + lowPitch * cab
+  const interior = mineExposure(f)
+  const shaftTilt = .32 - .26 * insideShaft
+  const requested = f.mine.inside || shaft
+    ? outsidePitch + (shaft ? overRim : interior) * (clamp(outsidePitch + shaftTilt * (1 - .64 * lift), .24, 1.38) - outsidePitch)
+    : outsidePitch * (1 - cab) + lowPitch * cab
   // The wider lens already reveals more ground ahead at speed.
   // Keep the tail above the flight instruments.
   const steepView = ease((resting - presetPitch(false)) / (presetPitch(true) - presetPitch(false)))
@@ -420,7 +436,7 @@ export function framing(
     (shoulder + 1 - 0.76 * travel.rise - .42 * aimZ) * focus +
     shallow * (0.53 * framedHeight + ((0.055 + 0.05 * chase) * h) / zoom) +
     ((driving * 0.125 + stride * .112 - close * 0.092) * h) / zoom + 0.36 * passenger
-  const outside = pilot.mode === 'walking' && !driving && !f.rooms?.cut
+  const outside = pilot.mode === 'walking' && !driving && !f.rooms?.cut && !f.mine.inside
   // A steady flight pitch is part of Follow. Moving the free-look
   // camera around the aircraft is a manual orbit, like looking on foot.
   const freeLook = pilot.mode === 'seated' && look && !close && (look.rotation || look.tilt)
@@ -436,10 +452,14 @@ export function framing(
     : pilot.bed ?? f.terrain
   const wade = outside && pilot.bed ? ease((travel.waterZ + .32 - shoulder) / 1.32) : 0
   const chest = centerZ - Math.max(shoulder + .53, travel.waterZ + .13)
-  const limit = (outside || freeLook) && lens && requested < Math.PI / 2
-    ? (angle: number, from: number) => clearOrbit(
-        terrain, centerX, centerY, centerZ, angle, 1 / lens, from, outside, wade, chest,
-      )
+  const limit = lens && requested < Math.PI / 2 && (f.mine.inside || outside || freeLook)
+    ? (angle: number, from: number) => {
+        // A partly cleared corner blends from the requested angle.
+        // Reapplying that blend to the smoothed orbit would ratchet up.
+        if (f.mine.inside) return Math.max(from, minePitch(pilot, centerZ, lens, angle, requested))
+        if (shaft) return from
+        return clearOrbit(terrain, centerX, centerY, centerZ, angle, 1 / lens, from, outside, wade, chest)
+      }
     : undefined
   const elevation = followGround ? followGround.orbit(rotation, requested, limit) : limit?.(rotation, requested) ?? requested
   const sin = Math.sin(elevation),
@@ -469,6 +489,7 @@ export function framing(
     driving,
     onFoot: stride,
     cruise,
+    shaft: insideShaft,
     shallow,
     skyBlend,
     transition: eye?.blend ?? 0,
@@ -598,7 +619,7 @@ export function millView(w: number, h: number, from?: View, progress = 1): View 
 
 function projection(v: {
   binoculars?: Binoculars
-  firstPerson: boolean; driving: number; onFoot?: number; cruise?: number; shallow: number; skyBlend: number; transition: number; w: number; h: number; zoom: number; overhead: number
+  firstPerson: boolean; driving: number; onFoot?: number; cruise?: number; shaft?: number; shallow: number; skyBlend: number; transition: number; w: number; h: number; zoom: number; overhead: number
   clearance: number; centerX: number; centerY: number; centerZ: number
   radius: number; shadowRadius: number; sin: number; cos: number; rotation: number; c: number; s: number
 }) {
@@ -621,6 +642,27 @@ function projection(v: {
   }
   return { ...v, project, groundVector }
 }
+
+// Express the current camera in the other doorway's frame. Screen
+// positions of the pilot and rails stay fixed through the reveal.
+type Frame = { x: number; y: number; z: number; yaw?: number }
+function doorwayFrame(v: Pick<View, 'centerX' | 'centerY' | 'centerZ'>, from: Frame, to: Frame) {
+  const angle = (to.yaw ?? 0) - (from.yaw ?? 0)
+  const dx = v.centerX - from.x, dy = v.centerY - from.y
+  return {
+    angle,
+    centerX: to.x + dx * Math.cos(angle) - dy * Math.sin(angle),
+    centerY: to.y + dx * Math.sin(angle) + dy * Math.cos(angle),
+    centerZ: v.centerZ + to.z - from.z,
+  }
+}
+
+export function doorwayView(v: View, from: Frame, to: Frame) {
+  const { angle, ...center } = doorwayFrame(v, from, to)
+  const rotation = v.rotation - angle
+  return projection({ ...v, ...center, rotation, c: Math.cos(rotation), s: Math.sin(rotation) })
+}
+
 export function nextZoom(f: Flight, current: number, seconds: number) {
   const speed = Math.hypot(f.vx, f.vy)
   // Allow another 4 m/s of ground speed with a tailwind.
@@ -730,6 +772,31 @@ export function orbitPilot(
       camera.rotation += camera.followRate * dt
       camera.tilt *= Math.exp(-dt / 0.51)
     }
+  } else if (follow && !camera.hold && f.carry?.winch) {
+    // Orbit to show the pair in profile. Come back around the skid
+    // as the rear door opens, leaving a manual orbit entirely in control.
+    const near = ease((7 - (f.z - p.z)) / 6)
+    const view = behind(f.carry.winch.site.yaw) - 1.394 + .764 * near
+    const rate = clamp(arc(view - camera.rotation) * 2.35, -1.54, 1.54)
+    camera.followRate += (rate - camera.followRate) * damping
+    camera.rotation += camera.followRate * dt
+    camera.steering = camera.rotation
+    camera.bearing = NaN
+  } else if (follow && !camera.hold && (onChimney(p) ||
+      (f.mine.inside && (p.travel.mode === 'ladder' || p.travel.mode === 'hang')))) {
+    // The descent starts above the lip with the rock between the eye
+    // and the rungs. Come around to the open side during the handover.
+    // Hanging controls are wall-relative, so align them with the seam.
+    const face = p.travel.mode === 'ladder' ? 0 : behind(Math.atan2(
+      p.travel.end.y - p.travel.grip.y, p.travel.end.x - p.travel.grip.x,
+    ))
+    const span = p.travel.mode === 'ladder' ? .74 : onChimney(p) ? .58 : .18
+    const angle = arc(camera.rotation - face)
+    const rate = clamp((clamp(angle, -span, span) - angle) * 3.8, -2.74, 2.74)
+    camera.followRate += (rate - camera.followRate) * damping
+    camera.rotation += camera.followRate * dt
+    camera.steering = camera.rotation
+    camera.bearing = NaN
   } else if (follow && !camera.hold && p.travel.ascent?.route) {
     // Traversing a field of holds uses wall-relative controls. Align
     // left and right only after the catch, regardless of foreground.

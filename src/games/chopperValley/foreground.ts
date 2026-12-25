@@ -127,17 +127,18 @@ export function foreground() {
   let lowest = Infinity
   let previous: Flight | undefined, time = 0, speed = 0, hidden = false, tracked = ''
   let cutaway: object | undefined, returning: object | undefined
-  function begin(f: Flight, v: View, stream: LiveMesh, mode: string, obscured: boolean) {
-    const last = previous === f && mode === tracked ? rays[0] : undefined
+  function begin(f: Flight, v: View, stream: LiveMesh, mode: string, obscured: boolean, source = f) {
+    const last = previous === source && mode === tracked ? rays[0] : undefined
     const lastHead = last && rays[1]
     const dt = f.time - time
     const driving = mode === 'driving', walking = mode === 'walking'
     const canopy = walking && f.rooms?.canopy
     const opening = canopy ? near.get(canopy.part.key) ?? 0 : 0
     const lot = f.rooms?.showing?.lot
-    returning = previous === f && lot === cutaway && f.rooms?.interior !== 1 ? lot : undefined
+    returning = previous === source && lot === cutaway && f.rooms?.interior !== 1 ? lot : undefined
+
     cutaway = f.rooms?.interior === 1 ? lot : undefined
-    previous = f
+    previous = source
     tracked = mode
     time = f.time
     speed = 0

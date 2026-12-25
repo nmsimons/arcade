@@ -1,3 +1,4 @@
+import { chimneyShoulder, onSeam, rimPoint, rimTargets } from './chimney.ts'
 import type { Flight, Point } from './flight.ts'
 import type { Tree } from './region.ts'
 import type { BoardingPose } from './crew.ts'
@@ -24,6 +25,7 @@ export type Ascent = {
   leanY: number
   shift?: Shift
   route?: Climb
+  chimney?: number
   catching: number
 }
 
@@ -128,7 +130,24 @@ export function scaleFace(
   let x = t.grip.x,
     y = t.grip.y,
     back = 0.464 - a.offset
-  if (tree) {
+  if (a.chimney !== undefined) {
+    if (a.shift || Math.abs(across) > .15) {
+      const g = (a.shift ??= shimmy())
+      const progress = a.chimney
+      const move = slide(g, across, false, dt, distance =>
+        p.z >= chimneyShoulder || onSeam(rimPoint(progress - distance)))
+      a.chimney -= move
+      // A corner at the base ceases to be a limit above the gallery.
+      if (p.z >= chimneyShoulder) g.stop.fill(false)
+      if (!g.speed && !g.hand && g.load < .001) a.shift = undefined
+    }
+    const rim = rimPoint(a.chimney)
+    if (p.z < chimneyShoulder && !onSeam(rim)) return 'drop'
+    a.yaw = rim.yaw
+    Object.assign(t, rimTargets(rim))
+    x = rim.x
+    y = rim.y
+  } else if (tree) {
     const lean = fork(a, p.z - tree.z + 1.1)
     x = tree.x + a.leanX * lean
     y = tree.y + a.leanY * lean
@@ -215,7 +234,8 @@ export function ascentPose(p: Pilot, a: Ascent): BoardingPose {
       const lean = tree ? fork(a, h + height) : 0
       const x = tree ? bark + along * lean - Math.cos(arc) * r : wallX - 0.021
       const tuck = Math.max(lift, reach?.lift ?? 0)
-      const y = tree ? across + lateral * lean + r * Math.sin(arc) + side * 0.031 : offset + side * 0.302
+      const y = tree ? across + lateral * lean + r * Math.sin(arc) + side * 0.031
+        : offset + side * 0.302 + (reach?.offset ?? 0)
       return [x - 0.119 * tuck, y + side * 0.082 * tuck, height + 0.053 + 0.044 * tuck]
     },
     foot(side) {

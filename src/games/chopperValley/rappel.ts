@@ -5,24 +5,33 @@ import { basis } from './flight.ts'
 import { crossingTime, type FootInput } from './pilot.ts'
 import { cord, feed, regrip, integrate, intercept, jacket, sweep, type Cord } from './cord.ts'
 import { nearbyTrees } from './valley.ts'
-import { walkingFloor } from './pilotClearance.ts'
+import { aboveChimney, chimney, chimneyClearance, chimneyHold, hoistFooting, rappelEdge, shaftContact, shaftLine } from './chimney.ts'
+import { crossChimney } from './mineDoor.ts'
+import { pilotRadius, walkingFloor } from './pilotClearance.ts'
 import type { Flight, Point } from './flight.ts'
 import type { BoardingPose } from './crew.ts'
 import type { LiveMesh } from './geometry.ts'
 import { ease } from './gait.ts'
-import { haulSpeed, ropeStroke } from './ropeClimb.ts'
 import { capturePose, transferPose } from './poseTransfer.ts'
 import { outdoorPose } from './traversalPose.ts'
 import { stand } from './footwork.ts'
-import { footing, surface, traversal } from './traversal.ts'
+import { climbChimney, footing, surface, traversal } from './traversal.ts'
 
 type Pilot = Flight['pilot']
 export type Rappel = {
+  // Length already recovered by the motor since the last full payout.
+  reeled?: number
+  // Ground pickup only. The snap travels back to the brake on release.
+  fastening?: number
+  // On the skid the patient transfer ends in the glove. A solo pilot
+  // still has the snap at the waist and hands it up from that point.
+  docked?: 'glove' | Point
   tether?: Cord
   tail?: Cord
   velocity?: Point
   catch?: { x: number; y: number; yaw: number; angle: number }
   guides?: ReturnType<typeof leads>
+  gather?: { x: number; y: number }
   x: number
   y: number
   yaw: number
@@ -31,7 +40,8 @@ export type Rappel = {
   side: number
 }
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
-const reach = 1.86
+export const pilotStation = { along: -.63, across: 1.86 }
+const reach = pilotStation.across
 // When unloaded the tail hangs in front of the boots. Draw it
 // into the harness when the pilot takes the weight.
 const slack = 0.165
@@ -39,37 +49,73 @@ const payOut = (altitude: number) => slack * (1 - ease((altitude - 0.09) / 0.75)
 export const takeWeight = (time: number) => ease((time - 1.48) / 0.99)
 export const skidOffset = reach - 1.552
 
-export const lineLength = 25
-export const lineEnd = (r: Rappel) => Math.max(r.floor, r.top - lineLength)
+// One drum for the pilot and the rescue collar on every helicopter.
+export const lineLength = 50
+export const lineEnd = (r: Rappel) => r.top <= r.floor + lineLength ? r.floor : r.top - lineLength
+export function fairlead(side: number, out = 1): Point {
+  return [pilotStation.along - .115, side * (.98 + (.63 - slack) * out), .81]
+}
+
+const boot = .44
+// Hold the landing patch still as the aircraft sways in a gust.
+function aim(f: Flight, side = f.pilot.side): Rappel {
+  const c = Math.cos(f.yaw), s = Math.sin(f.yaw)
+  const anchor = f.hoverAnchor ?? f
+  const skid = { x: anchor.x + pilotStation.along * c - side * reach * s,
+    y: anchor.y + pilotStation.along * s + side * reach * c }
+  const { x, y } = f.hoverAnchor && aboveChimney(f) ? hoistFooting(skid.x, skid.y, Math.SQRT2 * boot + .02) : skid
+  return { x, y, side, yaw: f.yaw - (side * Math.PI) / 2, top: f.z, floor: walkingFloor(f, x, y, f.z) }
+}
+
+export function chimneyTarget(f: Flight) {
+  if (!f.autoHover || !f.hoverAnchor || !aboveChimney(f)) return
+  const line = f.mine.hoist ?? f.pilot.rappel ?? aim(f)
+  const site = shaftLine(line) ? 'gallery' :
+    rappelEdge({ x: line.x, y: line.y, z: line.floor }) ? 'rim' : 'ground'
+  return { site, gap: Math.ceil(lineEnd(line) - line.floor) }
+}
 
 // The line may end in midair. Only check the landing patch when it
 // actually reaches the surface.
 export function rig(f: Flight): Rappel | undefined {
   if (f.grounded || f.bouncing || f.crash || f.wet) return
-  const side = f.pilot.side,
-    c = Math.cos(f.yaw),
-    s = Math.sin(f.yaw)
-  const x = f.x - 0.63 * c - side * reach * s,
-    y = f.y - 0.63 * s + side * reach * c
-  const floor = walkingFloor(f, x, y, f.z)
-  const line = { x, y, side, yaw: f.yaw - (side * Math.PI) / 2, top: f.z, floor }
+  const side = f.pilot.side
+  const line = landingLine(f, side)
+  // A person or load can be directly under one skid. Preview and
+  // deploy from the other door only if it too has a checked landing.
+  if (!line && f.autoHover && (f.cargo || f.day?.jobs.some(j => j.rescue && !j.paid))) {
+    const other = landingLine(f, -side)
+    if (other && lineEnd(other) === other.floor) return other
+  }
+  return line
+}
+
+function landingLine(f: Flight, side: number) {
+  const line = aim(f, side)
+  const { x, y, floor } = line
   if (floor >= f.z) return
-  if (f.z - floor > lineLength) return line
+  if (lineEnd(line) > floor) return line
   const load = f.cargo ?? f.stagedCargo
   if (load && overCargo(load, x, y, 0.46)) return
-  const patch = surface(f, x, y, undefined, f.z)
+  // Check the planted boots at the height of the landing, since a
+  // step away from the rim can put them underneath the hovering skid.
+  const rim = f.hoverAnchor && !f.region && rappelEdge({ x, y, z: floor })
+  const patch = surface(f, x, y, undefined, rim || shaftLine(line) ? floor : f.z)
   if (patch === undefined || patch < 0 || patch >= f.z) return
   line.floor = patch
   for (const tree of (f.region?.nearbyTrees ?? nearbyTrees)(x, y)) {
     if (tree.z + tree.h > patch && Math.hypot(tree.x - x, tree.y - y) < 1.6) return
   }
   const obstacle = f.region?.obstruction
-  for (const d of [-0.44, 0, 0.44])
-    for (const b of [-0.44, 0, 0.44]) {
+  const c = Math.cos(f.yaw), s = Math.sin(f.yaw)
+  // The fractured lip is walkable up to the regular step limit. On
+  // ordinary ground look for a flatter patch to lower onto.
+  for (const d of [-boot, 0, boot])
+    for (const b of [-boot, 0, boot]) {
       const a = x + c * d - s * b,
         h = y + s * d + c * b
       const z = footing(f, a, h, patch)
-      if (z === undefined || Math.abs(z - patch) > 0.13 || (obstacle && obstacle(a, h, 0.2) > patch + 0.28))
+      if (z === undefined || (!rim && Math.abs(z - patch) > 0.13) || (obstacle && obstacle(a, h, 0.2) > patch + 0.28))
         return
     }
   return line
@@ -140,19 +186,25 @@ export function followLine(f: Flight) {
       p.yaw = r.catch.yaw + Math.atan2(Math.sin(spin), Math.cos(spin)) * gain
       if (gain === 1) r.catch = undefined
     }
+    // Guide the boots and brake hand clear before they pass the lip.
+    // Reverse the same arc on the way back up to the skid.
+    if (!f.region && shaftLine(r) && p.z < chimney.z + 1.6) {
+      const margin = (pilotRadius + .14) * ease((chimney.z + 1.6 - p.z) / 1.6)
+      chimneyClearance(p, p.z - 1.6, margin)
+    }
   }
   if (f.hoverAnchor) {
     // Keep the checked landing patch and pickup point fixed. Transfer
     // lateral motion to the harness only once the boots leave the ground.
     const suspended = ease((p.z - r.floor) / Math.min(1.4, r.top - r.floor))
     drift(
-      mix(r.x, f.x - 0.63 * c - r.side * reach * s, suspended),
-      mix(r.y, f.y - 0.63 * s + r.side * reach * c, suspended),
+      mix(r.x, f.x + pilotStation.along * c - r.side * reach * s, suspended),
+      mix(r.y, f.y + pilotStation.along * s + r.side * reach * c, suspended),
     )
     return
   }
-  r.x = f.x - 0.63 * c - r.side * reach * s
-  r.y = f.y - 0.63 * s + r.side * reach * c
+  r.x = f.x + pilotStation.along * c - r.side * reach * s
+  r.y = f.y + pilotStation.along * s + r.side * reach * c
   p.yaw = r.yaw = f.yaw - (r.side * Math.PI) / 2
   drift(r.x, r.y)
   p.z += f.z - r.top
@@ -161,16 +213,28 @@ export function followLine(f: Flight) {
   if (p.z <= r.floor) releaseLine(f)
 }
 
-export function atLine(p: Pilot) {
-  const r = p.rappel
-  return r &&
-    p.mode === 'walking' &&
-    p.travel.mode === 'ground' &&
-    lineEnd(r) === r.floor &&
-    Math.abs(p.z - r.floor) < 0.24 &&
-    Math.hypot(p.x - r.x, p.y - r.y) < 1.15
-    ? r
-    : undefined
+// While the pilot is on the survey floor the hoist stays in canyon
+// coordinates. Project just the pickup point into the gallery.
+export function pickupLine(f: Flight) {
+  if (!f.mine.inside) return f.pilot.rappel
+  const line = f.autoHover && shaftLine(f.mine.hoist)
+  if (!line || lineEnd(line) !== chimney.floor) return
+  return { ...line, x: line.x + chimney.inside.x - chimney.x, y: line.y + chimney.inside.y - chimney.y }
+}
+
+export function atLine(f: Flight) {
+  const p = f.pilot, r = pickupLine(f)
+  if (!r || p.mode !== 'walking' || p.travel.mode !== 'ground' ||
+      lineEnd(r) !== r.floor || Math.abs(p.z - r.floor) >= .24) return
+  // The pilot can still line up on the checked patch, or reach for a
+  // windblown strand directly. The rope always lives in valley space.
+  const gap = Math.hypot(p.x - r.x, p.y - r.y)
+  if (gap < 1.15) return r
+  if (r.tail && gap < 2.25) {
+    const x = p.x + (f.mine.inside ? chimney.x - chimney.inside.x : 0)
+    const y = p.y + (f.mine.inside ? chimney.y - chimney.inside.y : 0)
+    if (intercept(r.tail, x, y, p.z + 1.43, .89)) return r
+  }
 }
 
 export function attach(p: Pilot, r: Rappel) {
@@ -178,6 +242,7 @@ export function attach(p: Pilot, r: Rappel) {
   // Reaching back for the rope can reverse a release partway through.
   // Start from the actual hands, including any remaining grip.
   t.fromAir = p.z === r.top
+  if (!t.fromAir && !r.catch) r.fastening ??= 0
   t.transfer = t.fromAir ? null : capturePose(outdoorPose(p), 0.246)
   p.x = r.x
   p.y = r.y
@@ -185,13 +250,11 @@ export function attach(p: Pilot, r: Rappel) {
   stand(p, true)
   t.ride = ropeArc()
   t.hauling = 0
-  t.climbRest = 0
-  t.restZ = p.z - r.floor
   t.swing = t.swingSpeed = 0
   t.mode = 'rappel'
   t.vz = t.time = t.buffer = t.rise = t.crouch = 0
   t.landing = t.impact = 0
-  t.releaseLine = false
+  t.releaseClimb = null
 }
 
 // Catch the strand at its current position after a drop or a landing.
@@ -242,49 +305,78 @@ export function catchHoist(p: Pilot, m: FootInput) {
   return true
 }
 
+const closing = (r: Rappel) => ease(((r.fastening ?? 0) - .21) / .64)
+
+export function beltEye(pose: BoardingPose): Point {
+  return [(pose.hipX ?? 0) + .305, (pose.shift ?? 0) * .65, (pose.hips ?? .967) + .145]
+}
+
+// Changes in line speed load the harness first. The boots lag behind
+// and swing through on braking without changing the length paid out.
+export function harnessSwing(t: Pilot['travel'], impulse: number, dt: number) {
+  t.swingSpeed -= impulse * 1.55 + (68 * t.swing + 7.5 * t.swingSpeed) * dt
+  t.swing += t.swingSpeed * dt
+}
+
+// The winch accelerates into a pull and brakes before either end.
+// A second person slows the drum and softens starts and stops.
+export function winchSpeed(speed: number, axis: number, remaining: number, dt: number, tandem = false) {
+  const maximum = tandem ? axis < 0 ? 2.9 : 3.6 : 4.8
+  const limit = Math.sqrt((tandem ? .16 : .45) + (tandem ? 12 : 15) * Math.max(0, remaining))
+  const change = axis * Math.min(maximum, limit) - speed
+  const rate = speed * change < 0 ? (tandem ? 10 : 23) : (tandem ? 5.5 : 10)
+  return speed + Math.min(rate * dt, Math.max(-rate * dt, change))
+}
+
 export function rappel(f: Flight, m: FootInput, dt: number, use = false) {
   const climb = m.climb ?? 0
   const p = f.pilot,
     t = p.travel,
     r = p.rappel!
+  if (use && !f.region && chimneyHold(p)) {
+    const source = capturePose(hanging(p), .28)
+    if (climbChimney(f, m, true)) {
+      t.transfer = source
+      t.ride = null
+      r.catch = undefined
+      return
+    }
+  }
   const a = (t.ride ??= ropeArc())
   t.time += dt
-  // Clip in, take the first high hold, then pull. At neutral finish
-  // bringing the lower hand up. Keep the brake grip for a descent.
-  const pulling = climb > 0.02 || (climb >= -0.02 && t.hauling > 0)
+  // Up locks the brake to the line and starts the drum. The pilot
+  // stays seated in the harness, free to swing or reverse at any point.
+  const pulling = climb > .02 || (climb >= -.02 && t.hauling > 0)
   t.hauling = Math.max(0, Math.min(1, t.hauling + (pulling ? 4 : -5) * dt))
-  if (!t.climbRest) t.restZ = p.z - r.floor - a.rise
-  t.climbRest = Math.max(
-    0,
-    Math.min(1, t.climbRest + (Math.abs(climb) < 0.02 && Math.abs(t.vz) < 0.05 ? 3.6 : -5.8) * dt),
-  )
-  const waiting = (!t.fromAir && t.time < 0.28) || (pulling && !t.vz && t.hauling < 0.75)
+  // A glove still on the rope after touching down can finish clipping
+  // sooner. A jump catch already has momentum and needs no pause.
+  if (r.fastening !== undefined && r.fastening < 1) {
+    const grip = t.transfer?.limbs[p.side > 0 ? 0 : 1].weight ?? 0
+    r.fastening = Math.min(1, r.fastening + dt / (grip > .25 ? .32 : .56))
+  }
+  const waiting = (r.fastening ?? 1) < 1
   p.z -= a.rise
-  // Let go to brake, push through neutral to reverse. Start slowing
-  // before the skid and the ground, even at full stick deflection.
+  const before = p.z
   const end = lineEnd(r)
   const remaining = climb < 0 ? p.z - end : r.top - p.z
-  const target =
-    waiting || (remaining <= 0 && climb < 0)
-      ? 0
-      : climb * Math.min(climb < 0 ? 4.8 : haulSpeed, Math.sqrt(0.45 + 15 * Math.max(0, remaining)))
-  const limit = (t.vz * (target - t.vz) < 0 ? 23 : 10) * dt
-  // A change in line speed loads the harness first. The boots lag
-  // behind and swing through on braking. Leave the line length and
-  // the camera's altitude independent of that follow-through.
-  const impulse = Math.max(-limit, Math.min(limit, target - t.vz))
-  t.vz += impulse
-  t.swingSpeed -= impulse * 1.55 + (68 * t.swing + 7.5 * t.swingSpeed) * dt
-  t.swing += t.swingSpeed * dt
-  p.z = Math.max(end, Math.min(r.top, p.z + t.vz * dt))
+  const speed = winchSpeed(t.vz, waiting || remaining <= 0 ? 0 : climb, remaining, dt)
+  harnessSwing(t, speed - t.vz, dt)
+  t.vz = speed
+  p.z = Math.max(end, Math.min(r.top, before + speed * dt))
+  // A midair reversal lifts the loose end at the same rate as the
+  // harness. Feed it back out on descent until it reaches the ground.
+  const wound = (r.reeled ?? 0) + p.z - before
+  if (t.hauling || r.reeled) r.reeled = Math.max(0, Math.min(p.z - end, wound))
   if (p.z === end && end > r.floor && t.vz < 0) t.vz = 0
   const paid = r.top - p.z
   const nearCabin = 1 - ease((paid - 0.13) / 0.91)
   const dock = climb > 0 ? nearCabin : 0
-  const room = ease((paid - 0.34) / 0.75)
+  const room = waiting ? 0 : ease((paid - 0.34) / 0.75)
   swingArc(a, paid + 0.63, (m.across ?? 0) * room, room * (use ? 1 : (m.push ?? 0)), false, 0, dt, dock)
   p.z += a.rise
-  if (p.z <= r.floor + 0.036 && (climb < 0 || t.vz < 0)) {
+  // The landing tolerance softens contact. It must not detach the pilot
+  // beyond the length available to clip back in from that same spot.
+  if (end === r.floor && p.z <= r.floor + 0.036 && (climb < 0 || t.vz < 0)) {
     p.z = r.floor
     // Land under the guide hand. Let the knees take the impact
     // while the hand pays out the last of the rope.
@@ -294,12 +386,14 @@ export function rappel(f: Flight, m: FootInput, dt: number, use = false) {
     t.mode = 'ground'
     r.catch = undefined
     t.ride = null
-    t.releaseLine = true
+    t.releaseClimb = 'down'
     t.landing = 1
     t.impact = 0.09
     t.time = t.vz = 0
+    if (!f.region && shaftLine(r)) crossChimney(f, true)
   } else if (paid === 0 && (climb > 0 || t.vz > 0)) {
     p.z = r.top
+    if (r.fastening && r.tail) r.docked = [...r.tail.p[r.tail.n]]
     t.ride = null
     p.mode = 'entering'
     p.clock = 0
@@ -310,7 +404,7 @@ export function rappel(f: Flight, m: FootInput, dt: number, use = false) {
 // The safety line runs from the fairlead through the upper glove to
 // the harness and back through the braking hand. Use those same points
 // as IK goals, including the small release of the brake on descent.
-function hold(brake: number, side: number, door: number): Point {
+export function hold(brake: number, side: number, door: number): Point {
   return side !== door
     ? [0.292, -0.118 * door, 1.63]
     : [0.261 + 0.057 * brake, 0.109 * door, 0.978 + 0.095 * brake]
@@ -337,70 +431,55 @@ export function hanging(p: Pilot): BoardingPose {
   const clearance = p.z - r.floor - (a?.rise ?? 0)
   const pitch = Math.sin(a?.pitch ?? 0),
     bank = Math.sin(a?.bank ?? 0)
-  const freeLine = payOut(clearance) + catchReach(p)
+  const clip = r.fastening ?? 0
+  const close = closing(r)
+  const check = Math.sin(Math.PI * ease(clip))
+  const freeLine = payOut(clearance) * (1 - close) + catchReach(p)
   const weight = load(p)
   const brake = ease(-t.vz / 4.8)
-  const climb = ease(t.hauling) * ease(drop / 0.544)
-  const pull = ropeStroke(clearance, t.climbRest, t.time, t.restZ)
-  const loaded = ease(clearance / 0.27) * climb
-  const suspended = weight * (1 - loaded)
-  const settle = Math.min(0.19, t.swing) * suspended
-  const breath = Math.sin(t.time * 3.34) * suspended
-  const sway = Math.sin(t.time * 2.17) * suspended
+  const hoist = ease(t.hauling) * ease(drop / .71)
+  const settle = Math.min(.19, t.swing) * weight
+  const breath = Math.sin(t.time * 3.34) * weight
+  const sway = Math.sin(t.time * 2.17) * weight
   const guide = -p.side
-  const free = climb * (1 - climb) * 4
-  const set = ease((clearance - 0.083) / 0.43)
-  const hang = 0.967 - 0.132 * weight + 0.021 * breath + 0.094 * settle - 0.047 * (a?.load ?? 0)
-  const tilt = weight * (0.245 + 0.176 * brake) + 0.066 * breath + 0.198 * settle
+  const set = ease((clearance - .083) / .43)
+  const tilt = weight * (.245 + .176 * brake - .119 * hoist) + .066 * breath + .198 * settle
   const pose: BoardingPose = {
-    hips: mix(hang, pull.hips, loaded),
-    hipX: mix(-0.041 * weight + 0.041 * settle, pull.hipX, loaded) - 0.183 * pitch,
-    duck: mix(-tilt, pull.lean, loaded) + 0.28 * pitch,
+    hips: .967 - .132 * weight + .021 * breath + .094 * settle - .047 * (a?.load ?? 0),
+    hipX: -.041 * weight + .041 * settle - .183 * pitch,
+    duck: -tilt + .28 * pitch + .16 * check,
     reach: 0,
-    twist: mix(guide * (0.15 * weight + 0.049 * sway), pull.twist, loaded),
-    shift: pull.shift * loaded + 0.033 * sway + 0.128 * bank,
-    roll: pull.roll * loaded + guide * 0.062 * suspended + 0.045 * sway + 0.29 * bank,
-    shrug: pull.shrug * loaded + 0.031 * suspended - 0.021 * settle,
-    look: mix(weight * (-0.36 * brake - 0.12) + 0.051 * sway, 0.31, climb),
-    elbowDown: climb,
-    elbowOut: 0.98,
-    kneeOut: mix(0.22 * weight, 0.41, loaded),
+    twist: guide * (.15 * weight + .049 * sway),
+    shift: .033 * sway + .128 * bank,
+    roll: guide * .062 * weight + .045 * sway + .29 * bank,
+    shrug: .031 * weight - .021 * settle,
+    look: weight * (.43 * hoist - .36 * brake - .12) + .051 * sway - .43 * check,
+    elbowDown: .24 * hoist,
+    elbowOut: .98,
+    kneeOut: weight * (.22 + .18 * hoist),
     gripWeight: () => 1,
     hand(side) {
       const [x, y, z] = hold(brake, side, p.side)
-      const h = pull.hand(side)
-      // Sweep the brake hand clear of the chest when it trades
-      // the trailing line for a high grip and on the way back down.
-      const bow = side === guide ? 0 : free
-      return [
-        mix(x, 0.282 - 0.025 * h.lift, climb) + 0.095 * bow + freeLine,
-        mix(y, side * (0.067 + 0.113 * h.lift), climb) + 0.072 * side * bow,
-        mix(z, h.height, climb),
-      ]
+      if (side === p.side && clip) {
+        const eye = beltEye(pose)
+        // Sweep the brake glove from the outside hip to the buckle,
+        // leaving the other hand above it on the live strand.
+        const sweep = 1 - ease((clip - .29) / .56)
+        return [mix(x, eye[0] - .032, close) - .168 * sweep,
+          mix(y, .084 * side, close) + side * .16 * sweep, mix(z, eye[2] + .042, close)]
+      }
+      return [x + freeLine, y, z]
     },
     foot(side) {
-      const b = pull.foot(side)
       const out = side * guide
-      const kick = 0.267 + out * 0.104 + brake * 0.134 + 0.394 * settle + 0.057 * sway
-      const tuck = 0.11 + out * 0.075 + brake * 0.058 + 0.134 * settle + 0.028 * breath
+      const kick = .267 + out * .104 + brake * .134 + .394 * settle + .057 * sway - .306 * hoist
+      const tuck = .11 + out * .075 + brake * .058 + .134 * settle + .028 * breath
       return {
-        x:
-          mix(side > 0 ? 0.084 : -0.041, mix(kick, b.x, climb), set) -
-          0.35 * pitch -
-          (0.16 * (a?.outward ?? 0)) / 6,
-        y:
-          mix(
-            0.15 * side,
-            mix(side * (0.178 + weight * 0.056) + 0.032 * sway, b.y + side * 0.093, loaded),
-            set,
-          ) +
-          0.36 * bank,
-        pitch: set * mix(-0.399 - out * 0.138 - 0.168 * settle, b.pitch, climb),
-        yaw: side * 0.12,
-        clearance: Math.max(
-          -clearance,
-          weight * mix(tuck, b.clearance, climb) - (side > 0 ? 0.091 : 0.008) * (1 - set),
-        ),
+        x: mix(side > 0 ? .084 : -.041, kick, set) - .35 * pitch - .16 * (a?.outward ?? 0) / 6,
+        y: mix(.15 * side, side * (.178 + weight * .056) + .032 * sway, set) + .36 * bank,
+        pitch: set * (-.399 - out * .138 - .168 * settle),
+        yaw: side * .12,
+        clearance: Math.max(-clearance, weight * tuck - (side > 0 ? .091 : .008) * (1 - set)),
       }
     },
   }
@@ -442,7 +521,7 @@ export function ontoLine(
     hand(side) {
       const a = seat.hand!(side)
       const b = hold(0, side, p.side)
-      const dx = -0.63 + p.side * b[1] - x,
+      const dx = pilotStation.along + p.side * b[1] - x,
         dy = p.side * (reach - b[0]) - y
       const grab = side === p.side ? 1 : take(side)
       return [mix(a[0], c * dx + s * dy, grab), mix(a[1], c * dy - s * dx, grab), mix(a[2], b[2], grab)]
@@ -466,17 +545,19 @@ export function ontoLine(
   }
 }
 
+const ferrule = .238
 function leads(p: Pilot, clock: number, crossing: boolean) {
   const r = p.rappel!
   const out = crossing ? ease((clock - 0.35) / 0.62) : 1
   if (!out) return
   const s = r.side
-  const x = -0.63 - 0.115
-  const y = s * (0.98 + (0.63 - slack) * out)
-  const head: Point = [x, y, 0.81]
+  const head = fairlead(s, out)
+  const [x, y] = head
   const fall = Math.max(0, clock - 0.63)
-  const length = r.top - lineEnd(r) + 2.16
-  const tip = 0.81 - (crossing ? Math.min(length, 2.19 * fall + 9 * fall * fall) : length)
+  const length = r.top - lineEnd(r) + 2.16 - (r.reeled ?? 0)
+  const duration = crossingTime - .63
+  const acceleration = Math.max(9, (length - 2.19 * duration) / (duration * duration))
+  const tip = head[2] - (crossing ? Math.min(length, 2.19 * fall + acceleration * fall * fall) : length)
   const path: Point[] = [head]
   if (tip >= 0.809) return { path, tip, free: 0 }
   const pose = crossing || p.travel.mode !== 'rappel' ? undefined : hanging(p)
@@ -486,10 +567,10 @@ function leads(p: Pilot, clock: number, crossing: boolean) {
   const w = crossing ? takeWeight(clock) : pose ? 1 : release
   if (w) {
     const z = p.z - r.top - 1.45
-    const haul = pose?.elbowDown ?? 0
     // A free hand moves past the taut line. Route the rope down the
     // centre of both fists and let the brake hand feed it on descent.
-    const freeLine = crossing ? 0 : payOut(p.z - r.floor - (t.ride?.rise ?? 0)) + catchReach(p)
+    const close = crossing ? 0 : closing(r)
+    const freeLine = crossing ? 0 : payOut(p.z - r.floor - (t.ride?.rise ?? 0)) * (1 - close) + catchReach(p)
     const guide =
       r.catch && t.time < 0.11
         ? [hold(0, -s, s)[0] + freeLine, -0.118 * s, 1.63]
@@ -499,22 +580,20 @@ function leads(p: Pilot, clock: number, crossing: boolean) {
     const cos = Math.cos(turn),
       sin = Math.sin(turn)
     const tail = hold(ease(-p.travel.vz / 4.8), s, s)
+    // The last two guides normally lead through the brake and out of
+    // the lower glove. As the hook comes home they become the upper
+    // and lower edges of its ferrule, directly above the belt eye.
+    const eye = close ? beltEye(pose ?? outdoorPose(p)) : undefined
+    const lower = (a: number, b: number, h: number, offset: number): Point => eye
+      ? [mix(a, eye[0], close), mix(b, eye[1], close), mix(h, eye[2] + offset, close)] : [a, b, h]
     for (const [a, b, h] of [
-      [
-        mix(guide[0] + (pose ? 0 : freeLine) + 0.048, 0.334 + freeLine, haul),
-        mix(guide[1] + 0.058 * s, 0, haul),
-        mix(guide[2], 1.89, haul),
-      ],
-      [mix(0.323, 0.334, haul) + freeLine, 0, 1.16],
-      [
-        mix(tail[0] + 0.05, 0.334, haul) + freeLine,
-        mix(tail[1] - 0.062 * s, 0, haul),
-        mix(tail[2], 0.966, haul),
-      ],
+      [guide[0] + (pose ? 0 : freeLine) + .048, guide[1] + .058 * s, guide[2]],
+      lower(.323 + freeLine, 0, 1.16, .31),
+      lower(tail[0] + .05 + freeLine, tail[1] - .062 * s, tail[2], ferrule),
     ]) {
       const forward = a * cos - b * sin,
         side = a * sin + b * cos
-      const grip: Point = [mix(x, -0.63 + s * side, w), mix(y, s * (reach - forward), w), z + h]
+      const grip: Point = [mix(x, pilotStation.along + s * side, w), mix(y, s * (reach - forward), w), z + h]
       path.push(grip)
     }
   }
@@ -525,16 +604,31 @@ function leads(p: Pilot, clock: number, crossing: boolean) {
 // aircraft and gloves. Only the line hanging below them can go slack.
 // Solve in world space, once per physics tick, including while the
 // camera is looking elsewhere. A tucked-away line owns no particles.
-export function stepHoist(f: Flight, dt: number, wind: number) {
-  const p = f.pilot,
-    r = p.rappel!
+export function stepHoist(f: Flight, dt: number, wind: number, p = f.pilot) {
+  const r = p.rappel!
   const crossing = p.mode === 'exiting' || p.mode === 'entering'
   const clock = p.mode === 'entering' ? crossingTime - p.clock : p.clock
+  const t = p.travel
+  if (!crossing && t.mode !== 'rappel' && r.fastening !== undefined) {
+    if (t.mode === 'ground' && t.transfer?.support === 'line' && t.time < t.transfer.duration) {
+      // Reverse the clip while the glove opens. The snap remains on
+      // the same particles all the way back down to the pilot's boots.
+      r.fastening = Math.max(0, r.fastening - dt / t.transfer.duration)
+    } else {
+      // A jump or a wall transfer leaves the line at its actual height.
+      if (r.fastening && r.tail) r.reeled = Math.max(0, r.tail.p[r.tail.n][2] - lineEnd(r) - .1)
+      delete r.fastening
+    }
+  }
   // A moving fairlead never sleeps. Retire the loose particles outside
   // reach and leave a straight run to the pickup point.
+  if (!crossing && p.travel.mode !== 'rappel' && r.reeled)
+    r.reeled = Math.max(0, r.reeled - 4.8 * dt)
+  const through = shaftLine(r)
+  const live = through || f.mine.hoist || f.carry?.winch || f.day && f.aircraft.rearSeats || aboveChimney(f) || Math.abs(wind) > .1
   const distance = (p.x - r.x) ** 2 + (p.y - r.y) ** 2
   if (
-    !crossing &&
+    !live && !crossing &&
     p.travel.mode !== 'rappel' &&
     distance > 1.37 ** 2 &&
     (!r.tail || r.tail.age > 5.1 || distance > 28 ** 2)
@@ -544,6 +638,7 @@ export function stepHoist(f: Flight, dt: number, wind: number) {
     return
   }
   const previous = r.guides?.path
+  const wasHeld = previous && previous.length > 1
   const rig = (r.guides = leads(p, clock, crossing))
   if (!rig || rig.free < 0.035) {
     r.tail = undefined
@@ -553,18 +648,45 @@ export function stepHoist(f: Flight, dt: number, wind: number) {
   const held = path.length > 1
   const last = path[path.length - 1]
   const body = basis(f.yaw, f.pitch, f.roll)
+  // Gather from the moving strand over the same reach as the hands.
+  // Regripping immediately at the belt would teleport a windblown tip.
+  const grasp = !crossing && t.mode === 'rappel' && !t.fromAir && t.transfer
+    ? ease(t.time / t.transfer.duration) : 1
+  if (grasp === 1) r.gather = undefined
+  else if (!wasHeld && r.tail) r.gather = intercept(r.tail, p.x, p.y, p.z + 1.43)
   if (held && !crossing) {
     // Only the winch banks with the aircraft. Transform the pilot's
     // upright grip points back into the tilted aircraft frame.
     const axes = [body(1, 0, 0), body(0, 1, 0), body(0, 0, 1)]
     const upright = basis(f.yaw, 0, 0)
-    const offset = upright(-0.63, reach * r.side, 0)
+    const offset = upright(pilotStation.along, reach * r.side, 0)
     for (let i = 1; i < path.length; i++) {
       const point = path[i]
       const [a, b, z] = upright(...point)
-      const x = a + p.x - f.x - offset[0],
-        y = b + p.y - f.y - offset[1]
+      let x = a + p.x - f.x - offset[0], y = b + p.y - f.y - offset[1]
+      if (r.gather) {
+        x = mix(r.gather.x - f.x, x, grasp)
+        y = mix(r.gather.y - f.y, y, grasp)
+      }
       for (let j = 0; j < 3; j++) point[j] = x * axes[j][0] + y * axes[j][1] + z * axes[j][2]
+    }
+  }
+  // The loaded run is taut. If the segment from fairlead to glove
+  // would pass through stone, take its bearing over the actual lip.
+  if (through && held) {
+    const a = body(...path[0]), b = body(...path[1])
+    const top = chimney.z - f.z - 1.45
+    if (a[2] > top && b[2] < top) {
+      const t = (top - a[2]) / (b[2] - a[2])
+      const x = f.x + mix(a[0], b[0], t), y = f.y + mix(a[1], b[1], t)
+      const bend: Point = [x, y, chimney.z]
+      shaftContact(bend)
+      const offset = Math.hypot(x - bend[0], y - bend[1])
+      if (offset > .0001) {
+        const z = top + Math.min(.05, offset)
+        const project = (axis: Point) => (bend[0] - f.x) * axis[0] + (bend[1] - f.y) * axis[1] + z * axis[2]
+        path.splice(1, 0, [project(body(1, 0, 0)), project(body(0, 1, 0)), project(body(0, 0, 1))])
+      }
     }
   }
   const local = body(...last)
@@ -577,20 +699,17 @@ export function stepHoist(f: Flight, dt: number, wind: number) {
     p.mode === 'walking' &&
     (near < 1.22 ** 2 ||
       (r.tail && r.tail.p.some((b) => (p.x - b[0]) ** 2 + (p.y - b[1]) ** 2 < 1.12 ** 2 && b[2] < p.z + 2.7)))
-  if (!r.tail && !held && !crossing && !touch) return
+  if (!live && !r.tail && !held && !crossing && !touch) return
   const tail = (r.tail ??= cord({ x: anchor[0], y: anchor[1], top: anchor[2] }, anchor[2], lineLength + 2.16))
-  if (!tail.age) {
-    // Start a newly paid-out line in the moving fairlead frame.
-    for (let i = 0; i <= tail.n; i++) {
-      const a = tail.p[i],
-        b = tail.old[i]
-      b[0] = a[0] = anchor[0]
-      b[1] = a[1] = anchor[1]
-    }
-  }
+  // A fresh cord already starts under the fairlead. A just-released
+  // snap also has age zero, but must retain its bend and momentum.
+  tail.held = 0
   const end = rig.tip + f.z + 1.45
-  const length = Math.max(0.035, anchor[2] - end - (held ? (p.travel.ride?.rise ?? 0) : 0))
-  const wasHeld = previous && previous.length > 1
+  // Reel the loose metre up through the moving glove. Once the snap
+  // closes, the last link is loaded just like the tandem end fitting.
+  const take = held && !crossing ? ease(((r.fastening ?? 0) - .24) / .68) : 0
+  const loose = Math.max(.035, anchor[2] - end - (held ? (t.ride?.rise ?? 0) : 0))
+  const length = mix(loose, ferrule, take)
   if (!crossing && tail.age && previous && held !== wasHeld) {
     const prefix = wasHeld
       ? previous.slice(0, -1).map((point): Point => {
@@ -609,8 +728,8 @@ export function stepHoist(f: Flight, dt: number, wind: number) {
   if (held) tail.age = 0.001
   const floor = Math.min(r.floor, anchor[2] - 0.06)
   const guard =
-    held && !crossing && p.travel.mode === 'rappel'
-      ? suitContact(p, hanging(p), anchor[2] - p.z)
+    held && !crossing && (t.mode === 'rappel' || r.fastening !== undefined)
+      ? suitContact(p, t.mode === 'rappel' ? hanging(p) : outdoorPose(p), anchor[2] - p.z, ease((take - .62) / .36))
       : touch
         ? suitContact(p, outdoorPose(p))
         : null
@@ -619,20 +738,79 @@ export function stepHoist(f: Flight, dt: number, wind: number) {
   const ux = shoulder * Math.cos(p.yaw),
     uy = shoulder * Math.sin(p.yaw)
   const contact = (b: Point, a: Point, link: number, depth: number) => {
-    if (touch) jacket(b, a, p, bypass ? 0.698 : 0.428, bypass ? 2.265 : 2.101, ux, uy)
+    if (touch) {
+      jacket(b, a, p, bypass ? 0.698 : 0.428, bypass ? 2.265 : 2.101, ux, uy)
+      if (f.carry) jacket(b, a, p, .422, 1.97, .48 * Math.cos(p.yaw), .48 * Math.sin(p.yaw))
+    }
     if (guard) guard(b, a, depth, link)
+    if (through) shaftContact(b)
     if (b[2] < floor + 0.067) b[2] = floor + 0.067
   }
   // Air reaching the hanging tail pulses much more slowly than the
   // blades themselves. A little wind and downwash keeps a deployed
   // line alive during the hover. Walk away and it can come to rest.
   const wash =
-    held || crossing
+    held || crossing || live
       ? Math.min(1, length / 3) *
         (0.53 * Math.sin(f.time * 2.36) + 0.264 * Math.sin(f.time * 4.59) + 0.19 * wind)
       : 0
-  const asleep = integrate(tail, undefined, dt, contact, wash)
-  if (asleep && !held && !crossing && !touch) r.tail = undefined
+  const locked = take === 1
+    ? { x: anchor[0], y: anchor[1], z: anchor[2] - length, length } : undefined
+  const asleep = integrate(tail, locked, dt, contact, wash)
+  if (locked) tail.age = .001
+  if (asleep && !live && !held && !crossing && !touch) r.tail = undefined
+}
+
+// The orange ferrule and steel snap mark the same free end in both
+// surveys. Follow the tangent of the last link, even in a swinging tail.
+function endFitting(m: LiveMesh, tip: Point, rope?: Cord) {
+  const prev = rope?.n && rope.p[rope.n - 1]
+  const x = prev ? prev[0] - tip[0] : 0, y = prev ? prev[1] - tip[1] : 0
+  const z = prev ? prev[2] - tip[2] : 1
+  const length = Math.hypot(x, y, z)
+  if (length < .0001) return
+  const across = Math.hypot(y, z) || 1
+  const point = (d: number, side = 0): Point =>
+    [tip[0] + d * x / length, tip[1] + d * y / length + side * z / across, tip[2] + d * z / length - side * y / across]
+  m.tube(point(.085), point(ferrule), .055, 0xfa6d1e, 8)
+  m.tube(point(.128), point(.17), .058, 0xffea8a, 8)
+  for (const side of [-1, 1]) {
+    const bend = point(.034, side * .047)
+    m.tube(point(.103), bend, .018, 0x879698, 5)
+    m.tube(bend, tip, .018, 0xd8e0d9, 5)
+  }
+}
+
+// The hoist physics and loose tail stay in valley coordinates. Continue
+// the same strand below the skylight, including the run through the gloves.
+export function drawShaftLine(m: LiveMesh, f: Flight) {
+  const line = f.mine.hoist ?? f.pilot.rappel
+  const r = f.carry?.winch?.site.shaft ? line : shaftLine(line)
+  if (!r) return
+  const bottom = lineEnd(r) + .08
+  if (!r.tail && bottom >= chimney.z) return
+  const transform = m.transform, material = m.material
+  m.material = 27
+  m.transform = ([x, y, z]) => [x + chimney.inside.x - chimney.x, y + chimney.inside.y - chimney.y, z]
+  const gold = 0xffbc37
+  let end: Point = [r.x, r.y, bottom]
+  const path = r.guides?.path
+  if (r.tail) {
+    if (path) {
+      const body = basis(f.yaw, f.pitch, f.roll)
+      const world = (v: Point): Point => {
+        const [x, y, z] = body(...v)
+        return [f.x + x, f.y + y, f.z + 1.45 + z]
+      }
+      for (let i = 1; i < path.length; i++)
+        m.tube(world(path[i - 1]), world(path[i]), .024, gold, 6)
+    }
+    sweep(m, r.tail, .024, gold)
+    end = r.tail.p[r.tail.n]
+  } else m.tube([r.x, r.y, chimney.z], end, .024, gold, 6)
+  endFitting(m, end, r.tail)
+  m.transform = transform
+  m.material = material
 }
 
 export function drawRappel(m: LiveMesh, p: Pilot, clock: number, crossing: boolean) {
@@ -663,6 +841,6 @@ export function drawRappel(m: LiveMesh, p: Pilot, clock: number, crossing: boole
     end = [previous[0], previous[1], tip]
     m.tube(previous, end, 0.024, gold, 6)
   }
-  m.box(end[0] - 0.052, end[1] - 0.052, end[2] - 0.06, 0.104, 0.104, 0.15, 0xf67a26)
+  endFitting(m, end, r.tail)
   m.transform = place
 }

@@ -1,3 +1,5 @@
+import { oldWorkings } from './mine.ts'
+import { stepHeadlamp } from './mineDoor.ts'
 import { aircraftContact, beforeGridMove } from './powerContacts.ts'
 import { basis, utilityShip } from './aircraft.ts'
 import { suv } from './motorPool.ts'
@@ -19,7 +21,8 @@ import { rearDoors } from './boarding.ts'
 import type { Passenger } from './passenger.ts'
 import { createWildlife, updateWildlife, cattleHeight } from './wildlife.ts'
 import { pilot, updatePilot, type FootInput } from './pilot.ts'
-import { followLine, stepHoist } from './rappel.ts'
+import { followLine } from './rappel.ts'
+import { stepAircraftLines } from './aircraftLines.ts'
 import { createTraffic, updateTraffic } from './traffic.ts'
 import { west, inTown, pads, boundary, ground, nearbyTrees, terrainHeight, obstruction } from './valley.ts'
 import { freightPad } from './blackwood.ts'
@@ -71,6 +74,7 @@ export const initialFlight = (region?: import('./region.ts').Survey, start = 0, 
   region,
   aircraft: region?.aircraft ?? utilityShip,
   dreaming: false,
+  mine: oldWorkings(),
   fullMoon: false,
   day: undefined as import('./daybook.ts').Day | undefined,
   practiceMill: undefined as import('./lumber.ts').Mill | undefined,
@@ -133,6 +137,7 @@ export const initialFlight = (region?: import('./region.ts').Survey, start = 0, 
   stopped: '',
   impact: null as Impact | null,
   crash: null as Crash | null,
+  fall: null as { start: number; side: number; slope: number } | null,
   wet: 0,
   touchdown: 0,
   landingRate: 0,
@@ -516,7 +521,13 @@ function advanceAircraft(f: Flight, before: ReturnType<typeof beforeGridMove>) {
   } else contacts(f)
   if (f.grounded || f.bouncing || f.wet || f.crash) f.autoHover = false
   if (!f.autoHover || f.vz || f.yawRate) f.hoverAnchor = null
-  if (f.pilot.rappel) followLine(f)
+  // The powered return still owns the pilot line while lowering a
+  // pair after hover loss. Release it only once both are on the ground.
+  const winch = f.carry?.winch
+  if (!winch || winch.phase === 'approach') {
+    if (f.pilot.rappel) followLine(f)
+    if (!f.autoHover && f.mine.hoist) delete f.mine.hoist
+  }
 }
 
 // Use ground speed so a pilot holding station into wind can engage.
@@ -615,6 +626,11 @@ function nextCollective(lever: number, input: Controls) {
 export function step(f: Flight, input: Controls, wind = 0, passengers = 0) {
   if (f.stopped) return
   f.time += dt
+  if (f.fall) {
+    // Keep the impact pose independent of input while the dream closes.
+    if (f.time - f.fall.start > 2.25) f.stopped = 'Long fall'
+    return
+  }
   if (!f.region) {
     if (!f.day && !f.crash && freeCrane(f, input, dt)) input = neutral()
     updateTraffic(f, dt)
@@ -651,6 +667,8 @@ export function step(f: Flight, input: Controls, wind = 0, passengers = 0) {
     }
   }
   updatePilot(f, input, dt, passengers)
+  if (!f.region) stepHeadlamp(f, dt)
+  if (f.fall) return
   f.rooms?.update(f, dt)
   if (f.ball) stepBall(f, f.ball, dt)
   if (f.pepper) updatePepper(f, dt)
@@ -668,7 +686,7 @@ export function step(f: Flight, input: Controls, wind = 0, passengers = 0) {
   const before = beforeGridMove(f)
   if (f.autoHover) {
     autoHover(f, passengers, wind, before)
-    if (f.pilot.rappel) stepHoist(f, dt, wind)
+    stepAircraftLines(f, dt, wind)
     return
   }
   if (f.pilot.mode !== 'seated' && !returning && (f.grounded || f.unattended) && f.engine.stage === 'running') {
@@ -792,5 +810,5 @@ export function step(f: Flight, input: Controls, wind = 0, passengers = 0) {
     ? Math.min(settleTime, f.steadyTime + dt)
     : 0
   if (f.grounded || f.steadyTime >= settleTime || f.pilot.mode !== 'seated') f.hoverHintUntil = 0
-  if (f.pilot.rappel) stepHoist(f, dt, wind)
+  stepAircraftLines(f, dt, wind)
 }

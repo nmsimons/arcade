@@ -6,6 +6,8 @@ export const plinth = 8 + 192
 export const signboard = 8 + 256
 export const paneGlass = 8 + 320
 export const swingingGlass = 8 + 384
+export const reflectivePaint = 8 + 448
+export const minePassage = 8 + 512
 export const windowReach = 26
 // Same fractional opacity as the vehicle glass. Neither the main nor
 // the tail rotor should pick up a reflection as the pilot banks.

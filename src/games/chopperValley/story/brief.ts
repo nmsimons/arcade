@@ -57,10 +57,13 @@ export function brief(m: Mission) {
   }
   const search: Record<RescueType, string> = {
     medevac: meet,
+    mine: 'Leave the chopper hovering over the chimney. Follow the water downhill to the old mine. Find ' + name + ' near the falls and bring them back to the chimney for a hoist.',
     woods: 'Look for ' + name + ' in the forest northeast of Logging camp. Whistle and listen for two notes.',
     pier: 'Meet ' + name + ' on the fishing pier north of the tents at Canyon camp.',
     cliff:
-      'Find ' + name + ' on the first ledge above the bridge. Climb 12 m up the north face and rig both lines.',
+      'Find ' + name + ' on the first ledge above the bridge. ' + (m.injury
+        ? 'Hoist from the ledge or climb 12 m up the north face and rope down together.'
+        : 'Climb 12 m up the north face and rig both lines.'),
     cove: 'Look for ' + name + ' by the cabin southeast of the landing at South cove.',
   }
   const handoff = m.injury

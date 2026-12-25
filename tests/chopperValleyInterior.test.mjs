@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { startDay, firstMorning } from '../src/games/chopperValley/workingDay.ts'
 import { lots } from '../src/games/chopperValley/lakeBuildings.ts'
+import { towerLadder } from '../src/games/chopperValley/lookout.ts'
 import { riverside } from '../src/games/chopperValley/district.ts'
 import { walkAt } from '../src/games/chopperValley/buildings/walking.ts'
 import { worldPoint, worldVector } from '../src/games/chopperValley/buildings/axes.ts'
@@ -36,7 +37,13 @@ test('a walk or sprint through each Blackwood doorway keeps both boots below the
           py = y
           const sign = entered !== undefined && i > entered + 26 ? -1 : 1
           step(f, { ...neutral(), walk: { x: dir.x * sign, y: dir.y * sign } }, 0)
-          assert.equal(p.travel.mode, 'ground', id)
+          // A straight walk out of the lookout reaches the ladder
+          // before the last door proximity check clears the balcony.
+          if (entered !== undefined && lot.envelope?.use === 'watch' && side > 0 && !f.rooms.cut) {
+            assert.equal(p.travel.mode, 'ladder', id)
+            assert.equal(p.travel.line, towerLadder)
+            assert.equal(p.z, towerLadder.top)
+          } else assert.equal(p.travel.mode, 'ground', id)
           for (const boot of p.feet) assert.ok(Math.abs(boot.z - p.z) < 0.3, id + ' high boot')
           if (entered === undefined && f.rooms.name) {
             entered = i

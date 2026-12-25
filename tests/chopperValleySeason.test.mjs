@@ -130,7 +130,7 @@ test('across 40 summers each booking has its ride, handoff, crew, prerequisite a
       if (date === seasonLength) assert.deepEqual(ids, ['last-watch'])
       sequence.push(ids.join(' '))
     }
-    assert.deepEqual(counts, { night: 3, calls: 12, off: 5, parts: 3 })
+    assert.deepEqual(counts, { night: 3, calls: 13, off: 5, parts: 3 })
     assert.equal(breaks.size, counts.off)
     schedules.add(sequence.join('|'))
   }
@@ -585,6 +585,34 @@ test('safe stops protect a paid handoff only after shutdown and never turn a res
   assert.equal(next.day.morning.season.safeStops, true)
   assert.equal(next.day.shift.savedJobs, 0)
   assert.equal(JSON.parse(store.value).stop, undefined)
+})
+
+test('a long fall uses the same optional safe stop as an aircraft accident', () => {
+  const store = storage(morning(6, { safeStops: true }))
+  const s = summerSession(store), f = s.flight
+  f.time = 31
+  s.board('open')
+  const job = f.day.jobs[0]
+  assert.ok(acceptOffer(f.day, job, f.time))
+  settle(f.day, job, job.agreed, f.time, job.id)
+  s.save()
+  assert.equal(f.day.shift.savedJobs, 1)
+  const here = f.time
+  f.time += 90
+  f.engine.fuel = 81
+  const p = f.pilot
+  Object.assign(p, { x: -40, y: 0, z: 12 })
+  f.rooms.update(f, dt)
+  Object.assign(p.travel, { mode: 'air', start: { x: -40, y: 0, z: 12 }, launchZ: 12, freeFall: true })
+  for (let i = 0; i < 150 && !f.fall; i++) s.tick(neutral(), 0)
+  assert.ok(f.fall && !f.crash)
+  for (const back of [summerSession({ ...store }).flight, s.restart()]) {
+    assert.equal(back.time, here)
+    assert.equal(back.day.earnings, job.agreed)
+    assert.equal(back.engine.fuel, f.day.morning.aircraft.fuel)
+    assert.ok(!back.fall && !back.crash)
+    assert.match(back.day.notice, /safe stop/)
+  }
 })
 
 test('the two framed photos survive a safe stop, reload and crash with just one copy per photo in storage', () => {

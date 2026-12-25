@@ -113,7 +113,13 @@ test('both doors of every occupied building can be used from the actual exterior
    assert.equal(p.z,lot.z+.075,label)
    for(let i=0;i<110&&f.rooms.cut;i++)walk(.72)
    assert.equal(f.rooms.cut,undefined,label)
-   assert.equal(p.travel.mode,'ground',label)
+   // The lookout's front door points straight at the ladder. Walking
+   // beyond the landing now starts the descent as the cutaway closes.
+   if(lot===watchHouse.lot&&side>0){
+     assert.equal(p.travel.mode,'ladder',label)
+     assert.equal(p.travel.line,towerLadder)
+     assert.ok(p.travel.start.y>y-.15)
+   }else assert.equal(p.travel.mode,'ground',label)
    assert.ok(Math.abs(p.z-lot.z)<.27,label)
  }
 })

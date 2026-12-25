@@ -29,7 +29,7 @@ function avoid(b: Point, a: Point, o: Point, r: number) {
   }
 }
 
-export function suitContact(p: Flight['pilot'], pose: BoardingPose, brake = 0) {
+export function suitContact(p: Flight['pilot'], pose: BoardingPose, brake = 0, fastening = 0) {
   const c = Math.cos(p.yaw),
     s = Math.sin(p.yaw)
   const at = (x: number, y: number, z: number): Point => [p.x + c * x - s * y, p.y + s * x + c * y, p.z + z]
@@ -67,17 +67,26 @@ export function suitContact(p: Flight['pilot'], pose: BoardingPose, brake = 0) {
     (0.182 + 0.185 * ease((p.z - (p.rappel?.floor ?? 0) - 0.12) / 0.31)) * catching +
     0.082 * Math.abs(Math.sin(spin))
   const guide = at(x + radius * Math.cos(spin), radius * Math.sin(spin), 0)
+  // Landing resets the pose clock, but the brake hand is still holding
+  // the tail in front of the shins as the pilot pays out the last metre.
+  const guiding = p.travel.mode === 'ground' ? 1 :
+    p.rappel?.catch ? .641 + .359 * ease(p.travel.time / .064) : ease((p.travel.time - .089) / .19)
   const side =
     ((left.boot[1] + right.boot[1] - 2 * p.y) * c - (left.boot[0] + right.boot[0] - 2 * p.x) * s) * 0.5
   const kneeSide =
     ((left.knee[1] + right.knee[1] - 2 * p.y) * c - (left.knee[0] + right.knee[0] - 2 * p.x) * s) * 0.5
   guide[0] -= s * side
   guide[1] += c * side
+  // The free tail must miss the knees. As the fitting clears them,
+  // let the last links run straight down from the glove to the belt.
+  const grip = p.rappel?.tail?.p[0]
+  if (fastening && grip) {
+    guide[0] += (grip[0] - guide[0]) * fastening
+    guide[1] += (grip[1] - guide[1]) * fastening
+  }
   return (b: Point, a: Point, tail = Infinity, length = Infinity) => {
     if (tail <= brake + 0.6 && length < Infinity && brake) {
-      const hold =
-        ease((brake + 0.6 - tail) / 0.35) *
-        (p.rappel?.catch ? 0.641 + 0.359 * ease(p.travel.time / 0.064) : ease((p.travel.time - 0.089) / 0.19))
+      const hold = ease((brake + 0.6 - tail) / 0.35) * guiding
       if (hold) {
         const bend =
           clamp(kneeSide - side, -0.05, 0.05) *

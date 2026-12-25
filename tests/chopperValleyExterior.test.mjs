@@ -39,7 +39,7 @@ function outside(region, lot, x, y, dx, dy) {
   return { f, p, walk }
 }
 
-test('walking stops at every ladder from either side and the front, with a clear climb both ways', () => {
+test('walking into either end takes every ladder, while passing the sides or back leaves the pilot on foot', () => {
   for (const [region, gear] of [[undefined, lines], [airport, schoolLines]]) {
     for (const line of gear.filter(l => l.ladder)) {
       const frame = { ...line, turn: Math.atan2(line.dy, line.dx), z: line.base ?? 0 }
@@ -57,14 +57,12 @@ test('walking stops at every ladder from either side and the front, with a clear
         assert.equal(back.p.travel.mode, 'ground', 'cannot grab through the back')
       }
       const { f, p, walk } = outside(region, frame, -1.3, 0, 1, 0)
-      const stop = walk(0.25, 0, 55)
-      assert.ok(stop.x < -0.43 && stop.x > -0.6, label)
-      assert.equal(p.travel.mode, 'ground')
       for (const climb of [1, -1]) {
-        step(f, { ...neutral(), interact: true })
+        const stride = { ...worldVector(frame, climb * .33, 0), across: climb, climb: 0 }
+        const advance = () => step(f, { ...neutral(), walk: stride })
+        for (let i = 0; i < 60 && p.travel.mode === 'ground'; i++) advance()
         assert.equal(p.travel.mode, 'ladder', label)
-        for (let i = 0; i < 540 && p.travel.mode !== 'ground'; i++)
-          step(f, { ...neutral(), walk: { x: 0, y: 0, climb } })
+        for (let i = 0; i < 540 && p.travel.mode !== 'ground'; i++) advance()
         assert.equal(p.travel.mode, 'ground', label)
         assert.ok(Math.abs(p.z - (climb > 0 ? line.top : frame.z)) < 0.2, label)
       }

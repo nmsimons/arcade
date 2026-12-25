@@ -257,7 +257,7 @@ test('hover, rappel, brake, touch down and come back through the cockpit door', 
   await capture('skid')
   await advance(1100)
   expect((await state()).motion).toBe('rappel')
-  await expect(page.locator('.chopper-valley-tip')).toHaveText(/^Pilot line · [\d.]+ \/ 25 m$/)
+  await expect(page.locator('.chopper-valley-tip')).toHaveText(/^Pilot line · [\d.]+ \/ 50 m\s*↑ +Hoist\s*↓ +Rappel$/)
   await page.keyboard.press('p')
   await page.getByRole('button', { name: 'Controls' }).click()
   await expect(page.getByRole('table')).toHaveAccessibleName('Climbing controls')
@@ -301,11 +301,11 @@ test('hover, rappel, brake, touch down and come back through the cockpit door', 
 })
 
 
-test('the 25 m line can end in midair and the pilot can release into a parachute', async ({ page }, info) => {
+test('the 50 m line can end in midair and the pilot can release into a parachute', async ({ page }, info) => {
   const { advance, state, button } = await cockpit(page)
   await startTurbine(page)
   await button(7, 1)
-  await advance(7500)
+  await advance(12000)
   const toggle = page.getByRole('button', { name: /Auto-hover/ })
   await expect(toggle).toBeDisabled()
   await page.keyboard.press('h')
@@ -320,15 +320,15 @@ test('the 25 m line can end in midair and the pilot can release into a parachute
   await advance(2000)
   await expect(toggle).toHaveAttribute('aria-pressed', 'true')
   const top = Number((await state()).clearance)
-  expect(top).toBeGreaterThan(34)
+  expect(top).toBeGreaterThan(57)
   await page.keyboard.press('e')
   await advance(3000)
   await page.keyboard.down('s')
-  await advance(6000)
+  await advance(11600)
   await page.keyboard.up('s')
   const end = await state()
   expect(end.motion).toBe('rappel')
-  expect(top - Number(end.pilotZ)).toBeCloseTo(25, 1)
+  expect(top - Number(end.pilotZ)).toBeCloseTo(50, 1)
   await page.keyboard.press('q')
   if (process.env.CHOPPER_VALLEY_REVIEW) {
     for (const [ms, stage] of [[235, 'extract'], [175, 'spread'], [240, 'catch'], [480, 'full']]) {
@@ -793,12 +793,14 @@ test('catch the exposed hover line, swing both ways, push and jump off', async (
   expect((await capture('grab')).motion).toBe('rappel')
   await button(0, false)
   await stick(0, -1)
-  await advance(1360)
+  // Stop with enough rope to swing, clear of the skid's docking zone.
+  for (let i = 0; i < 12 && Number((await state()).pilotZ) < 2.25; i++) await advance(90)
   await stick(0, 0)
   await advance(300)
-  const climb = await state()
+  const climb = await capture('solo-hoist')
   expect(climb.motion).toBe('rappel')
   expect(Number(climb.pilotZ)).toBeGreaterThan(2)
+  expect(Number(climb.pilotZ)).toBeLessThan(4)
   await stick(-1, 0)
   await advance(900)
   const swing = await capture('swing')

@@ -85,6 +85,7 @@ export function startDay(
     const restart = season.keepsakes?.power ? 4 : 10
     f.parking.campRows = morning.number < restart ? 2 : morning.number < restart + 4 ? 3 : 4
   }
+  if (season?.keepsakes?.oreGate) f.mine.raised = 1
   f.memories = morning.memories
   const { fuel, ...position } = morning.aircraft
   Object.assign(f, plan?.part ? homePad : position)
@@ -122,7 +123,7 @@ export function atDesk(f: Flight, waking = false): 'board' | 'bed' | undefined {
     f.carry ||
     f.pepper?.pet ||
     f.time < wakeTime ||
-    f.crash ||
+    f.crash || f.fall ||
     p.mode !== 'walking' ||
     p.travel.mode !== 'ground' ||
     f.kit.place === 'hands' ||
@@ -260,6 +261,7 @@ export function stepDay(f: WorkingFlight, input: Controls, ambient: number) {
       }
     }
   }
+  if (f.fall) return
   if (f.cargo) stepCargo(f, dt, wind)
   if (f.crash) return
   checkFlying(f, wasGrounded)

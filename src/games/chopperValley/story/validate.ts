@@ -56,6 +56,7 @@ function checkRoute(m: Mission) {
     if ((m.type !== 'medevac' && route.from !== m.from) || route.to !== m.to)
       return 'Keep the surveyed sites for this operation.'
     if (m.type === 'medevac' && m.from === route.to) return 'Choose a pickup away from the hospital.'
+    if (m.type === 'mine' && !m.injury) return 'Give the mine patient an injury for the carry out.'
     if (treating(m, m.client)) return 'Choose someone outside the treatment team for this rescue.'
   }
   if (m.clue !== undefined && (!isRescue(m.type) || !text(m.clue, 44)))

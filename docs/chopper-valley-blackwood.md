@@ -167,13 +167,37 @@ Later on you’ll see Joy at the gate, Robin above the suspension bridge and Syl
 
 Try the [pickup handoff](/chopper-valley/blackwood?practice=pickup) or [canyon delivery](/chopper-valley/blackwood?practice=canyon) on the local Vite server. These use temporary saves. For the delivery, drive into town, carry the kit from Pike’s counter to the tailgate, then transfer it to the helicopter at Riverside. Land in Box Canyon and walk 24 m south to the foot of the wall.
 
+### The Old Workings
+
+The chimney above Box Canyon is the only way in or out. To explore on foot, follow the west path from the clearing to the **Mine** sign. Turn east along the orange cairns. Jump into the climbing wall above the east shelf, cross the ledge and climb the second wall to the rim.
+
+**The chimney is a 20 m drop.** Stop within a step of any part of the rim. Press **B / ○** or **Q** to lower yourself over the edge, then pull down or hold **S** to rappel. Release to brake. Push up or hold **W** to climb the rope and pull yourself back over the lip. Walking or jumping over the edge without taking the rope starts a fall.
+
+**To fly in**, engage auto-hover with the pilot’s skid over the opening. Check the rappel prompt before stepping out. It tells you where the line will land or how far short it will stop. The helicopter’s 50 m line reaches the gallery from up to 30 m above the rim. Press **Y / △** or **E** and descend straight to the gallery. Leave auto-hover on and keep an eye on the fuel gauge.
+
+The line stays where you landed and the loose end sways in the wind. To return alone, approach the strand and press **Y / △** or **E**. Push up or hold **W** to winch yourself back aboard. Release to hold your height. If you land on the rim, use **B / ○** or **Q** there to descend on your climbing rope. You can also take a nearby rock hold from either rope with **X / □** or **E**.
+
+**To climb out**, approach the seam below the opening at the end of the upper gallery. Press **X / □** or **E** to take hold. The same button lets you transfer from the rope to nearby rock or catch the wall early in a fall. Climb up or down and move sideways around the shaft above the gallery roof. Keep pushing up to pull over the rim, then release the stick before walking on. Your headlamp comes on inside. Hold **LB / L1** or **C** for the mine survey.
+
+**On day 37**, Bea calls at check-in. Sam has hurt his leg across the stream. Leave the chopper in auto-hover above the chimney. He needs a hoist to get out.
+
+1. Rappel to the gallery. Follow the trickle downhill around the limestone fin. The buried rails lead to the ore gate. At the red wheel press **X / □** or **E**, then tap repeatedly or rotate the left stick. The ratchet holds your progress if you let go with **B / ○** or **Q**. The far wheel is broken. Once open, the gate stays up on later mornings.
+2. Follow the tracks into the natural cavern. Wade through the shallows downstream of the falls. Press **X / □** or **E** beside Sam to pick him up. Carry him back through the open gate and follow the water uphill to the shaft. **RT / R2** or **G** sets him down on level ground.
+3. Carry Sam back to the hanging line and press **X / □** or **E**. If you landed on the rim, stand in the light under the chimney. The helicopter will move the end over the opening and lower it to you. The pilot fits a padded collar under Sam’s arms and they hold each other as the line goes taut.
+4. Push up or hold **W** to hoist both of you. Release to brake or pull down with the stick or **S** to lower. At the bottom you can unclip. At the skid the pilot helps Sam into the rear seat and climbs back into the cockpit.
+5. Release auto-hover, fly to Riverside and take Sam to Sal in Treatment. If you arrived on foot, set him down by the chimney, climb out and bring the helicopter back. He waits where you left him.
+
+**Further exploration.** The old siding beside the chimney ends at a rockfall. Take a running jump over the broken rails. If you miss, jump back onto either end from the shelf below. At the falls, walk into the gold ladder at either end and keep moving to climb or descend. Behind the water, jump for the white seam, release the direction to hang, move right along the lip and pull yourself onto the shelf. The stepped passage farther east also leads to the quartz grotto.
+
+[Practise from a hover over the east shelf](/chopper-valley/blackwood?drill=mine). On the local development server you can also [start at the first climb](/chopper-valley/blackwood?practice=mine-trail), [hover over the opening](/chopper-valley/blackwood?practice=mine-chimney) or [aim for the rim](/chopper-valley/blackwood?practice=mine-rim). These starts leave your season alone.
+
 ### Power for the camp
 
 Select the generator job on day 3. The solar panels at Logging camp can keep the radio running while the camp generator is out. Ray needs the yellow spare for the saw. In a local development build, [practise above Mill yard](/chopper-valley/blackwood?practice=tether) with an isolated save. Resume the flight to begin.
 
 1. Settle 5–10 m above the yellow generator, within 4 m of its centre. Engage auto-hover with **LB / L1** or **H**.
 2. Press **Y / △** or **E** to deploy the pilot line and the belly hook. Pull down or hold **S** to rappel. Stand beside the generator and press **X / □** or **E** to attach the tether.
-3. Return to the pilot line, clip in with **Y / △** or **E** and push up or hold **W** to climb back aboard. Disengage auto-hover and raise collective slowly. The 10 m tether takes the weight at about 12 m above level ground.
+3. Return to the pilot line, clip in with **Y / △** or **E** and push up or hold **W** to hoist yourself back aboard. Disengage auto-hover and raise collective slowly. The 10 m tether takes the weight at about 12 m above level ground.
 4. Fly north to Logging camp. Keep the load above the trees and brake early to let the swing settle. The hollow ring shows where the generator is over the ground. Lower it onto the pulsing rectangle and press **A / ×** or **Q** in the cockpit to release.
 
 A soft delivery earns the fare on the board. If the generator misses its spot, rappel down and rig it again. A hard impact or a drop away from both sites returns the generator to the mill. The same goes for catching the generator, bridle or tether on a power line or tower. Leave enough room for the whole load to swing clear.
@@ -204,7 +228,7 @@ Meet Joy on the east side of the South muster landing site. Her left arm is in a
 
 ### Above the bridge
 
-Land on the north bank or walk over the suspension bridge. Jump to the centre crack and climb 12 m to the first ledge. Approach Robin and press **X / □** or **E** to rig two lines. Pull down to descend, release to brake and push up to regain height. Wait until both people have their boots on the ground before leading Robin back.
+For a direct pickup, hover above the first ledge and [use the hoist](#hoisting-a-patient). To approach on foot, land on the north bank or walk over the suspension bridge. Jump to the centre crack and climb 12 m to the first ledge. Approach Robin and press **X / □** or **E** to rig two lines. Pull down to descend, release to brake and push up to regain height. Wait until both people have their boots on the ground before leading Robin back.
 
 Robin favours a wrapped right ankle and can’t keep up with a running pilot. Walk at Robin’s pace or stop to let Robin catch up, especially on the bridge. Back at the helicopter, open a rear door and stand clear of the step. A patient you’re already leading can board as soon as they catch up at that door. You can also invite Robin from the path and open the indicated door while Robin walks over.
 
@@ -220,13 +244,24 @@ On the way back, follow the lake to the dam. Flying over its centre takes you th
 
 ### Carrying an injured patient
 
-Stand beside Lucia, Joy, Robin, Doug or Sylvie and tap **RT / R2** or **G** to lift them. You can do this when you find them or partway through the walk. Get Robin down on the ropes first. The pilot needs both hands free and walks at a steady pace while carrying someone. Running, jumping and climbing are unavailable.
+Stand beside an injured patient and tap **RT / R2** or **G** to lift them. You can do this when you find them or partway through the walk. If you climbed to the first ledge on foot, use the climbing ropes to get down together before lifting them. The pilot needs both hands free and walks at a steady pace while carrying someone. Running, jumping and climbing are unavailable.
 
 On a long walk, pause beside Robin, Doug or Sylvie when the rest warning appears. If they run out of strength, they sit down and the compass points back to them. **X / □** or **E** also lifts a seated patient. To put someone down, face a clear patch of dry, level ground and tap **RT / R2** or **G** again. They’ll wait there for you.
 
 At either rear cabin door, press **X / □** or **E** to slide the door open and settle the patient into the seat. Close the door and get in the front. Land on the white H at Riverside, step out and use the same rear door to lift the patient out.
 
 Aim through the middle of the hospital doors and keep walking. The pilot sidesteps to line up with the opening. If you reverse halfway through, the pilot backs out with the patient still facing the same way.
+
+### Hoisting a patient
+
+Anyone you can carry can ride up with you on the utility helicopter’s 50 m line. Leave a rear seat free. Other passengers will slide across the bench to make room at the door.
+
+1. Hold a steady hover over clear ground within walking distance of the patient. Engage auto-hover with **LB / L1** or **H**. Press **Y / △** or **E** to step out and pull down or hold **S** to rappel.
+2. Press **X / □** or **E** beside the patient to lift them. Follow the **Hoist** marker back to your line and press the same button to fit the rescue collar.
+3. Push up or hold **W** to ride up together. Release to brake or pull down to lower. You can unclip at the bottom with **B / ○** or **Q**. At the skid, the pilot helps the patient aboard and gets back in.
+4. Release auto-hover and fly to Riverside. Use the rear door on the pickup side to lift the patient out.
+
+If you arrived on foot, you can carry the patient to a clearing, set them down and come back with the chopper. [Practise a cliff hoist with Tom](/chopper-valley/blackwood?drill=hoist).
 
 ### Checking in at Riverside Hospital
 
@@ -278,7 +313,7 @@ Open the job board with **D-pad up** or **J** and look under **Maintenance** for
 
 A firm touchdown that settles without a bounce costs nothing extra. Repeated bounces or a continuous scrape count once, at the highest repair price. After 1.5 seconds clear of contact, another strike starts a new repair.
 
-By default a crash wakes you at the start of the morning and undoes that day’s work. To protect completed jobs, choose **Dispatch help → Enable safe stops**. Finish a regular job, let everyone out, finish any transfers and shut down completely with the hose back at the pump. The board shows how many jobs are protected. A crash returns you to the latest safe stop. A night rescue starts again at the radio call. Choosing to restart the day or abandon a rescue still takes you back to the morning.
+By default a crash or an unprotected fall of more than 10 m wakes you at the start of the morning and undoes that day’s work. To protect completed jobs, choose **Dispatch help → Enable safe stops**. Finish a regular job, let everyone out, finish any transfers and shut down completely with the hose back at the pump. The board shows how many jobs are protected. With safe stops enabled, either accident returns you to the latest safe stop. A night rescue starts again at the radio call. Choosing to restart the day or abandon a rescue still takes you back to the morning.
 
 Both vehicles stay where you park them, except when Bo brings them to the workshop for a service morning. If the helicopter is beyond hose reach with 60 L or less, Bo Ward can recover it to the Riverside pad overnight for $120. Leave the pad clear and select **Recover helicopter** at bedtime to add the charge. The tank stays exactly as you left it. You still work the pump yourself.
 

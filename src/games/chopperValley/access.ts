@@ -110,7 +110,7 @@ export function lineFrames(cell: Cell, lines: Line[], lot?: Lot) {
   }
 }
 
-export function ladderFrame(m: Mesh, { x, y, dx, dy, top, base=0, bracket=.37 }: Line) {
+export function ladderFrame(m: Mesh, { x, y, dx, dy, top, base=0, bracket=.37 }: Line, paint = 0x394b50) {
   // Draw in the same local frame used by the gloves and toes. Leave
   // the gap between the two handrails clear above the last rung.
   const place = m.transform
@@ -120,7 +120,7 @@ export function ladderFrame(m: Mesh, { x, y, dx, dy, top, base=0, bracket=.37 }:
     m.box(-railWidth / 2, -inside, j, railWidth, 2 * inside, 0.071, 0x516575)
   for (const side of [-1, 1]) {
     const edge = railOffset * side - railWidth / 2
-    m.box(-railDepth, edge, base, railWidth, railWidth, top-base + handrail, 0x394b50)
+    m.box(-railDepth, edge, base, railWidth, railWidth, top-base + handrail, paint)
     m.box(-railDepth, edge, top + handrail, railWidth, railWidth, cap, 0xffb531)
     for (const h of [base + rung, top - 0.32]) m.box(0.04, edge, h, bracket, railWidth, 0.084, 0x394b50)
   }

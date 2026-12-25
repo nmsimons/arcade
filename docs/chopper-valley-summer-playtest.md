@@ -22,7 +22,7 @@ Leave normal guidance on at first. After a working day, **J → Jobs → Fly by 
 
 ## Short flights without touching the season
 
-Open the pilot logbook at Kestrel Field with **J**, then choose **Blackwood practice**. These six exercises use an in-memory save. Choose **Retry approach** or press **R** to try again, or **Change exercise** in the pause menu. The practice marker location stays the same on a retry. It is chosen independently when starting a new exercise.
+Open the pilot logbook at Kestrel Field with **J**, then choose **Blackwood practice**. These exercises use an in-memory save. Choose **Retry approach** or press **R** to try again, or **Change exercise** in the pause menu. The practice marker location stays the same on a retry. It is chosen independently when starting a new exercise.
 
 For direct access, append the query in the table to `/chopper-valley/blackwood`.
 
@@ -31,6 +31,8 @@ For direct access, append the query in the table to `/chopper-valley/blackwood`.
 | `?drill=window-seat` | Turn the wrong way first. Can you put the spillway on the right side for Sylvie without handing over the controls? Look in Extra work for the result. |
 | `?drill=tether` | Rappel, hook the load, climb back, settle the swing and set it down inside the circle. |
 | `?drill=empty-hook` | Reverse the trip. Decide how to clear the canopy before hauling the old generator away. |
+| `?drill=hoist` | Rappel to Tom on the first ledge. Fit the collar, lift together, brake halfway up and continue to the rear door. |
+| `?drill=mine` | Fly from the east shelf to the chimney. Hold auto-hover with the pilot line over the opening, rappel straight in and find Sam. Carry him back to the shaft, hoist him out and fly to Sal in Treatment. |
 | `?drill=line-patrol` | Hold beside a pylon and learn the pattern on an intact span. |
 | `?drill=missing-marker` | Inspect, back out, then find and report the gap yourself. Bring Ken back to replace the ball. |
 | `?drill=hot-connection` | Fly Ken into the ring by hand. Engage steady hover when lined up. Watch him come inside after finishing. |
@@ -47,8 +49,11 @@ The following `?practice=` starts require the local development build. They are 
 | 29 | `mail-train` | Climb into the pass with Abe and Ivy. Show them the engine, then the trestle to the west. |
 | 31 | `kestrels` | Join Ed and Lou on Fox ridge. Hold **B**, look just above the horizon with **↑** and tap **Space** to watch the pair. |
 | 33 | `first-to-notice` | Fly the line solo. Settle in hover near a span. Inspect with **Space** or **A / ×**. A wrong position leaves you free to keep looking. |
+| 37 | `mine-trail` | Climb both walls, rappel from a corner and climb back out along the seam. Test an unprotected fall and dream restart. Explore the broken siding and the gold ladder. Look behind the falls for the quartz grotto. |
+| 37 | `mine-chimney` | Rappel straight to the gallery. Wind the gate with taps and a stick rotation and carry Sam back through the shallows. Watch the pilot fasten the collar to the same line and Sam hold on. Hoist, pause, lower and unclip. Try again and fly Sam to Sal. |
+| 37 | `mine-rim` | Rappel to the summit and descend on foot from the rim. Bring Sam under the chimney. Watch the loose end clear the rock and descend. Cancel before it arrives and confirm the helicopter returns to the original hover. |
 | 40 | `postcards` | Hover over the engine. Open **J → Extra work** and take Evie’s order. Frame the train, the trestle and the optional springs print. |
-| 42, 54 | `dark-pier`, `dark-bank` | Switch on the searchlight with **L**. Check the two flashes, radio reply and the remaining rescue. |
+| 42, 54 | `dark-pier`, `dark-bank` | Switch on the searchlight with **L**. Check the two flashes and radio reply. Try lifting the patient beside the pilot line from a steady hover. |
 | 46 | `one-last-photo` | Scout the two clearings. Try the tight landing and the longer carry. Look at the middle of the bridge on foot. |
 | 47 | `pressed-fern` | Give Ines a view of the pools. Land at the station and follow her down to the bathhouse. |
 | 47, 53 | `broken-bridge`, `bridge` | Compare the same crossing before and after a successful delivery. Test the surface at walking speed. Watch for a walker. |

@@ -1,7 +1,11 @@
 import type { Flight, Controls } from './flight.ts'
+import { chimneyFoot, inChimney, rappelEdge } from './chimney.ts'
+import { winchGoal, winchSite } from './rescueWinch.ts'
+import { atLine, chimneyTarget, lineEnd, lineLength, rig } from './rappel.ts'
+import { atWheel, belowRidge, chimneyHover, gateX, hookSpot, mineClimb, upperPitch, chimney, onChimney, mineTurn, refuge, wayOut } from './mine.ts'
 import { rememberMeeting } from './conversation.ts'
-import { actionButton } from './buttons.ts'
-import { canLift, carryHint, carryKey, handleCarry, lift, type LineUp } from './carry.ts'
+import { actionButton, hoverButton } from './buttons.ts'
+import { canLift, carryable, carryHint, carryKey, handleCarry, lift, type LineUp } from './carry.ts'
 import type { Booking } from './daybook.ts'
 import { focusJob, notify } from './daybook.ts'
 import type { RescueType } from './story/schema.ts'
@@ -33,6 +37,7 @@ export type Rescue = {
   admission?: Mark & { carried?: true }
   effort?: number
   resting?: number
+  found?: true
   lastCall?: number
   answer?: number
   bearing?: number
@@ -59,6 +64,7 @@ const northEnd = { x: footbridge.x, y: footbridge.y - footbridge.half, z: footbr
 const southEnd = { ...northEnd, y: footbridge.y + footbridge.half }
 
 export function rescueStart(call: Exclude<RescueType,'medevac'>, day: number) {
+  if (call === 'mine') return refuge
   if (call === 'cliff') return { ...shelf, yaw: Math.PI / 2 }
   // Stand off the centre of the approach so the pilot's helmet leaves
   // the sling and the head dressing visible at conversation distance.
@@ -84,25 +90,27 @@ export function rescueAction(f: Flight) {
     p.mode !== 'walking' ||
     p.travel.mode !== 'ground' ||
     p.ballast ||
-    p.rappel ||
+    (p.rappel && !winchSite(f)) ||
     f.kit.place === 'hands' ||
     f.kit.transfer ||
     f.hose.place !== 'pump' ||
     f.hose.transfer
   )
     return
+  if (f.mine.inside && chimneyFoot(p) && !winchSite(f)) return
   const r = rescueJob(f)?.rescue
-  if (!r || (r.stage !== 'search' && r.stage !== 'ward' && r.resting === undefined)) return
+  if (!r) return
   const a = f.staff.find((person) => person.profile.id === r.id)
   if (!a) return
-  if (r.resting !== undefined)
-    return canLift(f, r, a) ? 'Carry ' + a.profile.name.split(' ')[0] : undefined
+  if ((r.resting !== undefined || p.rappel) && canLift(f, r, a))
+    return 'Carry ' + a.profile.name.split(' ')[0]
   if (r.stage === 'ward') return insideTreatment(f, a) ? 'Hand over to Sal' : undefined
-  if (f.rooms?.cut) return
-  if (distance(p, a) < (r.call === 'cliff' ? 1.92 : 1.63) && Math.abs(p.z - a.z) < 0.36)
+  if (r.stage !== 'search' || r.resting !== undefined || f.rooms?.cut) return
+  if (!p.rappel && distance(p, a) < (r.call === 'cliff' ? 1.92 : 1.63) && Math.abs(p.z - a.z) < 0.36)
     return r.call === 'cliff' ? 'Rig ropes with ' + a.profile.name.split(' ')[0] : 'Lead ' + a.profile.name.split(' ')[0] + ' back'
   if (
     r.call === 'woods' &&
+    !atLine(f) &&
     distance(p, lastSeen) < 138 &&
     distance(p, f) > 4 &&
     !nearTruck(f) &&
@@ -131,7 +139,9 @@ export function rescueHint(f: Flight, controller: boolean) {
 
 export function liftHint(f: Flight, controller: boolean) {
   const r = rescueJob(f)?.rescue
-  if (!r || f.carry || r.resting !== undefined) return
+  // At the wheel the main action turns the crank. Leave the dedicated
+  // carry control visible for picking up someone blocking the approach.
+  if (!r || f.carry || f.pilot.rappel || f.mine.lifting || (r.resting !== undefined && !atWheel(f))) return
   const a = f.staff.find(person => person.profile.id === r.id)
   if (a && canLift(f, r, a)) return carryKey(controller) + '  Carry ' + a.profile.name.split(' ')[0]
 }
@@ -157,6 +167,24 @@ export function rescueGoal(f: Flight, r: Rescue, person: Person) {
   const p = f.pilot
   const guest = (label = person.profile.name.split(' ')[0]) =>
     ({ x: person.x, y: person.y, z: person.z, subject: person, label })
+  if (f.carry?.winch) return { x: p.x, y: p.y, z: p.z, label: '' }
+  if (f.carry && !f.rooms?.cut) {
+    const winch = winchGoal(f)
+    if (winch) return winch
+  }
+  if (r.call === 'mine' && (f.mine.inside || belowRidge(person)) && !r.admission) {
+    if (!f.mine.inside) {
+      if (inChimney(p)) return { x: p.x, y: p.y, z: p.z, label: '' }
+      if (p.mode !== 'walking') return { ...chimneyHover, label: 'Chimney' }
+      if (r.stage === 'guide' && !p.rappel && !f.autoHover)
+        return { x: f.x, y: f.y, z: f.z, vehicle: true, label: 'Heli' }
+      if (p.z >= chimney.z - .5) return { ...chimney, label: 'Chimney' }
+      if (p.z >= upperPitch.z - 1.2 && p.y >= mineClimb.y) return { ...upperPitch, label: 'Climb' }
+      return { ...mineClimb, label: 'Climb' }
+    }
+    if (!belowRidge(person) || f.carry || (distance(person, hookSpot) < 2 && !winchSite(f))) return wayOut(f)
+    return mineTurn(f, person) ?? guest()
+  }
   if (r.resting !== undefined && !f.carry) return guest()
   if (r.stage === 'search') {
     if (r.call === 'medevac') return guest()
@@ -190,9 +218,77 @@ export function rescueGoal(f: Flight, r: Rescue, person: Person) {
   return crossing(f, r) ?? { x: f.x, y: f.y, z: f.z, vehicle: true, label: 'Heli' }
 }
 
-export function rescueTask(f: Flight, r: Rescue, a: Person, clue?: string, pickup?: { from: string; side: number }) {
+// Use the same landing check as the cockpit, even for an improvised
+// pickup far from the job's original marker.
+function hoistTask(f: Flight, r: Rescue, a: Person, name: string, pad: boolean) {
+  const p = f.pilot
+  if (!carryable(r, a) || !f.aircraft.rearSeats || f.grounded || f.rooms?.cut || f.cargo?.line || f.linePlatform) return
+  if (p.rappel) {
+    if (p.mode === 'approaching' || p.mode === 'entering' || p.rappel.fastening !== undefined)
+      return 'Returning to the chopper'
+    if (lineEnd(p.rappel) > p.rappel.floor) return 'Hoist back up · Hover lower to reach the ground'
+    if (!winchSite(f)) return 'Make room in the rear cabin for ' + name
+    if (p.travel.mode === 'rappel') return 'Rappel down · Bring ' + name + ' back to this line'
+    if (r.call === 'woods' && r.stage === 'search' && distance(p, a) > 7) return
+    return canLift(f, r, a) ? 'Carry ' + name + ' to the line for a hoist' : 'Reach ' + name + ' on foot for the hoist'
+  }
+  if (p.mode !== 'seated' || distance(f, a) > 24 || f.z <= a.z || (r.call === 'woods' && r.stage === 'search')) return
+  if (f.riders.length >= passengerCapacity) return 'Make room in the rear cabin for ' + name
+  if (!f.autoHover) return 'Land or use auto-hover for a hoist · ' + (pad ? hoverButton.label : 'H')
+  if (!f.hoverAnchor) return 'Holding position for the hoist'
+  const line = rig(f)
+  if (!line) return 'Move a skid over clear ground beside ' + name
+  if (lineEnd(line) > line.floor) return 'Hover lower · The line is ' + Math.ceil(lineEnd(line) - line.floor) + ' m short'
+  if (!winchSite(f, line)) return
+  return (pad ? 'Y / △' : 'E') + '  Rappel from the ' + (line.side > 0 ? 'right' : 'left') + ' skid · Hoist ' + name
+}
+
+export function rescueTask(f: Flight, r: Rescue, a: Person, clue?: string, pickup?: { from: string; side: number }, pad = false) {
   const p = f.pilot
   const first = a.profile.name.split(' ')[0]
+  if (r.call === 'mine' && belowRidge(a)) {
+    if (!f.mine.inside) {
+      const target = chimneyTarget(f)
+      if (p.rappel?.fastening !== undefined) return first + ' is still in the mine'
+      if (p.travel.mode === 'rappel' && p.mode === 'walking') {
+        if (target?.site === 'gallery' && target.gap) return 'Hoist back up · Hover lower to reach the gallery'
+        if (p.travel.hauling > .5) return first + ' is still in the mine'
+        if (target?.site === 'gallery') return 'Rappel straight into the upper workings'
+      }
+      if (p.mode !== 'walking') {
+        if (target?.site === 'gallery') return target.gap
+          ? 'Hover lower · The line must reach the gallery' : 'Rappel straight into the upper workings'
+        if (target && f.z - chimney.floor > lineLength) return 'Hover lower for the rescue line to reach the gallery'
+        if (target) return target.gap ? 'Hover lower to reach the rock' :
+          target.site === 'rim' ? 'Rappel onto the rim · Keep auto-hover on' : 'Rappel to the rock and walk to the rim'
+        if (distance(f, chimneyHover) < 6.5 && !f.grounded) return 'Engage auto-hover above the chimney'
+        return 'Hover above the chimney in Box Canyon · Leave the chopper there for the hoist'
+      }
+      if (p.travel.mode === 'air' && inChimney(p)) return p.travel.parachute ? 'Descend to the upper workings' : 'Chimney · Free fall'
+      if (onChimney(p)) return p.travel.mode === 'climb' ? 'Climb to the rim or descend to the upper workings' :
+        'Rappel down the chimney to the upper workings'
+      if (r.stage === 'guide' && !p.rappel && !f.autoHover) return 'Bring the chopper back to the chimney for ' + first
+      if (rappelEdge(p)) return 'Take the chimney rope to the upper workings'
+      if (p.z >= chimney.z - .5) return 'Stop at the rim to rappel down the chimney'
+      if (p.z >= upperPitch.z - 1.2 && p.y >= mineClimb.y) return 'Climb the second wall to the chimney'
+      return 'Follow the cairns · Climb the wall above the east shelf'
+    }
+    if (!winchSite(f) && distance(a, hookSpot) < 2) return 'Climb out and bring the chopper over the chimney'
+    if (p.y < 17 && p.x >= 1382) return 'Take the ladder down to the falls'
+    if (p.x > 1404) return 'Follow the water back to the falls'
+    if (distance(p, a) < 3) return 'Carry ' + first + ' back to the chimney'
+    if (p.x >= 1360 && p.x < 1382 && (p.y < 14 || p.x >= 1373 && p.y < 18))
+      return 'Old siding · The hollow is back by the chimney'
+    if (p.x < 1369) return 'Follow the water downhill to the old mine'
+    if (p.x < gateX && f.mine.raised < 1) return 'Wind the red wheel to raise the ore gate'
+    if (r.found) return 'Go back for ' + first
+    return 'Cross the shallows · Find ' + first + ' by the falls'
+  }
+  // Let the two torch flashes finish before replacing the search prompt.
+  const searchingAtNight = f.day?.shift?.alarm && r.stage === 'search' && p.mode === 'seated' &&
+    (r.call === 'pier' || r.call === 'cove') && (r.torch === undefined || f.time - r.torch < 6)
+  const hoist = !searchingAtNight && hoistTask(f, r, a, first, pad)
+  if (hoist) return hoist
   if (r.resting !== undefined) return distance(p, a) > 1.75
     ? first + ' can’t walk · Go back to help' : 'Carry ' + first + (r.stage === 'escort' ? ' to Treatment' : ' to the rear cabin door')
   if (r.stage === 'guide' && (r.effort ?? 0) > 30) return 'Pause with ' + first + ' for a rest or carry them'
@@ -298,7 +394,10 @@ export function helpHiker(f: Flight, input: Controls, dt: number, use: boolean, 
   const a = f.staff.find((person) => person.profile.id === r.id)
   if (!a) return false
   if (r.stage === 'rig' || r.stage === 'descent') return guideDescent(f, r, a, input, dt)
-  if ((input.carry || (use && r.resting !== undefined)) && canLift(f, r, a)) {
+  // Standing at the seam without a helicopter, the action button
+  // climbs out. The dedicated carry input can always pick the guest up.
+  if (use && !input.carry && f.mine.inside && chimneyFoot(f.pilot) && !winchSite(f)) return false
+  if ((input.carry || (use && (r.resting !== undefined || f.pilot.rappel))) && canLift(f, r, a)) {
     if (r.stage === 'search') rememberMeeting(f, a.profile.id)
     lift(f, job, a)
     return true
@@ -444,6 +543,14 @@ function paceBehind(f: Flight, r: Rescue, a: Person, dt: number) {
 
 export function updateRescue(f: Flight, job: Booking, person: Person, dt: number) {
   const r = job.rescue!
+  if (r.call === 'mine' && r.stage === 'search' && !r.found && f.mine.inside &&
+      Math.abs(f.pilot.z - person.z) < 1 && distance(f.pilot, person) < 4) {
+    r.found = true
+    const name = person.profile.name.split(' ')[0]
+    notify(f.day!, f.time, name + (winchSite(f) ?
+      ' · I can’t walk. Can we ride up together?' :
+      ' · I can’t walk. We’ll need a chopper over the chimney.'))
+  }
   const ride = riderFor(f, r.id)
   if (ride) {
     if (ride.mode === 'riding' || ride.mode === 'boarding') {

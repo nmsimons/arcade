@@ -8,6 +8,7 @@ import { towerCab, rescueBay } from '../src/games/chopperValley/schoolBuildings.
 import { lakeBuildings, cottageRooms, lots as blackwood } from '../src/games/chopperValley/lakeBuildings.ts'
 import { buildingIds, buildings } from '../src/games/chopperValley/buildings/inventory.ts'
 import { buildingMesh } from '../src/games/chopperValley/buildings/models.ts'
+import { mineModel } from '../src/games/chopperValley/mineModel.ts'
 import { initialFlight } from '../src/games/chopperValley/flight.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { worldPoint } from '../src/games/chopperValley/buildings/axes.ts'
@@ -211,6 +212,20 @@ for (const [name, sites, source] of [
       checkPaint(`${label} floor ${i}`, site.model(i).data, base, true)
     }
   }
+})
+
+test('mine rock edges, gate and timberwork have no competing front or end faces', () => {
+  const d = mineModel(new Mesh())
+  const trim = []
+  // Check the end wall, timberwork, ore cart and ladder feet separately
+  // from the surrounding rock that a camera cutaway can remove.
+  for (let i = 0; i < d.length; i += 15) {
+    const material = d[i + 4]
+    if (material === 2 || material === 3 || (material >= 17 && material <= 21))
+      trim.push(...d.subarray(i, i + 15))
+  }
+  assert.ok(trim.length > 0)
+  checkPaint('Mine', trim, 9)
 })
 
 test('catalogue roofs, doors and trim have no exposed overlapping paint', () => {

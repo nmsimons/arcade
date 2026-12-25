@@ -101,15 +101,7 @@ function initialSettings() {
   return settings
 }
 
-export default function ChopperValleyGame({
-  onMainMenu,
-  region,
-  start,
-  fullMoon,
-  working = false,
-  drill,
-  onChangeSite,
-}: {
+type GameProps = {
   start: number
   fullMoon: boolean
   working?: boolean
@@ -117,7 +109,41 @@ export default function ChopperValleyGame({
   onChangeSite: () => void
   onMainMenu: () => void
   region?: import('./chopperValley/region').Region
-}) {
+}
+
+// A failed simulation step may have left partially updated objects. Unmount
+// that session and recreate it from storage only when the player asks.
+export default function ChopperValleyGame(props: GameProps) {
+  const [failure, setFailure] = useState('')
+  if (!failure) return <FlightSession {...props} onFailure={setFailure} />
+  return <main className="chopper-valley">
+    <KeyboardDialog globalMenu focusKey="interrupted" label="Flight interrupted" className="menu-overlay valley-menu"
+      onClose={props.onMainMenu}>
+      <section className="menu-surface">
+        <div className="valley-menu-heading"><h2>Flight interrupted</h2></div>
+        <p role="alert">{failure}</p>
+        <div className="valley-menu-list">
+          <button className="valley-play" onClick={() => setFailure('')}>
+            <RotateCcw /> {props.working && !props.drill ? 'Reload last save' : 'Restart flight'}
+          </button>
+          <button onClick={props.onMainMenu}><House /> Main menu</button>
+        </div>
+        <DialogPad back="Main menu" />
+      </section>
+    </KeyboardDialog>
+  </main>
+}
+
+function FlightSession({
+  onFailure,
+  onMainMenu,
+  region,
+  start,
+  fullMoon,
+  working = false,
+  drill,
+  onChangeSite,
+}: GameProps & { onFailure: (message: string) => void }) {
   const training = !!region?.training
   const trainingFlight = drill && exercise(drill)
   const freeFlight = !working && !training
@@ -820,6 +846,7 @@ export default function ChopperValleyGame({
       jumpHeld = jump
       return armed ? pad : undefined
     }
+    let redraw = false
     function graphics() {
       try {
         const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, stencil: true })
@@ -830,7 +857,13 @@ export default function ChopperValleyGame({
           setBook({ desk: 'Turn in', flight: session.flight, warning: session.warning })
         }
         if (session && session.resumed && !f.grounded && mode === 'Flying') screen('Paused')
-        if (mode === 'Graphics unavailable') screen(f.stopped ? 'Stopped' : 'Paused')
+        if (mode === 'Graphics unavailable') {
+          // Sleep commits the new day before the fade. Adopt that same
+          // flight for rendering and input even if the timer never fired.
+          redraw = true
+          screen(f.stopped ? 'Stopped' : 'Paused')
+          if (session && session.flight !== f) fly(true, true)
+        }
       } catch (error) {
         setReason(String(error))
         screen('Graphics unavailable')
@@ -838,19 +871,31 @@ export default function ChopperValleyGame({
     }
     function lost(e: Event) {
       e.preventDefault()
+      window.clearTimeout(sleepTimer)
       renderer = undefined
       setReason('Waiting for WebGL 2 to reconnect.')
       screen('Graphics unavailable')
     }
+    let failed = false
     const save = () => {
       stopFeedback()
-      session?.save()
+      if (!failed) session?.save()
     }
     const hidden = () => {
       if (document.hidden) pause()
     }
     function tick(now: number) {
-      frame = requestAnimationFrame(tick)
+      try {
+        drawFrame(now)
+        frame = requestAnimationFrame(tick)
+      } catch (error) {
+        failed = true
+        console.error('Chopper Valley frame failed', error)
+        const detail = error instanceof Error ? error.message : String(error)
+        onFailure(detail || 'The game could not finish this frame.')
+      }
+    }
+    function drawFrame(now: number) {
       if (!renderer) return
       if (session) syncSaving()
       const pad = controller()
@@ -1035,7 +1080,8 @@ export default function ChopperValleyGame({
         }
         if (mode === 'Flying') rumble.update(f, pad, options.current.rumble)
         audio?.update(f, enabled && !f.stopped)
-      } else if (!resized) return
+      } else if (!resized && !redraw) return
+      redraw = false
       const orders = f.day?.shift?.orders
       const chart = mode === 'Flying' && chartHeld(pad)
       const incident = accident(f)
@@ -1364,7 +1410,7 @@ export default function ChopperValleyGame({
       canvas.removeEventListener('webglcontextlost', lost)
       canvas.removeEventListener('webglcontextrestored', graphics)
     }
-  }, [region, landingSites, start, change, training, footStart, working, fullMoon, drill])
+  }, [region, landingSites, start, change, training, footStart, working, fullMoon, drill, onFailure])
   const paused = menu === 'Paused',
     error = menu === 'Graphics unavailable'
   const conflict = saveProblem?.kind === 'conflict' ? saveProblem : undefined

@@ -10,6 +10,25 @@ const run = (f, frames, power = false, input = {}) => {
   for (let i = 0; i < frames; i++) step(f, { ...neutral(), power, ...input })
 }
 
+test('a rotor trapped between two walls can settle on dry skids and shut down normally', () => {
+  const f = initialFlight()
+  f.ground = (_, y) => Math.abs(y) > 4 ? 6 : 0
+  Object.assign(f, { yaw: 0, z: .05, grounded: false })
+  run(f, 1)
+  assert.equal(f.impact?.surface, 'metal')
+  const strike = f.impact
+  assert.equal(f.grounded, false)
+  run(f, 120, false, { collectiveTarget: 0 })
+  assert.ok(f.grounded && !f.softLanding)
+  assert.equal(f.impact, strike)
+  assert.equal(f.z, 0)
+  run(f, 1, true)
+  assert.equal(f.engine.stage, 'cooling')
+  run(f, 480, true)
+  assert.equal(f.engine.stage, 'off')
+  assert.ok(f.grounded && !f.crash)
+})
+
 test('a cold start needs sustained ignition and a distinct governor tap in Blackwood and flight school', () => {
   for (const region of [undefined, airfield]) {
     const f = initialFlight(region, 0, true)

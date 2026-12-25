@@ -4,6 +4,8 @@ import { minePitch } from './mineView.ts'
 import { eyeRange, inverseFocal } from './visibility.ts'
 import { binoculars, focusLens, handMotion, type Binoculars } from './binoculars.ts'
 import { mapCenter, overviewRadius } from './relief.ts'
+import { brink, sink } from './canyon.ts'
+import { rockHeight } from './valley.ts'
 import { tunnel } from './blackwood.ts'
 import { ease } from './gait.ts'
 import { clamp, clearance, cruiseSpeed } from './flight.ts'
@@ -493,12 +495,15 @@ export function framing(
   // mountain reveal the road instead of climbing over the entire roof.
   const approach = outside && !f.region && centerZ < 5 && Math.abs(centerX - tunnel.x) < 12 &&
     centerY > tunnel.mouth - 90 && centerY <= tunnel.end
+  // At the falls the granite across the river rises above the terrain
+  // mesh. Keep it in the sightline test as the swimmer steps ashore.
+  const falls = outside && !f.region && centerX > brink - 16 && centerX < sink && centerZ < 0
   const terrain: Flight['terrain'] = approach
     ? (x, y) => {
         const side = Math.abs(x - tunnel.x) - Math.max(0, y - tunnel.mouth)
         return f.terrain(x, y) * Math.max(ease((tunnel.mouth - 1 - y) / 6), ease((side - 6) / 13))
       }
-    : pilot.bed ?? f.terrain
+    : pilot.bed ?? (falls ? rockHeight : f.terrain)
   const wade = outside && pilot.bed ? ease((travel.waterZ + .32 - shoulder) / 1.32) : 0
   const chest = centerZ - Math.max(shoulder + .53, travel.waterZ + .13)
   const limit = lens && requested < Math.PI / 2 && (f.mine.inside || outside || freeLook)

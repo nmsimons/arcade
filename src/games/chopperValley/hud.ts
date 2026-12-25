@@ -36,6 +36,7 @@ import { filler, fromPump, hoseAction, inReach, interlock, pump, reach } from '.
 import type { Flight } from './flight'
 import type { View } from './view'
 import type { Site } from './region.ts'
+import { plungePool, sink } from './canyon'
 import { pads, townGreen } from './valley'
 import { onGreen } from './flyingRules'
 import { riversideChart } from './riversideChart'
@@ -371,6 +372,8 @@ export function instruments(
       millHint ||
       (f.autoHover && f.engine.fuelAlertUntil > f.time && 'Low fuel · Return to the chopper') ||
       player.feedback ||
+      (!f.region && motion === 'swim' && player.x >= plungePool && player.x < sink &&
+        'Swim to the north bank · Follow the trail upstream') ||
       (!f.region && player.mode === 'walking' && motion === 'ground' &&
         Math.hypot(player.x - wreck.x, player.y - wreck.y) < 6 &&
         'Logbook · 1938 · “Both engines iced up. Walking out along the rails.”') ||

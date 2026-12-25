@@ -136,6 +136,7 @@ export const initialFlight = (region?: import('./region.ts').Survey, start = 0, 
   wildlife: createWildlife(region?.pastures, date),
   stopped: '',
   impact: null as Impact | null,
+  rotorScrape: false,
   crash: null as Crash | null,
   fall: null as { start: number; side: number; slope: number } | null,
   wet: 0,
@@ -342,6 +343,8 @@ function wreck(f: Flight, crash: Crash) {
 }
 
 function contacts(f: Flight) {
+  const scraping = f.rotorScrape
+  f.rotorScrape = false
   if (!f.region && f.z > 14 && Math.max(Math.abs(f.x), Math.abs(f.y)) < 122) return
   const rotate = basis(f.yaw, f.pitch, f.roll)
   const { tail: hub, rotor } = f.aircraft
@@ -353,6 +356,18 @@ function contacts(f: Flight) {
   const [nx, ny, nz] = disc(0, 0, 1)
   const [mx, my, mz] = rotate(0, 0, 1.65)
   const rotorHeight = (x: number, y: number) => f.z + 1.45 + mz - ((x - mx) * nx + (y - my) * ny) / nz
+  const surface = f.ground(f.x, f.y)
+  // A slow tip scrape at touchdown must not kick the skids back into
+  // the air every tick. Still check the cabin, people and actual footing.
+  const settling = !f.bouncing && !f.wet && f.vz <= 0 && f.vz >= -bounceRate &&
+    f.z <= surface + .25 && Math.hypot(f.vx, f.vy) < softLandingLimits.speed
+  function scrape(x: number, y: number, z: number, foliage: boolean) {
+    if (!scraping && !f.rotorScrape) {
+      impact(f, x, y, z, foliage ? 'leaves' : 'metal', 0)
+      if (f.day) recordDamage(f.day, f.time, 'Rotor strike')
+    }
+    f.rotorScrape = true
+  }
   for (const t of (f.region?.nearbyTrees ?? nearbyTrees)(f.x, f.y)) {
     const x = t.x - f.x,
       y = t.y - f.y,
@@ -361,15 +376,21 @@ function contacts(f: Flight) {
     if (Math.hypot(x - tx, y - ty) < 1.3 && tail < top) return deflect(f, t.x, t.y, tail, top, 'Tail strike', true)
     if (Math.hypot(x, y) < 1.6 && f.z < top) return deflect(f, t.x, t.y, f.z, top, 'Tree contact', true)
     const height = rotorHeight(x, y)
-    if (Math.hypot(x - mx, y - my) < rotor + 1 && height < top)
-      return deflect(f, t.x, t.y, height, top, 'Rotor strike', true)
+    if (Math.hypot(x - mx, y - my) < rotor + 1 && height < top) {
+      if (!settling) return deflect(f, t.x, t.y, height, top, 'Rotor strike', true)
+      scrape(t.x, t.y, height, true)
+    }
   }
   for (const [rx, ry] of rotorRim) {
     const x = mx + rx * rotor,
       y = my + ry * rotor
     const height = rotorHeight(x, y)
     const top = Math.max(f.ground(f.x + x, f.y + y), blockHeight(f, f.x + x, f.y + y, 0.15) || -Infinity)
-    if (height < top) return deflect(f, f.x + x, f.y + y, height, top, 'Rotor strike')
+    if (height < top) {
+      if (!settling) return deflect(f, f.x + x, f.y + y, height, top, 'Rotor strike')
+      scrape(f.x + x, f.y + y, height, false)
+      break
+    }
   }
   if (f.z < 4)
     for (const car of f.traffic) {
@@ -383,7 +404,6 @@ function contacts(f: Flight) {
         y = car.y + car.s * l + car.c * r
       if ((f.x - x) ** 2 + (f.y - y) ** 2 < 1.3 ** 2) return deflect(f, x, y, f.z, top, 'Vehicle strike')
     }
-  const surface = f.ground(f.x, f.y)
   const obstacle = blockHeight(f, f.x, f.y, 1.25)
   if (obstacle && f.z < obstacle) return deflect(f, f.x, f.y, f.z, obstacle, 'Obstacle strike')
   // A blocked escape, an injured hiker or a late arrival can still be
@@ -468,7 +488,7 @@ function land(f: Flight, surface: number, contact: number) {
     f.landingRate = Math.max(f.bouncing ? f.landingRate : 0, down)
     f.landingSpeed = Math.max(f.bouncing ? f.landingSpeed : 0, speed)
     f.landingTilt = Math.max(f.bouncing ? f.landingTilt : 0, Math.hypot(f.pitch, f.roll))
-    f.softLanding = !f.bouncing && gentle
+    f.softLanding = !f.bouncing && !f.rotorScrape && gentle
   }
   const tipped = Math.hypot(f.pitch, f.roll) > 0.29
   // With nobody correcting the roll, catching the low skid can pivot

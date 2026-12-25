@@ -9,6 +9,7 @@ import { descent, summit, summitHeight } from './summit.ts'
 export const east = 1544
 export const mouth = 656
 export const brink = 1328
+export const plungePool = brink + 8
 export const sink = 1352
 export const landing: Site = { name: 'Box Canyon', x: 1064, y: 56, z: 6, surface: 'grass' }
 
@@ -40,7 +41,7 @@ const reaches = [
   [1268, -40, 18, -97, 27],
   [1304, -30, 10, -60, 20],
   [brink, -24, 8, -40, -7],
-  [1336, -20, 11, -32, -9],
+  [plungePool, -20, 11, -32, -9],
   [1344, -19, 9, -29, -11],
   [sink, -16, 3, -20, -13],
 ]
@@ -63,7 +64,7 @@ export const width = (x: number) => course(x, 2)
 // Each fall starts and ends on a surveyed row of the river mesh.
 export function riverLevel(x: number) {
   if (x <= 684) return -1
-  if (x >= brink) return -7 - 22 * Math.min(1, (x - brink) / 8)
+  if (x >= brink) return -7 - 22 * Math.min(1, (x - brink) / (plungePool - brink))
   if (x >= 810) return -7
   const a = Math.floor(x / 2) * 2
   const level = (x: number) => -1 - 1.4 * smooth(684, 704, x) - 2.2 * smooth(726, 746, x) - 2.4 * smooth(778, 810, x)
@@ -107,6 +108,19 @@ export const crags = [
   { ...mineClimb, normal: 1, pitches: [[0, 0, upperPitch.z - mineClimb.z],
     [upperPitch.x - mineClimb.x, upperPitch.y - mineClimb.y, chimney.z - upperPitch.z]] },
 ]
+// A shelf on the north wall connects the plunge pool to the upper river.
+export const fallsTrail = [[1340, -30], [1340, -40], [1320, -40]]
+
+function fallsShelf(x: number, y: number, z: number) {
+  const west = Math.max(0, Math.min(20, 1340 - x))
+  const north = Math.max(0, Math.min(10, -30 - y))
+  const distance = Math.min(Math.hypot(x - 1340, y + 30 + north), Math.hypot(x - 1340 + west, y + 40))
+  // Ease out of the water on a broad beach before the uphill turn.
+  const rise = Math.max(-3, Math.min(12, -28 - y))
+  const path = Math.min(-5.5, -29 + rise + Math.max(0, west - 1))
+  return z + (path - z) * (1 - smooth(3, 6, distance))
+}
+
 export const tracks = [
   trail,
   [[736, -2.7], [736, 1.6]],
@@ -118,6 +132,7 @@ export const tracks = [
   [[1294, 2], [1296, 8], [1292, 15]],
   [[1294, 2], [1304, 3], [1310, 7], [1313, 12]],
   descent,
+  fallsTrail,
 ]
 
 function bench(x: number, y: number, z: number) {
@@ -197,6 +212,7 @@ export function canyonHeight(x: number, y: number, folded: number) {
     z = seam + (z - seam) * smooth(mouth, 680, x)
   }
   if (x >= mouth) z = bench(x, y, z)
+  if (x > 1314 && x < 1346 && y < -24 && y > -46) z = fallsShelf(x, y, z)
   for (const c of crags) {
     if (c === summit) continue
     const a = Math.abs(x - c.x), b = (y - c.y) * c.normal

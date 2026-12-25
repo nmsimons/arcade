@@ -13,6 +13,7 @@ import { inReach, swing, type Swing } from './swing.ts'
 import { pushOff, type Release } from './ledgeRelease.ts'
 import { scramble, type Scramble } from './scramble.ts'
 import { swimBlocked, swimDepth, standDepth, dockReach, paddle, waterline, type Ripple } from './swim.ts'
+import { brink, channel, plungePool } from './canyon.ts'
 import { waterLevel, west } from './lake.ts'
 import { haulSpeed, lowerSpeed, ropeEdge, ropeLimit, ropeStep } from './ropeClimb.ts'
 import { plantWall, driveUp, wallLimit, wallSpeed, type WallStep } from './wallStep.ts'
@@ -2205,6 +2206,15 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
   }
   if (t.mode === 'swim') {
     paddle(p, dx, dy, Math.min(1, len), dt)
+    if (!f.region && p.x >= brink) {
+      // The chute runs one way. Carry even a stationary swimmer down
+      // with the current, then leave the whole pool open for steering.
+      if (p.x < plungePool) {
+        p.vx = Math.max(p.vx, Math.sqrt(4 + 6 * (p.x - brink)))
+        p.vy = clamp(channel(p.x + 2) - p.y, -4, 4)
+      } else if (p.x + p.vx * dt < plungePool) p.vx = 0
+      p.speed = Math.hypot(p.vx, p.vy)
+    }
     if (len > 0.1 && !m.drop && !t.lock && !f.region) {
       const lip = dockReach(p, dx, dy)
       if (lip) {
@@ -2244,6 +2254,7 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
       ay = p.y + 0.3 * p.vy,
       ahead = terrain(ax, ay)
     const stayLow = !f.region && underBridge(p.x, p.y, 0.52)
+    if (!f.region && p.x >= brink) t.waterZ = waterLevel(p.x, p.y)
     waterline(p, z, stayLow ? z : ahead, dt)
     if (z >= t.waterZ - standDepth && t.immersion <= 0.04 && Math.abs(z - p.z) < 0.021) land(p, z)
     return true

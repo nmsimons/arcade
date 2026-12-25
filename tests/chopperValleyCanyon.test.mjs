@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { brink, channel, crags, east, landing, mouth, riverLevel, sink, tracks, trail } from '../src/games/chopperValley/canyon.ts'
+import { brink, channel, crags, east, fallsTrail, landing, mouth, plungePool, riverLevel, sink, tracks, trail } from '../src/games/chopperValley/canyon.ts'
 import { pitches } from '../src/games/chopperValley/cliffRoutes.ts'
 import { cottageRooms } from '../src/games/chopperValley/lakeBuildings.ts'
 import { clearings, pools, rail, springLevel, springWalk, timberLots } from '../src/games/chopperValley/lostTimber.ts'
@@ -12,7 +12,8 @@ import { waterLevel, west } from '../src/games/chopperValley/lake.ts'
 import { cut, springs } from '../src/games/chopperValley/relief.ts'
 import { crown, descent, summit } from '../src/games/chopperValley/summit.ts'
 import { firmGround, footing, recoverFooting, returnToFirmGround, support } from '../src/games/chopperValley/traversal.ts'
-import { boundary, ground, pads, streamBed, terrainHeight } from '../src/games/chopperValley/valley.ts'
+import { boundary, ground, pads, rockHeight, streamBed, terrainHeight } from '../src/games/chopperValley/valley.ts'
+import { framing } from '../src/games/chopperValley/view.ts'
 import { free } from '../src/games/chopperValley/vehicleContact.ts'
 
 function outside(x, y, yaw = 0) {
@@ -57,6 +58,43 @@ function ascend(f, pitch, start, pace) {
   assert.ok(Math.abs(p.z - pitch.bottom - pitch.height) < 0.02)
   assert.ok((p.y - pitch.y) * pitch.normal > 0)
 }
+
+test('the camera clears the granite beside the upper turn of the falls trail', () => {
+  const f = outside(1334, -40)
+  const v = framing(f, 0, 900, 540, false, false, 0)
+  const outcrop = rockHeight(1334, -33)
+  assert.ok(v.centerZ + 7 * v.sin / v.cos > outcrop)
+})
+
+test('the falls sweep swimmers downstream and the north bank trail leads back to the upper river', () => {
+  const f = outside(brink - 2, channel(brink) - 3)
+  const p = f.pilot
+  for (let i = 0; i < 180 && p.x < brink; i++) tick(f, { x: 1 })
+  assert.equal(p.travel.mode, 'swim')
+  assert.ok(p.x >= brink && p.x < brink + .1)
+  // Reverse the stick as soon as the current takes hold, then keep
+  // trying to kick upstream from the pool.
+  for (let i = 0; i < 360; i++) {
+    tick(f, { x: -1, jump: i % 45 === 0 })
+    if (i >= 150) assert.ok(p.x >= plungePool && p.z < riverLevel(sink))
+  }
+  assert.equal(p.travel.mode, 'swim')
+  const [beach, ...trail] = fallsTrail
+  for (let i = 0; i < 480; i++) {
+    const dx = beach[0] - p.x, dy = beach[1] - p.y
+    const d = Math.hypot(dx, dy)
+    if (d < .5) break
+    tick(f, { x: dx / d, y: dy / d })
+  }
+  assert.ok(Math.hypot(beach[0] - p.x, beach[1] - p.y) < .5)
+  assert.equal(p.travel.mode, 'ground')
+  hike(f, trail, .75, true)
+  assert.ok(p.x < brink && p.z > riverLevel(brink))
+  for (let i = 0; i < 300 && p.travel.mode !== 'swim'; i++) tick(f, { y: 1 })
+  assert.equal(p.travel.mode, 'swim')
+  assert.equal(p.travel.waterZ, riverLevel(brink))
+  assert.ok(!f.stopped)
+})
 
 test('Box Canyon has a continuous descent through the rapids and a deep, enclosed river sink', () => {
   assert.ok(brink > mouth + 600 && east > sink + 100)

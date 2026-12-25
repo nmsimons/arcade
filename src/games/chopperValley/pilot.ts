@@ -15,7 +15,7 @@ import { tendSlider, handlePassenger, updatePassenger } from './passenger.ts'
 import { callDog, greetPepper } from './pepper.ts'
 import { playBall } from './ball.ts'
 import { interruptThrow } from './ballPose.ts'
-import { boardingClock, boardingDog, jumpDown, passengerSideBusy } from './dogRide.ts'
+import { boardingClock, boardingDog, jumpDown } from './dogRide.ts'
 import { canExit, nearTruck, truckStep, updateTruck } from './pickup.ts'
 import { passingTraffic } from './traffic.ts'
 import { bagAction, startTransfer, tendCargoDoors, transferDuration } from './supplies.ts'
@@ -25,7 +25,7 @@ import { carryRadius, clearSolids, holdingPatient, pilotPassage } from './pilotC
 import { footbridge } from './footbridge.ts'
 import { displayDepth, nearbyPost, nearbyTrees, verandaCorner } from './valley.ts'
 import { checkStride, footing, recoverFooting, stepOff, strideRoom, trunkClearance, traversal, traverse } from './traversal.ts'
-import { cross, readyToTravel } from './boarding.ts'
+import { cross, readyToTravel, rightDoorsBusy } from './boarding.ts'
 import { ease } from './gait.ts'
 import {
   balance,
@@ -489,7 +489,7 @@ export function pepperDoor(f: Flight) {
       f.hose.transfer || f.hose.place === 'hands' || f.kit.transfer || f.kit.place === 'hands') return 0
   if (r.kind === 'truck') {
     const side = nearTruck(f)
-    return Math.abs(f.truck.speed) < 0.1 && !(side > 0 && passengerSideBusy(f)) ? side : 0
+    return Math.abs(f.truck.speed) < 0.1 && !(side > 0 && rightDoorsBusy(f)) ? side : 0
   }
   return !f.bouncing && !f.unattended && Math.hypot(f.vx, f.vy) < 0.1 ? nearDoor(f) : 0
 }

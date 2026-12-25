@@ -174,14 +174,14 @@ test('visible mountains close the southern map edge beyond the first Riverside c
   const outsideApproach = (x, y) => x < 520 || x > 1016 || y < 520
   assert.equal(canFly([792, 552], ceilingStart + 30, edge, outsideApproach), false)
   // These headings used to reach the limit in open air. Check the slope
-  // immediately ahead of the rotor when forward travel stops.
+  // immediately ahead of the rotor, across its width, when travel stops.
   for (const x of [744, 792, 824]) {
     const f = Object.assign(initialFlight(), {
       x, y: 555, z: ceilingStart + 4, grounded: false, lever: 1, yaw: Math.PI / 2, vy: 26, discPitch: .48, pitch: .48,
     })
     for (let i = 0; i < 700; i++) step(f, { ...neutral(), forward: 1, collectiveTarget: 1 })
     assert.ok(f.y > 600 && f.y < boundary - 30 && Math.abs(f.vy) < .1)
-    assert.ok(terrainHeight(f.x, f.y + 10) > f.z)
+    assert.ok(Math.max(...[-5, 0, 5].map(d => terrainHeight(f.x + d, f.y + 10))) > f.z)
   }
 })
 

@@ -88,6 +88,10 @@ Reserve the orange body, white alpine roof and door-mounted spare for the pilot.
 
 **Pepper rides up front.** Three people can come along. In the utility chopper, open one slider and watch the first guest move across the bench so the others can follow. In the SUV, fill the two rear seats first. When someone needs the front, Pepper scoots into the middle. The window is hers again the moment they step down. A family travelling together shares an invitation and a fare. People with separate bookings can share the journey, each with their own stop.
 
+The SUV never makes the pilot wait outside. Get in while passengers are still walking over or stepping down. The brake holds until they’ve finished with the doors, and trying to drive names who you’re waiting for. The helicopter still boards its passengers before the pilot, who has to work the sliding doors.
+
+A passenger never gets stuck behind the tail boom. Anyone invited beneath it steps out sideways on the side nearer their door. If they can’t, the hint says the tail is in their way.
+
 At Riverside, leave room for an SUV passenger to step down. If a fence blocks the next stride, the passenger walks along the SUV to a clear end. At the pilot’s house, walking toward either door gently lines up the last couple of steps. Pepper can step aside and follow through the opening even if you turn back on the porch.
 
 At [Riverside](/chopper-valley/blackwood?start=riverside), walk west across the apron to Dispatch and enter through the north door. At [Lake shore](/chopper-valley/blackwood?start=lake-shore), try walking through a cottage and out the other side. In a multi-storey building, approach the staircase from the lower landing and walk up. Turn back at any point.

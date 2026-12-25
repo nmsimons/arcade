@@ -5,7 +5,7 @@ import { workingSession } from '../src/games/chopperValley/autosave.ts'
 import { firstMorning } from '../src/games/chopperValley/workingDay.ts'
 import { checkJobs, jobHint, jobSites, order, passengerNames, selectJob } from '../src/games/chopperValley/jobs.ts'
 import { passengerAction } from '../src/games/chopperValley/passenger.ts'
-import { handleMark, readyToTravel, rearOpening, riderFor } from '../src/games/chopperValley/boarding.ts'
+import { handleMark, readyToTravel, rearOpening, riderFor, roadGuest } from '../src/games/chopperValley/boarding.ts'
 import { cabDoor, truckStep } from '../src/games/chopperValley/pickup.ts'
 import { payload } from '../src/games/chopperValley/supplies.ts'
 import { seatPose } from '../src/games/chopperValley/dogRide.ts'
@@ -236,6 +236,58 @@ test('both rear seats fill before Pepper gives up the SUV window and all three c
   assert.equal(f.day.earnings, order(f.day.jobs[0]).fare)
 })
 
+for (const party of [['doug'], ['sylvie', 'robin'], ['sylvie', 'robin', 'doug']])
+  test('the pilot can get into the SUV while ' + party.length + ' passenger(s) are still coming, and it waits for them', () => {
+    const { f, tick, invite } = shift(true, [ride(party[0], party.slice(1))])
+    invite()
+    assert.ok(f.riders.every(r => r.mode === 'coming'))
+    // The right-hand door is kept for the guests on that side.
+    walk(f, truckStep(f.truck, 1))
+    tick(1, { vehicle: true })
+    if (f.riders.some(r => r.side > 0)) {
+      assert.equal(f.pilot.mode, 'walking')
+      assert.match(f.pilot.feedback, /driver’s door/)
+    } else assert.equal(f.pilot.mode, 'toTruck')
+    walk(f, truckStep(f.truck, -1))
+    tick(1, { vehicle: true })
+    let seated = 0
+    for (let i = 0; i < 1500 && !readyToTravel(f, true); i++) {
+      tick(1, seated && i > seated + 20 ? { walk: { across: 0, climb: 1, throttle: 1 } } : {})
+      if (f.pilot.mode === 'driving' && !seated) seated = i
+      if (roadGuest(f)) assert.ok(Math.hypot(f.truck.speed, f.truck.slide) < .01, 'drove off without a passenger')
+      for (const r of f.riders) if (r.mode === 'coming' && f.pilot.mode !== 'driving')
+        assert.ok(Math.hypot(r.person.x - f.pilot.x, r.person.y - f.pilot.y) > .5, 'passenger walked through the pilot')
+    }
+    assert.ok(seated && seated < 330, 'the pilot waited to sit down')
+    assert.ok(readyToTravel(f, true))
+    assert.equal(f.riders.length, party.length)
+    tick(5)
+    tick(60, { walk: { across: 0, climb: 1, throttle: 1 } })
+    assert.ok(f.truck.speed > .5, 'the SUV stayed held after everyone sat down')
+    assert.equal(f.day.jobs[0].transport, 'truck')
+  })
+
+test('getting back into the SUV at a drop-off still lets every passenger out and pays the fare', () => {
+  const session = shift(true, [ride('sylvie', ['robin', 'doug'])])
+  const { f, tick, invite } = session
+  invite()
+  tick(1400)
+  assert.ok(readyToTravel(f, true))
+  depart(f, true)
+  Object.assign(f.truck, { x: 10.6, y: 8.6, c: 1, s: 0, speed: 0, slide: 0, spin: 0 })
+  tick(1, { vehicle: true })
+  tick(260)
+  assert.equal(f.pilot.mode, 'walking')
+  walk(f, truckStep(f.truck, -1))
+  tick(1, { vehicle: true })
+  for (let i = 0; i < 900; i++) {
+    tick(1, { walk: { across: 0, climb: 1, throttle: i % 40 < 20 ? 1 : 0 } })
+    if (f.riders.some(r => r.truck && r.mode !== 'walking')) assert.ok(Math.abs(f.truck.speed) < .01)
+  }
+  assert.equal(f.riders.length, 0)
+  assert.equal(f.day.earnings, order(f.day.jobs[0]).fare)
+})
+
 function depart(f, road) {
   f.pilot.mode = road ? 'driving' : 'seated'
   f.grounded = road
@@ -249,6 +301,46 @@ function depart(f, road) {
     for (const door of [f.sliders.left, f.sliders.right]) Object.assign(door, { open:false, phase:0 })
   }
 }
+
+test('a passenger under the tail steps clear and reaches the door from any landing heading', () => {
+  for (let heading = 0; heading < 360; heading += 5) {
+    const { f, tick } = shift(false, [ride('doug', [], 'Riverside', 1)])
+    f.pepper.ride = undefined
+    f.yaw = heading * Math.PI / 180
+    walk(f, { x: green.x - 9, y: green.y + 3 })
+    f.day.invitation = { id: f.day.jobs[0].id, retry: 0 }
+    tick(60)
+    assert.ok(riderFor(f, 'doug'), 'invited at ' + heading)
+    for (let i = 0; i < 1500 && riderFor(f, 'doug').mode === 'coming'; i++) tick()
+    assert.equal(riderFor(f, 'doug').mode, 'waiting', 'at the door from ' + heading)
+  }
+})
+
+test('an invitation blocked by the tail says what to move', () => {
+  const { f } = shift(false, [ride('doug', [], 'Riverside', 1)])
+  walk(f, { x: green.x - 9, y: green.y + 3 })
+  f.day.invitation = { id: f.day.jobs[0].id, retry: Infinity }
+  f.yaw = Math.PI
+  assert.equal(jobHint(f, f.day.jobs[0]), 'The tail is in Doug’s way · Turn the helicopter')
+  f.yaw = Math.PI / 2
+  assert.equal(jobHint(f, f.day.jobs[0]), 'Leave a clear path to the rear door for Doug')
+})
+
+test('the flight to Box Canyon asks for height only while the ridge is in the way', () => {
+  const job = { ...ride('doug', [], 'Box Canyon', 1), aboard: true }
+  const { f } = shift(false, [job])
+  const doug = f.staff.find(a => a.profile.id === 'doug')
+  f.riders.push({ person: doug, side: 1, seat: 1, mode: 'riding', path: [], clock: 0, wait: 0, ground: 0 })
+  f.pilot.mode = 'seated'
+  assert.equal(jobHint(f, job), 'Fly Doug to Box Canyon')
+  Object.assign(f, { grounded: false, z: 25 })
+  assert.equal(jobHint(f, job), 'Climb over the ridge to Box Canyon')
+  f.z = 145
+  assert.equal(jobHint(f, job), 'Fly Doug to Box Canyon')
+  const { x, y } = site('Box Canyon')
+  Object.assign(f, { x: x - 45, y, z: 30 })
+  assert.equal(jobHint(f, job), 'Fly Doug to Box Canyon')
+})
 
 test('two independent bookings can share one open door and settle at different stops', () => {
   const { f, invite, tick, open } = shift(false, [ride('sylvie'), ride('doug', undefined, 'Logging camp', 1)])

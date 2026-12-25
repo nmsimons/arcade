@@ -2,7 +2,7 @@ import { createTraffic } from './helpers/chopper-valley-traffic.mjs'
 import { tunnel } from '../src/games/chopperValley/blackwood.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { initialFlight, step, neutral, clearance, hoverLever, dt } from '../src/games/chopperValley/flight.ts'
+import { initialFlight, rimWarning, step, neutral, clearance, hoverLever, dt } from '../src/games/chopperValley/flight.ts'
 import { isNeutral, padControls, createInput, collectivePosition } from '../src/games/chopperValley/input.ts'
 import { behind, followRotation, framing, nextZoom } from '../src/games/chopperValley/view.ts'
 import {
@@ -577,6 +577,27 @@ test('the former southeast shortcut meets rising granite before the edge and lea
   const x = f.x
   run(f, 170, { forward: -1, collectiveTarget: .62 })
   assert.ok(f.x < x - 6 && !f.crash && !f.impact)
+})
+
+test('holding forward and full power against the ridge climbs over it', () => {
+  for (const y of [60, 76, 90]) {
+    const f = { ...hover(), x: 660, y, z: 30, yaw: 0 }
+    run(f, 60 * 25, { forward: 1, collectiveTarget: 1 })
+    assert.ok(!f.crash && f.z > 90 && f.x > 720, `${y}: ${f.x.toFixed()}, ${f.z.toFixed()}`)
+  }
+})
+
+test('stopping short of the ridge holds height at hover power and explains the climb', () => {
+  const f = { ...hover(), x: 660, y: 76, z: 40, yaw: 0 }
+  assert.ok(!rimWarning(f))
+  run(f, 600, { forward: 1 })
+  assert.ok(!f.crash && Math.hypot(f.vx, f.vy) < 1 && f.z > 20)
+  assert.equal(rimWarning(f), 'Mountain ahead · Climb to clear it')
+  run(f, 180, { forward: -.6 })
+  assert.ok(!rimWarning(f))
+  const wall = run({ ...hover(), x: 792, y: 555, z: 149, yaw: Math.PI / 2, lever: 1 }, 900, { forward: 1, collectiveTarget: 1 })
+  assert.equal(rimWarning(wall), 'Mountain too high to cross here · Turn back')
+  assert.ok(!rimWarning(run({ ...hover(), x: 0, y: 0, z: 60 }, 300, { forward: 1 })))
 })
 
 test('lanes stay clear of buildings and run on graded ground, landing elevations match the survey', () => {

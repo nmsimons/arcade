@@ -24,7 +24,7 @@ import { collection, filterBench } from './consignments.ts'
 import { towerLadder } from './lookout.ts'
 import { liftedAt, parcels, stowedAt, transferDuration, type Parcel } from './supplies.ts'
 import { crown, descent, northBank } from './summit.ts'
-import { handleMark, passengerCapacity, pickupVehicle, riderFor, slider } from './boarding.ts'
+import { handleMark, passengerCapacity, pickupVehicle, riderFor, slider, underAircraft } from './boarding.ts'
 import { stand } from './footwork.ts'
 import { injuryLabel, type Injury } from './injury.ts'
 import { dt, type Flight } from './flight.ts'
@@ -608,6 +608,21 @@ function nextDoor(f: Flight, task: BookingInfo) {
     guests.find(r => !r.getOut && r.mode === 'riding') ?? guests[0]
 }
 
+// The bearing is a straight line, even where a ridge stands in the way.
+// Say so while there's still room to climb. Stop short of the pad, where
+// the walls of the canyon are part of the landing.
+function ridgeAhead(f: WorkingFlight, stop: Spot) {
+  if (f.pilot.mode !== 'seated' || f.grounded) return false
+  const range = distance(f, stop)
+  for (let d = 16; d < range - 60; d += 16) {
+    const u = d / range
+    const rock = f.terrain(f.x + (stop.x - f.x) * u, f.y + (stop.y - f.y) * u)
+    if (rock > 40 && rock > f.z - 6) return true
+  }
+  return false
+}
+const overRidge = (place: string) => 'Climb over the ridge to ' + place
+
 export function jobHint(f: WorkingFlight, job: Booking, pad = false): string {
   if (!job || job.offer) return 'Check the job board'
   if (searching(job)) return surveyHint(f, pad)
@@ -690,6 +705,7 @@ export function jobHint(f: WorkingFlight, job: Booking, pad = false): string {
       if (!road && f.grounded) return 'Step out to unload the ' + name
       return road ? 'Park near ' + task.porch.name : 'Land at ' + task.to
     }
+    if (!road && ridgeAhead(f, target)) return overRidge(task.to)
     return (road ? 'Drive to ' : 'Fly to ') + task.to + ' · ' + task.porch.name
   }
   const rider = nextDoor(f, task)
@@ -716,6 +732,8 @@ export function jobHint(f: WorkingFlight, job: Booking, pad = false): string {
       const vehicle = pickupVehicle(f, guest, task)
       if (!vehicle) return (task.charter || offRoad.has(task.from) ? 'Land near ' : 'Bring the SUV or land near ') + first
       if (p.mode !== 'walking') return 'Park and step out for ' + first
+      if (vehicle === 'heli' && underAircraft(f, guest.x, guest.y))
+        return 'The tail is in ' + first + '’s way · Turn the helicopter'
       return 'Leave a clear path to the ' + (vehicle === 'truck' ? 'passenger' : 'rear') + ' door for ' + first
     }
     if (park && via !== chimneyHover && distance(f, site(task.from)) < 24) return 'Select ground idle before stepping out'
@@ -729,14 +747,15 @@ export function jobHint(f: WorkingFlight, job: Booking, pad = false): string {
     if (guest && approaching(guest) && distance(p, guest) > 12 && distance(p,site(task.from))<65)
       return first + ' is on the way to ' + task.from
     if (!guest || (!job.aboard && distance(p, guest) > 48))
-      return 'Meet ' + client(job).name + ' at ' + task.from
+      return ridgeAhead(f, site(task.from)) ? overRidge(task.from) :
+        'Meet ' + client(job).name + ' at ' + task.from
     const vehicle = pickupVehicle(f, guest, task)
     if (!vehicle) return (task.charter || (!job.aboard && offRoad.has(task.from)) ? 'Land' : 'Bring the SUV or land') + ' within 20 m of ' + first
     return 'Walk over to ' + first + (vehicle === 'truck' ? ' and invite them into the SUV' : ' and invite them aboard')
   }
   if (rider.truck) {
     if (rider.mode === 'coming') return 'Leave the ' + (rider.side > 0 ? 'right' : 'left') + (rider.front ? ' front' : ' rear') + ' door clear for ' + first
-    if (rider.mode === 'boarding') return first + ' is boarding · Use the driver’s door'
+    if (rider.mode === 'boarding') return first + ' is boarding' + (p.mode === 'walking' ? ' · Use the driver’s door' : '')
     if (rider.mode !== 'riding' || rider.getOut) return 'Give ' + first + ' room to step out'
     if (p.mode !== 'driving' || f.truck.shotgun)
       return first + (task.party.length > 1 ? ' are' : ' is') + ' in the SUV · Take the driver’s seat'
@@ -792,7 +811,8 @@ export function jobHint(f: WorkingFlight, job: Booking, pad = false): string {
     }
   }
   if (!job.aboard || !inRange(f, site(landingFor(f, task)), 14))
-    return task.eitherBank ? 'Land at North bank or in Box Canyon' : 'Fly ' + first + ' to ' + task.to
+    return ridgeAhead(f, site(landingFor(f, task))) ? overRidge(task.to) :
+      task.eitherBank ? 'Land at North bank or in Box Canyon' : 'Fly ' + first + ' to ' + task.to
   if (park) return 'Select ground idle before letting ' + first + ' off'
   if (rider.assisted) return p.mode === 'seated' ? 'Step out to help ' + first : 'Lift ' + first + ' out at the ' + door
   return p.mode === 'seated' ? 'Step out to let ' + first + ' off' : 'Open the ' + door + ' for ' + first

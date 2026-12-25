@@ -5,7 +5,7 @@ import { focusJob, offDuty, otherBooking, type Booking } from './daybook.ts'
 import { onHold } from './extraWork.ts'
 import type { Flight } from './flight.ts'
 import { nearbyPerson, type createStaff } from './staff.ts'
-import { atSlider, atStep, cross, passengerCapacity, rearPosition as position, handleMark, rearReach, pickupVehicle, readyForPassenger, rearBench, rearSeat, releaseSeat, riderFor, slideAcross, slider, takeSeat } from './boarding.ts'
+import { atSlider, atStep, cross, passengerCapacity, rearPosition as position, handleMark, rearReach, pickupVehicle, readyForPassenger, rearBench, rearSeat, releaseSeat, riderFor, slideAcross, slider, takeSeat, underAircraft } from './boarding.ts'
 import { bagAction } from './supplies.ts'
 import { pepperOffering } from './ball.ts'
 import { booked, atPassengerStop, order } from './jobs.ts'
@@ -142,16 +142,12 @@ export function freeFlightGuest(f: Flight) {
   if (a && action.side === undefined && !riderFor(f, a.profile.id)) return { site: a, subject: a, radius: 0 }
 }
 
-function clear(f: Flight, a: Person, from: Point, to: Point, level = a.z) {
+function clear(f: Flight, a: Person, from: Point, to: Point, level = a.z, leaving = false) {
   const n = Math.max(1, Math.ceil(distance(from, to) / 0.104))
-  const c = Math.cos(f.yaw),
-    s = Math.sin(f.yaw)
   for (let i = 1; i <= n; i++) {
     const x = from.x + ((to.x - from.x) * i) / n,
       y = from.y + ((to.y - from.y) * i) / n
-    const along = (x - f.x) * c + (y - f.y) * s
-    const across = Math.abs((y - f.y) * c - (x - f.x) * s)
-    if (along > -8.15 && along < 2.96 && across < (along < -5.1 ? 1.55 : 1.35)) return false
+    if (!leaving && underAircraft(f, x, y)) return false
     if (insideTruck(f.truck, x, y, 0.336)) return false
     const z = footing(f, x, y, level, a)
     if (z === undefined || Math.abs(z - level) > 0.24) return false
@@ -165,7 +161,7 @@ function clear(f: Flight, a: Person, from: Point, to: Point, level = a.z) {
 // A building or fence can divide the yard even with both doors clear.
 // Combine the surveyed bends with the vehicle corners. Recheck each
 // candidate leg against the actual people and vehicles present today.
-function detour(f: Flight, a: Person, end: Point) {
+function detour(f: Flight, a: Person, end: Point, from: Point = a) {
   const truck = f.truck
   const corners: Point[] = []
   const bends = outdoorBends({ x: a.x, y: a.y, z: a.z }, trail(end.x, end.y, a.z))
@@ -184,7 +180,7 @@ function detour(f: Flight, a: Person, end: Point) {
         corners.push({ x: truck.x + truck.c * u - truck.s * v, y: truck.y + truck.c * v + truck.s * u })
   }
   const remaining = new Set(corners)
-  const queue = [{ point: { x: a.x, y: a.y }, path: [] as Point[], length: 0 }]
+  const queue = [{ point: { x: from.x, y: from.y }, path: [] as Point[], length: 0 }]
   while (queue.length) {
     const leg = queue.pop()!
     if (leg.path.length) {
@@ -203,6 +199,21 @@ function detour(f: Flight, a: Person, end: Point) {
   }
 }
 
+// A straight-in landing can leave the tail over the person waiting.
+// Step out from beside it first, on the side nearer the door.
+function walkTo(f: Flight, a: Person, end: Point) {
+  if (!underAircraft(f, a.x, a.y)) return clear(f, a, a, end) ? [] : detour(f, a, end)
+  const c = Math.cos(f.yaw), s = Math.sin(f.yaw)
+  const along = (a.x - f.x) * c + (a.y - f.y) * s
+  const near = (end.y - f.y) * c - (end.x - f.x) * s > 0 ? 1 : -1
+  for (const side of [near, -near]) {
+    const out = position(f, side, 1.81, along)
+    if (!clear(f, a, a, out, a.z, true)) continue
+    const via = clear(f, a, out, end) ? [] : detour(f, a, end, out)
+    if (via) return [out, ...via]
+  }
+}
+
 // Approach the far door around the nose. Keep the tail rotor out of
 // every route and leave enough straight path for the last two steps.
 function arrival(f: Flight, a: Person, side: number) {
@@ -211,15 +222,14 @@ function arrival(f: Flight, a: Person, side: number) {
   if (!clear(f, a, step, step)) return
   const start = clear(f, a, step, elbow) ? elbow : step
   const end = start === step ? [step] : [elbow, step]
-  if (clear(f, a, a, start)) return { side, path: end }
-  const via = detour(f, a, start)
+  const via = walkTo(f, a, start)
   if (via) return { side, path: [...via, ...end] }
 }
 
 function truckArrival(f: Flight, a: Person, side: number, front: boolean) {
   if (!canExit(f, side, a, !front)) return
   const step = truckStep(f.truck, side, !front)
-  const path = clear(f, a, a, step) ? [] : detour(f, a, step)
+  const path = walkTo(f, a, step)
   if (path) return { side, front, path: [...path, step] }
 }
 
@@ -237,10 +247,15 @@ function truckDeparture(f: Flight, a: Person, side: number) {
   return { x: a.x, y: a.y }
 }
 
+// The driver's door opens beside the left rear one. Let the pilot through.
+const pilotAtDoor = (f: Flight, side: number) => side === f.truck.side &&
+  (f.pilot.mode === 'toTruck' || f.pilot.mode === 'mounting' || f.pilot.mode === 'dismounting')
+
 // A fare uses its own door once the driver has stepped clear.
 // A blocked shoulder keeps the passenger aboard until the next safe stop.
 function leaveTruck(f: Flight, r: Passenger) {
   const d = f.truck, a = r.person
+  if (pilotAtDoor(f, r.side)) return
   const neighbour = f.riders.find(o => o !== r && o.truck && o.side === r.side)
   if (neighbour?.mode === 'leaving' ||
       (neighbour?.mode === 'walking' && distance(neighbour.person, truckStep(d, r.side)) < 1.02)) return
@@ -639,6 +654,8 @@ export function updatePassenger(f: Flight, dt: number) {
 // reaches the steps first boards first. The next person brakes a stride
 // short of either mark, leaving the sweep of the rear door clear.
 function spaceAtTruck(f: Flight, r: Passenger) {
+  if (pilotAtDoor(f, r.side))
+    return Math.min(distance(r.person, truckStep(f.truck, r.side, true)), distance(r.person, truckStep(f.truck, r.side, false))) - 1.03
   const other = f.riders.find(o => o !== r && o.truck && o.side === r.side)
   if (!other || (other.mode !== 'boarding' && other.mode !== 'coming')) return Infinity
   const step = truckStep(f.truck, r.side, !r.front)
@@ -678,7 +695,7 @@ function advance(f: Flight, r: Passenger, dt: number) {
     if (r.slide.time >= r.slide.duration) r.slide = undefined
     return
   }
-  if (r.truck && r.getOut && f.pilot.mode === 'walking') leaveTruck(f, r)
+  if (r.truck && r.getOut) leaveTruck(f, r)
   if (r.mode === 'riding' || r.mode === 'waiting') {
     if (!r.truck && f.grounded) crossRearStep(f, r)
     return

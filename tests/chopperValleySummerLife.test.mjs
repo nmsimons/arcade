@@ -149,6 +149,12 @@ test('the radio leaves a booked pickup available until the pilot accepts the res
   assert.equal(f.day.selected, 1)
 })
 
+test('the Day 2 board points out the ridge and leaves Lucia’s call to the radio', () => {
+  const { note } = morning(2).day.morning.season.plan
+  assert.match(note, /ridge/)
+  assert.doesNotMatch(note, /Lucia/)
+})
+
 test('Day 2 lets Doug board at Town green as Lucia calls and ride with her from Canyon camp', () => {
   const f = morning(2)
   f.time = 6

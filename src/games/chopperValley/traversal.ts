@@ -1803,6 +1803,12 @@ function continueAscent(f: Flight, a: Ascent, m: FootInput, dt: number, drop: bo
   }
 }
 
+// Offer the clip-in only where the same press finds a face to descend.
+export function canClipIn(f: Flight) {
+  const t = f.pilot.travel
+  return t.mode === 'ground' && (t.scramble?.weight ?? 0) > 0.47 && !!fromSlope(f.pilot, (x, y) => surface(f, x, y))
+}
+
 function clip(p: Pilot, descent: Descent) {
   const t = p.travel
   moveTo(p, 'abseil')

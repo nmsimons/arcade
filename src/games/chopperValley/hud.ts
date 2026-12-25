@@ -6,7 +6,7 @@ import { ballHint } from './ball.ts'
 import { actionButton, chartButton, jumpButton } from './buttons.ts'
 import { atGenerator, cargoName, inDropZone, slingTrim } from './tether.ts'
 import { canLower } from './abseil.ts'
-import { readyToTravel } from './boarding.ts'
+import { readyToTravel, rightDoorsBusy } from './boarding.ts'
 import { jobSites, passengerNames, waypoint } from './jobs.ts'
 import { pinColors, type Objectives } from './trackedJobs.ts'
 import { compassJobs, jobPointers } from './jobPointers.ts'
@@ -23,12 +23,11 @@ import { neighbour, nearbyPerson } from './staff.ts'
 import { inMill, millClosed } from './millStation.ts'
 import { millDesk } from './extraWork.ts'
 import { available } from './conversation.ts'
-import { passengerSideBusy } from './dogRide.ts'
 import { nearTruck } from './pickup.ts'
 import { chassis, oneMph } from './driving.ts'
 import { atCargoDoors, bagAction, payload, parcels } from './supplies.ts'
 import { handToBo } from './maintenance.ts'
-import { nearLine, walkingAhead } from './traversal.ts'
+import { canClipIn, nearLine, walkingAhead } from './traversal.ts'
 import { cockpitStep, pepperDoor, nearDoor } from './pilot.ts'
 import { basis, bounceRate, clamp, clearance, hardLandingRate, hoverLever, softLandingLimits } from './flight'
 import { criticalLitres, idleCollectiveRaised, reserveLitres, tankLitres } from './engine'
@@ -332,7 +331,7 @@ export function instruments(
           : ''
     const side = nearTruck(f)
     const entryHint = side > 0
-      ? passengerSideBusy(f) ? 'Use the driver’s door' : door + '  Ride shotgun'
+      ? rightDoorsBusy(f) ? 'Use the driver’s door' : door + '  Ride shotgun'
       : side < 0 ? door + '  Drive SUV' : ''
     const truckHint =
       player.mode === 'driving'
@@ -386,10 +385,7 @@ export function instruments(
         ? 'Keep moving to ' + (player.travel.start.z >= player.travel.line!.top - .22 ? 'descend' : 'climb') + ' · Release to stop'
         : '↓  Descend    ↑  Climb')) ||
       interaction ||
-      (motion === 'ground' &&
-        player.z > 2.6 &&
-        (player.travel.scramble?.weight ?? 0) > 0.47 &&
-        drop + '  Clip in to rappel') ||
+      (canClipIn(f) && drop + '  Clip in to rappel') ||
       (motion === 'hang' && canLower(player) && '↓  Rappel') ||
       (player.mode === 'walking' &&
         motion === 'ground' &&
@@ -484,9 +480,11 @@ export function instruments(
         (dy > 0 ? h - (moving ? 84 : 60) - foot.y : foot.y - (point ? 112 : 68)) / Math.abs(dy),
       )
       const direction = line || (f.day ? (f.day.selected >= 0 || f.day.shift) && point?.label && !('vehicle' in point && point.vehicle) : point)
+      // Beside a vehicle the prompt has priority, unless the pilot has just
+      // unloaded a parcel and needs to know where to carry it.
       // Leave the cave itself unmarked. The held survey shows the
       // shape of the passages and the pilot's bearing when needed.
-      if (!routes && !f.mine.inside && direction && scale > 0 && scale < 1 && !near && !f.rooms?.cut && motion !== 'rappel') {
+      if (!routes && !f.mine.inside && direction && scale > 0 && scale < 1 && (!near || f.kit.place === 'hands') && !f.rooms?.cut && motion !== 'rappel') {
         const x = foot.x + dx * scale, y = foot.y + dy * scale
         c.translate(x, f.training ? Math.max(y, belowCoach(w, h, x)) : y)
         c.fillStyle = '#0c201fee'

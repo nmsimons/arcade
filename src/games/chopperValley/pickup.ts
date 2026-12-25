@@ -5,8 +5,8 @@ import { recordDamage } from './daybook.ts'
 import { zebra, usingZebra } from './townPaving.ts'
 import { onDeck, onStreet, verge } from './roadSurface.ts'
 import { passingTraffic } from './traffic.ts'
-import { cross, readyToTravel } from './boarding.ts'
-import { boardingClock, boardingDog, passengerSideBusy } from './dogRide.ts'
+import { cross, rightDoorsBusy, roadGuest } from './boarding.ts'
+import { boardingClock, boardingDog } from './dogRide.ts'
 import { createDrive, drive, chassis } from './driving.ts'
 import { trackTyres, tyreTracks } from './tyreTracks.ts'
 import type { Flight, Controls } from './flight.ts'
@@ -458,12 +458,12 @@ export function updateTruck(
   if (door && p.mode === 'walking') {
     const side = nearTruck(f)
     if (!side) return false
-    if (!readyToTravel(f, true)) {
-      p.feedback = f.rider?.truck ? 'Wait for the passenger' : 'See the helicopter passenger off first'
+    if (f.riders.some(r => !r.truck)) {
+      p.feedback = 'See the helicopter passenger off first'
       p.messageUntil = f.time + 1.5
       return true
     }
-    if (side > 0 && passengerSideBusy(f)) {
+    if (side > 0 && rightDoorsBusy(f)) {
       p.feedback = 'Use the driver’s door'
       p.messageUntil = f.time + 1.5
       return true
@@ -534,7 +534,7 @@ export function updateTruck(
     else {
       let passing = false
       for (const side of [d.side, -d.side]) {
-        if ((side > 0 && passengerSideBusy(f)) || !canExit(f, side)) continue
+        if ((side > 0 && rightDoorsBusy(f)) || !canExit(f, side)) continue
         if (passingTraffic(f, side)) {
           passing = true
           continue
@@ -553,7 +553,7 @@ export function updateTruck(
         stand(walker, true)
         d.stance = capturePose(outdoorPose(walker), 0.24)
         // Decide who is due to leave after the pilot clears the front step.
-        if (!d.shotgun && f.rider?.truck) d.unload = true
+        if (!d.shotgun && f.rider?.truck && !roadGuest(f)) d.unload = true
         p.mode = 'dismounting'
         p.feedback = ''
         return true
@@ -575,7 +575,14 @@ export function updateTruck(
     return true
   }
   if (!d.ready && !steer && !throttle && !w?.jump) d.ready = true
-  const brake = boarding || !d.ready || w?.jump || w?.drop
+  const guest = roadGuest(f)
+  if (guest && d.ready && throttle) {
+    p.feedback = 'Wait for ' + guest.person.profile.name.split(' ')[0] +
+      (guest.mode === 'coming' || guest.mode === 'boarding' ? ' to get in' : ' to get out')
+    p.messageUntil = f.time + 0.4
+  }
+  const held = boarding || !!guest
+  const brake = held || !d.ready || w?.jump || w?.drop
   // Look over the shoulder on selecting reverse. Let the gaze settle
   // after braking or a bump instead of snapping it to the speedometer.
   const backing = (d.speed < -0.08 && (!d.bog || d.bog.direction < 0) && d.wheelSlip <= 0) || (d.speed < 0.12 && throttle < -0.08 && !brake)
@@ -610,7 +617,7 @@ export function updateTruck(
     'pickup',
     {
       steer: d.ready ? steer : 0,
-      throttle: d.ready && !coast && !boarding ? throttle : 0,
+      throttle: d.ready && !coast && !held ? throttle : 0,
       brake: brake || yielding ? 1 : 0,
       accelerationLimit: limit,
       traction: terrain,

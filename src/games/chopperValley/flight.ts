@@ -196,17 +196,49 @@ function contain(f: Flight) {
   // Cushion the last stretch into rising rock before the rotor reaches it.
   const speed = Math.hypot(f.vx, f.vy)
   if (speed < 0.01) return
-  const dx = f.vx / speed,
-    dy = f.vy / speed
+  const fraction = rockAhead(f, f.vx / speed, f.vy / speed, speed)
+  f.vx *= fraction
+  f.vy *= fraction
+}
+
+const discEdge = 5
+const bladeRoom = 0.4
+const edgingSpeed = 15
+// The share of this speed left before the rock at the rim, from 1 in the
+// clear to 0 with the rotor beside it.
+function rockAhead(f: Flight, dx: number, dy: number, speed: number, room = -0.15) {
+  // A cliff is rarely square to the nose. When edging up to one, count the
+  // rock under either side of the rotor. Flying into it fast is still a crash.
+  const edging = speed < edgingSpeed
   for (let reach = 8; reach < speed + 10; reach += 2) {
-    const x = f.x + dx * reach,
-      y = f.y + dy * reach
-    if (f.terrain(x, y) <= f.z + 0.15) continue
-    const fraction = Math.min(1, (reach - 8) / speed)
-    f.vx *= fraction
-    f.vy *= fraction
-    break
+    const x = f.x + dx * reach, y = f.y + dy * reach
+    if (f.terrain(x, y) > f.z - room || (edging &&
+        (f.terrain(x - dy * discEdge, y + dx * discEdge) > f.z + bladeRoom ||
+         f.terrain(x + dy * discEdge, y - dx * discEdge) > f.z + bladeRoom))) return Math.min(1, (reach - 8) / speed)
   }
+  return 1
+}
+
+const facingSpeed = 6
+const crestRoom = 5
+// How much of a forward push the rim is holding back. The lift that push
+// would have spent on speed goes into the climb instead, until the skids
+// have room to pass over the crest.
+function heldBack(f: Flight) {
+  if (f.discPitch <= 0 || Math.max(Math.abs(f.x), Math.abs(f.y)) < (f.region?.boundary ?? boundary) - 182) return 0
+  const c = Math.cos(f.yaw), s = Math.sin(f.yaw)
+  const pace = Math.max(facingSpeed, f.vx * c + f.vy * s)
+  return 1 - rockAhead(f, c, s, pace, crestRoom)
+}
+
+// There's no more height to gain in the thin air under the ceiling.
+const climbRoom = (f: Flight) => clamp(((f.region?.ceiling ?? ceilingStart) - f.z) / 6, 0, 1)
+
+// Stopped by the mountain and not yet climbing out.
+export function rimWarning(f: Flight) {
+  if (f.grounded || f.autoHover || f.crash || f.pilot.mode !== 'seated' || f.engine.stage !== 'running' ||
+      f.discPitch <= maxTilt * 0.3 || f.vz >= 1.5 || Math.hypot(f.vx, f.vy) >= 8 || heldBack(f) <= 0.6) return ''
+  return climbRoom(f) > 0.5 ? 'Mountain ahead · Climb to clear it' : 'Mountain too high to cross here · Turn back'
 }
 
 type Impact = {
@@ -754,7 +786,8 @@ export function step(f: Flight, input: Controls, wind = 0, passengers = 0) {
   const ceiling = 1 - 0.54 * clamp((f.z - (f.region?.ceiling ?? ceilingStart)) / 22, 0, 1)
   const power = rotorPower(lever)
   const hover = hoverLever(load)
-  const forward = (Math.max(0, f.discPitch) / maxTilt) ** 2
+  const held = heldBack(f) * climbRoom(f)
+  const forward = (1 - held) * (Math.max(0, f.discPitch) / maxTilt) ** 2
   const lift = (power / hover) * f.rpm ** 2 * efficiency
   const cruise = cruiseThrust(lever, hover) * (f.rpm / governedRpm) ** 2
   const thrust = 9.81 * (lift + forward * (cruise - lift)) * ceiling
@@ -764,7 +797,7 @@ export function step(f: Flight, input: Controls, wind = 0, passengers = 0) {
   // disc carries that response through turns as well.
   const travel = ease((airspeed - 7) / 5)
   const push = ease((input.forward - 2 * Math.abs(input.right) - 0.5) * 2)
-  const flying = free * (travel + (1 - travel) * push)
+  const flying = (1 - held) * free * (travel + (1 - travel) * push)
   // At full pitch the last of the climb reserve goes into translation.
   // Only full collective trims level. Ease off the cyclic at high power
   // to recover lift without overriding the existing descent velocity.
@@ -775,7 +808,10 @@ export function step(f: Flight, input: Controls, wind = 0, passengers = 0) {
   // loaded hover margin at full power to balance the tether reaction.
   const loadedTrim = unpowered ? trim : trim + (slingTrim(f) / hover) * reserve
   const support = lift * nz * (1 - dive) + loadedTrim * dive
-  const az = nz * thrust + flying * (9.81 * support * ceiling - nz * thrust)
+  // Pressed against the rim the nose stays down. Keep the whole rotor
+  // lifting there so hover power holds height instead of scraping the rock.
+  const upright = nz * thrust
+  const az = upright + flying * (9.81 * support * ceiling - upright) + held * (9.81 * lift * ceiling - upright)
   // Tail compensation trails changes in rotor power, then balances it at
   // any collective. Never feed pilot yaw or banked turns into the trim.
   f.uncompensatedPower = f.grounded

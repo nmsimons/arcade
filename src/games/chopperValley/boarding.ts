@@ -37,6 +37,15 @@ export function rearPosition(f: Flight, side: number, across: number, along = -0
   }
 }
 
+// The skids, the tail and the sweep of its rotor. Nobody plans a route
+// through here, though the helicopter can land over someone waiting.
+export function underAircraft(f: Flight, x: number, y: number) {
+  const c = Math.cos(f.yaw), s = Math.sin(f.yaw)
+  const along = (x - f.x) * c + (y - f.y) * s
+  const across = Math.abs((y - f.y) * c - (x - f.x) * s)
+  return along > -8.15 && along < 2.96 && across < (along < -5.1 ? 1.55 : 1.35)
+}
+
 // Both vehicles carry three fares. A door and a seat are separate:
 // the whole party can file through one slider on the utility aircraft.
 export const passengerCapacity = 3
@@ -89,6 +98,15 @@ export function readyToTravel(f: Flight, road = false) {
   return f.riders.every(r => !!r.truck === road && r.mode === 'riding' && !r.slide &&
     (!r.group || r.group.every(id => riderFor(f, id))))
 }
+
+// The pilot can sit down while SUV guests are still on their way. Keep the
+// wheels still until everyone due to get in or out has finished with a door.
+export const roadGuest = (f: Flight) =>
+  f.riders.find(r => r.truck && r.mode !== 'walking' && (r.mode !== 'riding' || r.getOut))
+
+// Someone using either right-hand door needs the ground beside the other.
+export const rightDoorsBusy = (f: Flight) =>
+  f.riders.some(r => r.truck && r.side > 0 && r.mode !== 'walking' && (r.front || r.mode !== 'riding'))
 
 export function pickupVehicle(
   f: Flight,

@@ -9,9 +9,9 @@ import { KeyboardDialog } from './hardVacuum/KeyboardDialog'
 import { fuelHint, powerHint } from './chopperValley/engine'
 import { actionButton, chartButton, developerKey, hoverButton, jumpButton, powerButton } from './chopperValley/buttons'
 import { accident, readyToWake } from './chopperValley/fall'
-import { hoverBlocker, initialFlight, dt, step } from './chopperValley/flight'
+import { hoverBlocker, initialFlight, dt, rimWarning, step } from './chopperValley/flight'
 import { valleyName as blackwood } from './chopperValley/placeNames'
-import { chimneyTarget, lineLength } from './chopperValley/rappel'
+import { chimneyTarget, lineLength, rig } from './chopperValley/rappel'
 import { firmGround, returnToFirmGround } from './chopperValley/traversal'
 import { pads as originalSites } from './chopperValley/valley'
 import {
@@ -350,6 +350,9 @@ function FlightSession({
     let sample = createInput()
     let waiting = ''
     let releaseHintUntil = 0
+    let restingTrigger: number | undefined
+    let rimHintUntil = 0
+    let rimMessage = ''
     let displayed: HudMessage | undefined
     let lastStep: ReturnType<typeof firstStepHint>
     let lastWindowPrint: object | undefined
@@ -552,7 +555,6 @@ function FlightSession({
       if (!session || accident(f) || (mode !== 'Flying' && mode !== 'Paused')) return
       if (session.problem?.kind === 'conflict') return screen('Save conflict')
       if (desk === 'Job board' || (desk === 'Turn in' && session.flight.day.shift)) {
-        waking = false
         const before = session.flight.day.transmission
         session.board(desk === 'Job board' ? 'open' : 'report')
         signalDispatch(before)
@@ -1115,30 +1117,44 @@ function FlightSession({
           ? powerHint(f, padHints)
           : ''
       const desk = session && atDesk(f, waking)
-      if (waking && (!atHome(f) || desk === 'board')) waking = false
+      // Reading the job board doesn't make it bedtime. Step outside first.
+      if (waking && (!atHome(f) || offDuty(f.day!))) waking = false
       const deskHint = desk && !(desk === 'bed' && waking) ?
         (padHints ? actionButton.label : 'E') + (desk === 'bed' ? '  Go to bed' : '  Job board') : ''
       const duty = f.day?.jobs[f.day.selected]
       const aim = f.pilot.mode === 'seated' ? chimneyTarget(f) : undefined
       const landing = !aim ? '' : aim.gap ? ' · ' + aim.gap + ' m above the ' + aim.site : ' to the ' + aim.site
       const patientAboard = f.riders.some(r => r.assisted && !r.truck && r.mode === 'riding')
+      // The trigger can still be held from the approach. Only a fresh
+      // squeeze is an attempt to climb out of the hover.
+      const trigger = pad?.buttons[7]?.value ?? 0
+      restingTrigger = f.autoHover ? Math.min(restingTrigger ?? trigger, trigger) : undefined
       const tryingToFly = keys.has('ArrowUp') || keys.has('ArrowDown') || keys.has('ArrowLeft') ||
-        keys.has('ArrowRight') || keys.has('KeyA') || keys.has('KeyD') ||
-        (pad && Math.hypot(pad.axes[0], pad.axes[1]) > .22)
+        keys.has('ArrowRight') || keys.has('KeyA') || keys.has('KeyD') || keys.has('KeyW') || keys.has('KeyS') ||
+        (pad && (Math.hypot(pad.axes[0], pad.axes[1]) > .22 || trigger - (restingTrigger ?? trigger) > .15 ||
+          (!pad.buttons[6]?.pressed && Math.abs(pad.axes[2] ?? 0) > .22)))
       if (!f.autoHover) releaseHintUntil = 0
       else if (tryingToFly && !lens && !camera) releaseHintUntil = f.time + 1.5
       const releaseHover = f.time < releaseHintUntil || patientAboard || ((duty?.terms?.line || duty?.rescue?.call === 'mine') && !aim &&
         !duty.offer && !duty.paid && !duty.closed)
+      const rim = rimWarning(f)
+      if (rim) {
+        rimMessage = rim
+        rimHintUntil = f.time + 1
+      }
+      const rimHint = f.time < rimHintUntil && !f.grounded && !f.crash && f.pilot.mode === 'seated'
+        ? rimMessage : ''
       const hint =
         mode !== 'Flying'
           ? ''
-          : fuelMessage || hoverHint || f.pilot.feedback || deskHint
-            ? fuelMessage || hoverHint || f.pilot.feedback || deskHint
+          : fuelMessage || hoverHint || f.pilot.feedback || rimHint || deskHint
+            ? fuelMessage || hoverHint || f.pilot.feedback || rimHint || deskHint
             : active && !armed
               ? 'Release controls to fly'
               : engineHint || (f.autoHover && f.pilot.mode === 'seated' && !refuel && !f.cargo?.line
                 ? !f.hoverAnchor ? 'Auto-hover · Settling'
                   : releaseHover ? (padHints ? 'LB / L1' : 'H') + '  Release auto-hover'
+                  : !rig(f) ? 'Auto-hover · Move over a clear spot to rappel'
                   : (padHints ? 'Y / △' : 'E') + '  Rappel · ' + lineLength + ' m line' + landing
                 : waiting)
       const pickup = !f.autoHover && waiting && pad ? collectivePosition(pad.buttons[7]?.value ?? 0) : undefined

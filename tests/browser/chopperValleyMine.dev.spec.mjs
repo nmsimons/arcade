@@ -167,7 +167,7 @@ test('the controller can rappel straight in and hoist Sam out on the same line',
   await expect(hud).toHaveAttribute('data-pilot', 'seated')
   await expect(hud).toHaveAttribute('data-hover', 'on')
   await expect(hud).toHaveAttribute('data-carry', 'none')
-  await expect(page.locator('.valley-task')).toContainText('Fly Sam to Riverside')
+  await expect(page.locator('.valley-task')).toContainText('Climb over the ridge to Riverside')
   await frame('rescued')
   expect(await page.evaluate(key => localStorage.getItem(key), slot)).toBe('existing morning')
 })

@@ -62,7 +62,7 @@ test('cliff hoist practice uses one line from the cockpit to Tom and back', asyn
   await frame('cabin')
   await expect(hud).toHaveAttribute('data-pilot', 'seated')
   await expect(hud).toHaveAttribute('data-hover', 'on')
-  await expect(task).toContainText('Fly Tom to Riverside')
+  await expect(task).toContainText('Climb over the ridge to Riverside')
   // Let the brief boarding confirmation give way to the flight controls.
   await advanceFlight(page, 3200)
   await expect(tip).toContainText('Release auto-hover')

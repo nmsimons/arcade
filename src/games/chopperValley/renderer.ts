@@ -1,10 +1,11 @@
 import { foreground, subject, type Part } from './foreground.ts'
 import { detailStart, sceneryBlocks, visitScenery } from './sceneryBlocks.ts'
 import { clearOverhangs } from './cliffRoutes.ts'
-import { clipsTerrain, fadeToward, flightNear, groundCover, inverseFocal, objectFades, panMargin, ridgeSection, ridgeView, terrainFades } from './visibility.ts'
+import { clipsTerrain, fadeToward, flightNear, groundCover, inFrame, inverseFocal, objectFades, panMargin, ridgeSection, ridgeView, terrainFades } from './visibility.ts'
 import { ease } from './gait.ts'
 import { meadow, meadowReach } from './meadow.ts'
 import { contactShade } from './contactShade.ts'
+import { eveningLight } from './eveningLight'
 import { alignShadows, atlasShader, canopyShade, radii } from './shadowAtlas.ts'
 import { shadowLimit, shadowMaps } from './shadowMaps'
 import { mirrorFragment, mirrorScale, waterLight, waterMirror, waterPlane } from './waterMirror.ts'
@@ -358,6 +359,11 @@ uniform sampler2D lamps;
 uniform vec4 litRoom;
 uniform vec3 roomLights;
 uniform vec4 alarmLamp;
+// Direction for shading surfaces, and how much of a shadow is left at sunset.
+uniform vec3 evening;
+#define lightSlope evening.xy
+#else
+#define lightSlope sunSlope
 #endif
 ${lightUniforms}
 uniform vec2 lightCenter,elevation;
@@ -531,7 +537,7 @@ void shade(){
   ${finishes}
   vec3 eye=world-viewer;
   vec3 ray=vec3(sunSlope,1.);
-  float direct=max(0.,dot(n,normalize(ray)));
+  float direct=max(0.,dot(n,normalize(vec3(lightSlope,1.))));
   bool prop=material==0 || material==3;
   bool rockSide=material==14 || (material==11 && direct<.45);
   float lit=landscapeLight(n,ray,rockSide);
@@ -550,6 +556,17 @@ void shade(){
       lit=mix(lit,nearLit,closeLight.z*(1.-smoothstep(${closeRadius - 1}.,${closeRadius}.,range)));
     }
   }
+  #ifdef FULL_MOON
+  // A rock face turned from the low sun is already dim. Its own shadow on top
+  // would cut a black wedge between two facets of the same cliff.
+  if(material==11 || material==14){
+    float away=1.-smoothstep(-.1,.35,dot(n,normalize(ray)));
+    lit=mix(lit,max(lit,.9),away*smoothstep(.5,1.2,length(sunSlope)));
+  }
+  // Between the last of the sun and the first of the moon, the open sky
+  // lights sheltered and exposed ground alike.
+  lit=mix(.84,lit,evening.z);
+  #endif
   // Grazing sunlight contributes almost nothing on upright panels.
   // A single shadow texel from a rail can otherwise cover a whole door.
   if(material==5 || material==6)lit=mix(.94,lit,smoothstep(.12,.55,direct));
@@ -727,8 +744,11 @@ function portalExterior(v: View, lens: number, height: typeof terrainHeight) {
 export function createRenderer(gl: WebGL2RenderingContext, region?: Region, lighting: boolean | 'cycle' = false) {
   const night = !!lighting && !region
   const tiles = tileStream(gl, region ?? (night ? moonBuildings : lakeBuildings))
-  // Use one direction for shading, shadow projection and cell bounds.
+  // The shadow direction, also used for cell bounds. In the evening the
+  // surfaces are shaded from their own, see eveningLight.
   let { x: sunX, y: sunY } = sunlight
+  let lowSun = eveningLight(0)
+  let groundZ = 0, groundTime = -Infinity
   const defines = (night ? '\n#define FULL_MOON' : '') +
     (region ? '\n#define LARGE_REGION' : '')
   const ridgeHeight = region?.terrainHeight ?? terrainHeight
@@ -754,6 +774,7 @@ export function createRenderer(gl: WebGL2RenderingContext, region?: Region, ligh
       radius: u('radius'),
       lightCenter: u('lightCenter'),
       sunSlope: u('sunSlope'),
+      evening: u('evening'),
       dusk: u('dusk'),
       roomLights: u('roomLights'),
       projection: u('projection'),
@@ -1067,9 +1088,10 @@ void main(){
     if (!ridge || !Number.isFinite(dt)) treeCover.clear()
     forest.clear()
     const slope = Math.max(Math.abs(sunX), Math.abs(sunY))
+    const long = slope > .5
     const halfWidth = v.w * (.5 + panMargin), halfHeight = v.h * (.52 + panMargin)
     const active = fades.active.size
-    for (const grove of groves(v, reflected)) {
+    for (const grove of groves(v, reflected, long ? { x: sunX, y: sunY } : undefined)) {
       for (const t of grove) {
         // A branch just beyond the frame can be across the lens by
         // the next sample. Start its fade before submitting the tree.
@@ -1085,7 +1107,10 @@ void main(){
         const front = dx * v.s + dy * v.c, side = Math.abs(dx * v.c - dy * v.s)
         const down = Math.abs(front * v.sin - dz * v.cos), near = 1 - lens * (front * v.cos + dz * v.sin)
         const crown = crownMargin(t.h), far = (near + crown * lens) / v.zoom
-        if (side > halfWidth * far + crown || down > halfHeight * far + crown) continue
+        const seen = side <= halfWidth * far + crown && down <= halfHeight * far + crown
+        // A tree out of frame can still throw a long shadow into it.
+        if (!seen && !(long && inFrame(v, t.x - sunX * t.h * .5, t.y - sunY * t.h * .5, t.z,
+          crown + t.h * .5 * slope, panMargin))) continue
         // Submit each caster only to the maps that can show its shadow.
         const u = t.x - sunX * t.z, b = t.y - sunY * t.z
         const margin = 1 + t.h * (.48 + slope)
@@ -1094,6 +1119,7 @@ void main(){
         const reach = Math.max(Math.abs(u - x), Math.abs(b - y))
         if (reach - margin <= radii[3]) for (let i = 0; i < radii.length; i++)
           if (castsInto(i, reach, margin)) forest.push(i, kind, cascadeLevel[i], t.x, t.y, t.z, scale)
+        if (!seen) continue
         // The upper face of a steep bank can turn away from the eye even
         // beside the aircraft, outside the foreground cut. Probe the ray
         // from the root toward the eye. Fade only nearby trees on that
@@ -1580,11 +1606,12 @@ void main(){
       const nearMine = !region && v.centerX > 1256 && v.centerX < 1386 && Math.abs(v.centerY) < 70
       const reveal = nearMine && !exit ? lookIn(f, v, wind, dusk) : 0
       if (night) {
-        // One moving light for the shadow atlas and the live scenery.
-        // Give the low sun a short warm stretch before the moon takes over.
+        // One moving light for the shadow atlas and the live scenery, with
+        // a short warm stretch while the sun is low.
         const evening = 4 * dusk * (1 - dusk)
-        sunX = sunlight.x * (1 - dusk) - .27 * dusk - .86 * evening
-        sunY = sunlight.y * (1 - dusk) - .19 * dusk + .22 * evening
+        lowSun = eveningLight(dusk)
+        sunX = lowSun.x
+        sunY = lowSun.y
         gl.clearColor(horizon[0] * (1-dusk) + .072*dusk + .25*evening,
           horizon[1] * (1-dusk) + .125*dusk + .062*evening,
           horizon[2] * (1-dusk) + .225*dusk + .012*evening, 1)
@@ -1638,7 +1665,17 @@ void main(){
       const { landscape: landscapeMap, near: actorMap } = mapsForSun
       const closeStep = (2 * closeRadius) / (landscapeMap.size / 2)
       // Keep the shadow footprint over high ledges in the angled sun.
-      const planeZ = Math.max(0, v.centerZ - 1.5)
+      // From the air, centre it on the ground below, where a long shadow
+      // lands. Ease over cliffs and roofs so the finest map never jumps.
+      const aloft = f.pilot.mode === 'seated' && !v.survey
+      const beneath = Math.max(0, v.centerZ - 1.5 - (aloft ? v.clearance : 0))
+      let planeZ = beneath
+      if (aloft && !v.firstPerson) {
+        const since = f.time - groundTime
+        if (since >= 0 && since < .5) planeZ = groundZ + (beneath - groundZ) * (1 - Math.exp(-since * 2.4))
+        groundZ = planeZ
+        groundTime = f.time
+      }
       const x = v.centerX - planeZ * sunX, y = v.centerY - planeZ * sunY
       alignShadows(grids, x, y, landscapeMap.size)
       // Track the subject in light space, independent of the chase camera's
@@ -1805,6 +1842,7 @@ void main(){
         if (night) {
           gl.uniform2f(pass.sunSlope, sunX, sunY)
           gl.uniform1f(pass.dusk, dusk)
+          gl.uniform3f(pass.evening, lowSun.shade.x, lowSun.shade.y, lowSun.strength)
         }
         gl.uniform1f(pass.radius, radius)
         gl.uniform3f(pass.craft, f.x, f.y, f.z)

@@ -156,7 +156,7 @@ export const moonShade = `
   float up=max(n.z,0.);
   float edgeLight=max(0.,dot(n,vec3(-.88,-.28,.28)));
   float sky=.52+.48*up;
-  float beam=lit*max(0.,dot(n,normalize(vec3(sunSlope,1.))));
+  float beam=lit*max(0.,dot(n,normalize(vec3(lightSlope,1.))));
   // Let the moon pick out edges without lighting the whole valley floor.
   vec3 indigo=vec3(.083,.12,.233)*sky;
   vec3 silver=vec3(.146,.213,.387)*beam;
@@ -171,7 +171,7 @@ export const moonShade = `
     // specular path into flecks on the same current as the water.
     vec2 drift=vec2(world.x-clock*.73,world.y);
     vec2 ripple=vec2(noise(drift*vec2(.24,.94)),noise(drift*vec2(.48,1.71)+5.));
-    vec2 normal=normalize(vec3(sunSlope,1.)-viewRay).xy;
+    vec2 normal=normalize(vec3(lightSlope,1.)-viewRay).xy;
     float angle=length(normal-ripple*.39);
     float shine=1.-smoothstep(.04,.38,angle);
     float glint=noise(drift*vec2(.56,2.62)+ripple*.32)+.22*ripple.x;

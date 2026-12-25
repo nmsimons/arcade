@@ -9,6 +9,10 @@
   {
    "date": "2026-12-25",
    "note": "First budget, after the distant tree, culling and reflection work"
+  },
+  {
+   "date": "2026-12-25",
+   "note": "Evening shadows stretch to three times the height of the caster, so trees out of frame now cast into it at dusk"
   }
  ],
  "sets": {
@@ -50,16 +54,16 @@
     },
     "Main Street": {
      "triangles": {
-      "median": 204499,
-      "peak": 204499
+      "median": 204424,
+      "peak": 204424
      },
      "calls": 56,
-     "treeInstances": 313,
+     "treeInstances": 312,
      "passes": {
       "colour": 123466,
       "shadow 16 m": 22795,
       "shadow 48 m": 32290,
-      "shadow 144 m": 15950,
+      "shadow 144 m": 15875,
       "shadow 432 m": 2800,
       "actor shadow": 7194,
       "post": 4
@@ -67,68 +71,68 @@
     },
     "Hospital": {
      "triangles": {
-      "median": 201788,
-      "peak": 201788
+      "median": 201722,
+      "peak": 201722
      },
      "calls": 57,
      "treeInstances": 1080,
      "passes": {
       "colour": 100414,
-      "shadow 16 m": 5653,
-      "shadow 48 m": 20382,
-      "shadow 144 m": 48822,
-      "shadow 432 m": 21931,
+      "shadow 16 m": 5841,
+      "shadow 48 m": 20131,
+      "shadow 144 m": 48923,
+      "shadow 432 m": 21827,
       "actor shadow": 4584,
       "post": 2
      }
     },
     "Dam": {
      "triangles": {
-      "median": 61487,
-      "peak": 61489
+      "median": 61583,
+      "peak": 61585
      },
-     "calls": 39,
+     "calls": 40,
      "treeInstances": 66,
      "passes": {
       "colour": 29631,
       "shadow 16 m": 6392,
       "shadow 48 m": 8376,
       "shadow 144 m": 9498,
-      "shadow 432 m": 2700,
+      "shadow 432 m": 2796,
       "actor shadow": 4890,
       "post": 2
      }
     },
     "Valley": {
      "triangles": {
-      "median": 234537,
-      "peak": 234537
+      "median": 231314,
+      "peak": 231314
      },
      "calls": 55,
-     "treeInstances": 2518,
+     "treeInstances": 2521,
      "passes": {
       "colour": 115030,
       "shadow 16 m": 5306,
-      "shadow 48 m": 9105,
-      "shadow 144 m": 57277,
-      "shadow 432 m": 43279,
+      "shadow 48 m": 9009,
+      "shadow 144 m": 57202,
+      "shadow 432 m": 40227,
       "actor shadow": 4538,
       "post": 2
      }
     },
     "Ridge": {
      "triangles": {
-      "median": 40050,
-      "peak": 40050
+      "median": 39576,
+      "peak": 39576
      },
      "calls": 29,
-     "treeInstances": 404,
+     "treeInstances": 403,
      "passes": {
       "colour": 16936,
       "shadow 16 m": 4474,
-      "shadow 48 m": 384,
-      "shadow 144 m": 1358,
-      "shadow 432 m": 12486,
+      "shadow 48 m": 352,
+      "shadow 144 m": 1204,
+      "shadow 432 m": 12198,
       "actor shadow": 4410,
       "post": 2
      }
@@ -186,34 +190,34 @@
     },
     "Town cruise": {
      "triangles": {
-      "median": 341303,
-      "peak": 341307
+      "median": 340927,
+      "peak": 340931
      },
      "calls": 65,
-     "treeInstances": 2185,
+     "treeInstances": 2184,
      "passes": {
       "colour": 189795,
-      "shadow 16 m": 14422,
-      "shadow 48 m": 35354,
-      "shadow 144 m": 46750,
-      "shadow 432 m": 49548,
+      "shadow 16 m": 14230,
+      "shadow 48 m": 35366,
+      "shadow 144 m": 46558,
+      "shadow 432 m": 49544,
       "actor shadow": 5434,
       "post": 4
      }
     },
     "Mill cruise": {
      "triangles": {
-      "median": 242340,
-      "peak": 242340
+      "median": 242540,
+      "peak": 242540
      },
      "calls": 62,
-     "treeInstances": 1234,
+     "treeInstances": 1235,
      "passes": {
       "colour": 103982,
       "shadow 16 m": 12183,
-      "shadow 48 m": 30292,
-      "shadow 144 m": 63122,
-      "shadow 432 m": 23063,
+      "shadow 48 m": 30580,
+      "shadow 144 m": 63026,
+      "shadow 432 m": 23071,
       "actor shadow": 9694,
       "post": 4
      }
@@ -308,34 +312,34 @@
     },
     "Reservoir": {
      "triangles": {
-      "median": 72569,
-      "peak": 72571
+      "median": 71965,
+      "peak": 71967
      },
      "calls": 37,
-     "treeInstances": 974,
+     "treeInstances": 971,
      "passes": {
       "colour": 34806,
       "shadow 16 m": 4538,
       "shadow 48 m": 608,
-      "shadow 144 m": 4170,
-      "shadow 432 m": 24037,
+      "shadow 144 m": 4118,
+      "shadow 432 m": 23485,
       "actor shadow": 4410,
       "post": 2
      }
     },
     "Lake approach": {
      "triangles": {
-      "median": 94100,
-      "peak": 94100
+      "median": 94176,
+      "peak": 94176
      },
      "calls": 36,
-     "treeInstances": 818,
+     "treeInstances": 815,
      "passes": {
       "colour": 50384,
       "shadow 16 m": 4698,
-      "shadow 48 m": 4367,
+      "shadow 48 m": 4463,
       "shadow 144 m": 24510,
-      "shadow 432 m": 5601,
+      "shadow 432 m": 5581,
       "actor shadow": 4538,
       "post": 2
      }
@@ -378,15 +382,15 @@
     },
     "Canyon narrows": {
      "triangles": {
-      "median": 96707,
-      "peak": 96707
+      "median": 96611,
+      "peak": 96611
      },
      "calls": 32,
      "treeInstances": 50,
      "passes": {
       "colour": 22331,
       "shadow 16 m": 8230,
-      "shadow 48 m": 12615,
+      "shadow 48 m": 12519,
       "shadow 144 m": 24673,
       "shadow 432 m": 22430,
       "actor shadow": 6426,
@@ -412,15 +416,15 @@
     },
     "Granite face": {
      "triangles": {
-      "median": 70421,
-      "peak": 70421
+      "median": 70659,
+      "peak": 70659
      },
      "calls": 29,
-     "treeInstances": 110,
+     "treeInstances": 112,
      "passes": {
       "colour": 26335,
       "shadow 16 m": 4650,
-      "shadow 48 m": 4660,
+      "shadow 48 m": 4898,
       "shadow 144 m": 19300,
       "shadow 432 m": 11064,
       "actor shadow": 4410,
@@ -429,15 +433,15 @@
     },
     "River sink": {
      "triangles": {
-      "median": 57016,
-      "peak": 57016
+      "median": 57304,
+      "peak": 57304
      },
      "calls": 17,
      "treeInstances": 0,
      "passes": {
       "colour": 17504,
       "shadow 16 m": 7906,
-      "shadow 48 m": 11804,
+      "shadow 48 m": 12092,
       "shadow 144 m": 12222,
       "shadow 432 m": 1824,
       "actor shadow": 5754,
@@ -480,34 +484,34 @@
     },
     "Summit at 5°": {
      "triangles": {
-      "median": 122932,
-      "peak": 122936
+      "median": 122485,
+      "peak": 122489
      },
      "calls": 34,
-     "treeInstances": 1127,
+     "treeInstances": 1126,
      "passes": {
       "colour": 75003,
       "shadow 16 m": 4410,
-      "shadow 48 m": 1239,
+      "shadow 48 m": 888,
       "shadow 144 m": 18715,
-      "shadow 432 m": 19156,
+      "shadow 432 m": 19060,
       "actor shadow": 4410,
       "post": 3
      }
     },
     "Canyon turn at 5°": {
      "triangles": {
-      "median": 324985,
-      "peak": 724277
+      "median": 325289,
+      "peak": 724461
      },
      "calls": 78,
-     "treeInstances": 17076,
+     "treeInstances": 17074,
      "passes": {
       "colour": 626198,
       "shadow 16 m": 8306,
-      "shadow 48 m": 13012,
-      "shadow 144 m": 31173,
-      "shadow 432 m": 39851,
+      "shadow 48 m": 13234,
+      "shadow 144 m": 31147,
+      "shadow 432 m": 39839,
       "actor shadow": 5734,
       "post": 3
      }
@@ -531,51 +535,51 @@
     },
     "Climb from the woods": {
      "triangles": {
-      "median": 131618,
-      "peak": 173086
+      "median": 133535,
+      "peak": 174749
      },
      "calls": 39,
-     "treeInstances": 1930,
+     "treeInstances": 1928,
      "passes": {
       "colour": 117806,
-      "shadow 16 m": 4670,
-      "shadow 48 m": 6821,
-      "shadow 144 m": 28853,
-      "shadow 432 m": 10516,
+      "shadow 16 m": 4733,
+      "shadow 48 m": 6758,
+      "shadow 144 m": 28980,
+      "shadow 432 m": 12052,
       "actor shadow": 4418,
       "post": 2
      }
     },
     "Forest approach": {
      "triangles": {
-      "median": 141295,
-      "peak": 147672
+      "median": 141646,
+      "peak": 147673
      },
      "calls": 43,
-     "treeInstances": 4983,
+     "treeInstances": 4980,
      "passes": {
       "colour": 92714,
       "shadow 16 m": 4804,
-      "shadow 48 m": 1836,
-      "shadow 144 m": 18414,
-      "shadow 432 m": 25224,
+      "shadow 48 m": 1899,
+      "shadow 144 m": 18356,
+      "shadow 432 m": 25220,
       "actor shadow": 4678,
       "post": 2
      }
     },
     "Survey pan": {
      "triangles": {
-      "median": 216160,
-      "peak": 357049
+      "median": 216485,
+      "peak": 356466
      },
      "calls": 50,
-     "treeInstances": 9675,
+     "treeInstances": 9655,
      "passes": {
       "colour": 292137,
       "shadow 16 m": 4432,
       "shadow 48 m": 96,
-      "shadow 144 m": 8547,
-      "shadow 432 m": 47403,
+      "shadow 144 m": 8016,
+      "shadow 432 m": 47351,
       "actor shadow": 4432,
       "post": 2
      }
@@ -599,51 +603,51 @@
     },
     "Dusk cruise": {
      "triangles": {
-      "median": 264116,
-      "peak": 264120
+      "median": 297536,
+      "peak": 297536
      },
-     "calls": 68,
-     "treeInstances": 1921,
+     "calls": 71,
+     "treeInstances": 3167,
      "passes": {
       "colour": 118645,
-      "shadow 16 m": 9561,
-      "shadow 48 m": 26880,
-      "shadow 144 m": 68968,
-      "shadow 432 m": 33741,
-      "actor shadow": 6321,
+      "shadow 16 m": 9249,
+      "shadow 48 m": 37124,
+      "shadow 144 m": 85238,
+      "shadow 432 m": 41793,
+      "actor shadow": 5483,
       "post": 4
      }
     },
     "Moonlit town": {
      "triangles": {
-      "median": 207400,
-      "peak": 207400
+      "median": 208560,
+      "peak": 208560
      },
      "calls": 56,
-     "treeInstances": 320,
+     "treeInstances": 323,
      "passes": {
       "colour": 123466,
-      "shadow 16 m": 23847,
-      "shadow 48 m": 32416,
-      "shadow 144 m": 16025,
-      "shadow 432 m": 2528,
+      "shadow 16 m": 23083,
+      "shadow 48 m": 33580,
+      "shadow 144 m": 16505,
+      "shadow 432 m": 2808,
       "actor shadow": 9114,
       "post": 4
      }
     },
     "Kestrel woods": {
      "triangles": {
-      "median": 114234,
-      "peak": 115468
+      "median": 113636,
+      "peak": 114840
      },
      "calls": 136,
-     "treeInstances": 72,
+     "treeInstances": 73,
      "passes": {
       "colour": 33008,
-      "shadow 16 m": 14050,
-      "shadow 48 m": 21243,
-      "shadow 144 m": 24877,
-      "shadow 432 m": 14862,
+      "shadow 16 m": 13762,
+      "shadow 48 m": 20763,
+      "shadow 144 m": 24947,
+      "shadow 432 m": 14932,
       "actor shadow": 7426,
       "post": 2
      }
@@ -665,16 +669,16 @@
    "scenes": {
     "Turbines": {
      "triangles": {
-      "median": 81521,
-      "peak": 81523
+      "median": 81586,
+      "peak": 81588
      },
      "calls": 44,
-     "treeInstances": 219,
+     "treeInstances": 216,
      "passes": {
       "colour": 47494,
       "shadow 16 m": 5909,
-      "shadow 48 m": 4478,
-      "shadow 144 m": 11557,
+      "shadow 48 m": 4670,
+      "shadow 144 m": 11430,
       "shadow 432 m": 7242,
       "actor shadow": 4841,
       "post": 2
@@ -699,16 +703,16 @@
     },
     "Timber camp": {
      "triangles": {
-      "median": 139332,
-      "peak": 139332
+      "median": 139029,
+      "peak": 139029
      },
      "calls": 39,
-     "treeInstances": 954,
+     "treeInstances": 956,
      "passes": {
       "colour": 81815,
-      "shadow 16 m": 8975,
-      "shadow 48 m": 20009,
-      "shadow 144 m": 18718,
+      "shadow 16 m": 8495,
+      "shadow 48 m": 20134,
+      "shadow 144 m": 18770,
       "shadow 432 m": 2752,
       "actor shadow": 7059,
       "post": 4
@@ -733,17 +737,17 @@
     },
     "South approach": {
      "triangles": {
-      "median": 168807,
-      "peak": 168807
+      "median": 168711,
+      "peak": 168711
      },
      "calls": 36,
-     "treeInstances": 721,
+     "treeInstances": 719,
      "passes": {
       "colour": 76260,
-      "shadow 16 m": 8012,
-      "shadow 48 m": 21239,
-      "shadow 144 m": 38315,
-      "shadow 432 m": 20156,
+      "shadow 16 m": 7635,
+      "shadow 48 m": 21427,
+      "shadow 144 m": 38416,
+      "shadow 432 m": 20148,
       "actor shadow": 4823,
       "post": 2
      }
@@ -767,51 +771,51 @@
     },
     "North piers": {
      "triangles": {
-      "median": 156856,
-      "peak": 156856
+      "median": 157036,
+      "peak": 157036
      },
      "calls": 31,
-     "treeInstances": 377,
+     "treeInstances": 376,
      "passes": {
       "colour": 51118,
-      "shadow 16 m": 6933,
-      "shadow 48 m": 19602,
-      "shadow 144 m": 38407,
-      "shadow 432 m": 35426,
+      "shadow 16 m": 7131,
+      "shadow 48 m": 19702,
+      "shadow 144 m": 38381,
+      "shadow 432 m": 35334,
       "actor shadow": 5368,
       "post": 2
      }
     },
     "South piers": {
      "triangles": {
-      "median": 59292,
-      "peak": 59292
+      "median": 59415,
+      "peak": 59415
      },
      "calls": 33,
-     "treeInstances": 453,
+     "treeInstances": 455,
      "passes": {
       "colour": 27869,
       "shadow 16 m": 4820,
       "shadow 48 m": 3646,
-      "shadow 144 m": 10631,
-      "shadow 432 m": 7760,
+      "shadow 144 m": 10758,
+      "shadow 432 m": 7756,
       "actor shadow": 4564,
       "post": 2
      }
     },
     "Mill yard": {
      "triangles": {
-      "median": 222732,
-      "peak": 222732
+      "median": 222472,
+      "peak": 222472
      },
-     "calls": 55,
-     "treeInstances": 671,
+     "calls": 54,
+     "treeInstances": 675,
      "passes": {
       "colour": 94726,
       "shadow 16 m": 15498,
       "shadow 48 m": 30859,
-      "shadow 144 m": 58108,
-      "shadow 432 m": 15994,
+      "shadow 144 m": 57820,
+      "shadow 432 m": 16022,
       "actor shadow": 7543,
       "post": 4
      }
@@ -835,34 +839,34 @@
     },
     "Smoke": {
      "triangles": {
-      "median": 231770,
-      "peak": 231770
+      "median": 232839,
+      "peak": 232839
      },
      "calls": 55,
-     "treeInstances": 1885,
+     "treeInstances": 1883,
      "passes": {
       "colour": 113629,
       "shadow 16 m": 7283,
-      "shadow 48 m": 23747,
-      "shadow 144 m": 60352,
-      "shadow 432 m": 22251,
+      "shadow 48 m": 23939,
+      "shadow 144 m": 61237,
+      "shadow 432 m": 22243,
       "actor shadow": 4506,
       "post": 2
      }
     },
     "Homeward flight": {
      "triangles": {
-      "median": 443731,
-      "peak": 443869
+      "median": 442356,
+      "peak": 442494
      },
      "calls": 71,
-     "treeInstances": 4797,
+     "treeInstances": 4777,
      "passes": {
       "colour": 238358,
-      "shadow 16 m": 5026,
-      "shadow 48 m": 7085,
-      "shadow 144 m": 76293,
-      "shadow 432 m": 112393,
+      "shadow 16 m": 4963,
+      "shadow 48 m": 6801,
+      "shadow 144 m": 75349,
+      "shadow 432 m": 112309,
       "actor shadow": 4712,
       "post": 2
      }

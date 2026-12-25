@@ -41,10 +41,13 @@ export function forestPatches(trees: Tree[]) {
     return { x, y, z, radius, grove }
   })
   const visible: Tree[][] = []
-  return (v: View, reflected?: View) => {
+  return (v: View, reflected?: View, sun?: { x: number; y: number }) => {
     visible.length = 0
+    // Include trees out of frame whose evening shadows fall inside it.
+    const reach = sun ? 9 * Math.hypot(sun.x, sun.y) : 0
     for (const p of patches) {
       if (inFrame(v, p.x, p.y, p.z, p.radius, panMargin) ||
+          (sun && inFrame(v, p.x - 9 * sun.x, p.y - 9 * sun.y, p.z, p.radius + reach, panMargin)) ||
           (reflected && inFrame(reflected, p.x, p.y, p.z, p.radius, panMargin))) visible.push(p.grove)
     }
     return visible

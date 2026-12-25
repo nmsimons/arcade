@@ -68,7 +68,7 @@ vec3 fairWeather(vec3 sky,vec3 dir,float night){
 
 export const daylight = `
   vec3 sight=normalize((world-center)*lens-vec3(azimuth.yx*elevation.y,elevation.x));
-  vec3 sunDir=normalize(ray);
+  vec3 sunDir=normalize(vec3(lightSlope,1.));
   float up=max(0.,n.z);
   float face=max(0.,dot(n.xy,vec2(-.81,.58)));
   float facing=clamp(-dot(n,sight),0.,1.);

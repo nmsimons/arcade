@@ -71,7 +71,10 @@ test('the skyline stays lit at altitude as the camera tilts below the horizon', 
     const renderer = createRenderer(gl)
     const strip = new Uint8Array(canvas.width * 32 * 4)
     const rows = []
-    for (const [x, y, z, bearing] of [[663, 272, 102, 37], [1064, 56, 90, 47]]) {
+    // Lost Timber's ridge closes the gap on the first pass. Check the sky
+    // from higher above the same point, looking across the lower saddle.
+    const passes = [[663, 272, 102, 37], [1064, 56, 90, 47], [663, 272, 145, 28]]
+    for (const [x, y, z, bearing] of passes) {
       const rotation = bearing * 2 * Math.PI / 64
       const f = Object.assign(initialFlight(), {
         x, y, z, grounded: false, yaw: -rotation - Math.PI / 2,
@@ -89,14 +92,15 @@ test('the skyline stays lit at altitude as the camera tilts below the horizon', 
           if (strip[i] + strip[i + 1] + strip[i + 2] === 0) black++
           if (strip[i] > 170 && strip[i + 1] > 203 && strip[i + 2] > 200) sky++
         }
-        rows.push({ x, degrees, black, sky })
+        rows.push({ x, bearing, degrees, black, sky })
       }
     }
     renderer.dispose()
     return rows
   })
   for (const row of result) expect(row.black, JSON.stringify(row)).toBe(0)
-  expect(result.find(row => row.x === 663 && row.degrees === 14).sky).toBeGreaterThan(1000)
+  const saddle = result.find(row => row.bearing === 28 && row.degrees === 14)
+  expect(saddle.sky, JSON.stringify(saddle)).toBeGreaterThan(1000)
 })
 
 test('a low bank beside a clear cabin keeps its tree and ground prop solid even at 5°', async ({ page }) => {

@@ -1,5 +1,5 @@
 import { test, expect } from './helpers/test.mjs'
-import { advanceFlight, installFlightClock, pauseFlight } from './helpers/chopperValley.mjs'
+import { advanceFlight, installFlightClock, pauseFlight, startOnDayOne } from './helpers/chopperValley.mjs'
 import { book } from './helpers/blackwood.mjs'
 
 test('the production board reads the separately served Blackwood story', async ({ page }) => {
@@ -15,6 +15,7 @@ test('the production board reads the separately served Blackwood story', async (
     Object.assign(json.missions[json.days[0].jobs[0]], { title, request, weather: 'windy' })
     await route.fulfill({ response, json })
   })
+  await startOnDayOne(page)
   await page.goto('/chopper-valley/blackwood')
   await expect(page.locator('canvas[data-day]')).toHaveAttribute('data-day', '1', { timeout: 20000 })
   await pauseFlight(page)

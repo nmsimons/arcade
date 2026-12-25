@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { utilityShip } from '../src/games/chopperValley/aircraft.ts'
 import { chassis } from '../src/games/chopperValley/driving.ts'
 import { initialFlight } from '../src/games/chopperValley/flight.ts'
 import { Mesh } from '../src/games/chopperValley/geometry.ts'
@@ -11,7 +12,7 @@ import { framing } from '../src/games/chopperValley/view.ts'
 test('only the player has an orange pickup, from the open cab to the distant model', () => {
   const models = fleetModels(Mesh)
   const orange = utilityPaint('player')
-  assert.equal(orange, 0xd44b21)
+  assert.equal(orange, utilityShip.paint)
   for (const body of [models.pickup.body, models.pickup.closed, models.pickup.distant])
     assert.ok(body.data.some((v, i) => i % 5 === 3 && v === orange))
   for (const car of models.parked) assert.notEqual(car.paint, orange)

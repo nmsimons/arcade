@@ -301,9 +301,11 @@ Shut down the turbine, return the hose and press **X / □** or **E** beside the
 
 **Earn your helicopter.** Dispatch starts with a $12,000 stake. Finish at least one regular job to earn $75 that day. It pays down your balance first. Keep any remainder in cash. After payoff the full $75 is yours on each working day. You can keep your cash, choose Kit’s suggested amount or set your own payment. If you get stuck without fuel, open **Dispatch help** on the board for a pump advance or help with an essential flight. If you have unpaid invoices or less than $100 of credit left, you can take the recovery deliveries in the SUV.
 
-**Bo’s workshop.** With your tab and bills clear, you can order one item in the evening report. Choose a sky blue scarf for Pepper ($50) or a midnight blue SUV roof ($950). Once you own the helicopter, Bo will also paint the tail lake green ($4,000). You need to keep $420 for operating costs. Select the same item again to cancel before settling.
+**Bo’s workshop.** With your tab and bills clear, you can order one item in the evening report. Choose a sky blue scarf for Pepper ($50), or have him restore one of your tired machines in rescue orange: the helicopter ($1,800) or your SUV ($600). Customers add 10% to jobs done in a restored machine. Once both match, they add 15% to every job. Once you own the helicopter, Bo will also paint the tail lake green ($4,000). You need to keep $420 for operating costs. Select the same item again to cancel before settling.
 
 Paying off early keeps the rest of the summer on the calendar. As an owner, you can ask Kit to hold a flight with Ray or Ken on the next available date. Day 60 is the last chance to pay. Check **Pay off** before confirming a shortfall. If you own the helicopter, **Keep flying** opens day 61 without a new purchase debt. Otherwise the report stays available until you choose to start a new summer.
+
+**The first evening.** You arrive through the tunnel in your own SUV with Pepper beside you. Drive to Riverside, meet Kit, see your cabin and take Kit up for a look at the valley as the sun goes down. Nothing is billed and nothing can go wrong for long. Go to bed to start day 1, or choose **Skip to day 1** from the pause menu.
 
 The first morning starts with $420 and 180 L. The pump charges $1.80 per litre. Nightly costs are $42 rent, $18 food and $12 for routine maintenance plus $6 per engine minute.
 
@@ -331,7 +333,7 @@ If the browser cannot save, a warning stays on screen while the game retries at 
 
 A damaged save steps back one point at a time: the latest save, the last checkpoint before a climb, the last safe stop, then this morning. Each step can use the copy of the morning's accounts kept inside the shift. A save that opens and then crashes within two seconds takes the same steps without asking. After that **Flight interrupted** offers **Reload last save**, **Return to last safe stop** when there is one, and **Restart this morning**. The damaged bytes stay in a recovery slot. Seeded [damage](../tests/chopperValleySaveDamage.test.mjs) and [reload](../tests/chopperValleySaveReload.test.mjs) runs check this on every push.
 
-To start Blackwood over, choose **New game** from the main menu or pause menu, then **Start day 1**. This replaces your entire Blackwood save. Your flight school logbook and settings are kept.
+To start Blackwood over, choose **New game** from the main menu or pause menu, then **Start day 1**. This replaces your entire Blackwood save. A new summer opens the evening before, on the road in. Your flight school logbook and settings are kept.
 
 ## Ideas for later
 

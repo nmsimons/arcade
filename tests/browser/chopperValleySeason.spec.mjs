@@ -1,5 +1,5 @@
 import { test, expect } from './helpers/test.mjs'
-import { advanceFlight, expectFocusRing, installFlightClock, installFlightPad, menuStick, pauseFlight, presentFlight, simulateFlight } from './helpers/chopperValley.mjs'
+import { advanceFlight, expectFocusRing, installFlightClock, installFlightPad, menuStick, pauseFlight, presentFlight, simulateFlight, startOnDayOne } from './helpers/chopperValley.mjs'
 import { hold, tap } from './helpers/controller.mjs'
 import { advanceSimulation } from './helpers/simulation.mjs'
 import { saveKey, summerSession } from '../../src/games/chopperValley/autosave.ts'
@@ -45,6 +45,7 @@ async function load(page, data) {
   if (data) await page.addInitScript(([key, value]) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, value)
   }, [saveKey, data])
+  await startOnDayOne(page)
   await page.goto('/chopper-valley/blackwood')
   const hud = page.locator('canvas[data-day]')
   await expect(hud).toBeVisible({ timeout: 15000 })
@@ -599,6 +600,7 @@ test('a lost season keeps the result until a new summer is confirmed', async ({ 
   await button('Start day 1').click()
   await advance(3400)
   await expect(hud).toHaveAttribute('data-day', '1')
+  await expect(page.getByText('First evening')).toBeVisible()
   expect((await read()).morning.season.owing).toBe(1200000)
 })
 
@@ -1324,10 +1326,11 @@ test('a workshop order can be cancelled, paid for and kept through the next morn
   await page.screenshot({ path: info.outputPath('workshop.png') })
   await scarf.click()
   await expect(page.locator('.summer-cash')).toHaveText(initial)
-  await button(/Lake green helicopter tail/).click()
+  await expect(button(/SUV restored/)).toBeEnabled()
+  await button(/Helicopter restored/).click()
   await button('Sleep until morning').click()
   await advance(3500)
-  expect((await read()).morning.season.extras).toEqual({ tail: true })
+  expect((await read()).morning.season.extras).toEqual({ helicopter: true })
 })
 
 test('the SUV speedometer and wayfinder grow together on larger screens', async ({ page }, info) => {

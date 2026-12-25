@@ -176,7 +176,7 @@ function WorkLog({ jobs }: { jobs: Booking[] }) {
             <span className="valley-kind" data-kind={name}><Icon size={21} /></span>
             <span>
               <b>{request.title}</b>
-              <span>{passengerNames(job)} · {request.to}{job.tip ? ' · Local knowledge +' + money(job.tip) : ''}</span>
+              <span>{passengerNames(job)} · {request.to}{job.tip ? ' · Local knowledge +' + money(job.tip) : ''}{job.polish ? ' · Fresh paint +' + money(job.polish) : ''}</span>
             </span>
             {job.paid
               ? <strong><CircleCheck size={15} /> +{money(job.received ?? request.fare)}</strong>

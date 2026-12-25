@@ -1,7 +1,7 @@
 import { saveKey, workingSession } from '../../src/games/chopperValley/autosave.ts'
 import { recordDamage } from '../../src/games/chopperValley/daybook.ts'
 import { test, expect } from './helpers/test.mjs'
-import { advanceFlight, installFlightClock, pauseFlight } from './helpers/chopperValley.mjs'
+import { advanceFlight, installFlightClock, pauseFlight, startOnDayOne } from './helpers/chopperValley.mjs'
 
 async function resume(page, setup) {
   let data = null
@@ -12,6 +12,7 @@ async function resume(page, setup) {
   await page.addInitScript(([key, value]) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, value)
   }, [saveKey, data])
+  await startOnDayOne(page)
   await page.goto('/chopper-valley/blackwood')
   const hud = page.locator('canvas[data-day]')
   await expect(hud).toHaveAttribute('data-day', '1', { timeout: 30_000 })

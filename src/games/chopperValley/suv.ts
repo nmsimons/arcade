@@ -6,6 +6,7 @@ import { panels } from './forms.ts'
 import type { Mesh } from './geometry.ts'
 import { suv } from './motorPool.ts'
 import { runningGear, utilityPaint, wheels } from './vehicles.ts'
+import { tiredTruck, weather } from './weathering.ts'
 
 type Builder = new () => Mesh
 const paint = utilityPaint('player')
@@ -206,7 +207,7 @@ function nose(m: Mesh, glass: Mesh) {
   }
 }
 
-function shell(m: Mesh, glass: Mesh, far: boolean, roofColour: number) {
+function shell(m: Mesh, glass: Mesh, far: boolean) {
   m.material = 27
   glass.material = 6
   const place = m.transform, clear = glass.transform
@@ -263,18 +264,18 @@ function shell(m: Mesh, glass: Mesh, far: boolean, roofColour: number) {
         [x - .099, x + .099, .923, .499, .046]], [tyre, 0x333a3c])
   }
   panels(m, [[.844, 2.136, .587, 1.069, .049], [.862, 2.073, .515, suv.bonnet, .048]], [paint])
-  roof(m, glass, far, roofColour)
+  roof(m, glass, far, enamel)
   for (const s of [-1, 1]) {
     m.box(-2.171, s * .704 - .087, .613, .055, .174, .137, 0x9a2214)
     m.box(-2.171, s * .704 - .087, .75, .055, .174, .102, 0xfc922e)
   }
 }
 
-export function expedition(MeshType: Builder, roofColour = enamel) {
+export function expedition(MeshType: Builder, worn = false) {
   const gear = runningGear(MeshType)
   const body = new MeshType(), glass = new MeshType(), closed = new MeshType(), distant = new MeshType()
-  shell(body, glass, false, roofColour)
-  shell(distant, glass, true, roofColour)
+  shell(body, glass, false)
+  shell(distant, glass, true)
   wheels(body, axles, halfTrack + .102, radius, gear, 'expedition')
   const leaves: Leaf[] = [], panes: Leaf[] = []
   function add(face: Leaf['face'], door: ReturnType<typeof sideDoor> | ReturnType<typeof cargoDoor>) {
@@ -288,6 +289,10 @@ export function expedition(MeshType: Builder, roofColour = enamel) {
   }
   add('rear', cargoDoor(MeshType, gear.wheels.find(w => w.y > 0)!.mesh))
   add('rear', cargoDoor(MeshType))
+  if (worn) {
+    const tired = tiredTruck(paint, enamel)
+    for (const part of [body, distant, ...new Set(leaves.map(leaf => leaf.panel))]) weather(part, tired)
+  }
   const glazing = { body: glass, leaves: panes }
   closed.stamp(body)
   drawDoors(closed, { body, leaves }, 0)

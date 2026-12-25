@@ -1,6 +1,7 @@
 import type { Call, StoryDay } from './story/schema.ts'
 import { acknowledgement } from './summerDispatch.ts'
 import { ease } from './gait.ts'
+import { liveryBonus } from './livery.ts'
 
 // Money is kept in cents. The opening balance belongs to the morning,
 // while the fuel meter and the receipts belong to this attempt at the day.
@@ -40,6 +41,8 @@ export type Booking = {
   // for every leg in the air. The customer's tip is part of received.
   guide?: 'route' | 'landmarks'
   tip?: number
+  // What a freshly painted machine added to the fare, also in received.
+  polish?: number
   aboard: boolean
   transport?: import('./story/schema.ts').Transport
   visits: number
@@ -402,13 +405,13 @@ export const localTip = (job: Booking, cents: number) =>
 export function settle(day: Day, job: Booking, cents: number, now: number, title: string) {
   if (!pending(job) || job.offer) return
   cents = quote(job, cents)
-  const tip = localTip(job, cents)
-  if (tip) {
-    job.tip = tip
-    cents += tip
-  }
+  // Both extras work from the fare, so neither compounds the other.
+  const tip = localTip(job, cents), polish = liveryBonus(day, job, cents)
+  if (tip) job.tip = tip
+  if (polish) job.polish = polish
+  cents += tip + polish
   missionUpdate(day, day.jobs.indexOf(job), now, (acknowledgement(job) ?? title + ' · Complete') +
-    (tip ? ' · Local knowledge +' + money(tip) : ''), true)
+    (tip ? ' · Local knowledge +' + money(tip) : '') + (polish ? ' · Fresh paint +' + money(polish) : ''), true)
   job.paid = true
   job.received = cents
   day.earnings += cents

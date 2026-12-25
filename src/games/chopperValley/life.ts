@@ -16,6 +16,8 @@ import { riding } from './dogRide.ts'
 import { trafficWait, visit, type Visit } from './boarding.ts'
 import { drawDoors, drawVisit, fitDoors, mobileDoors, seatedDriver, takeGlass } from './doors.ts'
 import { form } from './forms.ts'
+import { restored } from './livery.ts'
+import { fadedTruck } from './weathering.ts'
 import type { LiveMesh, Mesh } from './geometry.ts'
 import type { Flight, Point } from './flight.ts'
 import type { View } from './view.ts'
@@ -106,7 +108,7 @@ export function fleetModels(MeshType: new () => Mesh) {
     }
   })
   const pickup = { ...expedition(MeshType), ...pickupCab(MeshType, true) }
-  let twoTone: typeof pickup | undefined
+  let tired: typeof pickup | undefined
   let service: (ReturnType<typeof fitDoors> & ReturnType<typeof pickupCab> & { gear: ReturnType<typeof runningGear> }) | undefined
   // A valley with no scheduled road traffic should pay nothing for
   // clipping a coach or a lorry into doors, windows and moving gear.
@@ -125,7 +127,7 @@ export function fleetModels(MeshType: new () => Mesh) {
       return service
     },
     pickup,
-    get twoTone() { return twoTone ??= { ...pickup, ...expedition(MeshType, 0x224958) } },
+    get tired() { return tired ??= { ...pickup, ...expedition(MeshType, true) } },
     parked,
     cows: cattleModels(MeshType),
     get bus() { return traffic.bus ??= road(9, 0xe59a22) },
@@ -251,11 +253,12 @@ export function movement(m: LiveMesh, f: Flight, v: View, models: ReturnType<typ
   if (inFrame(v, d.x, d.y, d.z, 6)) {
     m.truckStart = m.length
     let shell = m.length
-    const truck = f.day?.morning.season?.extras?.roof ? models.twoTone : models.pickup
+    const fresh = restored(f.day, 'truck')
+    const truck = fresh ? models.pickup : models.tired
     const user = cabVisit(f)
     m.transform = roadFrame(d).place
     m.pixelsPerMetre = density * localScale(v, d.x, d.y, d.z)
-    distantPaint(m, utilityPaint('player'))
+    distantPaint(m, fresh ? utilityPaint('player') : fadedTruck)
     drawGear(m, truck.gear, d, m.pixelsPerMetre)
     const gate = cargoOpening(f)
     const driving = f.pilot.mode === 'driving'

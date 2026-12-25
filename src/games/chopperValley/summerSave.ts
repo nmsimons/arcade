@@ -30,8 +30,8 @@ function print(p: Exposure) {
 
 export function validSummerPlan(s: Summer) {
   if (s.extras) {
-    const { scarf, roof, tail } = s.extras
-    s.extras = { ...(scarf === true && { scarf }), ...(roof === true && { roof }), ...(s.owned && tail === true && { tail }) }
+    const { scarf, helicopter, truck, tail } = s.extras
+    s.extras = { ...(scarf === true && { scarf }), ...(helicopter === true && { helicopter }), ...(truck === true && { truck }), ...(s.owned && tail === true && { tail }) }
   }
   if (s.landmarks !== true) delete s.landmarks
   if (s.safeStops !== true) delete s.safeStops

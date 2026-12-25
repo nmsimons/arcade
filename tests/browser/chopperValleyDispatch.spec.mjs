@@ -3,7 +3,7 @@ import { money, settle, recordDamage } from '../../src/games/chopperValley/daybo
 import { order } from '../../src/games/chopperValley/jobs.ts'
 import { firstMorning } from '../../src/games/chopperValley/workingDay.ts'
 import { test, expect } from './helpers/test.mjs'
-import { advanceFlight, installFlightClock, pauseFlight } from './helpers/chopperValley.mjs'
+import { advanceFlight, installFlightClock, pauseFlight, startOnDayOne } from './helpers/chopperValley.mjs'
 
 async function open(page, number, setup) {
   let data = JSON.stringify({ morning: { ...firstMorning(), number } })
@@ -16,6 +16,7 @@ async function open(page, number, setup) {
   await page.addInitScript(([key, data]) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, data)
   }, [saveKey, data])
+  await startOnDayOne(page)
   await page.goto('/chopper-valley/blackwood')
   const hud = page.locator('canvas[data-day]')
   await expect(hud).toHaveAttribute('data-day', String(number), { timeout: 15000 })

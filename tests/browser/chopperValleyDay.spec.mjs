@@ -1,6 +1,6 @@
 import { book } from './helpers/blackwood.mjs'
 import { test, expect } from './helpers/test.mjs'
-import { advanceFlight, installFlightClock, pauseFlight } from './helpers/chopperValley.mjs'
+import { advanceFlight, installFlightClock, pauseFlight, startOnDayOne } from './helpers/chopperValley.mjs'
 import { firstMorning } from '../../src/games/chopperValley/workingDay.ts'
 
 const saveKey = 'chopper-valley:blackwood:day:2'
@@ -8,6 +8,7 @@ const saveKey = 'chopper-valley:blackwood:day:2'
 test('a late save error stays visible alongside the job until the next autosave succeeds', async ({ page }) => {
   await page.setViewportSize({ width: 568, height: 320 })
   await installFlightClock(page)
+  await startOnDayOne(page)
   await page.goto('/chopper-valley/blackwood')
   await expect(page.locator('canvas[data-day]')).toHaveAttribute('data-day', '1', { timeout: 15000 })
   await pauseFlight(page)
@@ -35,6 +36,7 @@ test('a late save error stays visible alongside the job until the next autosave 
 test('another tab pauses the day and only an explicit choice can replace its save', async ({ page, context }) => {
   await page.setViewportSize({ width: 568, height: 320 })
   await installFlightClock(page)
+  await startOnDayOne(page)
   await page.goto('/chopper-valley/blackwood')
   const hud = page.locator('canvas[data-day]')
   await expect(hud).toHaveAttribute('data-day', '1', { timeout: 15000 })
@@ -85,6 +87,7 @@ test('a pre-season save can still wake, read the board, skip work and resume the
   await page.addInitScript(([key, morning]) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ morning }))
   }, [saveKey, firstMorning()])
+  await startOnDayOne(page)
   await page.goto('/chopper-valley/blackwood')
   const hud = page.locator('canvas[data-day]')
   await expect(hud).toHaveAttribute('data-day', '1', { timeout: 15000 })
@@ -146,6 +149,7 @@ test('a grounded pilot can preview, cancel and book overnight recovery without r
       localStorage.setItem(key, JSON.stringify({ morning: { number: 2, balance: 42000, aircraft } }))
     }
   })
+  await startOnDayOne(page)
   await page.goto('/chopper-valley/blackwood')
   const hud = page.locator('canvas[data-day]')
   await expect(hud).toHaveAttribute('data-day', '2', { timeout: 15000 })
@@ -194,6 +198,7 @@ test('a grounded pilot can preview, cancel and book overnight recovery without r
 
 test('a save that crashes as it opens goes back to this morning without a click', async ({ page }) => {
   await installFlightClock(page)
+  await startOnDayOne(page)
   await page.goto('/chopper-valley/blackwood')
   const hud = page.locator('canvas[data-day]')
   await expect(hud).toHaveAttribute('data-day', '1', { timeout: 15000 })
@@ -219,6 +224,7 @@ test('a save that crashes as it opens goes back to this morning without a click'
 test('later trouble offers this morning again, and keeps the summer', async ({ page }) => {
   await page.setViewportSize({ width: 568, height: 320 })
   await installFlightClock(page)
+  await startOnDayOne(page)
   await page.goto('/chopper-valley/blackwood')
   const hud = page.locator('canvas[data-day]')
   await expect(hud).toHaveAttribute('data-day', '1', { timeout: 15000 })

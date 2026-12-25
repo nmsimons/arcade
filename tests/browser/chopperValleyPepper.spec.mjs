@@ -1,5 +1,5 @@
 import { test, expect } from './helpers/test.mjs'
-import { advanceFlight, installFlightClock, pauseFlight, simulateFlight } from './helpers/chopperValley.mjs'
+import { advanceFlight, installFlightClock, pauseFlight, simulateFlight, startOnDayOne } from './helpers/chopperValley.mjs'
 import { saveKey, workingSession } from '../../src/games/chopperValley/autosave.ts'
 import { stand } from '../../src/games/chopperValley/footwork.ts'
 import { doorway } from '../../src/games/chopperValley/pilot.ts'
@@ -19,6 +19,7 @@ async function save(page) {
 test('the pilot can greet Pepper in the cabin using X and resume the same moment', async ({ page }, info) => {
   await page.setViewportSize({ width: 1100, height: 680 })
   await installFlightClock(page, { deferFirstDraw: true })
+  await startOnDayOne(page)
   await page.goto('/chopper-valley/blackwood')
   const hud = page.locator('canvas[data-day]')
   await expect(hud).toHaveAttribute('data-day', '1', { timeout: 15000 })
@@ -63,6 +64,7 @@ test('from the cabin, pick up the ball, toss to Pepper, take it back and aim a f
 }, info) => {
   await page.setViewportSize({ width: 1080, height: 648 })
   await installFlightClock(page, { deferFirstDraw: true })
+  await startOnDayOne(page)
   await page.goto('/chopper-valley/blackwood')
   await expect(page.locator('canvas[data-day]')).toHaveAttribute('data-day', '1', { timeout: 15000 })
   await pauseFlight(page)
@@ -149,6 +151,7 @@ test('when the driver’s door is blocked the pilot slides across from the passe
   await page.setViewportSize({ width: 1100, height: 680 })
   await installFlightClock(page, { deferFirstDraw: true })
   await page.addInitScript(([key, data]) => localStorage.setItem(key, data), [saveKey, saved])
+  await startOnDayOne(page)
   await page.goto('/chopper-valley/blackwood')
   await expect(page.locator('canvas[data-day]')).toHaveAttribute('data-day', '1', { timeout: 15000 })
   await pauseFlight(page)
@@ -189,6 +192,7 @@ for (const driving of [true, false]) test(driving
   await installFlightClock(page, { deferFirstDraw: true })
   await page.addInitScript(installPad)
   await page.addInitScript(([key, data]) => localStorage.setItem(key, data), [saveKey, saved])
+  await startOnDayOne(page)
   await page.goto('/chopper-valley/blackwood')
   await expect(page.locator('canvas[data-day]')).toHaveAttribute('data-day', '1', { timeout: 15000 })
   await pauseFlight(page)
@@ -241,6 +245,7 @@ test('right-hand Y boards as a passenger and the triggers cannot drive Pepper’
   await installFlightClock(page, { deferFirstDraw: true })
   await page.addInitScript(installPad)
   await page.addInitScript(([key, data]) => localStorage.setItem(key, data), [saveKey, saved])
+  await startOnDayOne(page)
   await page.goto('/chopper-valley/blackwood')
   await expect(page.locator('canvas[data-day]')).toHaveAttribute('data-day', '1', { timeout: 15000 })
   await pauseFlight(page)
@@ -320,6 +325,7 @@ for (const truck of [false, true]) {
           await simulateFlight(page, 100)
         }
       }
+      await startOnDayOne(page)
       await page.goto('/chopper-valley/blackwood')
       await expect(page.locator('canvas[data-day]')).toHaveAttribute('data-day', '1', { timeout: 15000 })
       await pauseFlight(page)

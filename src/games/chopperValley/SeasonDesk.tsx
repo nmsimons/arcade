@@ -13,6 +13,7 @@ import { activeCall, fuelBudget, localRate, litrePrice, money, pending, regularW
 import { order, passengerNames } from './jobs'
 import { creditRoom, fuelCredit, helpBlock, roadManifest, type HelpAction } from './dispatchHelp'
 import { availableSeconds, canPractise, currentPhoto, inCharge, limited, orderBlock, orderClock, orderPrice, orderQuote, rackNumber, riskWarning, straightStackBonus, type Order } from './extraWork'
+import { matchedRate, tidyRate } from './livery'
 import { chapter, extras, type Extra, operatingReserve, purchasePrice, seasonLength, statement, tabLimit, type Settlement } from './season'
 import { atControls, millClosed } from './millStation'
 import { charterWindow, roster } from './summerCalendar'
@@ -189,6 +190,7 @@ export function EveningPayment({ day, choice, change }: { day: Day; choice: Sett
     {(receipt.extra || receipt.cash >= operatingReserve + extras.scarf.price || s.extras) && <div className="summer-workshop">
       <h3>From Bo’s workshop</h3>
       <p>Optional · Ready tomorrow. Clear your tab and keep {money(operatingReserve)} for flying. Choose one or tap again to cancel.</p>
+      {!(s.extras?.helicopter && s.extras.truck) && <p>Customers add {100 * tidyRate}% for jobs in a restored machine, or {100 * matchedRate}% on every job once the pair match.</p>}
       {(Object.keys(extras) as Extra[]).map(id => {
         const item = extras[id]
         if (s.extras?.[id]) return <p key={id}>✓ {item.name}</p>

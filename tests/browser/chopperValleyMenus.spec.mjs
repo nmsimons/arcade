@@ -1,6 +1,6 @@
 import { test, expect } from './helpers/test.mjs'
 import { hold, tap } from './helpers/controller.mjs'
-import { advanceFlight, expectFocusRing, installFlightClock, installFlightPad, menuStick, pauseFlight, simulateFlight } from './helpers/chopperValley.mjs'
+import { advanceFlight, expectFocusRing, installFlightClock, installFlightPad, menuStick, pauseFlight, simulateFlight, startOnDayOne } from './helpers/chopperValley.mjs'
 
 test.describe.configure({ timeout: 60_000 })
 
@@ -127,11 +127,17 @@ test('New game on the title screen defaults to Cancel and replaces only Blackwoo
   await dialog.getByRole('button', { name: 'Start day 1' }).click()
   const hud = page.locator('canvas[data-day]')
   await expect(hud).toHaveAttribute('data-day', '1', { timeout: 15000 })
+  await expect(page.getByText('First evening')).toBeVisible()
+  await expect(hud).toHaveAttribute('data-room', '')
+  await page.reload()
+  await expect(hud).toHaveAttribute('data-day', '1', { timeout: 15000 })
+  await expect(page.getByText('First evening')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Skip to day 1' }).click()
   await expect(hud).toHaveAttribute('data-room', 'Pilot’s Cabin')
   await expect(hud).toHaveAttribute('data-cash', '42000')
   await expect(hud).toHaveAttribute('data-fuel', '180.000')
-  await page.reload()
-  await expect(hud).toHaveAttribute('data-day', '1', { timeout: 15000 })
+  await expect(page.getByText('First evening')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Main menu' }).click()
   await expect(page.getByRole('link', { name: 'Continue day 1' })).toBeFocused()
@@ -365,6 +371,14 @@ test('a controller can cancel and start over from a compact Blackwood pause menu
   await press(0)
   await advanceFlight(page, 3200)
   await expect(hud).toHaveAttribute('data-day', '1')
+  await expect(page.getByText('First evening')).toBeVisible()
+  await expect(hud).toHaveAttribute('data-room', '')
+  // With no board or restart that evening, Skip follows Settings.
+  await press(9)
+  for (let i = 0; i < 3; i++) await press(13)
+  await expect(page.getByRole('button', { name: 'Skip to day 1' })).toBeFocused()
+  await press(0)
+  await advanceFlight(page, 3200)
   await expect(hud).toHaveAttribute('data-room', 'Pilot’s Cabin')
   await expect(hud).toHaveAttribute('data-cash', '42000')
   await expect(hud).toHaveAttribute('data-fuel', '180.000')
@@ -373,6 +387,7 @@ test('a controller can cancel and start over from a compact Blackwood pause menu
 
 test('controller back walks out of the controls guide one screen at a time without acting on the pilot', async ({ page }) => {
   await controller(page)
+  await startOnDayOne(page)
   await page.goto('/chopper-valley/blackwood')
   const hud = page.locator('canvas[data-day]')
   await expect(hud).toHaveAttribute('data-day', '1', { timeout: 15000 })

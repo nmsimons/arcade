@@ -10,7 +10,8 @@ export const limited = (day: Day) => !!day.morning.season &&
   (day.morning.season.invoices > 0 || day.morning.season.tab > tabLimit - 10000)
 export const extras = {
   scarf: { name: 'Sky blue scarf for Pepper', price: 5000 },
-  roof: { name: 'Midnight blue SUV roof', price: 95000 },
+  helicopter: { name: 'Helicopter restored in rescue orange', price: 180000 },
+  truck: { name: 'SUV restored in matching orange', price: 60000 },
   tail: { name: 'Lake green helicopter tail', price: 400000 },
 }
 export type Extra = keyof typeof extras

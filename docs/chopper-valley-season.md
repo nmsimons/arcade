@@ -2,7 +2,7 @@
 
 [Work list](chopper-valley-work-list.md) · [Earning the helicopter](chopper-valley-ownership.md) · [Daylight and paid side work](chopper-valley-daylight.md) · [Playtest guide](chopper-valley-summer-playtest.md)
 
-**One summer lasts 60 days.** Fly the valley’s only helicopter from the first morning. Dispatch pays $75 each day you complete regular work. It goes toward the $12,000 purchase first. Keep any remainder in cash, including the full $75 once the machine is yours. Choose how much extra to pay each evening. Pay it off by the last evening to win. Early ownership leaves the rest of the season to play. A winner can keep flying on day 61 under the same pay arrangement.
+**One summer lasts 60 days.** Arrive the evening before, then fly the valley’s only helicopter from the first morning. Dispatch pays $75 each day you complete regular work. It goes toward the $12,000 purchase first. Keep any remainder in cash, including the full $75 once the machine is yours. Choose how much extra to pay each evening. Pay it off by the last evening to win. Early ownership leaves the rest of the season to play. A winner can keep flying on day 61 under the same pay arrangement.
 
 This describes the local implementation. The [story](../public/stories/blackwood.json) provides the original journeys and character routines. The [summer calendar](../src/games/chopperValley/summerCalendar.ts) and [daily plan](../src/games/chopperValley/summerSchedule.ts) arrange and vary them for new saves.
 

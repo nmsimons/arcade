@@ -1,13 +1,14 @@
 import { workingSession, saveKey } from '../../src/games/chopperValley/autosave.ts'
 import { stand } from '../../src/games/chopperValley/footwork.ts'
 import { test, expect } from './helpers/test.mjs'
-import { advanceFlight, installFlightClock, pauseFlight, simulateFlight } from './helpers/chopperValley.mjs'
+import { advanceFlight, installFlightClock, pauseFlight, simulateFlight, startOnDayOne } from './helpers/chopperValley.mjs'
 
 test.describe.configure({ timeout: 60_000 })
 
 async function open(page) {
   await page.setViewportSize({ width: 640, height: 360 })
   await installFlightClock(page)
+  await startOnDayOne(page)
   await page.goto('/chopper-valley/blackwood')
   const hud = page.locator('canvas[data-day]')
   await expect(hud).toHaveAttribute('data-day', '1', { timeout: 15000 })

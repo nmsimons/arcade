@@ -1237,11 +1237,13 @@ test('low fuel and an empty wallet with open credit use the pump advance', () =>
 test('workshop purchases preserve reserves, respect debt and require title for aircraft paint', () => {
   const order = (balance, season, extra) => statement(startDay({ ...morning(10, season), balance }).day, { extra }).receipt
   assert.equal(order(46000, {}, 'scarf').extra, undefined)
-  assert.equal(order(500000, { tab: 1 }, 'roof').extra, undefined)
-  assert.equal(order(500000, { extras: { roof: true } }, 'roof').extra, undefined)
+  assert.equal(order(500000, { tab: 1 }, 'truck').extra, undefined)
+  assert.equal(order(500000, { extras: { truck: true } }, 'truck').extra, undefined)
   assert.equal(order(500000, {}, 'tail').extra, undefined)
   assert.equal(order(500000, { owing: 0 }, 'tail').extra, 'tail')
-  const receipt = order(500000, {}, 'roof')
-  assert.equal(receipt.extra, 'roof')
-  assert.equal(receipt.cash, order(500000, {}, undefined).cash - 95000)
+  for (const [extra, price] of [['truck', 60000], ['helicopter', 180000]]) {
+    const receipt = order(500000, {}, extra)
+    assert.equal(receipt.extra, extra)
+    assert.equal(receipt.cash, order(500000, {}, undefined).cash - price)
+  }
 })

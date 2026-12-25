@@ -35,6 +35,8 @@ import { fleetModels, movement } from './life.ts'
 import { township } from './town.ts'
 import { summerTimber, yards } from './yards.ts'
 import { bladeFinish } from './finishes.ts'
+import { restored } from './livery.ts'
+import { tiredShip, weather } from './weathering.ts'
 import { insetWindow, windowedBox } from './buildings/windows.ts'
 import { shutterPanel, sideLights } from './buildings/shutter.ts'
 import { jetty, spillway, anglingDeck } from './river.ts'
@@ -931,13 +933,20 @@ function rotorBlade(blur: number) {
 // Reuse the same blades at steady idle and flight speed. Only bake
 // intermediate meshes during spin-up and coast-down.
 const bladeFrames: ReturnType<typeof rotorBlade>[] = []
-let cabin: ReturnType<typeof fuselage> | undefined
-let schoolCabin: typeof cabin
-let lakeCabin: typeof cabin
+type Airframe = ReturnType<typeof fuselage>
+let schoolCabin: Airframe | undefined
+const cabins: Record<string, Airframe> = {}
 export function airframe(f: Flight) {
   if (!f.aircraft.rearSeats) return schoolCabin ??= fuselage(trainer)
-  if (f.day?.morning.season?.extras?.tail) return lakeCabin ??= fuselage(utilityShip, 0x187984)
-  return cabin ??= fuselage()
+  const lake = !!f.day?.morning.season?.extras?.tail, fresh = restored(f.day, 'helicopter')
+  const key = (lake ? 'lake' : '') + (fresh ? 'fresh' : 'tired')
+  if (cabins[key]) return cabins[key]
+  const ship = fuselage(utilityShip, lake ? 0x187984 : undefined)
+  if (!fresh) {
+    const worn = tiredShip(utilityShip.paint, cream)
+    for (const part of [ship.body, ship.distant, ship.shut, ...ship.leaves.map(leaf => leaf.panel)]) weather(part, worn)
+  }
+  return cabins[key] = ship
 }
 // Crew and vehicle models both depend on Mesh. Bake the fleet once at
 // scene construction, after all model modules have finished loading.

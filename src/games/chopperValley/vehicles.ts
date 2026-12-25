@@ -1,3 +1,4 @@
+import { utilityShip } from './aircraft.ts'
 import { lamps, litLens } from './roadLamps.ts'
 import { roadWheel, chrome, type WheelStyle } from './roadWheel.ts'
 import { haulBody } from './haulage.ts'
@@ -268,7 +269,8 @@ export const wagonPaint = 0x953c4b
 type Utility = number | { color: number; tray?: Tray; id?: VehicleId | 'practice' }
 export function utilityPaint(x: Utility | 'player') {
   if(typeof x==="object") return x.color
-  if (x === 'player') return 0xd44b21
+  // Bo mixes one orange for both machines.
+  if (x === 'player') return utilityShip.paint
   return fleetPaint[Math.floor(Math.abs(x)) % fleetPaint.length]
 }
 

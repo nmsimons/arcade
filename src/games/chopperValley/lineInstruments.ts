@@ -101,7 +101,9 @@ export function fieldScope(c: Paint, v: View, f: Flight, lens: FieldLens, pad: b
   c.fillRect(x - 1.5, y - 1.5, 3, 3)
   const wrong = lens.rejected !== undefined && f.time - lens.rejected < 2.3
   const prompt = smoke
-    ? wrong ? 'Fran · Follow the darker plume down to the ground' : 'Fran · Where’s the dark smoke coming from?'
+    ? f.day?.jobs[f.day.selected]?.terms?.client === 'nate'
+      ? wrong ? 'Nate · Follow the orange smoke down to the ground' : 'Nate · Mark the base of the orange plume'
+      : wrong ? 'Fran · Follow the darker plume down to the ground' : 'Fran · Where’s the dark smoke coming from?'
     : wrong ? lens.same ? 'Owen · Mark the other one too' : 'Owen · Look for two matching blocks of pale stone'
     : first ? 'Owen · That’s one pier. Find its twin.' : 'Owen · Mark each of the two stone piers'
   panel(c, mid - width / 2, bottom, width, 60)

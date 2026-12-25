@@ -1,4 +1,4 @@
-// node scripts/review-blackwood-summer.mjs [--fly] [--seeds=20] [--json] [--check-flight]
+// node scripts/review-blackwood-summer.mjs [--fly] [--seeds=20] [--extra-minutes=3] [--json] [--check-flight]
 // Simulate dispatch and settlement with simplified handoffs. --fly uses
 // calm-air reference routes and flies the actual line work with Ken.
 import assert from 'node:assert/strict'
@@ -18,6 +18,8 @@ const count = Number(process.argv.find(a => a.startsWith('--seeds='))?.split('='
 const measured = process.argv.includes('--fly')
 const json = process.argv.includes('--json')
 const flyFirst = process.argv.includes('--check-flight')
+const extra = Number(process.argv.find(a => a.startsWith('--extra-minutes='))?.split('=')[1] ?? 0)
+assert.ok(Number.isFinite(extra) && extra >= 0)
 const pads = jobSites()
 const site = name => pads.find(s => s.name === name)
 const routes = new Map()
@@ -95,6 +97,12 @@ function simulate(seed, rack, stress, essentials, payments = 'suggested') {
       if (number % 12 === 2) day.record.total = fines.road.cents
       if (number % 12 === 7) day.repairs = { total: repairCosts['Hard landing'] }
     }
+    // Price an optional detour at the same 62% collective as the
+    // estimated legs, replacing every litre before settling the day.
+    if (day.engineTicks) {
+      day.engineTicks += Math.round(3600 * extra)
+      day.litres += 11.06 * extra
+    }
     minutes += day.engineTicks / 3600
     litres += day.litres
     const { suggested, maximum, receipt } = statement(day)
@@ -115,6 +123,7 @@ function simulate(seed, rack, stress, essentials, payments = 'suggested') {
   }
   return { seed, work: payments !== 'suggested' ? payments : essentials ? 'essentials' : stress ? 'detours & damage' : rack ? 'occasional mill' : 'regular', calls, stops,
     ...(json && { ledger }),
+    position: balance - season.tab - season.invoices - season.owing,
     min: Math.round(minutes), fuel: Math.ceil(litres), net: money(season.income - season.costs),
     title: season.owned ?? '—', balance: money(season.owing), cash: money(balance), low: money(lowest) }
 }
@@ -126,8 +135,13 @@ for (let i = 0; i < count; i++) {
   // forfeit work credit or change the pilot’s net position on day 60.
   const early = simulate(i, false, false, false, 'early')
   const late = simulate(i, false, false, false, 'late')
-  assert.equal(early.cash, late.cash)
-  assert.equal(early.balance, late.balance)
+  assert.equal(early.position, late.position)
+  // A late expense can eat into the early payer’s reserve. The same
+  // cents stay on the loan for someone who waited until day 60.
+  if (!extra) {
+    assert.equal(early.cash, late.cash)
+    assert.equal(early.balance, late.balance)
+  }
   if (json) results.push(early, late)
 }
 if (json) console.log(JSON.stringify({ routes: routes.size, measured, flyFirst, results }))

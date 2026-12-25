@@ -1,4 +1,5 @@
 import type { Call, StoryDay } from './story/schema.ts'
+import { acknowledgement } from './summerDispatch.ts'
 import { ease } from './gait.ts'
 
 // Money is kept in cents. The opening balance belongs to the morning,
@@ -384,7 +385,7 @@ export function recordDamage(day: Day, now: number, kind: Damage, sameContact = 
 export function settle(day: Day, job: Booking, cents: number, now: number, title: string) {
   if (!pending(job) || job.offer) return
   cents = quote(job, cents)
-  missionUpdate(day, day.jobs.indexOf(job), now, title + ' · Complete', true)
+  missionUpdate(day, day.jobs.indexOf(job), now, acknowledgement(job) ?? title + ' · Complete', true)
   job.paid = true
   job.received = cents
   day.earnings += cents

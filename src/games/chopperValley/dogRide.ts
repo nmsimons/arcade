@@ -411,7 +411,7 @@ export function jumpDown(f: Flight, r: DogRide, side: number, together = false) 
 // Reserve the takeoff point before releasing anything from his hand,
 // even if her ordinary following route is waiting for a retry.
 export function prepareRide(f: Flight, d: Pepper, kind: Ride) {
-  if (d.ride || d.shake || f.ball?.chase?.shore) return
+  if (d.ride || d.shake || d.swim || f.ball?.chase?.shore) return
   // The pilot can reach the handle while Pepper is still clearing a
   // fence. Reserve from her landing point and let that jump play out.
   d.ride = approach(f, d.jump?.to ?? d, kind)

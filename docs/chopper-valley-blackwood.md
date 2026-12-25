@@ -45,7 +45,9 @@ When you’re escorting a guest, Pepper circles their legs, sometimes bounds up 
 
 Look beside the stove when you wake up. Pepper is the pilot’s blue merle Australian shepherd. Stand near her with your hands free and press **X / □** or keyboard **X** to kneel down and scratch her head. Walk away whenever you like. A nearby person, parcel or door gets first use of the action button.
 
-She follows your footsteps through doorways, around fences and up stairs. She can clear a low rail. She’ll wait at the water’s edge or the foot of a steep climb. Come back the same way to pick her up. Take her to the jetty by the lake and see who notices whom first.
+She follows your footsteps through doorways, around fences and up stairs. She can clear a low rail. She’ll wait at the water’s edge. Whistle with **D-pad left** or **Z** while you’re swimming or from the far bank and she’ll paddle over. Give her a clear stretch of water away from boats, piers and the road bridge. If you leave her at the foot of a steep climb, come back the same way.
+
+Stay still for a while and she may wander off to sniff around, bring you a loose ball or lie down. Take her to the jetty by the lake and see who notices whom first.
 
 Find the tennis ball on the path outside your cabin. Press **X / □** or keyboard **X** to pick it up. Tap again for an underarm toss, or hold to wind up and release for a longer throw. Steer with the left stick or movement keys while winding up. **B / ○** or **Q** puts it down.
 
@@ -297,7 +299,9 @@ The final fare warms the light. In a summer shift you normally have at least 12 
 
 Shut down the turbine, return the hose and press **X / □** or **E** beside the bed for **Kit’s evening report**. Dispatch settles the day’s fares, extra work, fuel, fines and other bills together. **Cash tomorrow** includes any payment you choose to make on the helicopter. If you stay up or a rescue call wakes you, the books stay open.
 
-**Earn your helicopter.** Dispatch starts with a $12,000 stake. Finish at least one regular job to earn $75 that day. It pays down your balance first. Keep any remainder in cash. After payoff the full $75 is yours on each working day. You can keep your cash, choose Kit’s suggested amount or set your own payment. If you get stuck without fuel, open **Dispatch help** on the board for credit, SUV deliveries or help with an essential flight.
+**Earn your helicopter.** Dispatch starts with a $12,000 stake. Finish at least one regular job to earn $75 that day. It pays down your balance first. Keep any remainder in cash. After payoff the full $75 is yours on each working day. You can keep your cash, choose Kit’s suggested amount or set your own payment. If you get stuck without fuel, open **Dispatch help** on the board for a pump advance or help with an essential flight. If you have unpaid invoices or less than $100 of credit left, you can take the recovery deliveries in the SUV.
+
+**Bo’s workshop.** With your tab and bills clear, you can order one item in the evening report. Choose a sky blue scarf for Pepper ($50) or a midnight blue SUV roof ($950). Once you own the helicopter, Bo will also paint the tail lake green ($4,000). You need to keep $420 for operating costs. Select the same item again to cancel before settling.
 
 Paying off early keeps the rest of the summer on the calendar. As an owner, you can ask Kit to hold a flight with Ray or Ken on the next available date. Day 60 is the last chance to pay. Check **Pay off** before confirming a shortfall. If you own the helicopter, **Keep flying** opens day 61 without a new purchase debt. Otherwise the report stays available until you choose to start a new summer.
 

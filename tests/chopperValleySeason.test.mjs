@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { acknowledgement } from '../src/games/chopperValley/summerDispatch.ts'
 import { saveKey, summerSession } from '../src/games/chopperValley/autosave.ts'
 import { firstMorning, startDay, stepDay, bedtimeBlocker, tomorrow, atDesk } from '../src/games/chopperValley/workingDay.ts'
 import { summerPlan } from '../src/games/chopperValley/summerSchedule.ts'
@@ -1092,7 +1093,7 @@ test('safe stops include a paid rack after regular work and on a day off, withou
 })
 
 test('a paid Dispatch delivery survives a crash after parking and getting out of the truck', () => {
-  const m = morning(10)
+  const m = morning(10, { tab: 72000 })
   m.aircraft.fuel = 0
   const store = storage(m)
   const s = summerSession(store)
@@ -1194,4 +1195,48 @@ test('the evening guide waits for shutdown before sending the pilot to bed', () 
   assert.match(shiftHint(f, true), /Hold RB \/ R1/)
   f.engine.stage = 'off'
   assert.match(shiftHint(f, false), /Sleep at your cabin/)
+})
+
+test('each summer gives the pilot distinct requests, a morning note and personal rescue handoffs', () => {
+  const thanks = new Set()
+  for (const seed of [1, 7, 12, 21]) {
+    const season = newSummer(seed), requests = new Set()
+    for (let date = 1; date <= seasonLength; date++) {
+      const plan = summerPlan(season, date)
+      assert.ok(plan.note, String(date))
+      for (const job of plan.jobs) {
+        assert.ok(!requests.has(job.terms.request), job.id)
+        requests.add(job.terms.request)
+        if (job.priority === 'rescue') {
+          assert.ok(acknowledgement(job), job.terms.client)
+          thanks.add(acknowledgement(job))
+        }
+      }
+      if (date === 7 || date === 54) {
+        const pass = plan.jobs.find(j => j.terms.pass === 'smoke')
+        assert.equal(pass.terms.client, date === 7 ? 'nate' : 'fran')
+      }
+    }
+  }
+  assert.equal(thanks.size, 13)
+})
+
+test('low fuel and an empty wallet with open credit use the pump advance', () => {
+  const f = startDay({ ...morning(10), balance: 0 })
+  f.engine.fuel = 0
+  assert.ok(!helpAction(f, { help: 'manifest' }))
+  assert.ok(fuelCredit(f) > 0)
+  assert.ok(helpAction(f, { help: 'fuel', cents: 5000 }))
+})
+
+test('workshop purchases preserve reserves, respect debt and require title for aircraft paint', () => {
+  const order = (balance, season, extra) => statement(startDay({ ...morning(10, season), balance }).day, { extra }).receipt
+  assert.equal(order(46000, {}, 'scarf').extra, undefined)
+  assert.equal(order(500000, { tab: 1 }, 'roof').extra, undefined)
+  assert.equal(order(500000, { extras: { roof: true } }, 'roof').extra, undefined)
+  assert.equal(order(500000, {}, 'tail').extra, undefined)
+  assert.equal(order(500000, { owing: 0 }, 'tail').extra, 'tail')
+  const receipt = order(500000, {}, 'roof')
+  assert.equal(receipt.extra, 'roof')
+  assert.equal(receipt.cash, order(500000, {}, undefined).cash - 95000)
 })

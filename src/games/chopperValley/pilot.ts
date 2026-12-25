@@ -12,7 +12,7 @@ import { inStream, streamSurface } from './mineWater.ts'
 import { scramble, faceSlope } from './scramble.ts'
 import { attach, atLine, pickupLine, catchHoist, requestRelease, rig, rappel, type Rappel } from './rappel.ts'
 import { tendSlider, handlePassenger, updatePassenger } from './passenger.ts'
-import { greetPepper } from './pepper.ts'
+import { callDog, greetPepper } from './pepper.ts'
 import { playBall } from './ball.ts'
 import { interruptThrow } from './ballPose.ts'
 import { boardingClock, boardingDog, jumpDown, passengerSideBusy } from './dogRide.ts'
@@ -594,6 +594,7 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
     }
     if (f.truck.cargoHandle && tendCargoDoors(f, dt, false, !!input.walk?.drop, lineUp)) return
     if (f.pepper?.ride && letPepperOut(f, input, dt)) return
+    if (input.callPepper && !use && !input.vehicle && !input.inspecting) callDog(f)
     // A cockpit command can interrupt the latch animation. Leave the
     // rear door independent of the pilot's path to the front seat.
     if (f.sliders.handle && (input.vehicle || (input.interact && !f.rider)) && nearDoor(f))

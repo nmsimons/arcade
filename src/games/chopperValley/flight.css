@@ -251,6 +251,12 @@
   box-sizing: border-box;
   line-height: 1.55;
 }
+@media (min-width: 1440px) and (min-height: 900px) {
+  .chopper-valley header, .chopper-valley-tip {
+    zoom: var(--hud-scale, 1);
+    font-size: 13.5px;
+  }
+}
 .chopper-valley-tip span,
 .chopper-valley-tip output {
   display: block;

@@ -30,7 +30,8 @@ import { wakeTime } from './daybook.ts'
 import { rideAlong, type DogRide } from './dogRide.ts'
 import { walkingHeight } from './valley.ts'
 import { waterLevel } from './lake.ts'
-import { chaseBall, passesPilot, visitShore, waterContact } from './fetch.ts'
+import { chaseBall, fetchPath, passesPilot, swimPath, visitShore, waterContact } from './fetch.ts'
+import { ballRadius } from './ball.ts'
 import { playAlong, skirtPeople, type Hello } from './pepperCompany.ts'
 
 const footprintRadius = 0.068
@@ -47,10 +48,17 @@ export function pepper() {
     nap: 1,
     trail: [] as Track[],
     idle: 0,
+    quiet: 0,
+    outing: 0,
+    sniff: 0,
+    interestSpot: undefined as Track | undefined,
+    calledAt: undefined as number | undefined,
+    woof: undefined as number | undefined,
     awake: false,
     footfalls: undefined as Footfalls | undefined,
     pet: 0,
     paddle: 0,
+    swim: undefined as { goal: Track; check: number } | undefined,
     soaked: false,
     shake: 0,
     lost: false,
@@ -74,7 +82,7 @@ export type Pepper = ReturnType<typeof pepper>
 // Keep only the part of the walk Pepper still has to cover.
 function remember(f: Flight, d: Pepper, dt: number) {
   const p = f.pilot
-  if (p.mode !== 'walking' || d.pet) return
+  if (p.mode !== 'walking' || d.pet || d.swim) return
   const steps = d.trail,
     last: Track = steps.at(-1) ?? d
   // A running vault commits to a landing. Check Pepper's own route
@@ -293,6 +301,120 @@ function airTime(arc: number, dt: number) {
   return Math.ceil(jumpTime(0, arc) / dt) * dt
 }
 
+// The whistle gets the longer routes Pepper already knows from fetch,
+// including the ramp off a pier. Prefer a dry route if there is one.
+export function callDog(f: Flight) {
+  const d = f.pepper, p = f.pilot
+  if (!d || d.ride || d.jump || d.pet || d.shake || f.mine.inside ||
+      f.ball?.chase || f.ball?.play || (p.travel.mode !== 'ground' && p.travel.mode !== 'swim') ||
+      f.time - (d.calledAt ?? -Infinity) < 1) return
+  d.calledAt = f.time
+  d.awake = true
+  d.quiet = d.idle = 0
+  d.interestSpot = undefined
+  if (f.rooms?.cut) return
+  const goal = spot(p)
+  const wet = d.paddle || p.travel.mode === 'swim' || p.z <= waterLevel(p.x, p.y)
+  let route = wet ? undefined : fetchPath(f, d, goal)
+  // A long swim can leave the pilot more than a throw away. Try a
+  // second leg a little inland on either side of the straight line.
+  const gap = distance(d, p)
+  if (!wet && !route && gap > 16 && gap < 58) {
+    for (const offset of [0, 4, -4, 9, -9]) {
+      const x = (d.x + p.x) / 2 - offset * (p.y - d.y) / gap
+      const y = (d.y + p.y) / 2 + offset * (p.x - d.x) / gap
+      const mid = { x, y, z: walkingHeight(x, y, d.z, f.parking, .18) }
+      const first = fetchPath(f, d, mid)
+      const last = first && fetchPath(f, mid, goal)
+      if (first && last) {
+        route = [...first, ...last]
+        break
+      }
+    }
+  }
+  if (route) d.swim = undefined
+  else {
+    route = swimPath(f, d, goal)
+    if (route) d.swim = { goal, check: f.time + .45 }
+  }
+  if (route) {
+    d.sidestep = undefined
+    d.trail = route
+    d.lost = false
+    d.woof = f.time + .51
+  } else if (gap > 2 && !p.feedback) {
+    p.feedback = 'Pepper can’t get through · Try a clearer stretch of bank'
+    p.messageUntil = f.time + 3
+  }
+}
+
+// Take a short excursion only while both have stopped on clear ground.
+// Movement, a job, a greeting or a throw immediately returns control to follow.
+function potter(f: Flight, d: Pepper, dt: number) {
+  const p = f.pilot, b = f.ball
+  if (p.mode !== 'walking' || p.travel.mode !== 'ground' || p.speed > .08 || d.lost ||
+      f.rooms?.cut || d.pet || d.paddle || d.soaked || f.carry || f.conversation || f.day?.invitation ||
+      b?.play || b?.chase || b?.place === 'hand' || b?.place === 'flying' || d.trail[0]?.arc ||
+      distance(p, d) > 3.8 || Math.abs(p.z - d.z) > .45 || (f.rpm > .12 && distance(f, d) < 8)) {
+    d.quiet = 0
+    d.interestSpot = undefined
+    return false
+  }
+  if (!d.quiet && (d.idle < 1 || d.speed > .12)) return false
+  const before = d.quiet
+  d.quiet += dt
+  const wait = [24, 32, 27][d.outing % 3]
+  const age = d.quiet - wait
+  if (age < 0) return false
+  const kind = d.outing % 3
+  if (age >= [5, 4, 16][kind]) {
+    d.quiet = d.idle = 0
+    d.outing++
+    d.interestSpot = undefined
+    return false
+  }
+  const start = before < wait
+  if (start && kind === 1 && b?.place === 'ground' && distance(b, d) < 9 && distance(p, b) > 2 &&
+      !f.day?.jobs.some(j => j.rescue && !j.paid && !j.offer) && openToDog(f, d, { ...b, z: b.z - ballRadius })) {
+    b.chase = { time: 0, target: spot(b), rethink: 0, scoop: 0, home: [spot(d), spot(p)] }
+    d.trail.length = 0
+    d.quiet = 0
+    d.outing++
+    return true
+  }
+  if (start && !kind && b?.place !== 'mouth') {
+    const away = Math.atan2(d.y - p.y, d.x - p.x)
+    for (const angle of [1.4, -1.4, .6, -.6]) {
+      const x = d.x + 1.58 * Math.cos(away + angle), y = d.y + 1.58 * Math.sin(away + angle)
+      const mark = { x, y, z: walkingHeight(x, y, d.z, f.parking, .18) }
+      if (Math.abs(mark.z - d.z) < .25 && distance(p, mark) < 3.5 && openToDog(f, d, mark) &&
+          openToDog(f, mark, p) && !f.staff.some(a => distance(a, mark) < 1)) {
+        d.interestSpot = mark
+        d.trail.length = 0
+        break
+      }
+    }
+  }
+  const mark = d.interestSpot
+  const sniff = !kind && b?.place !== 'mouth'
+  if (sniff) d.sniff = Math.min(1, d.sniff + dt * 6)
+  if (mark && distance(d, mark) > .09 && age < 3)
+    trot(d, mark, Math.min(1.1, arrival(distance(d, mark))), dt, at => clearStep(f, d, at))
+  else settle(f, d, dt)
+  const rest = kind === 2 && b?.place !== 'mouth'
+  if (!sniff) {
+    const friend = kind === 1 && f.staff.find(a => f.memories?.[a.profile.id]?.met &&
+      !a.trip?.inside && !a.trip?.driving && distance(d, a) < 7)
+    const watch = friend || (kind === 1 && distance(d, f.truck) < 10 ? f.truck : p)
+    turnDog(d, delta(Math.atan2(watch.y - d.y, watch.x - d.x), d.yaw), 3, dt)
+    if (start && kind === 1) d.woof = f.time
+  }
+  d.sit = Math.max(0, Math.min(1, d.sit + (sniff ? -3 : 2) * dt))
+  d.nap = Math.max(0, Math.min(1, d.nap + (rest ? .8 : -2) * dt))
+  attention(d, dt, .45 * Math.sin(age * (sniff ? 6 : 2)), rest ? .12 : 1.2, sniff ? -1 : .4)
+  return true
+}
+
 function follow(f: Flight, d: Pepper, dt: number) {
   const p = f.pilot
   const gap = distance(d, p)
@@ -327,11 +449,46 @@ function follow(f: Flight, d: Pepper, dt: number) {
     }
     d.awake = true
   }
-  const leading = visitShore(f, d)
-  const chasing = leading || chaseBall(f, d, dt)
+  if (d.swim && trail.length === 1) {
+    // Keep up with a swimmer and follow them back out, even after a
+    // turn in midstream. Hold beside them until they start moving.
+    if (f.time >= d.swim.check && distance(p, d.swim.goal) > .45) {
+      const path = swimPath(f, d, p)
+      if (path) {
+        trail.splice(0, 1, ...path)
+        d.swim.goal = spot(p)
+      }
+      d.swim.check = f.time + .45
+    }
+    const mark = trail[0]
+    const left = distance(d, mark)
+    if (left < .09 && !d.paddle) {
+      d.swim = undefined
+      trail.length = 0
+      const home = fetchPath(f, d, spot(p))
+      if (home) trail.push(...home)
+      if (d.soaked) {
+        d.shake = dt
+        d.soaked = false
+      }
+    } else {
+      const stop = mark.z <= waterLevel(mark.x, mark.y) ? 1.1 : 0
+      const pace = Math.min(2.88 - .78 * d.paddle, arrival(Math.max(0, left - stop)))
+      if (pace) trot(d, mark, pace, dt, () => false)
+      else settle(f, d, dt)
+      attention(d, dt, delta(facing, d.yaw), 1)
+    }
+    return
+  }
+  const leading = !d.swim && visitShore(f, d)
+  const chasing = !!d.swim || leading || chaseBall(f, d, dt)
   const ball = f.ball
   const mouth = ball?.place === 'mouth'
-  if (!chasing && !mouth && playAlong(f, d, dt, clearStep)) return
+  if (!chasing && !mouth && playAlong(f, d, dt, clearStep)) {
+    d.quiet = 0
+    d.interestSpot = undefined
+    return
+  }
   d.hello = undefined
   const incoming = (p.x - d.x) * p.vx + (p.y - d.y) * p.vy < -0.02
   if (
@@ -353,6 +510,7 @@ function follow(f: Flight, d: Pepper, dt: number) {
     return
   }
   if (!chasing && giveWay(f, d, dt)) return
+  if (!chasing && potter(f, d, dt)) return
   // With the ball right beside a rail there's no run-up for the
   // turn. Raise the muzzle and line up both shoulders before leaping.
   if (mouth && trail[1]?.arc && d.speed < 1 && distance(d, trail[0]) < 0.56) {
@@ -445,16 +603,16 @@ function follow(f: Flight, d: Pepper, dt: number) {
   }
   if (chasing) {
     const b = f.ball!
-    const face = leading ? facing : Math.atan2(b.y - d.y, b.x - d.x)
-    const mark = nextFootprint(f, d)
+    const face = leading || d.swim ? facing : Math.atan2(b.y - d.y, b.x - d.x)
+    const mark = d.swim ? trail[0] : nextFootprint(f, d)
     if (mark) {
       let pace = Math.min(leading ? 5.7 : 10.7, approach, bend, Math.max(launch, arrival(length)))
       const last = trail.length === 1
-      if (b.chase?.shore) {
+      if (d.swim || b.chase?.shore) {
         if (last) pace = Math.min(pace, 2.88 - 0.78 * d.paddle)
         else if (trail.length === 2) pace = Math.min(pace, arrival(distance(d, mark), 3.44))
       }
-      if (last && b.place === 'flying') {
+      if (!d.swim && last && b.place === 'flying') {
         // Match the rolling ball's pace as it reaches the end of its
         // bounce. Running straight to its future stop would overtake it.
         const x = b.x - d.x,
@@ -469,7 +627,7 @@ function follow(f: Flight, d: Pepper, dt: number) {
         pace,
         dt,
         (at) => !!d.paddle || clearStep(f, d, at),
-        last && !mouth && !b.chase?.returning ? face : undefined,
+        !d.swim && last && !mouth && !b.chase?.returning ? face : undefined,
       )
     } else {
       settle(f, d, dt)
@@ -526,6 +684,11 @@ function follow(f: Flight, d: Pepper, dt: number) {
 export function updatePepper(f: Flight, dt: number) {
   const d = f.pepper
   if (!d || f.crash || f.mine.inside) return
+  d.sniff = Math.max(0, d.sniff - dt * 3)
+  if (d.quiet && (f.pilot.speed > .08 || f.pilot.mode !== 'walking' || f.ball?.chase || d.ride)) {
+    d.quiet = 0
+    d.interestSpot = undefined
+  }
   const x = d.x,
     y = d.y,
     yaw = d.yaw
@@ -585,6 +748,7 @@ export function canPetPepper(f: Flight) {
     f.time < wakeTime ||
     d.hello?.phase === 'bound' ||
     d.pet ||
+    d.swim ||
     d.shake ||
     d.jump ||
     d.ride ||

@@ -162,8 +162,7 @@ export function neighbour(f: Flight, closest: ReturnType<typeof nearbyPerson> | 
   if (!closest) return parkedNear(f)
   const {profile,trip,injury} = closest
   if (injury && trip?.motion !== 'cot') return profile.name + ' · ' + injuryLabel(injury)
-  // Activity descriptions are direction for the author, visible only in rehearsal.
-  return profile.name + ' · ' + profile.job
+  return profile.name + ' · ' + (trip?.wait && trip.action || profile.job)
 }
 
 // Reserve the truck's actual travel lane. Give a passing vehicle a

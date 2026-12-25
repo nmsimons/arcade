@@ -7,6 +7,7 @@ import type { Summer } from './season.ts'
 // shift stays immutable even when a pilot restarts halfway through a job.
 export type Beach = { x: number; y: number; z: number; fetches: number }
 export type Keepsakes = {
+  relay?: boolean
   beach?: Beach
   breakfasts?: number
   breakfastBank?: 'north' | 'south'
@@ -48,6 +49,7 @@ export function collectKeepsakes(day: Day): Keepsakes {
       if (j.breakfastBank) keepsakes.breakfastBank = j.breakfastBank
       if (day.morning.number === 58) keepsakes.roll = true
     }
+    if (j.id === 'relay') keepsakes.relay = true
     if (j.id === 'field-glasses') keepsakes.glasses = true
     if (j.id === 'one-star' && day.morning.number === 24) keepsakes.mapCorrection = true
     if (j.id === 'provisions') keepsakes.lookout = true
@@ -124,6 +126,8 @@ function breakfast(t: Mission, count: number, date: number) {
 // itineraries intact. Apply route changes before quoting the fare.
 export function summerStory(s: Summer, date: number, id: string, t: Mission) {
   const past = s.keepsakes
+  if (id === 'relay' && date === 12 && past?.relay)
+    t.request = 'Ken says the valves haven’t missed a beat since your first run. Take a spare yellow case from the Dispatch bench to the Hydro porch.'
   if (id === 'return' && past?.walkIn === date - 2) {
     t.request = 'Doug bought a lighter rope for the walk in, then packed a second lunch. Pick him up beside the descent trail on Granite crown and take him to Canyon camp.'
   }

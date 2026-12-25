@@ -143,6 +143,7 @@ function FlightLog({ flight }: { flight: WorkingFlight }) {
         <b>{Math.floor(engine.fuel)} L <meter aria-label="Fuel remaining" max={tankLitres} value={engine.fuel} /></b>
         <span>Riverside · {money(litrePrice, true)}/L</span>
       </div>
+      {day.shift && <small>At 62% collective, fuel and service cost about {money(100 * Math.round((servicePerMinute + litrePrice * (3 + 13 * .62)) / 100))} per minute.</small>}
     </div>
   )
 }
@@ -328,7 +329,7 @@ export function JobBoard({
   const [print, showPrint] = useState<Exposure>()
   const [learning, showPractice] = useState(false)
   const [review, setReview] = useState<Order | 'release'>()
-  const [choice, setChoice] = useState<Settlement>(day.shift?.draft ?? {})
+  const [choice, saveChoice] = useState<Settlement>(day.shift?.draft ?? {})
   const [end, setEnd] = useState(false)
   const [refuse, setRefuse] = useState(false)
   const [decline, setDecline] = useState<Booking>()
@@ -385,6 +386,12 @@ export function JobBoard({
   const recovery = !blocked && recoveryStatus(flight)
   const offer = bedtime && recovery === 'available'
   const recover = offer && requested
+  function setChoice(next: Settlement, tow = recover) {
+    // A larger payment or a tow can use up the workshop budget.
+    // Restoring the balance shouldn't reorder a cancelled purchase.
+    saveChoice(next.extra && !statement(day, { ...next, recover: tow }).receipt.extra
+      ? { ...next, extra: undefined } : next)
+  }
   const draft = { ...choice, recover }
   const report = day.shift && bedtime ? statement(day, draft) : undefined
   const receipt = report?.receipt
@@ -511,7 +518,10 @@ export function JobBoard({
                     <WorkLog jobs={jobs} />
                     {day.shift && <OrderLog day={day} />}
                     {offer && (
-                      <button data-slot="button" className="valley-recovery" aria-pressed={recover} onClick={() => setRequested(!recover)}>
+                      <button data-slot="button" className="valley-recovery" aria-pressed={recover} onClick={() => {
+                        setRequested(!recover)
+                        setChoice(choice, !recover)
+                      }}>
                         <span className="valley-toggle">{recover && <Check size={16} />}</span>
                         <b>Recover helicopter</b>
                         <strong>{money(recoveryFee)}</strong>

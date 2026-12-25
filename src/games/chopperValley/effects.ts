@@ -118,16 +118,17 @@ export function atmosphere(m: LiveMesh, f: Flight, v: View, wind: number) {
       )
     }
   }
-  if (f.day?.morning.number === 54 && f.day.morning.season && Math.abs(v.centerX + 27) < v.radius + 32 &&
+  if (f.day?.morning.season && Math.abs(v.centerX + 27) < v.radius + 32 &&
       Math.abs(v.centerY + 89) < v.radius + 24 &&
       f.day.jobs.some(j => j.terms?.pass === 'smoke' && !j.closed && !j.visits && !j.paid)) {
     const { x, y } = smokeSource(f.day)
     const top = ground(x, y)
-    puff(m, v, x, y, top + .1, 1.13, 0xff8129, .86)
+    const drill = f.day.morning.number === 7
+    puff(m, v, x, y, top + .1, 1.13, drill ? 0xde6719 : 0xff8129, .86)
     for (let i = 0; i < 25; i++) {
       const k = (f.time * .094 + i / 25) % 1
       puff(m, v, x + (11 + wind * 2.8) * k + Math.sin(i * 13) * k, y + Math.cos(i * 5) * k,
-        top + .27 + 21 * k, 1.45 + (4.8 + 1.3 * Math.sin(i * 3)) * k, i % 2 ? 0x383839 : 0x423935, .88 * (1 - k))
+        top + .27 + 21 * k, 1.45 + (4.8 + 1.3 * Math.sin(i * 3)) * k, drill ? 0xe87930 : i % 2 ? 0x383839 : 0x423935, .88 * (1 - k))
     }
   }
   for (const [x, y, z] of f.region ? [] : stacks) {

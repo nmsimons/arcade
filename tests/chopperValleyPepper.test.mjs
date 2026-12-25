@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { ballRadius } from '../src/games/chopperValley/ball.ts'
 import { flightSeat } from '../src/games/chopperValley/aircraft.ts'
 import { practiceSession, workingSession } from '../src/games/chopperValley/autosave.ts'
 import { frontDoor } from '../src/games/chopperValley/boarding.ts'
@@ -1076,4 +1077,107 @@ test('away from base Pepper stays inside, gives the passenger room and takes the
   assert.ok(leaving && moving)
   assert.equal(seat().y, window)
   assert.equal(seat().sit, 1)
+})
+
+test('a whistle brings Pepper down the bank on dry ground after a long swim', () => {
+  const game = shift(), { f } = game, { pilot: p, pepper: dog } = f
+  Object.assign(p, { x: 5, y: -7.5, z: 0, yaw: -Math.PI / 2 })
+  stand(p)
+  f.rooms.resume(f, 0)
+  f.time = 3
+  Object.assign(dog, { x: 5, y: -6.2, z: 0, nap: 0, awake: true })
+  game.run(3.5, (_, i) => ({ walk: { x: 0, y: i < 132 ? -1 : 0 } }))
+  assert.ok(dog.lost && p.travel.mode === 'swim')
+  // Come out on the same bank beyond the ordinary follow radius.
+  Object.assign(p, { x: 31, y: 1, z: walkingHeight(31, 1, 0, f.parking) })
+  p.travel.mode = 'ground'
+  stand(p)
+  game.run(1)
+  assert.ok(gap(dog, p) > 20)
+  game.run(9, (_, i) => {
+    assert.ok(dog.z > waterLevel(dog.x, dog.y))
+    return { callPepper: i === 0 }
+  })
+  assert.ok(gap(dog, p) < 1.6, JSON.stringify([dog.x, dog.y, dog.lost, p.x, p.y]))
+  assert.ok(dog.woof > dog.calledAt)
+})
+
+test('an idle Pepper investigates, looks up and lies down, then follows without a command', () => {
+  const { f } = shift(), { pilot: p, pepper: dog } = f
+  Object.assign(p, { x: 5, y: -6, z: 0 })
+  stand(p)
+  f.rooms.resume(f, 0)
+  Object.assign(dog, { x: 5, y: -4.8, z: 0, awake: true, nap: 0 })
+  let moved = 0, sniffed = false, rested = false
+  for (let i = 0; i < 180 / dt; i++) {
+    f.time += dt
+    updatePepper(f, dt)
+    moved = Math.max(moved, gap(dog, p))
+    sniffed ||= dog.sniff > .9
+    rested ||= dog.nap > .95
+  }
+  assert.ok(moved > 1.75 && sniffed && rested && dog.woof, JSON.stringify([moved, sniffed, rested, dog.woof]))
+  p.x += 3
+  p.speed = 1
+  for (let i = 0; i < 220; i++) updatePepper(f, dt)
+  assert.ok(!dog.nap && gap(p, dog) < 1.6)
+})
+
+function riverCall() {
+  const game = shift(), { f } = game
+  Object.assign(f.pilot, { x: 5, y: -7.5, z: 0, yaw: -Math.PI / 2 })
+  stand(f.pilot)
+  f.rooms.resume(f, 0)
+  f.time = 3
+  Object.assign(f.pepper, { x: 5, y: -6.2, z: 0, awake: true, nap: 0 })
+  game.run(5, (_, i) => ({ walk: { x: 0, y: i < 236 ? -1 : 0 } }))
+  assert.equal(f.pilot.travel.mode, 'swim')
+  assert.ok(f.pepper.lost)
+  return game
+}
+
+test('a whistle midstream brings Pepper swimming alongside, including after a save and a turn back to shore', () => {
+  const game = riverCall()
+  game.run(4, (_, i) => ({ callPepper: !i }))
+  const d = game.f.pepper
+  assert.ok(d.paddle > .9 && d.soaked, JSON.stringify([d.x,d.y,d.z,d.trail,d.swim,game.f.pilot.y,game.f.pilot.feedback]))
+  assert.ok(gap(d, game.f.pilot) < 1.6)
+  game.restore()
+  let shake = false
+  game.run(10, ({ pilot, pepper }) => {
+    shake ||= !!pepper.shake
+    return { walk: { x: 0, y: pilot.y < -6 ? .65 : 0 } }
+  })
+  assert.ok(shake)
+  assert.ok(!game.f.pepper.swim && !game.f.pepper.paddle && gap(game.f.pepper, game.f.pilot) < 1.6)
+})
+
+test('Pepper swims across to a pilot calling from the opposite bank', () => {
+  const game = riverCall(), { f } = game
+  Object.assign(f.pilot, { y: -40, z: 0 })
+  f.pilot.travel.mode = 'ground'
+  stand(f.pilot)
+  let swam = false, shook = false
+  game.run(20, ({ pepper }, i) => {
+    swam ||= pepper.paddle > .9
+    shook ||= !!pepper.shake
+    return { callPepper: !i }
+  })
+  assert.ok(swam && shook, JSON.stringify([f.pepper.y, f.pepper.trail, f.pepper.swim, f.pilot.y]))
+  assert.ok(gap(f.pepper, f.pilot) < 1.6 && !f.pepper.lost)
+})
+
+test('idle Pepper brings back a nearby loose ball', () => {
+  const { f } = shift()
+  Object.assign(f.pilot, { x: 5, y: -6, z: 0 })
+  stand(f.pilot)
+  f.rooms.resume(f, 0)
+  Object.assign(f.pepper, { x: 5, y: -4.8, z: 0, awake: true, nap: 0, outing: 1 })
+  Object.assign(f.ball, { place: 'ground', x: 9, y: -5, z: ballRadius })
+  for (let i = 0; i < 45 / dt; i++) {
+    f.time += dt
+    updatePepper(f, dt)
+  }
+  assert.equal(f.ball.place, 'mouth')
+  assert.ok(gap(f.pilot, f.pepper) < 1.5)
 })

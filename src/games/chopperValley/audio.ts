@@ -259,6 +259,7 @@ export function flightMix(ctx: BaseAudioContext, blades = 4) {
   }
   let called: number | undefined, heard: number | undefined
   let callingPepper = false
+  let lastWoof = -Infinity
   const pilot = pilotSounds(ctx, master)
   const greet = greetingSounds(ctx, master)
   // The motor is across the apron at the reel. Most of what reaches
@@ -368,12 +369,39 @@ export function flightMix(ctx: BaseAudioContext, blades = 4) {
     }
     pilot(f, active, t)
     greet(f, active, t)
-    const call = !!f.pepper?.ride?.call
+    const dog = f.pepper
+    const call = !!dog?.ride?.call || f.time - (dog?.calledAt ?? -Infinity) < .4
     if (call && !callingPepper && live && active && f === previous) {
       whistle(t, 1580, .016, .176, 0)
       whistle(t + .195, 1310, .012, .207, 0)
     }
     callingPepper = call
+    // A short, breathy answer from her actual position. Skip stale
+    // responses on resume and let the same master control mute it.
+    if (f !== previous) lastWoof = -Infinity
+    if (dog?.woof !== undefined && dog.woof <= f.time && dog.woof !== lastWoof) {
+      lastWoof = dog.woof
+      if (active && live && f === previous && f.time - dog.woof < .16) {
+        const dx = dog.x - p.x, dy = dog.y - p.y
+        const volume = .046 / (1 + Math.hypot(dx, dy) * .09)
+        const voice = ctx.createOscillator(), shape = ctx.createBiquadFilter()
+        const level = ctx.createGain(), stereo = ctx.createStereoPanner()
+        stereo.pan.value = .8 * Math.sin(Math.atan2(dy, dx) - p.yaw)
+        voice.type = 'sawtooth'
+        voice.frequency.setValueAtTime(274, t)
+        voice.frequency.exponentialRampToValueAtTime(431, t + .035)
+        voice.frequency.exponentialRampToValueAtTime(149, t + .195)
+        shape.type = 'lowpass'
+        shape.frequency.value = 1230
+        level.gain.setValueAtTime(0, t)
+        level.gain.linearRampToValueAtTime(volume, t + .023)
+        level.gain.exponentialRampToValueAtTime(.0001, t + .22)
+        voice.connect(shape).connect(level).connect(stereo).connect(master)
+        voice.start(t)
+        voice.stop(t + .23)
+        tap(t, 715, volume * 1.4, .18)
+      }
+    }
     const search=f.day?.jobs.find(job=>job.rescue?.stage==='search' && job.rescue.call==='woods')?.rescue
     if (search && active && live && f===previous) {
       if (search.lastCall!==undefined && search.lastCall!==called)

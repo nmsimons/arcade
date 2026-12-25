@@ -46,6 +46,7 @@ export function dogAt(x: number, y: number, z: number, yaw: number) {
 }
 
 export type DogPose = ReturnType<typeof dogAt> & {
+  sniff?: number
   footfalls?: Footfalls
   paddle?: number
   compression?: number

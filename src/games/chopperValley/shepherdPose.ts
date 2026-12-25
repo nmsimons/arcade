@@ -71,7 +71,7 @@ export function drawShepherd(m: Mesh, f: Flight, d: DogPose) {
   const paddle = d.paddle ?? 0,
     stroke = tau * time * 2.12
   const biteWeight = ease((ball?.chase?.scoop ?? 0) / 0.18) + ease((ball?.lift ?? 0) / 0.21)
-  const scoop = biteWeight * (1 - 0.62 * paddle)
+  const scoop = Math.max(biteWeight, d.sniff ?? 0) * (1 - 0.62 * paddle)
   const rub = ease((pat - 0.78) / 0.36) * (1 - ease((pat - 1.99) / 0.61))
   const nap = d.nap * (1 - stretch),
     sit = d.sit * (1 - nap) * (1 - stretch)
@@ -252,7 +252,7 @@ export function drawShepherd(m: Mesh, f: Flight, d: DogPose) {
           0.16 * x * walk -
           0.084 * stretch,
       )
-    m.stamp(kit.scarf)
+    m.stamp(f.day?.morning.season?.extras?.scarf ? kit.blueScarf : kit.scarf)
   }
   const head = (x: number, y: number, z: number) => {
     const h = z * ct + y * st,

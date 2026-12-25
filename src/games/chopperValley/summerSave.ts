@@ -28,6 +28,10 @@ function print(p: Exposure) {
 }
 
 export function validSummerPlan(s: Summer) {
+  if (s.extras) {
+    const { scarf, roof, tail } = s.extras
+    s.extras = { ...(scarf === true && { scarf }), ...(roof === true && { roof }), ...(s.owned && tail === true && { tail }) }
+  }
   if (s.landmarks !== true) delete s.landmarks
   if (s.safeStops !== true) delete s.safeStops
   if (s.charter) {
@@ -51,7 +55,7 @@ export function validSummerPlan(s: Summer) {
       if (memories.reported !== markerIndex(s.seed)) delete memories.reported
       if (memories.walkIn !== 2 && memories.walkIn !== 21 && memories.walkIn !== 52) delete memories.walkIn
       if (memories.roadLift !== true) delete memories.roadLift
-      for (const key of ['power', 'motor', 'timber', 'glasses', 'mapCorrection', 'marker', 'bridge', 'wedding', 'lookout', 'roll', 'fernView', 'shears'] as const)
+      for (const key of ['relay', 'power', 'motor', 'timber', 'glasses', 'mapCorrection', 'marker', 'bridge', 'wedding', 'lookout', 'roll', 'fernView', 'shears'] as const)
         if (memories[key] !== true) delete memories[key]
       if (memories.survey !== 'crossing' && memories.survey !== 'channel') delete memories.survey
     }

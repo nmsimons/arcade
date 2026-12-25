@@ -1,4 +1,5 @@
 import { excursions, transfers } from './touristWork.ts'
+import { dispatchNotes, recurringJob } from './summerDispatch.ts'
 import { summerStory } from './summerStories.ts'
 import { story } from './story/book.ts'
 import { isRescue, type Call, type Mission } from './story/schema.ts'
@@ -207,7 +208,12 @@ export function summerPlan(s: Summer, date: number): Plan {
     slot === 'gate-night' ? [date === 17 ? 'home-train' : 'tour', 'gate'] :
     slot === 'pier-night' ? [date === 42 ? 'flowers' : 'bolts', 'pier'] :
     slot === 'cove-night' ? ['smoke-test', 'cove'] : [...rounds[slot as Round]]
-  if (date === 37) ids.unshift('old-workings')
+  // Keep the passenger pairs and the return flights together. Swap
+  // independent freight only. Leave the rest of the mine day light.
+  if (date === 21 && draw(s.seed, date, 22, 2)) ids[1] = 'provisions'
+  if (date === 23 && roster(s.seed, 22) === 'run') ids[1] = 'bolts'
+  if (date === 33 && draw(s.seed, date, 22, 2)) ids.splice(1, 2, 'generator')
+  if (date === 37) ids.splice(0, ids.length, 'old-workings', 'relief')
   if (date === 52) ids.push('washout')
   const charter = s.owned && s.charter?.date === date ? s.charter.id : undefined
   if (charter) ids.push(charter)
@@ -259,6 +265,14 @@ export function summerPlan(s: Summer, date: number): Plan {
         terms.request = 'The mill has a spare generator ready for the camp. Hook it at Mill yard and set it down inside the marked circle at Logging camp.'
       }
     }
+    if (date === 7 && id === 'relief') {
+      terms.type = 'tour'
+      terms.pass = 'smoke'
+      terms.sights = ['Mill yard']
+      terms.title = 'The smoke drill'
+      terms.request = 'Collect Nate at Fire lookout. Auto-hover over Mill yard and mark the base of Ray’s practice plume. Then take Nate back to Town green.'
+    }
+    recurringJob(terms, id, date)
     summerStory(s, date, id, terms)
     const q = price(terms, jobSites(), !!call || overnight)
     const outing = terms.hitch || charter === id || outings.has(id) || !!excursions[id]
@@ -294,10 +308,13 @@ export function summerPlan(s: Summer, date: number): Plan {
     date === 58 ? 'Val’s booked the Quinns for tomorrow night. Bring your dancing shoes.' :
     date === 59 && s.keepsakes?.roll ? 'June · Mind the butter. I left yours on the chart in your kitchen.' :
     charter ? 'Kit · I saved you the ' + (duty ? 'Hydro flight with Ken' : 'sling job with Ray') + '. It’s yours if you still want it.' :
+    date === 36 || date === 59 ? dispatchNotes[date] :
     ids.includes('watch') ? 'Fly Nate up with fresh supplies. Fran will call for a lift down as soon as he takes over.' :
+    date === 7 ? dispatchNotes[date] :
     slot === 'relief' ? 'Fran went up on foot. Nate is ready to trade his binoculars for a hot meal.' :
     s.postcard && (slot === 'print' || s.postcard.day === date - 1)
-      ? 'Evie left your best postcard on the low table in the Switchback Hotel lounge.' : ''
+      ? 'Evie left your best postcard on the low table in the Switchback Hotel lounge.' :
+    dispatchNotes[date] ?? (page && source?.note || jobs[0].terms.request)
   return { page, title, note, jobs, ...(part && { part }), ...(night && { clock: ['01:42', '02:16', '03:08'][draw(s.seed, date, 70, 3)] }) }
 }
 

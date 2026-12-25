@@ -230,7 +230,7 @@ function bib() {
   }
   return m
 }
-function scarf() {
+function scarf(colour = orange, fold = 0xe44b18) {
   const m = part()
   m.transform = ([x, y, z]) => [x, y, z - 0.169 * x + 0.095 * y]
   form(
@@ -240,7 +240,7 @@ function scarf() {
       [0, 0, 0.018, 0.219, 0.213],
       [0.01, 0, 0.029, 0.191, 0.196],
     ],
-    [orange],
+    [colour],
     10,
   )
   form(
@@ -250,7 +250,7 @@ function scarf() {
       [0.2, -0.011, -0.045, 0.032, 0.112],
       [0.19, -0.007, 0.006, 0.023, 0.103],
     ],
-    [0xe44b18, orange],
+    [fold, colour],
     6,
   )
   return m
@@ -272,6 +272,7 @@ export function shepherd() {
     ear: ear(),
     bib: bib(),
     scarf: scarf(),
+    blueScarf: scarf(0x29c6e7, 0x137ab8),
     jaw: piece(
       [
         [-0.012, 0, 0.004, 0.036, 0.028],

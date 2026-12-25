@@ -3,7 +3,7 @@ import type { JobId } from './jobs.ts'
 import type { ResidentId } from './residents.ts'
 import { afterMeeting, afterWork } from './story/runtime.ts'
 import { greeting, type Greeting } from './greeting.ts'
-import { sentiment } from './sentiment.ts'
+import { familiar, sentiment } from './sentiment.ts'
 import { nearbyPerson } from './staff.ts'
 import { examining } from './admission.ts'
 
@@ -65,7 +65,13 @@ export function startConversation(f: Flight) {
   if (!person) return false
   const { id } = person.profile
   const repeated = f.memories?.[id]?.met === (f.day?.morning.number ?? 1)
-  f.conversation = { id, ...greeting(sentiment(f, person), repeated, f.time) }
+  const hello = greeting(sentiment(f, person), repeated, f.time)
+  if (hello.mood === 'happy' && familiar(f, id)) {
+    hello.lift *= 1.24
+    hello.nod *= 1.2
+    hello.rise = .14
+  }
+  f.conversation = { id, ...hello }
   return true
 }
 

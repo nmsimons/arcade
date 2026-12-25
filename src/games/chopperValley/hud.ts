@@ -97,7 +97,21 @@ export type HudMessage = {
   softLanding?: boolean
 }
 
-export const instrumentScale = (w: number, h: number) => Math.min(2, w / 565, h / 420, Math.max(1, Math.min(w / 1440, h / 900)))
+export const hudScale = (w: number, h: number) => Math.max(1, Math.min(2, w / 1440, h / 900))
+export const instrumentScale = (w: number, h: number) => Math.min(1, w / 565, h / 420)
+
+// Lay out every overlay in the same units, including projected world
+// points. The camera and the canvas backing resolution stay untouched.
+export function hudView(view: View, scale: number): View {
+  if (scale === 1) return view
+  return {
+    ...view, w: view.w / scale, h: view.h / scale, zoom: view.zoom / scale,
+    project(x, y, z) {
+      const point = view.project(x, y, z)
+      return { x: point.x / scale, y: point.y / scale }
+    },
+  }
+}
 
 // Expand the first metre per second either side of hover. Fast descents
 // still move the pointer, and the digits remain live beyond the last tick.
@@ -335,7 +349,7 @@ export function instruments(
       ? '    ' + door + '  Board' : ''
     const person = nearbyPerson(f)
     const speaker = available(f, person)
-    const greet = speaker && action + '  Greet ' + speaker.profile.name
+    const greet = speaker && action + '  Greet ' + (neighbour(f, speaker) ?? speaker.profile.name)
     const rope = player.rappel
     const winch =
       player.mode === 'walking' && motion === 'rappel' && rope
@@ -492,7 +506,9 @@ export function instruments(
     if (moving && message === truckHint) return
     if (!danger && !v.firstPerson && !player.feedback) {
       const lift = f.day && liftHint(f, controller)
-      const call = pepperDoor(f) ? (controller ? 'D-pad ←' : 'Z') + '  Call Pepper out' : ''
+      const call = pepperDoor(f) ? (controller ? 'D-pad ←' : 'Z') + '  Call Pepper out' :
+        f.pepper?.lost && !f.pepper.ride && f.pepper.speed < .1 && (motion === 'ground' || motion === 'swim') && !f.rooms?.cut
+          ? (controller ? 'D-pad ←' : 'Z') + '  Call Pepper' : ''
       const help = lift || call ? '    ' + (lift || call) : ''
       if (help) return { text: message + help }
     }

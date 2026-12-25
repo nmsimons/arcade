@@ -5,6 +5,7 @@ import { brief } from './brief.ts'
 // morning immutable so restarting a day also rolls back its encounters.
 type Memory = {
   met?: number
+  days?: number
   upset?: number
   helped?: Record<string, number>
   visited?: Record<string, number>
@@ -12,14 +13,21 @@ type Memory = {
 export type Memories = Record<string, Memory>
 export const dayOf = (story: Story, day: number) => 1 + ((day - 1) % story.days.length)
 
+// Count distinct days, including a handoff without a separate hello.
+// Repeated presses and other members of the same booking cannot farm trust.
+function contact(before: Memory | undefined, day: number) {
+  const days = before?.days ?? (before?.met ? 1 : 0)
+  return { ...before, met: day, days: Math.min(3, days + Number(before?.met !== day)) }
+}
+
 export function afterWork(memory: Memories | undefined, day: number, person: string, job: string): Memories {
   const before = memory?.[person]
-  return { ...memory, [person]: { ...before, helped: { ...before?.helped, [job]: day } } }
+  return { ...memory, [person]: { ...contact(before, day), helped: { ...before?.helped, [job]: day } } }
 }
 
 export function afterMeeting(memory: Memories | undefined, day: number, person: string, greet = true): Memories {
   const before = memory?.[person]
-  const next = { ...before, met: day }
+  const next = contact(before, day)
   if (greet) {
     for (const [job, paid] of Object.entries(before?.helped ?? {}))
       if (paid === day) next.visited = { ...next.visited, [job]: day }
@@ -50,6 +58,7 @@ export function restoreMemories(saved?: Memories): Memories | undefined {
     const m: Memory = {}
     const last = typeof old.met === 'number' ? old.met : Math.max(0, ...Object.values(visits))
     if (last) m.met = last
+    if (memory.days && Number.isInteger(memory.days) && memory.days > 0 && memory.days <= 3) m.days = memory.days
     if (memory.helped) m.helped = memory.helped
     if (memory.visited) m.visited = memory.visited
     if (memory.upset !== undefined) m.upset = memory.upset

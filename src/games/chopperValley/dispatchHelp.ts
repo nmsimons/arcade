@@ -51,7 +51,9 @@ export function helpBlock(f: WorkingFlight, kind: HelpAction['help']) {
     if (activeCall(day)) return 'Finish the rescue first.'
     if (shift.orders.active) return shift.orders.practice ? 'End practice first.' : 'Finish or release your order.'
     if (inCharge(f)) return 'Finish the current handoff first.'
-    if (!limited(day) && takeHome(day) > 10000 && engine.fuel > reserveLitres) return 'Reserved for pilots low on cash or fuel.'
+    // An empty tank or a voluntary payment can be covered by the pump
+    // advance. The district steps in only when ordinary credit is restricted.
+    if (!limited(day)) return 'Reserved for unpaid bills or less than $100 of free credit. For fuel, use the pump advance.'
     return ''
   }
   if (kind === 'supply') {

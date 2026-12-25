@@ -100,7 +100,8 @@ export function fieldControls(f: WorkingFlight, input: Controls, kind: SurveyKin
   job.visits++
   job.dwell = 0
   missionUpdate(day, day.selected, f.time, kind === 'smoke'
-    ? 'Fran · Sawdust heap. Ray’s got the hose. Let’s check in at the lookout.'
+    ? job.terms?.client === 'nate' ? 'Nate · Found it! Fran wins the bet. Back to Town green.'
+    : 'Fran · Sawdust heap. Ray’s got the hose. Let’s check in at the lookout.'
     : 'Owen · That’s the old road. I’ve marked it on your chart. On to ' + job.terms!.sights![job.visits] + '.')
   return flight
 }

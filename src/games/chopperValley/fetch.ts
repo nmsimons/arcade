@@ -17,9 +17,40 @@ function waterFooting(x: number, y: number) {
   return Math.max(waterLevel(x, y) - 0.278, streamBed(x, y))
 }
 
-// Only a thrown ball leads her into the water. Work backwards from
-// the floating ball to a bank she can reach, then use the same
-// channel home. Stay clear of piers, the road bridge and steep drops.
+function blockedChannel(x: number, y: number) {
+  return underBridge(x, y, 0.25) || pierAt(x, y, 0.34) ||
+    boats.some(boat => Math.abs(boat.x - x) < boat.w + 0.24 && Math.abs(boat.y - y) < boat.d + 0.24)
+}
+
+// A whistle can end in midstream or beyond the opposite bank. Walk
+// to the water's edge, paddle one clear channel and walk on from there.
+export function swimPath(f: Flight, d: Pepper, goal: Track) {
+  const gap = distance(d, goal)
+  if (gap > 100 || gap < .01) return
+  const count = Math.ceil(gap / .22)
+  let start: Track | undefined, end: Track | undefined, previous: Track = d
+  for (let i = 0; i <= count; i++) {
+    const x = d.x + (goal.x - d.x) * i / count, y = d.y + (goal.y - d.y) * i / count
+    const z = waterFooting(x, y)
+    const wet = z < waterLevel(x, y) + .12
+    if (wet && !start) start = previous
+    if (start) {
+      if (Math.abs(z - previous.z) > .28 || blockedChannel(x, y)) return
+      if (!wet || i === count) {
+        end = { x, y, z }
+        break
+      }
+    }
+    previous = { x, y, z }
+  }
+  if (!start || !end || blockedChannel(start.x, start.y)) return
+  const approach = start === d ? [] : fetchPath(f, d, start)
+  if (!approach || (distance(end, goal) > .1 && !fetchPath(f, end, goal))) return
+  return [...approach, end]
+}
+
+// Work backwards from the floating ball to a bank she can reach,
+// then use the same channel home.
 function fromShore(f: Flight, d: Pepper, b: Ball, target: Track) {
   const heading = Math.atan2(d.y - target.y, d.x - target.x)
   const pier = pierAt(d.x, d.y)
@@ -40,8 +71,7 @@ function fromShore(f: Flight, d: Pepper, b: Ball, target: Track) {
     for (let r = 0.42; r < reach; r += 0.26) {
       const shore = at(r)
       const { x, y, z } = shore
-      if (Math.abs(z - prev) > 0.28 || underBridge(x, y, 0.25) || pierAt(x, y, 0.34)) break
-      if (boats.some((boat) => Math.abs(boat.x - x) < boat.w + 0.24 && Math.abs(boat.y - y) < boat.d + 0.24)) break
+      if (Math.abs(z - prev) > 0.28 || blockedChannel(x, y)) break
       if (z > waterLevel(x, y) + bank) {
         if (Math.abs(walkingHeight(x, y, z, f.parking) - z) > 0.22) break
         if (distance(f.pilot, shore) < 0.94 || passesPilot(f, shore, mouth)) break
@@ -57,7 +87,7 @@ function fromShore(f: Flight, d: Pepper, b: Ball, target: Track) {
 
 export function waterContact(f: Flight, d: Pepper) {
   const b = f.ball
-  if (!b?.chase?.shore || d.trail.length > 1 || d.ride || d.jump) {
+  if ((!b?.chase?.shore && !d.swim) || d.trail.length > 1 || d.ride || d.jump) {
     d.paddle = 0
     return false
   }
@@ -68,13 +98,13 @@ export function waterContact(f: Flight, d: Pepper) {
   d.grade = limited((waterFooting(d.x + u, d.y + v) - waterFooting(d.x - u, d.y - v)) / 0.38, 0.55)
   d.paddle = ease((level - d.z) / 0.27)
   if (d.paddle > 0.42) d.soaked = true
-  if (d.paddle && (!b.ripples.length || b.ripples.at(-1)!.age > 0.213)) {
+  if (b && d.paddle && (!b.ripples.length || b.ripples.at(-1)!.age > 0.213)) {
     b.ripples.push({ x: d.x, y: d.y, angle: d.yaw, age: 0, strength: d.paddle * 0.71, kind: 'step' })
   }
   return true
 }
 
-function fetchPath(f: Flight, a: Track, b: Track) {
+export function fetchPath(f: Flight, a: Track, b: Track) {
   // Come ashore at the foot of a jetty. Running to the nearest
   // point on the decking would put her through the timber piles.
   const start = pierAt(a.x, a.y),

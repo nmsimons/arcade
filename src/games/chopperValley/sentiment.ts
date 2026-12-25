@@ -18,10 +18,16 @@ export function reaction(visitor: boolean, hurt: boolean, daysSinceUpset = Infin
 }
 
 type Person = Flight['staff'][number]
+export function familiar(f: Flight, id: string) {
+  const memory = f.memories?.[id]
+  const previous = (memory?.days ?? 0) - Number(memory?.met === (f.day?.morning.number ?? 1))
+  return previous >= 2
+}
+
 export function sentiment(f: Flight, person: Person) {
   const { id, visitor } = person.profile
   const upset = f.memories?.[id]?.upset
-  return reaction(visitor, !!person.injury, upset === undefined ? Infinity : (f.day?.morning.number ?? 1) - upset)
+  return reaction(visitor && !familiar(f, id), !!person.injury, upset === undefined ? Infinity : (f.day?.morning.number ?? 1) - upset)
 }
 
 // Stamp a game day once per person. Keep the morning snapshot immutable

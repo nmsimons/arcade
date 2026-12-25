@@ -8,6 +8,13 @@ export const tabLimit = 72_000
 export const operatingReserve = 42_000
 export const limited = (day: Day) => !!day.morning.season &&
   (day.morning.season.invoices > 0 || day.morning.season.tab > tabLimit - 10000)
+export const extras = {
+  scarf: { name: 'Sky blue scarf for Pepper', price: 5000 },
+  roof: { name: 'Midnight blue SUV roof', price: 95000 },
+  tail: { name: 'Lake green helicopter tail', price: 400000 },
+}
+export type Extra = keyof typeof extras
+
 export const minimumDay = 12 * 60
 export const eveningBreak = 120
 export const summerDusk = 90
@@ -27,6 +34,7 @@ export type Receipt = {
   share: number
   workPay?: number
   payment: number
+  extra?: Extra
   earned: number
   spent: number
   borrowed: number
@@ -57,6 +65,7 @@ export type Summer = {
   postcard?: import('./aerial.ts').Exposure & { day: number }
   keepsakes?: Keepsakes
   racks: number
+  extras?: Partial<Record<Extra, true>>
   receipt?: Receipt
   plan?: Plan
 }
@@ -93,6 +102,7 @@ export type Shift = {
 
 export type Settlement = {
   payment?: number
+  extra?: Extra
   charter?: OwnerJob
   clearTab?: boolean
   advance?: boolean
@@ -152,15 +162,23 @@ export function statement(day: Day, choice: Settlement = {}) {
   const maximum = Math.min(cash, due)
   const payment = Number.isSafeInteger(choice.payment) ? Math.max(0, Math.min(maximum, choice.payment!)) : 0
   const owing = due - payment
+  // Apply one optional order after bills, tab and aircraft payment.
+  // Never alter a payment or borrow against tomorrow to cover it.
+  const spare = cash - payment - operatingReserve
+  const canBuy = (id: Extra) => !s.extras?.[id] && !invoices && !tab &&
+    (id !== 'tail' || !owing) && spare >= extras[id].price
+  const id = choice.extra
+  const extra = id && Object.hasOwn(extras, id) && canBuy(id) ? id : undefined
+  const purchase = extra ? extras[extra].price : 0
   const daysLeft = Math.max(0, seasonLength - number)
   const shiftsLeft = workingDaysAfter(number)
   const pace = shiftsLeft ? Math.max(0, Math.ceil(owing / shiftsLeft) - workShare) : owing
   const suggested = Math.min(maximum, Math.max(0, cash - operatingReserve), Math.max(0, Math.floor((net - repaid) * 3 / 5)))
   const receipt: Receipt = {
     day: number, share, ...(cashShare && { workPay: cashShare }), payment, earned, spent, borrowed, repaid,
-    cash: cash - payment, tab, invoices, owing,
+    cash: cash - payment - purchase, tab, invoices, owing, ...(extra && { extra }),
   }
-  return { receipt, worked, short, room, pumpCredit, automatic, repaymentLimit, cash, maximum, suggested, net, daysLeft, shiftsLeft, pace, due }
+  return { receipt, canBuy, worked, short, room, pumpCredit, automatic, repaymentLimit, cash, maximum, suggested, net, daysLeft, shiftsLeft, pace, due }
 }
 
 export function settleSummer(day: Day, choice: Settlement): Summer {
@@ -185,6 +203,7 @@ export function settleSummer(day: Day, choice: Settlement): Summer {
   return {
     version: 1, seed: s.seed, receipt, owing, tab, invoices,
     keepsakes: collectKeepsakes(day),
+    ...(s.extras || receipt.extra ? { extras: { ...s.extras, ...(receipt.extra && { [receipt.extra]: true }) } } : {}),
     ...(day.shift?.landmarks && { landmarks: true }),
     ...(day.shift?.savedJobs !== undefined && { safeStops: true }),
     ...(owing === 0 && { owned }),

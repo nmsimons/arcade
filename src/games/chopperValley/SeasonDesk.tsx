@@ -13,7 +13,7 @@ import { activeCall, fuelBudget, litrePrice, money, pending, regularWork, workPa
 import { order, passengerNames } from './jobs'
 import { creditRoom, fuelCredit, helpBlock, roadManifest, type HelpAction } from './dispatchHelp'
 import { availableSeconds, canPractise, currentPhoto, inCharge, limited, orderBlock, orderClock, orderPrice, orderQuote, rackNumber, riskWarning, straightStackBonus, type Order } from './extraWork'
-import { chapter, operatingReserve, purchasePrice, seasonLength, statement, tabLimit, type Settlement } from './season'
+import { chapter, extras, type Extra, operatingReserve, purchasePrice, seasonLength, statement, tabLimit, type Settlement } from './season'
 import { atControls, millClosed } from './millStation'
 import { charterWindow, roster } from './summerCalendar'
 import { charterName } from './summerSchedule'
@@ -92,7 +92,7 @@ export function DispatchNote({ day }: { day: Day }) {
 
 export function EveningPayment({ day, choice, change }: { day: Day; choice: Settlement; change: (s: Settlement) => void }) {
   const { receipt, suggested, maximum, cash, short, room, pace, daysLeft, shiftsLeft, due,
-    pumpCredit, automatic, repaymentLimit } = statement(day, choice)
+    pumpCredit, automatic, repaymentLimit, canBuy } = statement(day, choice)
   const s = day.morning.season!
   const { owing, payment, share } = receipt
   const booked = s.charter && s.charter.date > day.morning.number ? s.charter : undefined
@@ -163,6 +163,20 @@ export function EveningPayment({ day, choice, change }: { day: Day; choice: Sett
           <button key={id ?? 'clear'} data-slot="button" aria-pressed={choice.charter === id}
             onClick={() => change({ ...choice, charter: id })}>{id ? charterName(id) : 'Keep it clear'}</button>)}
       </div>
+    </div>}
+    {(receipt.extra || receipt.cash >= operatingReserve + extras.scarf.price || s.extras) && <div className="summer-workshop">
+      <h3>From Bo’s workshop</h3>
+      <p>Optional · Ready tomorrow. Clear your tab and keep {money(operatingReserve)} for flying. Choose one or tap again to cancel.</p>
+      {(Object.keys(extras) as Extra[]).map(id => {
+        const item = extras[id]
+        if (s.extras?.[id]) return <p key={id}>✓ {item.name}</p>
+        const locked = id === 'tail' && !!owing
+        return <button key={id} className="summer-choice" data-slot="button" disabled={!canBuy(id)}
+          aria-pressed={receipt.extra === id} onClick={() => change({ ...choice, extra: receipt.extra === id ? undefined : id })}>
+          {receipt.extra === id && <Check size={16} />}{item.name} · {money(item.price)}{locked && ' · After payoff'}
+        </button>
+      })}
+      {receipt.extra && <dl><dt>Workshop order</dt><dd>−{money(extras[receipt.extra].price)}</dd></dl>}
     </div>}
     <div className="summer-cash" aria-live="polite"><span>Cash tomorrow</span><b>{money(receipt.cash, true)}</b></div>
   </div>
@@ -445,7 +459,7 @@ export function SeasonEnd({ flight, warning, keep, leave, startOver }: {
               <p>Keep flying from day {seasonLength + 1} with new jobs and no more helicopter payments.</p>
             </> : <>
               <h3><Helicopter />{money(final.owing)} still owing</h3>
-              <p>Kit takes back the keys. The helicopter stays with Dispatch.</p>
+              <p>Kit takes back the keys. “You’ll always have a seat here.” Pepper drops her ball at your feet. Kit throws it down the path.</p>
               <Progress left={final.owing} />
             </>}
             <p>{final.worked} {final.worked === 1 ? 'day' : 'days'} on duty · {final.rescued} rescued · {final.prints} {final.prints === 1 ? 'photo' : 'photos'} · {final.racks} {final.racks === 1 ? 'rack' : 'racks'}</p>
@@ -458,6 +472,8 @@ export function SeasonEnd({ flight, warning, keep, leave, startOver }: {
             <dl>
               <dt>Income</dt><dd>{money(final.income)}</dd>
               <dt>Running costs</dt><dd>{money(final.costs)}</dd>
+              {final.extras && <><dt>Workshop purchases</dt><dd>{money((Object.keys(extras) as Extra[])
+                .reduce((total, id) => total + (final.extras?.[id] ? extras[id].price : 0), 0))}</dd></>}
               <dt>Ownership earned</dt><dd>{money(purchasePrice - final.owing)}</dd>
               <dt>Cash remaining</dt><dd>{money(final.receipt!.cash)}</dd>
             </dl>

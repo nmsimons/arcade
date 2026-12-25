@@ -141,7 +141,7 @@ function cargoDoor(MeshType: Builder, spare?: Mesh) {
 
 // The rolled shoulders have their own alpine lights. The front hatch is
 // a real opening so Pepper and the driver are visible from above, too.
-function roof(m: Mesh, glass: Mesh, far: boolean) {
+function roof(m: Mesh, glass: Mesh, far: boolean, enamel: number) {
   const place = m.transform, clear = glass.transform
   const back = -2.154, nose = .742
   if (far) {
@@ -206,7 +206,7 @@ function nose(m: Mesh, glass: Mesh) {
   }
 }
 
-function shell(m: Mesh, glass: Mesh, far: boolean) {
+function shell(m: Mesh, glass: Mesh, far: boolean, roofColour: number) {
   m.material = 27
   glass.material = 6
   const place = m.transform, clear = glass.transform
@@ -263,18 +263,18 @@ function shell(m: Mesh, glass: Mesh, far: boolean) {
         [x - .099, x + .099, .923, .499, .046]], [tyre, 0x333a3c])
   }
   panels(m, [[.844, 2.136, .587, 1.069, .049], [.862, 2.073, .515, suv.bonnet, .048]], [paint])
-  roof(m, glass, far)
+  roof(m, glass, far, roofColour)
   for (const s of [-1, 1]) {
     m.box(-2.171, s * .704 - .087, .613, .055, .174, .137, 0x9a2214)
     m.box(-2.171, s * .704 - .087, .75, .055, .174, .102, 0xfc922e)
   }
 }
 
-export function expedition(MeshType: Builder) {
+export function expedition(MeshType: Builder, roofColour = enamel) {
   const gear = runningGear(MeshType)
   const body = new MeshType(), glass = new MeshType(), closed = new MeshType(), distant = new MeshType()
-  shell(body, glass, false)
-  shell(distant, glass, true)
+  shell(body, glass, false, roofColour)
+  shell(distant, glass, true, roofColour)
   wheels(body, axles, halfTrack + .102, radius, gear, 'expedition')
   const leaves: Leaf[] = [], panes: Leaf[] = []
   function add(face: Leaf['face'], door: ReturnType<typeof sideDoor> | ReturnType<typeof cargoDoor>) {

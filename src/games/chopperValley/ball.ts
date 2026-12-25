@@ -133,6 +133,7 @@ export function pepperOffering(f: Flight) {
     d &&
     !d.ride &&
     !d.jump &&
+    !d.swim &&
     !f.ball.chase?.shore &&
     distance(p, d) < (d.speed > 1.3 ? 1.29 : 1.84) &&
     Math.abs(p.z - d.z) < 0.3 &&
@@ -214,7 +215,7 @@ function launch(f: Flight, b: Ball, charge: number, dt: number, elapsed: number)
   b.vz = rise
   b.bounces = 0
   const d = f.pepper
-  if (d && !d.ride && distance(d, p) < 14) {
+  if (d && !d.ride && !d.swim && distance(d, p) < 14) {
     d.trail.length = 0
     d.sidestep = undefined
     d.lost = false

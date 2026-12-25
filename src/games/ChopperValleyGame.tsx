@@ -38,7 +38,7 @@ import { Approaches, Logbook } from './chopperValley/Logbook'
 import { exercise, type Exercise } from './chopperValley/exercises'
 import { FLIGHT_PIXEL_SIZES, flightCanvasSizer, storedPixelSize, storePixelSize } from './chopperValley/resolution'
 import { AdaptiveLighting } from './jumping/adaptiveLighting'
-import { firstStepHint, instruments, instrumentScale, type HudMessage } from './chopperValley/hud'
+import { firstStepHint, hudScale, hudView, instruments, instrumentScale, type HudMessage } from './chopperValley/hud'
 import { printPhoto, viewfinder } from './chopperValley/viewfinder'
 import { fieldScope, lineGauge, spanScope } from './chopperValley/lineInstruments'
 import { surveying } from './chopperValley/fieldSurvey'
@@ -871,6 +871,7 @@ export default function ChopperValleyGame({
         setAutoPixelSize(resized.autoSize)
         // Reserve at least the height of the pickup speedometer even on a short screen.
         const height = Math.max(60, 90 * instrumentScale(w, h))
+        hud.parentElement!.style.setProperty('--hud-scale', String(hudScale(w, h)))
         hud.parentElement!.style.setProperty('--instrument-height', height + 'px')
       }
       if (mode === 'Flying') {
@@ -1133,12 +1134,21 @@ export default function ChopperValleyGame({
         flightRendering.pending = () => renderer?.draw(f, view, wind, resolution.reduced, goal)
       } else renderer.draw(f, view, wind, resolution.reduced, goal)
       let prompt: HudMessage | undefined
+      const scale = hudScale(w, h)
+      const overlay = hudView(view, scale)
+      const bounds = (element: Element | null) => {
+        const rect = element?.getBoundingClientRect()
+        if (!rect || scale === 1) return rect
+        return new DOMRect(rect.x / scale, rect.y / scale, rect.width / scale, rect.height / scale)
+      }
+      c.save()
+      c.scale(scale, scale)
       if (mill) {
-        if (craneBlend === 1) millInstruments(c, view, f, mill, padHints)
-        else c.clearRect(0, 0, w, h)
+        if (craneBlend === 1) millInstruments(c, overlay, f, mill, padHints)
+        else c.clearRect(0, 0, overlay.w, overlay.h)
       } else if (lens) {
-        if (lens.field) fieldScope(c, view, f, lens, padHints)
-        else spanScope(c, view, f, lens, padHints)
+        if (lens.field) fieldScope(c, overlay, f, lens, padHints)
+        else spanScope(c, overlay, f, lens, padHints)
       } else if (camera) {
         const latest = latestPrint(camera)
         if (!flightRendering?.paused && camera.camera.shutter !== undefined && latest && !latest.image) {
@@ -1149,18 +1159,19 @@ export default function ChopperValleyGame({
           if (copy) copy.image = latest.image
           session?.save()
         }
-        viewfinder(c, view, f, camera, padHints)
-      } else prompt = instruments(c, f, view, passengers, hint, landmark ? -1 : target, chart, pickup, view.binoculars ? !keys.has('KeyB') : padHints, region, !!pixelTimer, mark, via,
-        chart || routes ? { top: header.current!.getBoundingClientRect().bottom,
-          tip: tip.current?.getBoundingClientRect(), panel: missionPanel.current?.getBoundingClientRect() } :
+        viewfinder(c, overlay, f, camera, padHints)
+      } else prompt = instruments(c, f, overlay, passengers, hint, landmark ? -1 : target, chart, pickup, view.binoculars ? !keys.has('KeyB') : padHints, region, !!pixelTimer, mark, via,
+        chart || routes ? { top: header.current!.getBoundingClientRect().bottom / scale,
+          tip: bounds(tip.current), panel: bounds(missionPanel.current) } :
           session && !landmark && !f.grounded && view.w > 540 && (view.w < 985 || view.h < 510)
-            ? { top: header.current!.getBoundingClientRect().bottom } : undefined,
+            ? { top: header.current!.getBoundingClientRect().bottom / scale } : undefined,
         bearing ? { ...bearing, name: bearing.label } : line, routes, followJob && !refuel)
-      if (line && !chart && !lens && !camera && !mill) lineGauge(c, view, f, padHints)
+      if (line && !chart && !lens && !camera && !mill) lineGauge(c, overlay, f, padHints)
       if (!chart && !view.firstPerson && !mill && !incident && !f.stopped && session) {
-        readPostcard(c, f, view)
-        readBag(c, f, view)
+        readPostcard(c, f, overlay)
+        readBag(c, f, overlay)
       }
+      c.restore()
       if (school) {
         const guide = chart ? undefined : school.guidance(padHints)
         if (guide?.heading !== lastCoach?.heading || guide?.prompt !== lastCoach?.prompt || guide?.progress !== lastCoach?.progress)

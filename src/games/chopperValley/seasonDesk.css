@@ -220,6 +220,10 @@
   justify-content: space-between;
   font-weight: 650;
 }
+.valley-book .summer-workshop { display: grid; gap: 8px; }
+.valley-book .summer-workshop .summer-choice { text-align: left; white-space: normal; }
+.valley-book .summer-workshop .summer-choice:disabled { opacity: .65; cursor: default; }
+.valley-flight-log small { grid-column: 1 / -1; color: var(--muted); }
 .summer-payment input { width: 100%; margin: 0; accent-color: var(--green); }
 .summer-amount { display: grid; gap: 8px; scroll-margin: 12px; }
 .summer-amount:focus-within { outline: 2px solid #d66a16; outline-offset: 5px; border-radius: 2px; }

@@ -13,8 +13,8 @@ import { sill } from '../../src/games/chopperValley/buildings/rooms.ts'
 import { stand } from '../../src/games/chopperValley/footwork.ts'
 import { highLine, sections } from '../../src/games/chopperValley/lineSurvey.ts'
 import { spanView } from '../../src/games/chopperValley/view.ts'
-import { hoverLever } from '../../src/games/chopperValley/flight.ts'
-import { jobSites, order } from '../../src/games/chopperValley/jobs.ts'
+import { hoverLever, neutral } from '../../src/games/chopperValley/flight.ts'
+import { jobSites, order, selectJob } from '../../src/games/chopperValley/jobs.ts'
 import { smokeSource, surveyAreas } from '../../src/games/chopperValley/fieldSurvey.ts'
 
 function shift(number, setup, changes = {}) {
@@ -1042,6 +1042,8 @@ for (const [date, name] of [[42, 'Jo'], [54, 'Val']]) {
 }
 
 async function watchNotes(page) {
+  // Three full WebGL resizes can take a while on a software renderer.
+  test.setTimeout(90_000)
   await page.addInitScript(() => {
     const draw = CanvasRenderingContext2D.prototype.fillText
     CanvasRenderingContext2D.prototype.fillText = function (...args) {
@@ -1098,10 +1100,10 @@ test('Sylvie takes a real print from the occupied side window and the pilot stay
   await page.screenshot({ path: info.outputPath('lounge.png') })
 })
 
-for (const [pass, seed] of [['channel', 3], ['crossing', 7], ['smoke', 7], ['smoke', 3]]) {
-  test('the free sight finds the ' + pass + ' with keyboard controls and no automatic sight credit · ' + seed, async ({ page }, info) => {
+for (const [pass, seed, drill] of [['smoke', 7, true], ['channel', 3], ['crossing', 7], ['smoke', 7], ['smoke', 3]]) {
+  test('the free sight finds the ' + pass + ' with keyboard controls and no automatic sight credit · ' + seed + (drill ? ' · Nate’s drill' : ''), async ({ page }, info) => {
     test.setTimeout(90_000)
-    const smoke = pass === 'smoke', date = smoke ? 54 : 49, index = smoke ? 0 : 1
+    const smoke = pass === 'smoke', date = drill ? 7 : smoke ? 54 : 49, index = smoke ? 0 : 1
     await page.setViewportSize(smoke ? { width: 800, height: 480 } : { width: 1080, height: 680 })
     const { hud, advance, read } = await load(page, overSight(date, pass, index, 0, { seed }))
     await page.keyboard.press('p')
@@ -1137,7 +1139,7 @@ for (const [pass, seed] of [['channel', 3], ['crossing', 7], ['smoke', 7], ['smo
       await page.keyboard.press('Space')
       await advance(140)
       await expect(hud).toHaveAttribute('data-lens', '')
-      await expect(hud).toHaveAttribute('data-pad', 'Fire lookout')
+      await expect(hud).toHaveAttribute('data-pad', drill ? 'Town green' : 'Fire lookout')
       return
     }
     await aim(pierX < x ? 'ArrowLeft' : 'ArrowRight', pierX - x)
@@ -1271,4 +1273,94 @@ test('the first flight teaches collective and tilt while the cruise view stays s
   await page.keyboard.up('ArrowDown')
   expect(await angle()).toBeCloseTo(14, 0)
   await page.screenshot({ path: info.outputPath('braking.png') })
+})
+
+test('a workshop order can be cancelled, paid for and kept through the next morning', async ({ page }, info) => {
+  await page.setViewportSize({ width: 900, height: 560 })
+  const { advance, button, read } = await load(page, shift(57, f => {
+    f.day.morning.balance = 600000
+    evening(f)
+  }, { owned: 55, owing: 0 }))
+  await page.keyboard.press('e')
+  await advance(120)
+  const scarf = button(/Sky blue scarf/)
+  const initial = await page.locator('.summer-cash').textContent()
+  await scarf.click()
+  await expect(scarf).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.summer-cash')).not.toHaveText(initial)
+  await page.screenshot({ path: info.outputPath('workshop.png') })
+  await scarf.click()
+  await expect(page.locator('.summer-cash')).toHaveText(initial)
+  await button(/Lake green helicopter tail/).click()
+  await button('Sleep until morning').click()
+  await advance(3500)
+  expect((await read()).morning.season.extras).toEqual({ tail: true })
+})
+
+test('the SUV speedometer and wayfinder grow together on larger screens', async ({ page }, info) => {
+  // Three full WebGL resizes can take a while on a software renderer.
+  test.setTimeout(90_000)
+  await page.addInitScript(() => {
+    const draw = CanvasRenderingContext2D.prototype.fillText
+    window.labels = {}
+    CanvasRenderingContext2D.prototype.fillText = function (text, x, y, ...rest) {
+      if (this.canvas.dataset?.day) {
+        const transform = this.getTransform()
+        const p = transform.transformPoint({ x, y })
+        const pixel = this.canvas.width / innerWidth
+        window.labels[text] = { x: p.x / pixel, y: p.y / pixel, scale: Math.hypot(transform.a, transform.b) / pixel }
+      }
+      return draw.call(this, text, x, y, ...rest)
+    }
+  })
+  const { advance } = await load(page, shift(2, f => {
+    checkBoard(f.day, f.time)
+    selectJob(f, 0)
+    const { x, y, z } = f.truck
+    Object.assign(f.truck, { ready: true, blend: 1, c: -1, s: 0, speed: 7, pace: 7, lead: 7 })
+    Object.assign(f.pilot, { mode: 'driving', x, y, z, focus: 1, yaw: Math.PI })
+    f.rooms.resume(f, 0)
+  }))
+  await page.keyboard.down('ArrowUp')
+  for (const [width, height, scale] of [[800, 500, 1], [1920, 1080, 1.2], [2560, 1440, 1.6]]) {
+    await page.setViewportSize({ width, height })
+    await page.evaluate(() => { window.labels = {} })
+    await advance(180)
+    await page.screenshot({ path: info.outputPath('driving-' + width + '.png') })
+    const labels = await page.evaluate(() => window.labels)
+    const wayfinder = Object.keys(labels).find(label => /\d+ m$/.test(label))
+    expect(wayfinder, JSON.stringify(labels)).toBeTruthy()
+    for (const reading of [labels.mph, labels[wayfinder]]) {
+      expect(reading.scale).toBeCloseTo(scale, 2)
+      expect(reading.x).toBeGreaterThan(20)
+      expect(reading.x).toBeLessThan(width - 20)
+      expect(reading.y).toBeGreaterThan(10)
+      expect(reading.y).toBeLessThan(height - 10)
+    }
+  }
+})
+
+test('Z calls Pepper from the bank to a swimming pilot', async ({ page }, info) => {
+  const data = shift(10, (f, session) => {
+    Object.assign(f.pilot, { x: 5, y: -7.5, z: 0, yaw: -Math.PI / 2 })
+    stand(f.pilot)
+    f.rooms.resume(f, 0)
+    Object.assign(f.pepper, { x: 5, y: -6.2, z: 0, awake: true, nap: 0 })
+    for (let i = 0; i < 300; i++)
+      session.tick({ ...neutral(), walk: { x: 0, y: i < 236 ? -1 : 0 } }, 0)
+    expect(f.pilot.travel.mode).toBe('swim')
+    expect(f.pepper.lost).toBe(true)
+  })
+  const { advance, read } = await load(page, data)
+  const tip = page.locator('.chopper-valley-tip')
+  await expect(tip).toContainText('Call Pepper')
+  await page.keyboard.press('z')
+  await advance(4200)
+  await expect(tip.filter({ hasText: 'Call Pepper' })).toBeHidden()
+  await page.screenshot({ path: info.outputPath('swimming.png') })
+  await page.keyboard.press('p')
+  await advance(120)
+  const { pepper, pilot } = (await read()).state
+  expect(pepper.paddle).toBeGreaterThan(.9)
+  expect(Math.hypot(pepper.x - pilot.x, pepper.y - pilot.y)).toBeLessThan(1.6)
 })

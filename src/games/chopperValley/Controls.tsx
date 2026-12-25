@@ -63,10 +63,10 @@ export function Controls({
         rows.push(
           ['Rear door', 'X', action],
           ['Lift or set down patient', 'G', 'RT / R2'],
-          ['Call Pepper out', 'Z', 'D-pad ←'],
+          ['Call Pepper / let her out', 'Z', 'D-pad ←'],
           ['Pet Pepper or play fetch', 'X', action],
         )
-        tip = 'Call Pepper beside a front door. Pick up the ball outside your cabin. Hold to wind up and release to throw.'
+        tip = 'Whistle from land or water. Call Pepper out beside a front door. Pick up the ball outside your cabin. Hold to wind up and release to throw.'
       } else tip = 'Hold jump for more height. Run and jump at a low obstacle to vault it.'
       if (!training) rows.push(
         ['Use mill controls', 'E', action],

@@ -105,6 +105,8 @@ export function fleetModels(MeshType: new () => Mesh) {
       place,
     }
   })
+  const pickup = { ...expedition(MeshType), ...pickupCab(MeshType, true) }
+  let twoTone: typeof pickup | undefined
   let service: (ReturnType<typeof fitDoors> & ReturnType<typeof pickupCab> & { gear: ReturnType<typeof runningGear> }) | undefined
   // A valley with no scheduled road traffic should pay nothing for
   // clipping a coach or a lorry into doors, windows and moving gear.
@@ -122,7 +124,8 @@ export function fleetModels(MeshType: new () => Mesh) {
       }
       return service
     },
-    pickup: { ...expedition(MeshType), ...pickupCab(MeshType, true) },
+    pickup,
+    get twoTone() { return twoTone ??= { ...pickup, ...expedition(MeshType, 0x224958) } },
     parked,
     cows: cattleModels(MeshType),
     get bus() { return traffic.bus ??= road(9, 0xe59a22) },
@@ -248,7 +251,7 @@ export function movement(m: LiveMesh, f: Flight, v: View, models: ReturnType<typ
   if (inFrame(v, d.x, d.y, d.z, 6)) {
     m.truckStart = m.length
     let shell = m.length
-    const truck = models.pickup
+    const truck = f.day?.morning.season?.extras?.roof ? models.twoTone : models.pickup
     const user = cabVisit(f)
     m.transform = roadFrame(d).place
     m.pixelsPerMetre = density * localScale(v, d.x, d.y, d.z)

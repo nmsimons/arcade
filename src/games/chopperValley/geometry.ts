@@ -801,9 +801,10 @@ export function landingPad(m: Mesh, { x, y, z, surface, corners }: Site) {
 
 const cream = 0xfff0c9,
   black = 0x293239
-export function fuselage(ship = utilityShip) {
+export function fuselage(ship = utilityShip, tailPaint = ship.paint) {
   if (!ship.rearSeats) return finch(Mesh)
-  const { paint: orange, tail } = ship
+  const { tail } = ship
+  const orange = ship.paint
   const m = new Mesh()
   m.material = 5
   const sections = [
@@ -820,12 +821,12 @@ export function fuselage(ship = utilityShip) {
   }
   for (let i = 0; i < sections.length - 1; i++)
     for (let j = 0; j < 12; j++) {
-      const paint = i < 2 ? (j === 0 || j === 5 ? cream : orange) : j >= 1 && j <= 4 ? orange : cream
+      const paint = i < 2 ? (j === 0 || j === 5 ? cream : tailPaint) : j >= 1 && j <= 4 ? tailPaint : cream
       m.quad(boomSection(i, j), boomSection(i + 1, j), boomSection(i + 1, j + 1), boomSection(i, j + 1), paint)
     }
   // Close the aft end of the boom between the two swept fins.
   for (let j = 2; j < 12; j++)
-    for (const k of [0, j, j - 1]) m.vertex(boomSection(0, k), orange)
+    for (const k of [0, j, j - 1]) m.vertex(boomSection(0, k), tailPaint)
   // Taper the fins toward their tips. The cream band wraps around
   // both bevelled edges and shares its seams with the orange panels.
   panels(
@@ -836,7 +837,7 @@ export function fuselage(ship = utilityShip) {
       [-6.758, -6.245, 0.084, 1.83, 0.031],
       [-6.79, -6.34, 0.08, 2.09, 0.03],
     ],
-    [orange, cream, orange],
+    [tailPaint, cream, tailPaint],
   )
   panels(
     m,
@@ -844,9 +845,9 @@ export function fuselage(ship = utilityShip) {
       [-6.69, -6.4, 0.065, -0.31, 0.025],
       [-6.58, -6.06, 0.095, 0.5, 0.035],
     ],
-    [orange],
+    [tailPaint],
   )
-  stabiliser(m, orange)
+  stabiliser(m, tailPaint)
   for (const [a, b, r] of utilitySkids) m.tube(a, b, r, black)
   for (const s of [-1, 1]) turbine(m, s)
   // A rolled cowling narrows around the transmission and the air intake.
@@ -931,8 +932,11 @@ function rotorBlade(blur: number) {
 const bladeFrames: ReturnType<typeof rotorBlade>[] = []
 let cabin: ReturnType<typeof fuselage> | undefined
 let schoolCabin: typeof cabin
+let lakeCabin: typeof cabin
 export function airframe(f: Flight) {
-  return !f.aircraft.rearSeats ? (schoolCabin ??= fuselage(trainer)) : (cabin ??= fuselage())
+  if (!f.aircraft.rearSeats) return schoolCabin ??= fuselage(trainer)
+  if (f.day?.morning.season?.extras?.tail) return lakeCabin ??= fuselage(utilityShip, 0x187984)
+  return cabin ??= fuselage()
 }
 // Crew and vehicle models both depend on Mesh. Bake the fleet once at
 // scene construction, after all model modules have finished loading.

@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { afterWork, afterMeeting, restoreMemories } from '../src/games/chopperValley/story/runtime.ts'
+import { sentiment, upset } from '../src/games/chopperValley/sentiment.ts'
 import { workingSession, saveKey } from '../src/games/chopperValley/autosave.ts'
 import { startDay, stepDay, firstMorning, atDesk } from '../src/games/chopperValley/workingDay.ts'
 import { story } from '../src/games/chopperValley/story/book.ts'
@@ -69,7 +71,7 @@ test('the person being addressed looks up, pauses their errand and resumes it on
   f.time = 3
   const kit = visit(f, 'kit'),
     bo = resident(f, 'bo')
-  assert.equal(neighbour(f, kit), kit.profile.name + ' · ' + kit.profile.job)
+  assert.equal(neighbour(f, kit), kit.profile.name + ' · ' + kit.trip.action)
   const initial = kit.trip.wait,
     other = bo.trip.wait
   for (let i = 0; i < 60; i++) tick(f)
@@ -199,4 +201,19 @@ test('greetings, actual deliveries and repeat visits never award the fare twice'
   tick(f, use)
   assert.ok(f.conversation.repeated)
   assert.equal(f.day.earnings, jobs.relay.fare)
+})
+
+test('visitors warm up after two distinct days together, with injuries and upset taking priority', () => {
+  const f = startDay(), profile = people.find(person => person.visitor)
+  const person = { profile }, id = profile.id
+  f.memories = afterMeeting(afterWork(undefined, 1, id, 'outing'), 1, id)
+  assert.equal(f.memories[id].days, 1)
+  f.day.morning.number = 2
+  f.memories = restoreMemories(afterMeeting(f.memories, 2, id))
+  assert.equal(sentiment(f, person), 'awkward')
+  f.day.morning.number = 3
+  assert.equal(sentiment(f, person), 'happy')
+  upset(f, id)
+  assert.equal(sentiment(f, person), 'grumpy')
+  assert.equal(sentiment(f, { profile, injury: true }), 'anxious')
 })

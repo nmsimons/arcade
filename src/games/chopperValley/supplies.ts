@@ -169,14 +169,18 @@ export function startTransfer(f: Flight, action: Action, facing = f.pilot.yaw) {
       s = Math.sin(f.yaw)
     side = (y - f.y) * c - (x - f.x) * s > 0 ? 1 : -1
     if (atStep(f, side) || f.riders.some(r => !r.truck && (r.slide || (r.side === side && r.mode !== 'riding')))) return false
-    x = f.x - .38 * c - side * 1.72 * s
-    y = f.y - .38 * s + side * 1.72 * c
+    x = f.x + cargoMark * c - side * 1.72 * s
+    y = f.y + cargoMark * s + side * 1.72 * c
     yaw = f.yaw - (side * Math.PI) / 2
   }
   if (footing(f, x, y, p.z) === undefined) return false
   bag.transfer = { action, x, y, yaw, side, elapsed: 0, time: 0 }
   return true
 }
+
+// Lean in through the middle of the open slider, a shoulder's width aft
+// of the door post. The case goes in here, then forward along the deck.
+export const cargoMark = -.76
 
 export const stowedAt = 1.086
 export const liftedAt = 0.5

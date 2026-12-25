@@ -99,6 +99,9 @@ type Transfer = NonNullable<Flight['kit']['transfer']>
 // The centre passage between the front seats stays clear of all six
 // boots on the rear bench, even with the wide relay case aboard.
 const cabinX = .035
+// The case is wider than the gap between the bench and the door post.
+// It comes in high over the bench, a little forward of the pilot.
+const doorwayX = -.7
 
 const onWayIn = (t: Transfer) => t.action === 'load' || t.action === 'pack' || t.action === 'pick'
 const motionTime = (t: Transfer) => (onWayIn(t) ? t.time : transferDuration(t) - t.time)
@@ -132,16 +135,20 @@ function stow(
   // Tuck the kit under one arm until the other hand has cleared the opening.
   const tuck = r(0, 0.285) * (1 - r(0.488, 0.758))
   const lift = r(0.436, 0.733)
-  const travel = r(gate ? 0.674 : 0.49, stowedAt)
-  const reach = r(gate ? 0.718 : 0.52, 1.036) * (1 - r(1.078, gate ? 1.433 : 1.46))
-  const down = r(0.967, 1.087)
+  const travel = gate ? r(0.674, stowedAt) : r(0.47, 0.85)
+  // Carry the case past the edge of the rear bench, set it down, then
+  // push it with the near hand between the front seats. It never meets
+  // the door post or the seat back.
+  const forward = gate ? 0 : r(0.8, stowedAt)
+  const reach = r(gate ? 0.718 : 0.46, gate ? 1.036 : 0.87) * (1 - r(1.078, gate ? 1.433 : 1.46))
+  const down = gate ? r(0.967, 1.087) : r(0.87, 0.98)
   const near = gate ? 0.298 : 0.36
   const advance = mix(0.405, near, tuck) - (gate ? 0.116 : 0) * lift * (1 - r(0.69, 0.911))
   const across = -(gate ? 0.075 : 0.082) * side * tuck
-  // Follow the opening around the front corner of the seat back.
-  const offset = gate ? 0 : 0.102 * side * r(0.505, 0.745) * (1 - r(0.93, 1.093))
-  const x = mix(p.x + c * advance - s * across, target.x, travel) - s * offset
-  const y = mix(p.y + s * advance + c * across, target.y, travel) + c * offset
+  const nose = (doorwayX - cabinX) * (1 - forward)
+  const sill = gate ? target : { x: target.x + nose * Math.cos(f.yaw), y: target.y + nose * Math.sin(f.yaw) }
+  const x = mix(p.x + c * advance - s * across, sill.x, travel)
+  const y = mix(p.y + s * advance + c * across, sill.y, travel)
   const z = mix(
     mix(heldZ - (gate ? 0.166 : 0.046) * tuck, target.z + (gate ? 0.129 : 0.199), lift),
     target.z,
@@ -159,17 +166,18 @@ function stow(
   const withdraw = r(stowedAt, gate ? 1.384 : 1.478)
   const grip = 1 - r(gate ? 1.32 : 1.477, gate ? 1.584 : 1.823)
   const latch = gate ? cargoOpening(f) : sliderOpen(f.kit)
-  pose.duck += low * 0.42 + brace * (gate ? 0.278 : 0.245) + reach * (gate ? 0.883 : 1.651)
+  pose.duck += low * 0.42 + brace * (gate ? 0.278 : 0.245) + reach * (gate ? 0.883 : 1.85)
   pose.hipX =
     0.267 * low +
     brace * (gate ? 0.06 : 0.041) +
-    reach * (gate ? 0.187 : 0.696) -
+    reach * (gate ? 0.187 : 0.62) -
     tuck * (gate ? 0.152 : 0.119) -
     (gate ? 0.087 : 0) * lift * (1 - r(0.68, 0.899))
   pose.elbowDown = 0.485 * (1 - r(0.39, 0.639)) + 0.463 * last
   pose.elbowDown += (gate ? -0.94 : 1.132) * r(0.501, 0.936) * (1 - r(1.358, 1.595))
   pose.look = (pose.look ?? 0) - 0.114 * brace
   pose.glance = (pose.glance ?? 0) + puller * brace * 0.292
+  const free = gate ? 0 : r(0.88, 0.98)
   const boot = pose.foot!
   if (gate) {
     pose.hips = (pose.gait?.height ?? 0.97) + 0.067 * reach - 0.34 * low
@@ -185,14 +193,14 @@ function stow(
     pose.hips =
       (pose.gait?.height ?? 0.971) -
       0.294 * low +
-      (0.356 + f.z - p.z) * trailing -
+      (0.44 + f.z - p.z) * trailing -
       0.082 * Math.sin(Math.PI * step)
     pose.foot = (d) => {
       const a = boot(d)
       const plant = d !== side ? trailing : step
       return {
         x: mix(a.x, d === side ? 0.467 : 0.509, plant),
-        y: mix(a.y, (d === side ? 0.159 : 0.116) * d, plant),
+        y: mix(a.y, (d === side ? 0.08 : 0.116) * d, plant),
         clearance: mix(a.clearance, 0.462 + f.z - p.z, plant) + 0.267 * Math.sin(plant * Math.PI),
         pitch: mix(a.pitch, 0.018, plant),
         yaw: mix(Math.atan2(Math.sin(a.yaw), Math.cos(a.yaw)), d * (d === side ? 0.76 : 0.452), plant),
@@ -200,8 +208,11 @@ function stow(
         camber: (a.camber ?? 0) * (1 - plant),
       }
     }
+    // Turn the near shoulder into the cabin to finish the push, and
+    // unwind before that hand moves to the latch.
+    pose.twist = (pose.twist ?? 0) + side * free * (1 - r(stowedAt, 1.4))
     pose.kneeOut = 1.59 * step
-    pose.shift = (pose.shift ?? pose.gait?.shift ?? 0) + side * 0.286 * trailing
+    pose.shift = (pose.shift ?? pose.gait?.shift ?? 0) + side * (0.286 * trailing + .015 * free * (1 - r(stowedAt, 1.3)))
     pose.roll = -0.147 * side * trailing
   }
   pose.gripWeight = (d) =>
@@ -215,7 +226,13 @@ function stow(
       // closes the slider from its leading edge, thumb the other way.
       return gate ? latchGrip(f, latch, amount) : handleGrip(side, p.yaw - f.yaw, 0, amount, d === side)
     }
-    return { axis: [1, 0, 0], amount: (1 - withdraw) * (d === puller ? 1 - ease(2 * brace) : 1) }
+    return { axis: [1, 0, 0], amount: (1 - withdraw) * (d === side ? 1 - free : 1) * (d === puller ? 1 - ease(2 * brace) : 1) }
+  }
+  // Points on the airframe: along the cabin, out from its centre, up.
+  const onCraft = (u: number, v: number, h: number): Point => {
+    const a = f.x + u * Math.cos(f.yaw) - v * Math.sin(f.yaw) - p.x
+    const b = f.y + u * Math.sin(f.yaw) + v * Math.cos(f.yaw) - p.y
+    return [a * c + b * s, b * c - a * s, h + f.z - p.z]
   }
   pose.hand = (d): Point => {
     const dx = x - p.x,
@@ -223,10 +240,16 @@ function stow(
     // Match the height of the two end grips as the kit rolls onto a banked bed.
     const tilt = gate ? 0.245 * f.truck.grade * travel * d : 0
     const end: Point = [
-      dx * c + dy * s - (gate ? 0.052 : 0.081) * reach,
+      dx * c + dy * s - ((gate ? 0.052 : 0.081) + 0.028 * free) * reach,
       dy * c - dx * s + (gate ? 0.269 : 0.278) * d,
       z - p.z + 0.2 + tilt,
     ]
+    // The forward hand cannot follow the case past the post. Lean on
+    // the deck with it instead.
+    if (free && d === side) {
+      const deck = onCraft(-0.5, side * 0.42, 1.0)
+      for (let i = 0; i < 3; i++) end[i] = mix(end[i], deck[i], free)
+    }
     if (d !== puller || (time < 1 && !brace))
       return [
         mix(end[0], 0.304, withdraw),
@@ -238,11 +261,11 @@ function stow(
       handle = cargoGrip(f, latch, 1)
     } else {
       const back = slideTravel(latch)
-      handle = [
-        0.573 - slideOffset(latch, time < 1 ? 0.127 : 0.065) - 0.187 * r(1.412, 1.621),
-        side * (time < 1 ? 0.485 - back : Math.min(0.088, 0.742 - back)),
-        1.212 + f.z - p.z,
-      ]
+      handle = onCraft(
+        time < 1 ? -0.465 - back : Math.min(-0.72, -0.208 - back),
+        side * (1.147 + slideOffset(latch, time < 1 ? 0.127 : 0.065) + 0.187 * r(1.412, 1.621)),
+        1.212,
+      )
     }
     const press = time < 1 ? first : r(1.084, 1.349)
     return [

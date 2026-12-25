@@ -5,6 +5,7 @@ import { bagAction, payload, sliderOpen } from '../src/games/chopperValley/suppl
 import { bagPose } from '../src/games/chopperValley/medicalBag.ts'
 import { pads } from '../src/games/chopperValley/valley.ts'
 import { footCamera, orbitPilot } from '../src/games/chopperValley/view.ts'
+import { helicopter, LiveMesh } from '../src/games/chopperValley/geometry.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { footing } from '../src/games/chopperValley/traversal.ts'
 
@@ -70,6 +71,44 @@ test('the rear door follows the pilot on either side and the bag clears its sill
       assert.equal(f.kit.place, action === 'load' ? 'aboard' : 'hands')
       assert.equal(f.pilot.mode, 'walking')
     }
+  }
+})
+
+// The door post and the front seat back stand just ahead of the opening.
+// Measure the drawn pilot, since a clear glove path can still put a
+// shoulder or a hip through the frame.
+test('the pilot leans through the open slider without passing through the door post or front seat', () => {
+  const mesh = new LiveMesh()
+  for (const action of ['load', 'unload']) for (const side of [-1, 1]) {
+    const f = initialFlight(undefined, 0, true)
+    f.kit.freight = 'relay'
+    f.kit.place = action === 'load' ? 'hands' : 'aboard'
+    standAt(f, f.x + 1.72 * side, f.y + 0.5, side > 0 ? Math.PI : 0)
+    step(f, { ...rest, action: true })
+    assert.equal(f.kit.transfer?.action, action)
+    const c = Math.cos(f.yaw), s = Math.sin(f.yaw)
+    let past = -Infinity, seat = 0, frames = 0
+    for (let i = 0; i < 210 && f.kit.transfer; i++) {
+      step(f, rest)
+      if (i % 4) continue
+      const drawn = helicopter(f, 0, undefined, mesh)
+      frames++
+      for (let j = mesh.bodyStart; j + 14 < mesh.pilotEnd; j += 15) {
+        const corners = [0, 5, 10].map(k => {
+          const x = drawn[j + k] - f.x, y = drawn[j + k + 1] - f.y
+          return [x * c + y * s, Math.abs(y * c - x * s), drawn[j + k + 2] - f.z]
+        })
+        for (let k = 0; k < 3; k++) for (const t of [0, 0.25, 0.5, 0.75]) {
+          const [along, across, up] = corners[k].map((v, n) => v + (corners[(k + 1) % 3][n] - v) * t)
+          if (up < 0.9 || up > 2.4) continue
+          if (across > 0.96 && across < 1.04) past = Math.max(past, along)
+          if (along > 0.15 && along < 0.25 && across > 0.42 && across < 0.78 && up < 1.7) seat++
+        }
+      }
+    }
+    assert.ok(frames > 20)
+    assert.ok(past < -0.24, `${action} ${side}: body reaches ${past.toFixed(3)} at the skin`)
+    assert.equal(seat, 0, `${action} ${side}: body inside the seat back`)
   }
 })
 

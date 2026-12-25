@@ -31,11 +31,12 @@ Run from the Arcade checkout. Use a fresh output directory for each comparison.
 node --test tests/chopperValley*.test.mjs
 node scripts/benchmark-chopper-valley.mjs
 node scripts/benchmark-chopper-valley.mjs --1080p
+node scripts/chopper-valley-budget.mjs
 node scripts/review-chopper-valley.mjs
 CHOPPER_VALLEY_REVIEW=1 npx playwright test chopperValley --workers=1 --output="$(mktemp -d)"
 ```
 
-The [trip checks](../tests/browser/chopperValleySupplies.spec.mjs) use the app with keyboard and simulated gamepad inputs and save frames when CHOPPER_VALLEY_REVIEW is set. The [visibility check](../tests/browser/chopperValleyVisibility.dev.spec.mjs) uses placed viewpoints and rendered pixels. The benchmark measures warm WebGL batches including readback. Its default viewport is 1140 × 680. Use `--1080p` to repeat it at 1920 × 1080.
+The [trip checks](../tests/browser/chopperValleySupplies.spec.mjs) use the app with keyboard and simulated gamepad inputs and save frames when CHOPPER_VALLEY_REVIEW is set. The [visibility check](../tests/browser/chopperValleyVisibility.dev.spec.mjs) uses placed viewpoints and rendered pixels. The benchmark measures warm WebGL batches including readback. Its default viewport is 1140 × 680. Use `--1080p` to repeat it at 1920 × 1080, `--pace` to record frame intervals and `--root` to measure another checkout. The [budget check](chopper-valley-performance.md#geometry-budgets) counts triangles and draws without a GPU and also runs in the unit tests.
 
 The real-time script counts browser frames that draw the world and reports the 99th percentile gap between them. It lists colour passes separately because the street and room can both appear in a single frame at the doorway. Missed intervals are an estimate at 60 Hz. Screen presentation and input latency need separate checks. Keep display density, pixel size, viewport and machine fixed. Check Blackwood and Kestrel Field, low and high flight, standard and Retina displays. Always leave subjective controller feel open until someone plays it.
 

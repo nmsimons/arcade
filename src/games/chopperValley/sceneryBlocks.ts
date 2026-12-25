@@ -2,12 +2,14 @@ import { staticParts, type StaticPart } from './foreground.ts'
 import type { landscape } from './geometry.ts'
 import { dam } from './lake.ts'
 import { springLevel } from './lostTimber.ts'
+import { detailLists, type DetailLists } from './simplify.ts'
+import { meshRuns, type Runs } from './runs.ts'
 import type { View } from './view.ts'
 import { inverseFocal, panMargin } from './visibility.ts'
 
 export type WetCell = { left: number; right: number; top: number; bottom: number; z: number }
 type Box = { x: number; y: number; z: number; dx: number; dy: number; dz: number }
-type Range = Box & { start: number; end: number }
+type Range = Box & { start: number; end: number; runs: Runs; lists: DetailLists }
 type Block = Box & { detail: number; cells: Range[] }
 type Light = { x: number; y: number; radius: number; sunX: number; sunY: number }
 
@@ -69,7 +71,7 @@ export function sceneryBlocks(cells: ReturnType<typeof landscape>) {
       ranges.push({
         x: (left + right) / 2, y: (top + bottom) / 2, z: (lo + hi) / 2,
         dx: (right - left) / 2, dy: (bottom - top) / 2, dz: (hi - lo) / 2,
-        start, end: offset / 5,
+        start, end: offset / 5, runs: meshRuns(data, start, offset / 5), lists: [],
       })
     }
     // Round outward at shared frustum edges. Only individual cells decide
@@ -80,7 +82,15 @@ export function sceneryBlocks(cells: ReturnType<typeof landscape>) {
       detail, cells: ranges,
     })
   }
-  return { data, blocks, parts, water }
+  // The small marks already fade out by band. Only the solid scenery needs
+  // simpler lists for the distance.
+  const cellsInOrder = blocks.flatMap(b => b.detail ? [] : b.cells)
+  const { vertices, lists } = detailLists(data, cellsInOrder)
+  cellsInOrder.forEach((cell, i) => { cell.lists = lists[i] })
+  const all = new Float32Array(data.length + vertices.length)
+  all.set(data)
+  all.set(vertices, data.length)
+  return { data: all, blocks, parts, water }
 }
 
 // The smallest marks take longer to resolve. Use the local projected

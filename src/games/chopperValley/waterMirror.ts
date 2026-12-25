@@ -2,10 +2,13 @@ import { ease } from './gait.ts'
 import { springLevel } from './lostTimber.ts'
 import { dam, poolEdge } from './lake.ts'
 import { inFrame, inverseFocal } from './visibility.ts'
+import { frameTest, visitCell, type rangeList, type LevelOf, type Window } from './runs.ts'
 import { visitScenery, type sceneryBlocks, type WetCell } from './sceneryBlocks.ts'
 import type { View } from './view.ts'
 
 const reach = 72
+// A third of the resolution is enough for ripples.
+export const mirrorScale = .375
 
 // The river, lake and springs have different levels. Only the one beneath
 // the camera can reflect. Cull against the actual wet cells, including
@@ -19,6 +22,7 @@ export function waterPlane(cells: WetCell[], v: View, x: number, y: number, z: n
     ease((v.zoom - 9) / 14) * ease((13 - Math.abs(z - height)) / 8) * ease(Math.abs(x - poolEdge) / 9)
   if (strength <= 0) return
   const eye = 1 / inverseFocal(v)
+  const window: Window = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity }
   for (const b of cells) {
     if (b.z !== height || x < b.left - reach || x > b.right + reach ||
         y < b.top - reach || y > b.bottom + reach) continue
@@ -27,10 +31,58 @@ export function waterPlane(cells: WetCell[], v: View, x: number, y: number, z: n
     const front = (u - v.centerX) * v.s + (w - v.centerY) * v.c
     if ((front - Math.abs(v.s) * dx - Math.abs(v.c) * dy) * v.cos + (height - v.centerZ) * v.sin >= eye) continue
     if (inFrame(v, u, w, height, Math.hypot(dx, dy), .02)) {
-      const reflected = { ...v, centerZ: height * 2 - v.centerZ, sin: -v.sin }
-      return { height, strength, reflected }
+      include(window, v, {
+        left: Math.max(b.left, x - reach), right: Math.min(b.right, x + reach),
+        top: Math.max(b.top, y - reach), bottom: Math.min(b.bottom, y + reach), z: height,
+      })
     }
   }
+  if (window.left >= window.right || window.top >= window.bottom) return
+  // The mirrored camera sees the surface upside down about the optical centre.
+  // Allow for the furthest a ripple can shift a sample, and for the filter.
+  const area: Window = {
+    left: window.left - .018, right: window.right + .018,
+    top: .96 - window.bottom - .095, bottom: .96 - window.top + .095,
+  }
+  const reflected = { ...v, centerZ: height * 2 - v.centerZ, sin: -v.sin }
+  // Nothing below the surface or beside the water can show in it.
+  return { height, strength, reflected, test: frameTest(reflected, area, height) }
+}
+
+// Grow a window of the frame around the wet part of one cell. Cut the cell at
+// the eye first. A corner behind the lens would land on the wrong side.
+function include(window: Window, v: View, b: WetCell) {
+  const lens = inverseFocal(v), near = .02
+  const at = [[b.left, b.top], [b.right, b.top], [b.right, b.bottom], [b.left, b.bottom]].map(([x, y]) => {
+    const dx = x - v.centerX, dy = y - v.centerY, dz = b.z - v.centerZ
+    const front = dx * v.s + dy * v.c
+    return [dx * v.c - dy * v.s, front * v.sin - dz * v.cos, 1 - lens * (front * v.cos + dz * v.sin)]
+  })
+  let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity
+  function corner([side, down, w]: number[]) {
+    const u = .5 + side / w * v.zoom / v.w, t = .48 + down / w * v.zoom / v.h
+    left = Math.min(left, u)
+    right = Math.max(right, u)
+    top = Math.min(top, t)
+    bottom = Math.max(bottom, t)
+  }
+  at.forEach((p, i) => {
+    const q = at[(i + 1) % 4]
+    if (p[2] >= near) corner(p)
+    if ((p[2] < near) !== (q[2] < near)) {
+      const t = (near - p[2]) / (q[2] - p[2])
+      corner(p.map((n, k) => n + (q[k] - n) * t))
+    }
+  })
+  left = Math.max(0, left)
+  right = Math.min(1, right)
+  top = Math.max(0, top)
+  bottom = Math.min(1, bottom)
+  if (left >= right || top >= bottom) return
+  window.left = Math.min(window.left, left)
+  window.right = Math.max(window.right, right)
+  window.top = Math.min(window.top, top)
+  window.bottom = Math.max(window.bottom, bottom)
 }
 
 type Plane = NonNullable<ReturnType<typeof waterPlane>>
@@ -39,6 +91,7 @@ type Plane = NonNullable<ReturnType<typeof waterPlane>>
 // resolution is enough for ripples, even when inspecting from the jetty.
 export function waterMirror(
   gl: WebGL2RenderingContext, program: WebGLProgram, main: WebGLProgram, blocks: ReturnType<typeof sceneryBlocks>['blocks'],
+  ranges: ReturnType<typeof rangeList>,
 ) {
   const terrain = blocks.filter(b => !b.detail)
   const surfaceZ = gl.getUniformLocation(program, 'surfaceZ')
@@ -50,8 +103,8 @@ export function waterMirror(
   gl.uniform1i(gl.getUniformLocation(main, 'waterMirror'), 11)
   return {
     begin() {
-      const w = Math.max(1, Math.round(gl.drawingBufferWidth * .375))
-      const h = Math.max(1, Math.round(gl.drawingBufferHeight * .375))
+      const w = Math.max(1, Math.round(gl.drawingBufferWidth * mirrorScale))
+      const h = Math.max(1, Math.round(gl.drawingBufferHeight * mirrorScale))
       gl.activeTexture(gl.TEXTURE11)
       gl.bindTexture(target, texture)
       if (w !== width || h !== height) {
@@ -67,17 +120,14 @@ export function waterMirror(
       gl.clear(gl.DEPTH_BUFFER_BIT)
       return { width, height }
     },
-    landscape(plane: Plane) {
+    landscape(plane: Plane, level: LevelOf) {
       gl.uniform1f(surfaceZ, plane.height)
-      let start = 0, end = 0
       visitScenery(terrain, plane.reflected, undefined, undefined, cell => {
-        if (cell.start !== end) {
-          if (end > start) gl.drawArrays(gl.TRIANGLES, start, end - start)
-          start = cell.start
-        }
-        end = cell.end
+        const list = cell.lists[level(cell)]
+        if (list) visitCell(list.runs, list.first, list.end, cell, plane.test, ranges.add)
+        else visitCell(cell.runs, cell.start, cell.end, cell, plane.test, ranges.add)
       })
-      if (end > start) gl.drawArrays(gl.TRIANGLES, start, end - start)
+      ranges.flush()
     },
     capture() {
       gl.copyTexSubImage2D(target, 0, 0, 0, 0, 0, width, height)

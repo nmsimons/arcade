@@ -1,6 +1,8 @@
 import { staticParts, type StaticPart } from './foreground.ts'
 import { inverseFocal } from './visibility.ts'
 import type { Region, Tile, Rooms } from './region.ts'
+import { detailLists, type DetailLists } from './simplify.ts'
+import { meshRuns, type Runs } from './runs.ts'
 import type { View } from './view.ts'
 
 // Retain an extra tile past the camera frustum. Keep all render passes
@@ -11,6 +13,8 @@ export function tileStream(gl: WebGL2RenderingContext, region: TileSource) {
     buffer: WebGLBuffer
     count: number
     parts: StaticPart[]
+    runs: Runs
+    lists?: DetailLists
     i: number
     j: number
     left: number
@@ -24,7 +28,7 @@ export function tileStream(gl: WebGL2RenderingContext, region: TileSource) {
     first?: number
     landing?: boolean
   }
-  type Model = { buffer: WebGLBuffer; first: number; count: number; parts: StaticPart[] }
+  type Model = { buffer: WebGLBuffer; first: number; count: number; parts: StaticPart[]; runs: Runs }
   const rooms = new Map<Tile, Model & { seen: number }>()
   let exterior: Model | undefined
   const cache = new Map<number, Batch>()
@@ -38,7 +42,7 @@ export function tileStream(gl: WebGL2RenderingContext, region: TileSource) {
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(mesh.data), gl.STATIC_DRAW)
       const count = mesh.data.length / 5
       const parts = facade ? staticParts(mesh) : []
-      batch = { buffer, first: 0, count, parts, seen: frame }
+      batch = { buffer, first: 0, count, parts, runs: meshRuns(mesh.data, 0, count), seen: frame }
       rooms.set(mesh, batch)
     }
     batch.seen = frame
@@ -86,7 +90,11 @@ export function tileStream(gl: WebGL2RenderingContext, region: TileSource) {
           const m = region.tile(a, b)
           const buffer = gl.createBuffer()
           gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
-          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(m.data), gl.STATIC_DRAW)
+          const count = m.data.length / 5
+          const { vertices, lists: [lists] } = detailLists(m.data, [{ start: 0, end: count }])
+          gl.bufferData(gl.ARRAY_BUFFER, (count * 5 + vertices.length) * 4, gl.STATIC_DRAW)
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, new Float32Array(m.data))
+          if (vertices.length) gl.bufferSubData(gl.ARRAY_BUFFER, count * 20, vertices)
           // Actual bounds include buildings and vehicles overhanging a tile.
           let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity
           let lo = Infinity,
@@ -101,7 +109,7 @@ export function tileStream(gl: WebGL2RenderingContext, region: TileSource) {
             hi = Math.max(hi, z)
           }
           t = { i: a, j: b, left, right, top, bottom, lo, hi, seen: -1, buffer, count: m.data.length / 5,
-            facades: m.facades, parts: staticParts(m) }
+            facades: m.facades, parts: staticParts(m), runs: meshRuns(m.data, 0, m.data.length / 5), lists }
           cache.set(k, t)
         }
         if (t.seen === frame) return
@@ -136,7 +144,7 @@ export function tileStream(gl: WebGL2RenderingContext, region: TileSource) {
             parts: t.parts.filter(p => p.first >= first && p.end <= start) })
           first = end
           const front = open ? model(open.entrance.mesh, true)
-            : { buffer: t.buffer, first: start, count: end - start,
+            : { buffer: t.buffer, first: start, count: end - start, runs: t.runs,
                 parts: t.parts.filter(p => p.first >= start && p.end <= end) }
           if (cut && lot === cut.lot) {
             exterior = front

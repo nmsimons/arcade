@@ -32,7 +32,11 @@ test('Blackwood skips whole blocks without losing or reordering cells in either 
     offset += m.data.length
     assert.equal(cell.end * 5, offset)
   }
-  assert.equal(offset, data.length)
+  // Simpler copies for a distance follow every original corner.
+  for (const { cells } of blocks) for (const cell of cells) for (const list of cell.lists) if (list) {
+    assert.ok(list.first * 5 >= offset && list.end * 5 <= data.length)
+    assert.ok(list.end - list.first < cell.end - cell.start)
+  }
   let tested = 0
   const counted = blocks.map(block => ({
     ...block,

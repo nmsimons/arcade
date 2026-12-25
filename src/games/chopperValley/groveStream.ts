@@ -5,6 +5,9 @@ import { inFrame, inverseFocal, panMargin } from './visibility.ts'
 // A stand can enter the image by its crown, or by the shadow cast
 // towards the camera. Keep the same guard in the coarse and fine tests.
 export const crownMargin = (height: number) => 3 + 1.04 * height
+// The tree alone, from its middle to the roots or the furthest bough, with
+// a metre for the wind and the downwash.
+export const treeReach = (height: number) => 1 + .64 * height
 
 // Blackwood has a complete tree survey. Group it once and enclose each
 // stand in a sphere, including the full height difference across a ridge.

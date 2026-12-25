@@ -45,7 +45,7 @@ export function trunk(f: Flight, dx: number, dy: number, reach: boolean): Ascent
       continue
     const top = tree.z + tree.h * 0.717 - 1.636
     if (top < tree.z + 0.43 || p.z > top + 0.1 || p.z < tree.z - 0.62) continue
-    // Match the instanced fork in bushTree, including its seeded yaw.
+    // Match the instanced fork in treeModels, including its seeded yaw.
     const seed = tree.x * 0.2163 + tree.y * 0.5791
     const rotation = tree.h === 8 ? 0 : (seed - Math.floor(seed)) * Math.PI * 2
     return {

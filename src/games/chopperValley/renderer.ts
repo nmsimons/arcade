@@ -1,13 +1,13 @@
 import { foreground, subject, type Part } from './foreground.ts'
 import { detailStart, sceneryBlocks, visitScenery } from './sceneryBlocks.ts'
 import { clearOverhangs } from './cliffRoutes.ts'
-import { clipsTerrain, fadeToward, flightNear, groundCover, inverseFocal, inFrame, objectFades, panMargin, ridgeSection, ridgeView, terrainFades } from './visibility.ts'
+import { clipsTerrain, fadeToward, flightNear, groundCover, inverseFocal, objectFades, panMargin, ridgeSection, ridgeView, terrainFades } from './visibility.ts'
 import { ease } from './gait.ts'
 import { meadow, meadowReach } from './meadow.ts'
 import { contactShade } from './contactShade.ts'
 import { alignShadows, atlasShader, canopyShade, radii } from './shadowAtlas.ts'
 import { shadowLimit, shadowMaps } from './shadowMaps'
-import { mirrorFragment, waterLight, waterMirror, waterPlane } from './waterMirror.ts'
+import { mirrorFragment, mirrorScale, waterLight, waterMirror, waterPlane } from './waterMirror.ts'
 import { waterShader } from './waterShader'
 import { dirtDetail, groundShader } from './groundShader'
 import { atmosphere, clouds, daylight, sunlight } from './daylight.ts'
@@ -15,7 +15,11 @@ import { finishes, paneGlass, surfaceTools, reflections } from './finishes.ts'
 import { groundPaint, paintSize } from './groundPaint'
 import { roadShader } from './roadShader'
 import { tileStream } from './tileStream'
-import { crownMargin, forestPatches, streamedPatches } from './groveStream'
+import { crownMargin, forestPatches, streamedPatches, treeReach } from './groveStream'
+import { cascadeJoints, cascadeLevel, castsInto, forestLists, packSpecies, reflectionLevel, reflectionScale, slideStep, treeSlider, treeStrideInstance as stride, type ForestPass } from './forest.ts'
+import { detailLevel, type DetailLists } from './simplify.ts'
+import { cascadeInner, frameTest, lightTest, liveRuns, nearestScale, rangeList, type LevelOf, visitCell, visitRuns, rockBank, shoreBank, stoneBank, type BoxTest, type Runs } from './runs.ts'
+import { treeEye, treeLevel, treeLevels, treeSize, treeStride, type TreeEye } from './treeModels.ts'
 import type { Region, Tree } from './region'
 import { bakeSurface, surfaceHeight, surfaceOrigin, surfaceWidth } from './surface'
 import { tunnel } from './blackwood'
@@ -178,7 +182,7 @@ layout(location=1) in float paint;
 layout(location=2) in float kind;
 layout(location=3) in vec4 instance;
 layout(location=4) in vec2 treeCover;
-
+${treeSlider}
 uniform vec4 roadEye;
 uniform vec3 viewer;
 uniform float shallow;
@@ -207,7 +211,10 @@ void main(){
   // A scale of one is a real eight-metre tree. Non-instanced draws use zero.
   bool tree=instance.w>0.;
   bool tuft=instance.w<0.;
-  vec3 local=(tree||tuft)?position*abs(instance.w):position;
+  // Slide a distant crown into its next, simpler shape.
+  float slide=tree?treeSlide(instance):0.;
+  vec3 shape=slide>0.?mix(position,nextShape.xyz,slide):position;
+  vec3 local=(tree||tuft)?shape*abs(instance.w):position;
   float variation=fract(dot(instance.xy,vec2(.2163,.5791)));
   if(tree||tuft){
     float angle=variation*6.283185;
@@ -241,18 +248,22 @@ void main(){
   #endif
   if(kind==40. || kind==41.)vapor.z=-1.;
   if(material==8 || material==4 || material==6)vapor.x=floor(kind/64.);
-  if(tree)vapor.z=position.z;
+  if(tree)vapor.z=shape.z;
   // Bend only the flexible part of foliage. All passes share the
   // displacement so nearby crowns keep their shadows in the downwash.
   if(material==10 || (material==4 && tree)){
     vec2 offset=world.xy-craft.xy;
-    float h=material==10?4.*fract(kind):max(0.,position.z-2.)*.13;
+    float h=material==10?4.*fract(kind):max(0.,shape.z-2.)*.13;
     float gust=sin(clock*1.6+world.x*.39+world.y*.28);
     float wash=downwash*(1.-smoothstep(3.,12.,length(offset)))*(1.-smoothstep(4.,16.,abs(world.z-craft.z)));
     world.xy+=h*h*(vec2(.055+.038*wind,.045)*gust+wash*offset*.065);
   }
   int rgb=int(paint);
   color=vec3(rgb>>16,(rgb>>8)&255,rgb&255)/255.;
+  if(slide>0.){
+    int next=int(nextShape.w);
+    color=mix(color,vec3(next>>16,(next>>8)&255,next&255)/255.,slide);
+  }
   if(tuft){
     if(gl_VertexID>=18 && treeCover.y==0.){
       gl_Position=vec4(2.,2.,2.,1.);
@@ -269,7 +280,7 @@ void main(){
     float stand=.52*sin(dot(root,vec2(.039,.062)))+.48*sin(dot(root,vec2(-.071,.013)));
     float tint=smoothstep(-.83,.84,stand+(variation-.5)*.87);
     if(vapor.y>0.){
-      float crown=smoothstep(2.,8.,position.z);
+      float crown=smoothstep(2.,8.,shape.z);
       vec3 pine=mix(vec3(.641,.858,1.036),vec3(1.285,1.058,.796),tint);
       color*=pine*(.902+.167*crown)*(.931+.122*variation);
     }else{
@@ -762,6 +773,8 @@ export function createRenderer(gl: WebGL2RenderingContext, region?: Region, ligh
       downwash: u('downwash'),
       viewer: u('viewer'),
       depth: u('depth'),
+      treeEye: u('treeEye'),
+      treeSize: u('treeSize'),
       visibilityProbe: u('visibilityProbe'),
       pilotAxis: u('pilotAxis'),
       pilotRadius: u('pilotRadius'),
@@ -1018,7 +1031,8 @@ void main(){
   const terrain = gl.createBuffer(),
     actor = gl.createBuffer()
   const { data, blocks, water, parts: terrainParts } = sceneryBlocks(region ? [] : landscape(marks))
-  const reflection = waterMirror(gl, mirror.program, valley.program, blocks)
+  const ranges = rangeList(gl)
+  const reflection = waterMirror(gl, mirror.program, valley.program, blocks, ranges)
   const blockers = foreground()
   const fades = objectFades()
   const landscapeFade = terrainFades()
@@ -1028,106 +1042,69 @@ void main(){
   gl.bindBuffer(gl.ARRAY_BUFFER, terrain)
   gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW)
   const instances = gl.createBuffer()
-  // Reuse the shared corners of each bough instead of simplifying the
-  // crown in flight. Keep the full triangles for foreground ray tests.
+  // Keep the full triangles for foreground ray tests.
   const species = [0, 1, 2].map(kind => {
-    const tree = treeMesh(kind).data
-    const mesh = new Float32Array(tree)
-    const count = tree.length / 5
-    const packed = new Float32Array(tree.concat(treeMesh(kind, true).data))
-    const byVertex = new Map<string, number>()
-    const vertices: number[] = []
-    const indices = new Uint16Array(packed.length / 5)
-    for (let i = 0; i < packed.length; i += 5) {
-      const vertex = packed.subarray(i, i + 5)
-      const key = vertex.join(',')
-      let index = byVertex.get(key)
-      if (index === undefined) {
-        index = vertices.length / 5
-        vertices.push(...vertex)
-        byVertex.set(key, index)
-      }
-      indices[i / 5] = index
-    }
+    const { vertices, indices, levels } = packSpecies(kind)
     const buffer = gl.createBuffer(), elements = gl.createBuffer()
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.STATIC_DRAW)
+    gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW)
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, elements)
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW)
-    return { buffer, elements, mesh, count, mirrored: indices.length - count }
+    return { buffer, elements, levels, mesh: new Float32Array(treeMesh(kind).data) }
   })
   const groves = region ? streamedPatches(region.grove) : forestPatches(trees)
-  const stride = 6 // root xyz, scale, bank cover, foreground selection
   type FadedRange = { buffer: WebGLBuffer; first: number; count: number; opacity: number }
-  const deferred: (FadedRange & { tree?: Tree })[] = []
+  const deferred: (FadedRange & { tree?: Tree; level?: number })[] = []
   const overlays: (FadedRange & { weight: number })[] = []
   const candidates: Tree[] = []
   let behindRidge = false
-  const groups = species.map(() => ({
-    length: 0, end: 0, close: 0, shadows: new Int32Array(radii.length),
-    data: new Float32Array(256 * stride),
-  }))
-  function gather(v: View, x: number, y: number, closeX: number, closeY: number, ridge: number, dt: number, reflected?: View) {
+  const forest = forestLists()
+  function gather(v: View, eye: TreeEye, x: number, y: number, closeX: number, closeY: number, ridge: number, dt: number,
+    reflected?: View, mirrorEye?: TreeEye, inMirror?: BoxTest) {
     const lens = inverseFocal(v)
     candidates.length = 0
     behindRidge = false
     if (!ridge || !Number.isFinite(dt)) treeCover.clear()
-    for (const g of groups) {
-      g.length = g.close = 0
-      g.shadows.fill(0)
-    }
+    forest.clear()
     const slope = Math.max(Math.abs(sunX), Math.abs(sunY))
+    const halfWidth = v.w * (.5 + panMargin), halfHeight = v.h * (.52 + panMargin)
     const active = fades.active.size
     for (const grove of groves(v, reflected)) {
       for (const t of grove) {
         // A branch just beyond the frame can be across the lens by
         // the next sample. Start its fade before submitting the tree.
         const hit = blockers.tree(t, species[t.kind].mesh)
-        if (!inFrame(v, t.x, t.y, t.z + t.h * .5, crownMargin(t.h), panMargin) &&
-            (!reflected || !inFrame(reflected, t.x, t.y, t.z + t.h * .5, crownMargin(t.h), panMargin))) continue
-        const kind = t.kind
-        const g = groups[kind]
-        if (g.length === g.data.length) {
-          const data = new Float32Array(g.length * 2)
-          data.set(g.data)
-          g.data = data
+        const { kind } = t, middle = t.z + t.h * .5, scale = t.h / 8
+        const wide = treeReach(t.h)
+        if (inMirror && mirrorEye && inMirror(t.x, t.y, middle, wide, wide, wide)) {
+          const level = Math.max(reflectionLevel[kind], treeLevel(treeSize(mirrorEye, t.x, t.y, t.z, t.h), kind))
+          forest.push('reflection', kind, level, t.x, t.y, t.z, scale)
         }
-        // Each map draws a prefix of the same instance buffer. Move
-        // only the first member of each affected band to make a hole.
+        // The same test as inFrame, shared between the tree and its shadow.
+        const dx = t.x - v.centerX, dy = t.y - v.centerY, dz = middle - v.centerZ
+        const front = dx * v.s + dy * v.c, side = Math.abs(dx * v.c - dy * v.s)
+        const down = Math.abs(front * v.sin - dz * v.cos), near = 1 - lens * (front * v.cos + dz * v.sin)
+        const crown = crownMargin(t.h), far = (near + crown * lens) / v.zoom
+        if (side > halfWidth * far + crown || down > halfHeight * far + crown) continue
+        // Submit each caster only to the maps that can show its shadow.
         const u = t.x - sunX * t.z, b = t.y - sunY * t.z
         const margin = 1 + t.h * (.48 + slope)
-        const close = Math.abs(u - closeX) <= closeRadius + margin && Math.abs(b - closeY) <= closeRadius + margin
-        const distance = Math.max(Math.abs(u - x), Math.abs(b - y)) - margin
-        let at = g.length
-        for (let level = radii.length - 1; level >= 0; level--) {
-          if (!close && distance > radii[level]) break
-          const cut = g.shadows[level]
-          if (at !== cut) g.data.copyWithin(at, cut, cut + stride)
-          g.shadows[level] += stride
-          at = cut
-        }
-        if (close) {
-          if (at !== g.close) g.data.copyWithin(at, g.close, g.close + stride)
-          at = g.close
-          g.close += stride
-        }
-        g.data[at] = t.x
-        g.data[at + 1] = t.y
-        g.data[at + 2] = t.z
-        g.data[at + 3] = t.h / 8
+        if (Math.abs(u - closeX) <= closeRadius + margin && Math.abs(b - closeY) <= closeRadius + margin)
+          forest.push('close', kind, 0, t.x, t.y, t.z, scale)
+        const reach = Math.max(Math.abs(u - x), Math.abs(b - y))
+        if (reach - margin <= radii[3]) for (let i = 0; i < radii.length; i++)
+          if (castsInto(i, reach, margin)) forest.push(i, kind, cascadeLevel[i], t.x, t.y, t.z, scale)
         // The upper face of a steep bank can turn away from the eye even
         // beside the aircraft, outside the foreground cut. Probe the ray
         // from the root toward the eye. Fade only nearby trees on that
         // hidden face, keeping distant silhouettes and both shadow maps.
         let cover = 0
         if (ridge && t.z > 0) {
-          const front = lens * ((t.x - v.centerX) * v.s + (t.y - v.centerY) * v.c)
-          if (front > -0.5) {
-            const dx = (v.centerX - t.x) * lens + v.s * v.cos
-            const dy = (v.centerY - t.y) * lens + v.c * v.cos
-            const dz = (v.centerZ - t.z) * lens + v.sin
-            const rise = ridgeHeight(t.x + dx, t.y + dy) - t.z - dz
-            cover = ridge * ease(rise * 4) * ease(2 + 4 * front)
+          const ahead = lens * front
+          if (ahead > -0.5) {
+            const rise = ridgeHeight(t.x - dx * lens + v.s * v.cos, t.y - dy * lens + v.c * v.cos)
+              - t.z - (v.centerZ - t.z) * lens - v.sin
+            cover = ridge * ease(rise * 4) * ease(2 + 4 * ahead)
           }
           const prior = treeCover.get(t) ?? 0
           cover = fadeToward(prior, cover, dt)
@@ -1136,58 +1113,42 @@ void main(){
             if (cover < 1) behindRidge = true
           } else if (prior) treeCover.delete(t)
         }
-        g.data[at + 4] = cover
-        // Carry a one-based index through the shadow ordering above.
-        // Wait until the whole forest is tested before selecting trees.
-        g.data[at + 5] = hit || (active && fades.active.has(t)) ? candidates.push(t) : 0
-        g.length += stride
+        // Only its shadow reaches into the frame.
+        const span = (near + wide * lens) / v.zoom
+        if (side > halfWidth * span + wide || down > halfHeight * span + wide) continue
+        const level = treeLevel(treeSize(eye, t.x, t.y, t.z, t.h), kind)
+        // Carry a one-based index until the whole forest has been tested.
+        const selected = hit || (active && fades.active.has(t)) ? candidates.push(t) : 0
+        forest.push('color', kind, level, t.x, t.y, t.z, scale, cover, selected)
       }
     }
   }
   function uploadGroves(f: Flight, v: View, ridge: number) {
-    for (let i = 0; i < groups.length; i++) {
-      const g = groups[i]
-      g.end = g.length
-      if (!g.length) continue
-      if (candidates.length) {
-        const { buffer, count } = species[i]
-        for (let k = 5; k < g.length; k += stride) {
-          if (!g.data[k]) continue
-          const tree = candidates[g.data[k] - 1]
+    if (candidates.length || ridge) for (let kind = 0; kind < species.length; kind++) for (let level = 0; level < treeLevels; level++) {
+      const { data, length } = forest.list('color', kind, level)
+      for (let k = 0; k < length; k += stride) {
+        if (data[k + 5]) {
+          const tree = candidates[data[k + 5] - 1]
           const opacity = fades.opacity.get(tree)
           // An individual tree replay loses the root's ridge test. Keep
           // both fades on the same instance when looking through a hill.
-          if (opacity === undefined) g.data[k] = 0
-          else if (ridge) g.data[k] = 1 - opacity
+          if (opacity === undefined) data[k + 5] = 0
+          else if (ridge) data[k + 5] = 1 - opacity
           else {
-            g.data[k] = 1
-            deferred.push({ buffer, first: 0, count, opacity, tree })
+            data[k + 5] = 1
+            deferred.push({ buffer: species[kind].buffer, first: 0, count: 0, opacity, tree, level })
           }
         }
-      }
-      if (!ridge) continue
-      // Only roots between the helicopter and the camera, or on a
-      // hidden face, can fade. Append that short list for both replays.
-      for (let k = 0; k < g.length; k += stride) {
-        if (g.data[k + 4] >= 1) continue
-        const rear = (g.data[k] - f.x) * v.s + (g.data[k + 1] - f.y) * v.c
-        if (rear < -1 && !g.data[k + 4] && !g.data[k + 5]) continue
-        if (g.end === g.data.length) {
-          const larger = new Float32Array(g.end * 2)
-          larger.set(g.data)
-          g.data = larger
-        }
-        g.data.copyWithin(g.end, k, k + stride)
-        g.end += stride
+        // Only roots between the helicopter and the camera, or on a
+        // hidden face, can fade. List those again for both replays.
+        if (!ridge || data[k + 4] >= 1) continue
+        const rear = (data[k] - f.x) * v.s + (data[k + 1] - f.y) * v.c
+        if (rear < -1 && !data[k + 4] && !data[k + 5]) continue
+        forest.copy('ridge', kind, level, data, k)
       }
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, instances)
-    gl.bufferData(gl.ARRAY_BUFFER, groups.reduce((n, g) => n + g.end, 0) * 4, gl.STREAM_DRAW)
-    let offset = 0
-    for (const g of groups) if (g.end) {
-      gl.bufferSubData(gl.ARRAY_BUFFER, offset, g.data, 0, g.end)
-      offset += g.end * 4
-    }
+    gl.bufferData(gl.ARRAY_BUFFER, forest.pack(), gl.STREAM_DRAW)
   }
   for (let i = 0; i < 3; i++) gl.enableVertexAttribArray(i)
   gl.vertexAttrib4f(3, 0, 0, 0, 0)
@@ -1268,7 +1229,7 @@ void main(){
         const facade = part.facade && fades.opacity.get(part.facade)
         const opacity = facade ?? own
         if (opacity === undefined) continue
-        if (part.first > first) gl.drawArrays(gl.TRIANGLES, first, part.first - first)
+        if (part.first > first) ranges.add(first, part.first - first)
         const from = Math.max(first, part.first)
         first = Math.min(end, part.end)
         const range = { buffer: bound, first: from, count: first - from, opacity }
@@ -1276,7 +1237,33 @@ void main(){
         else deferred.push(range)
       }
     }
-    if (first < end) gl.drawArrays(gl.TRIANGLES, first, end - first)
+    if (first < end) ranges.add(first, end - first)
+  }
+  // Draw only the runs this pass can see, in their original order.
+  function drawRuns(runs: Runs, first: number, count: number, test: BoxTest, parts: Part[], separate: boolean) {
+    if (count > 0) visitRuns(runs, first, first + count, test, (from, length) => drawBatch(from, length, parts, separate))
+    ranges.flush()
+  }
+  // Use the shorter list for a distant building. While any part of it fades,
+  // draw it in full so the ranges line up with the ones set aside.
+  type Batch = { buffer: WebGLBuffer; first?: number; count: number; parts: Part[]; runs: Runs; lists?: DetailLists }
+  function drawTile(t: Batch, box: ReturnType<typeof tileBox>, level: number, test: BoxTest, separate: boolean) {
+    if (!test(box.x, box.y, box.z, box.dx + .5, box.dy + .5, box.dz + .5)) return
+    const list = t.first === undefined && t.lists?.[level]
+    if (list && !(separate && t.parts.some(p => fades.opacity.has(p.key) || p.facade && fades.opacity.has(p.facade)))) {
+      visitRuns(list.runs, list.first, list.end, test, ranges.add)
+      ranges.flush()
+    } else drawRuns(t.runs, t.first ?? 0, t.count, test, t.parts, separate)
+  }
+  const tileBox = (t: { left: number; right: number; top: number; bottom: number; lo: number; hi: number }) => ({
+    x: (t.left + t.right) / 2, y: (t.top + t.bottom) / 2, z: (t.lo + t.hi) / 2,
+    dx: (t.right - t.left) / 2, dy: (t.bottom - t.top) / 2, dz: (t.hi - t.lo) / 2,
+  })
+  let posed: ReturnType<typeof liveRuns> | undefined
+  function uploadActors(live: Float32Array) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, actor)
+    gl.bufferData(gl.ARRAY_BUFFER, live, gl.STREAM_DRAW)
+    return posed = liveRuns(live, posed)
   }
   function bind(buffer: WebGLBuffer) {
     bound = buffer
@@ -1285,48 +1272,62 @@ void main(){
     gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 20, 12)
     gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 20, 16)
   }
-  function drawGroves(pass: 'color' | 'ridge' | 'close' | 'reflection' | number, firstPerson = false) {
-    gl.enableVertexAttribArray(3)
-    gl.vertexAttribDivisor(3, 1)
-    // A tree in front of the camera still belongs in the far bank's reflection.
-    if (pass !== 'reflection') {
-      gl.enableVertexAttribArray(4)
-      gl.vertexAttribDivisor(4, 1)
-    }
-    let offset = 0
-    for (let i = 0; i < groups.length; i++) {
-      const group = groups[i]
-      const start = offset + (pass === 'ridge' ? group.length * 4 : 0)
-      const length = pass === 'ridge' ? group.end - group.length : pass === 'color' || pass === 'reflection' ? group.length :
-        pass === 'close' ? group.close : group.shadows[pass]
-      offset += group.end * 4
-      if (!length) continue
-      const shape = species[i]
-      bind(shape.buffer)
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, shape.elements)
-      gl.bindBuffer(gl.ARRAY_BUFFER, instances)
-      gl.vertexAttribPointer(3, 4, gl.FLOAT, false, stride * 4, start)
-      gl.vertexAttribPointer(4, 2, gl.FLOAT, false, stride * 4, start + 16)
-      const reflected = pass === 'reflection'
-      const first = reflected ? shape.count * Uint16Array.BYTES_PER_ELEMENT : 0
-      // The screen projection flips Y, so the outside winds clockwise.
-      // Only broadleaf crowns are closed. Keep the view double-sided
-      // inside the canopy, for the open pine skirts and in the mirror.
-      const cull = i === 2 && !firstPerson && (pass === 'color' || pass === 'ridge')
-      if (cull) {
-        gl.enable(gl.CULL_FACE)
-        gl.cullFace(gl.FRONT)
+  function bindTree(kind: number) {
+    const { buffer, elements } = species[kind], bytes = treeStride * 4
+    bound = buffer
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, bytes, 0)
+    gl.vertexAttribPointer(1, 1, gl.FLOAT, false, bytes, 12)
+    gl.vertexAttribPointer(2, 1, gl.FLOAT, false, bytes, 16)
+    gl.vertexAttribPointer(5, 4, gl.FLOAT, false, bytes, 20)
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, elements)
+  }
+  function drawGroves(pass: ForestPass, uniforms: typeof valley, eye: TreeEye, firstPerson = false) {
+    let started = false
+    for (let kind = 0; kind < species.length; kind++) {
+      let ready = false
+      for (let level = 0; level < treeLevels; level++) {
+        const { start, length } = forest.list(pass, kind, level)
+        if (!length) continue
+        if (!started) {
+          started = true
+          gl.uniform4f(uniforms.treeEye, eye.x, eye.y, eye.z, eye.lens)
+          gl.enableVertexAttribArray(5)
+          for (const i of [3, 4]) {
+            gl.enableVertexAttribArray(i)
+            gl.vertexAttribDivisor(i, 1)
+          }
+        }
+        // The screen projection flips Y, so the outside winds clockwise.
+        // Only broadleaf crowns are closed. Keep the view double-sided
+        // inside the canopy, for the open pine skirts and in the mirror.
+        const cull = kind === 2 && !firstPerson && (pass === 'color' || pass === 'ridge')
+        if (!ready) {
+          ready = true
+          bindTree(kind)
+          gl.bindBuffer(gl.ARRAY_BUFFER, instances)
+          if (cull) {
+            gl.enable(gl.CULL_FACE)
+            gl.cullFace(gl.FRONT)
+          }
+        }
+        gl.vertexAttribPointer(3, 4, gl.FLOAT, false, stride * 4, start * 4)
+        gl.vertexAttribPointer(4, 2, gl.FLOAT, false, stride * 4, start * 4 + 16)
+        gl.uniform2f(uniforms.treeSize, eye.scale, slideStep(kind, level, pass))
+        const { first, count } = species[kind].levels[level]
+        gl.drawElementsInstanced(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, first * Uint16Array.BYTES_PER_ELEMENT, length / stride)
       }
-      gl.drawElementsInstanced(gl.TRIANGLES, reflected ? shape.mirrored : shape.count, gl.UNSIGNED_SHORT, first, length / stride)
-      if (cull) {
+      if (ready && kind === 2) {
         gl.cullFace(gl.BACK)
         gl.disable(gl.CULL_FACE)
       }
     }
-    gl.disableVertexAttribArray(3)
-    gl.vertexAttribDivisor(3, 0)
-    gl.disableVertexAttribArray(4)
-    gl.vertexAttribDivisor(4, 0)
+    if (!started) return
+    gl.disableVertexAttribArray(5)
+    for (const i of [3, 4]) {
+      gl.disableVertexAttribArray(i)
+      gl.vertexAttribDivisor(i, 0)
+    }
   }
   // An eye buried in a hill can see through the underside of the world.
   // Seal that opening with a separate interior surface. The surveyed
@@ -1362,7 +1363,7 @@ void main(){
     gl.bufferData(gl.ARRAY_BUFFER, sectionData, gl.STREAM_DRAW, 0, n)
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, n / 5)
   }
-  function drawForeground(bank: number, drawBank: () => void, treeCount: number, ridge?: () => void) {
+  function drawForeground(bank: number, drawBank: () => void, treeCount: number, eye: TreeEye, ridge?: () => void) {
     // Mix every layer against the same clear view. A passenger remains
     // visible through the glass, but multiple panels never stack opacity.
     // Normal depth writes preserve the obstruction for the next query.
@@ -1379,15 +1380,22 @@ void main(){
     // Resolve the tree first so its tip never floats above a clear road.
     function obstacles(start: number, end: number) {
       for (let i = start; i < end; i++) {
-        const { buffer, first, count, opacity, tree } = deferred[i]
-        if (bound !== buffer) bind(buffer)
-        if (tree) gl.vertexAttrib4f(3, tree.x, tree.y, tree.z, tree.h / 8)
+        const { buffer, first, count, opacity, tree, level = 0 } = deferred[i]
         gl.uniform1f(foregroundFade, 1 - opacity)
         if (tree) {
-          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, species[tree.kind].elements)
-          gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0)
+          const shape = species[tree.kind].levels[level]
+          bindTree(tree.kind)
+          gl.enableVertexAttribArray(5)
+          gl.vertexAttrib4f(3, tree.x, tree.y, tree.z, tree.h / 8)
+          gl.uniform4f(valley.treeEye, eye.x, eye.y, eye.z, eye.lens)
+          gl.uniform2f(valley.treeSize, eye.scale, slideStep(tree.kind, level))
+          gl.drawElements(gl.TRIANGLES, shape.count, gl.UNSIGNED_SHORT, shape.first * Uint16Array.BYTES_PER_ELEMENT)
           gl.vertexAttrib4f(3, 0, 0, 0, 0)
-        } else gl.drawArrays(gl.TRIANGLES, first, count)
+          gl.disableVertexAttribArray(5)
+        } else {
+          if (bound !== buffer) bind(buffer)
+          gl.drawArrays(gl.TRIANGLES, first, count)
+        }
       }
     }
     if (treeCount) {
@@ -1614,8 +1622,7 @@ void main(){
       // A parked aircraft is part of the roof reveal. Keep the walker,
       // their gear and their shadows on the occupied floor throughout.
       const onRoof = f.grounded && f.rooms?.showing?.onRoof(f.x, f.y, f.z)
-      gl.bindBuffer(gl.ARRAY_BUFFER, actor)
-      gl.bufferData(gl.ARRAY_BUFFER, live, gl.STREAM_DRAW)
+      let actorRuns = uploadActors(live)
       const lens = inverseFocal(v)
       const flying = mode === 'seated' && lens > 0
       const elapsed = flightFrame?.source === source ? f.time - flightFrame.time : 0
@@ -1672,7 +1679,9 @@ void main(){
         }
       }
       const plane = region || indoors || reduced ? undefined : waterPlane(water, v, px, py, pz)
-      if (!indoors) gather(v, x, y, closeX, closeY, backdrop, layer.dt, plane?.reflected)
+      const eye = treeEye(v, lens, gl.drawingBufferWidth / v.w)
+      const mirrorEye = plane && treeEye(plane.reflected, lens, reflectionScale * mirrorScale * gl.drawingBufferWidth / v.w)
+      if (!indoors) gather(v, eye, x, y, closeX, closeY, backdrop, layer.dt, plane?.reflected, mirrorEye, plane?.test)
       const sweep = blockers.finish()
       if (cliffs.length && blockers.covered.size) clearOverhangs(blockers.covered, blockers.near)
       fades.update(blockers.covered, blockers.near, sweep, blockers.crossings)
@@ -1716,15 +1725,18 @@ void main(){
         gl.uniform1f(mirror.wind, wind)
         gl.uniform1f(mirror.dusk, dusk)
         gl.uniform1f(mirror.downwash, f.rpm * f.rpm)
-        reflection.landscape(plane)
+        const near = nearestScale(plane.reflected, mirrorScale * ratio)
+        const levelOf: LevelOf = box => detailLevel(near(box), 1.6)
+        reflection.landscape(plane, levelOf)
         for (const t of visible) {
           if (t.landing !== undefined) continue
           bind(t.buffer)
-          gl.drawArrays(gl.TRIANGLES, t.first ?? 0, t.count)
+          const box = tileBox(t)
+          drawTile(t, box, levelOf(box), plane.test, false)
         }
-        drawGroves('reflection')
+        drawGroves('reflection', mirror, mirrorEye!)
         bind(actor)
-        gl.drawArrays(gl.TRIANGLES, 0, stream.solidLength / 5)
+        drawRuns(actorRuns, 0, stream.solidLength / 5, plane.test, stream.parts, false)
         reflection.capture()
       }
       if (glazing) {
@@ -1745,6 +1757,8 @@ void main(){
       // Both views use the same actors and shadows.
       const passes = landing || crossing ? targets.concat(targets)
         : threshold || blendPortal ? targets.concat(null) : targets
+      const inView = frameTest(v), nearScale = nearestScale(v, ratio)
+      const inColour: LevelOf = box => detailLevel(nearScale(box))
       for (const [index, target] of passes.entries()) {
         const firstView = index < targets.length
         const street = crossing && firstView
@@ -1755,8 +1769,7 @@ void main(){
           overlays.length = 0
           if (threshold) {
             live = actors(roomOnly, { ...v, cutaway: true })
-            gl.bindBuffer(gl.ARRAY_BUFFER, actor)
-            gl.bufferData(gl.ARRAY_BUFFER, live, gl.STREAM_DRAW)
+            actorRuns = uploadActors(live)
           }
         }
         const opaque = stream.solidLength
@@ -1773,6 +1786,8 @@ void main(){
         const lightX = close ? closeX : depth ? grids[level * 3] : x
         const lightY = close ? closeY : depth ? grids[level * 3 + 1] : y
         const radius = quadrant ? radii[level] : closeRadius
+        const test = depth ? lightTest(lightX, lightY, radius + 1, sunX, sunY, quadrant ? cascadeInner[level] : 0) : inView
+        const levelOf: LevelOf = depth ? () => quadrant ? cascadeJoints[level] : -1 : inColour
         gl.useProgram(pass.program)
         gl.bindFramebuffer(gl.FRAMEBUFFER, target?.frame ?? null)
         if (!depth && crop) scissor(crop)
@@ -1840,21 +1855,30 @@ void main(){
           project(pass)
           gl.uniform1f(transparency, glazing && !roomOnly && windows.bind(false) ? transmission : 0)
         }
-        const corners: number[] = []
+        const corners: { start: number; end: number; runs: Runs }[] = []
+        // Send only the ground this replay keeps: behind the subject, over
+        // their feet, and of a kind the shader treats as a bank.
+        const bankTop = Math.max(pz, waterZ)
+        const rise: BoxTest = (cx, cy, cz, dx, dy, dz) =>
+          v.s * (cx - px) + v.c * (cy - py) + Math.abs(v.s) * dx + Math.abs(v.c) * dy > 0 &&
+          (driving || cz + dz > bankTop) && inView(cx, cy, cz, dx, dy, dz)
+        const banks = rockBank | (driving ? stoneBank : 0) | (waterZ > -100 ? shoreBank : 0)
         function drawBank(replay = false) {
+          const test = replay ? inView : rise, kinds = replay ? 0 : banks
           bind(terrain)
-          for (let i = 0; i < corners.length; i += 2)
-            gl.drawArrays(gl.TRIANGLES, corners[i], corners[i + 1] - corners[i])
+          for (const { start, end, runs } of corners) visitRuns(runs, start, end, test, ranges.add, kinds)
+          ranges.flush()
           if (region || replay) for (const t of visible) {
             const front = v.s * ((v.s > 0 ? t.right : t.left) - px) + v.c * ((v.c > 0 ? t.bottom : t.top) - py)
             if (front < (replay || cutBank ? 0 : 7) || t.hi < bankBase - (replay ? 12 : 0)) continue
             bind(t.buffer)
-            gl.drawArrays(gl.TRIANGLES, t.first ?? 0, t.count)
+            visitRuns(t.runs, t.first ?? 0, (t.first ?? 0) + t.count, test, ranges.add, kinds)
+            ranges.flush()
           }
         }
         function drawRidge() {
           drawBank(true)
-          drawGroves('ridge')
+          drawGroves('ridge', valley, eye)
         }
         if (cutBank) gl.uniform1i(bankPass, -1)
         let roomBuffer: WebGLBuffer | undefined
@@ -1879,26 +1903,25 @@ void main(){
             gl.useProgram(pass.program)
             continue
           }
-          drawBatch(t.first ?? 0, t.count, t.parts, separate)
+          const box = tileBox(t)
+          drawTile(t, box, levelOf(box), test, separate)
           if (t.landing !== undefined) roomBuffer = t.buffer
         }
         if (street && tiles.exterior) {
-          const { buffer, first, count, parts } = tiles.exterior
+          const { buffer, first, count, parts, runs } = tiles.exterior
           bind(buffer)
-          drawBatch(first, count, parts, separate)
+          drawRuns(runs, first, count, test, parts, separate)
         }
         if (!roomOnly) {
           bind(terrain)
-          let start = 0,
-            end = 0
+          const add = omitted.length ? (first: number, count: number) => drawBatch(first, count, omitted, separate) : ranges.add
           const light = depth ? { x: lightX, y: lightY, radius, sunX, sunY } : undefined
           let band = 0
           visitScenery(blocks, v, flying || cutBank ? bankBase - (cutRidge ? 12 : 0) : undefined, light, (cell, foreground, detail) => {
             if (band !== detail) {
               // All opaque terrain precedes the fine marks in this VBO.
               // Blend them over their actual backing, including without MSAA.
-              if (end > start) drawBatch(start, end - start, omitted, separate)
-              start = end = cell.start
+              ranges.flush()
               if (!band) {
                 if (cutRidge) gl.uniform1i(ridgePass, 0)
                 gl.enable(gl.BLEND)
@@ -1907,16 +1930,14 @@ void main(){
               gl.uniform2f(detailRange, v.zoom, detailStart(band))
             }
             if (!detail && (backdrop || cutBank) && foreground) {
-              if (corners.at(-1) !== cell.start) corners.push(cell.start, cell.end)
-              else corners[corners.length - 1] = cell.end
+              corners.push(cell)
             }
-            if (cell.start !== end) {
-              if (end > start) drawBatch(start, end - start, omitted, separate)
-              start = cell.start
-            }
-            end = cell.end
+            const list = cell.lists[levelOf(cell)]
+            if (list && !(separate && omitted.some(p => p.first < cell.end && p.end > cell.start)))
+              visitCell(list.runs, list.first, list.end, cell, test, add)
+            else visitCell(cell.runs, cell.start, cell.end, cell, test, add)
           })
-          if (end > start) drawBatch(start, end - start, omitted, separate)
+          ranges.flush()
           if (band) {
             gl.uniform2f(detailRange, 0, 0)
             gl.disable(gl.BLEND)
@@ -1942,7 +1963,7 @@ void main(){
               else gl.depthRange(0, 1)
             }
           }
-          drawGroves(close ? 'close' : depth ? level : 'color', v.firstPerson)
+          drawGroves(close ? 'close' : depth ? level : 'color', pass, eye, v.firstPerson)
           // Blend trees on a receding face into the clear valley *before*
           // covering them with the near rock. Otherwise a trunk changes
           // depth order with the rock at the first fraction of opacity.
@@ -1952,7 +1973,7 @@ void main(){
             gl.useProgram(valley.program)
             gl.uniform1i(behindObject, 5)
             gl.uniform1i(ridgePass, -2)
-            drawGroves('ridge')
+            drawGroves('ridge', valley, eye)
           }
         }
         bind(actor)
@@ -1972,12 +1993,12 @@ void main(){
         // colour and shadow maps. Keep the pilot in both passes.
         const skipStart = upstairs ? stream.storeyStart : stream.storeyEnd
         const startSolid = upstairs ? stream.storeyEnd : stream.upperStoreyEnd
-        if (startSolid) drawBatch(0, skipStart / 5, stream.parts, separate)
+        if (startSolid) drawRuns(actorRuns, 0, skipStart / 5, test, stream.parts, separate)
         if (!depth && (v.firstPerson || crop)) {
           // Keep the pilot in the sun pass without drawing the inside of the helmet.
           gl.drawArrays(gl.TRIANGLES, startSolid / 5, (stream.bodyStart - startSolid) / 5)
           gl.drawArrays(gl.TRIANGLES, stream.pilotEnd / 5, (endSolid - stream.pilotEnd) / 5)
-        } else drawBatch(startSolid / 5, (endSolid - startSolid) / 5, stream.parts, separate)
+        } else drawRuns(actorRuns, startSolid / 5, (endSolid - startSolid) / 5, test, stream.parts, separate)
         if (!depth && strength && contact) {
           contact.draw(v, scale, lens, density, inspecting ? .665 * strength : strength)
           gl.useProgram(pass.program)
@@ -2029,7 +2050,7 @@ void main(){
         }
         if (cutBank || cutRidge || (separate && (deferred.length || overlays.length))) {
           if (glazing) gl.uniform1f(transparency, windows.bind(true) ? transmission : 0)
-          drawForeground(cutBank, drawBank, driving && cutBank ? deferredTrees : 0, cutRidge ? drawRidge : undefined)
+          drawForeground(cutBank, drawBank, driving && cutBank ? deferredTrees : 0, eye, cutRidge ? drawRidge : undefined)
         }
         if (!depth && tracked && !roomOnly && firstView) testSubject(tracked, f.time, v)
         if (!depth && (landing || threshold || blendPortal)) {

@@ -309,7 +309,7 @@ test('two residents can use neighbouring entrances without closing or rebuilding
       buffers.add(buffer)
       return buffer
     },
-    bindBuffer() {}, bufferData() {},
+    bindBuffer() {}, bufferData() {}, bufferSubData() {},
     deleteBuffer(buffer) { assert.ok(buffers.delete(buffer)) },
   }, { ...lakeBuildings, cells: [cell] })
   const f = initialFlight()

@@ -70,7 +70,8 @@ import { lakeShore } from './lakeShore.ts'
 import { tunnel } from './blackwood.ts'
 import { camp } from './camp.ts'
 import { freightYard } from './freightYard.ts'
-import { barn, bushTree, station, stone, tussock } from './scenery.ts'
+import { treeModel, treeStride } from './treeModels.ts'
+import { barn, station, stone, tussock } from './scenery.ts'
 import { roofDrop } from './roofs.ts'
 const tau = 2 * Math.PI
 export type OverhangSide = 'front' | 'rear'
@@ -1131,8 +1132,9 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
 
 // A few shared silhouettes serve the whole forest. Positions, heights and
 // contact tests come from the same tree list.
-export function treeMesh(kind: number, reflected = false) {
-  const m = new Mesh()
-  bushTree(m, kind, reflected)
+export function treeMesh(kind: number) {
+  const m = new Mesh(), master = treeModel(kind)
+  for (let i = 0; i < master.length; i += treeStride)
+    m.write(master[i], master[i + 1], master[i + 2], master[i + 3], master[i + 4])
   return m
 }

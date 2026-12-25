@@ -1103,7 +1103,7 @@ test('the low walking orbit stops at the skyline and eye-level pans keep distant
   const tileSize = 144
   let loads = 0
   const stream = tileStream(
-    { createBuffer: () => ({}), bindBuffer() {}, bufferData() {}, deleteBuffer() {} },
+    { createBuffer: () => ({}), bindBuffer() {}, bufferData() {}, bufferSubData() {}, deleteBuffer() {} },
     {
       tileSize,
       tile(i, j) {

@@ -9,13 +9,16 @@ import { checkFlying } from '../src/games/chopperValley/flyingRules.ts'
 import { dt, hoverLever, neutral } from '../src/games/chopperValley/flight.ts'
 import { engine } from '../src/games/chopperValley/engine.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
-import { checkJobs, jobHint, jobSites, order } from '../src/games/chopperValley/jobs.ts'
+import { checkJobs, drivingMark, jobHint, jobSites, order } from '../src/games/chopperValley/jobs.ts'
 import { findingView, landmarkHint, noteDirections } from '../src/games/chopperValley/landmarks.ts'
 import { settle } from '../src/games/chopperValley/daybook.ts'
 import { kitsAdvice, seasonOutlook } from '../src/games/chopperValley/outlook.ts'
 import { leaveErrand } from '../src/games/chopperValley/passenger.ts'
+import { canExit } from '../src/games/chopperValley/pickup.ts'
+import { roadStops } from '../src/games/chopperValley/roadStops.ts'
+import { streetGround } from '../src/games/chopperValley/valley.ts'
 import { shiftMark } from '../src/games/chopperValley/shiftGuide.ts'
-import { serviceFor } from '../src/games/chopperValley/story/schema.ts'
+import { offRoad, serviceFor } from '../src/games/chopperValley/story/schema.ts'
 import { summerPlan } from '../src/games/chopperValley/summerSchedule.ts'
 import { atHome, boardGoal, summerMorning } from '../src/games/chopperValley/workingDay.ts'
 import { outdoorPose } from '../src/games/chopperValley/traversalPose.ts'
@@ -147,6 +150,53 @@ test('a story job between two road stops can always be driven', () => {
   const mel = f.day.jobs.find(j => j.id === 'carbon-copy')
   assert.ok(mel)
   assert.ok(!order(mel).flight)
+})
+
+test('every place on the road has a stop for the SUV that keeps off the landing pad', () => {
+  for (const place of jobSites()) {
+    // The railway sights are only ever seen from the air.
+    if (offRoad.has(place.name) || place.x > 1200) continue
+    const { f } = open(4)
+    const stop = roadStops[place.name]
+    assert.ok(stop, place.name)
+    assert.ok(Math.hypot(stop.x - place.x, stop.y - place.y) > 11.5, place.name)
+    const i = f.day.jobs.findIndex(j => j.id === 'carbon-copy')
+    f.day.jobs.forEach(j => delete j.offer)
+    const { terms } = f.day.jobs[i]
+    const job = f.day.jobs[i] = { ...f.day.jobs[i], terms: { ...terms, from: place.name === 'Logging camp' ? 'Riverside' : 'Logging camp', to: place.name } }
+    f.day.selected = i
+    job.aboard = true
+    const [mel] = f.staff.splice(f.staff.findIndex(a => a.profile.id === 'mel'), 1)
+    leaveErrand(f, mel)
+    f.riders.push({ person: mel, truck: true, front: true, mode: 'riding', path: [], side: 1, clock: 0, ground: 0, wait: 0 })
+    Object.assign(f.truck, { x: stop.x + 60, y: stop.y, z: 0, c: 1, s: 0, blend: 1, ready: true })
+    Object.assign(f.pilot, { x: stop.x, y: stop.y, z: 0, mode: 'driving' })
+    // The compass leads to the kerb, by name.
+    const mark = drivingMark(f)
+    assert.deepEqual([mark.x, mark.y, mark.name], [stop.x, stop.y, place.name])
+    assert.match(jobHint(f, job), new RegExp('Drive Mel to ' + place.name + ' · ' + stop.where))
+    let parked = false
+    for (const [c, s] of [[1, 0], [0, 1]]) {
+      Object.assign(f.truck, { x: stop.x, y: stop.y, z: streetGround(stop.x, stop.y), c, s })
+      parked ||= canExit(f, 1) && canExit(f, -1)
+    }
+    assert.ok(parked, 'no room to park at ' + place.name)
+    assert.match(jobHint(f, job), /Park and step out to drop off Mel/)
+    // The job is done once Mel is standing at the kerb.
+    f.riders = []
+    f.staff.push(mel)
+    Object.assign(mel, { x: stop.x, y: stop.y + 1.5, z: streetGround(stop.x, stop.y + 1.5) })
+    checkJobs(f)
+    assert.ok(job.paid, place.name)
+  }
+})
+
+test('the compass follows the helicopter’s own mark for a job that has to be flown', () => {
+  const { f } = tour(false)
+  f.pilot.mode = 'driving'
+  assert.equal(drivingMark(f), undefined)
+  f.pilot.mode = 'walking'
+  assert.equal(drivingMark(f), undefined)
 })
 
 test('a day saved with Mel waiting for the helicopter opens the road and keeps the agreed fare', () => {

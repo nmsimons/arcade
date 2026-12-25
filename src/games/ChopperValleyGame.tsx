@@ -74,7 +74,7 @@ import { atDesk, atHome, boardGoal, wakingAtNight, type WorkingFlight } from './
 import { rescueAction } from './chopperValley/rescue'
 import { startFreeNight } from './chopperValley/dailyLife'
 import { freeFlightGuest } from './chopperValley/passenger'
-import { incomingMessage, jobGoal, jobHint, jobSite, jobSites, jobVia, routeWind } from './chopperValley/jobs'
+import { drivingMark, incomingMessage, jobGoal, jobHint, jobSite, jobSites, jobVia, routeWind } from './chopperValley/jobs'
 import { balance, currentNotice, isNight, offDuty, phaseOfDay, standbyMessage, wakeTime } from './chopperValley/daybook'
 import { JobBoard, type Desk } from './chopperValley/JobBoard'
 import { MillOrders } from './chopperValley/SeasonDesk'
@@ -1205,6 +1205,7 @@ function FlightSession({
       const via = session && followJob && !refuel ? jobVia(session.flight) : undefined
       const bearing = session && followJob && !refuel && orders?.active ? shiftMark(session.flight) : undefined
       const line = session && followJob && !refuel && f.day ? lineSite(f, f.day.jobs[f.day.selected]) : undefined
+      const kerb = session && followJob && !refuel ? drivingMark(session.flight) : undefined
       const routes = session && !incident && !mill && !camera && !lens && f.time >= wakeTime ? trackedJobs(session.flight, padHints) : undefined
       const focused = routes?.find(r => r.focused)
       const landmark = session && followJob && !refuel && !via && !bearing && !line && !routes &&
@@ -1265,7 +1266,7 @@ function FlightSession({
           tip: bounds(tip.current), panel: bounds(missionPanel.current) } :
           session && !unmarked && !f.grounded && view.w > 540 && (view.w < 985 || view.h < 510)
             ? { top: header.current!.getBoundingClientRect().bottom / scale } : undefined,
-        bearing ? { ...bearing, name: bearing.label } : line, routes, followJob && !refuel)
+        bearing ? { ...bearing, name: bearing.label } : line ?? kerb, routes, followJob && !refuel)
       if (line && !chart && !lens && !camera && !mill) lineGauge(c, overlay, f, padHints)
       if (!chart && !view.firstPerson && !mill && !incident && !f.stopped && session) {
         readPostcard(c, f, overlay)

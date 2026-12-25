@@ -1,4 +1,5 @@
 import { cargoHint, cargoName, generator } from './tether.ts'
+import { roadStops } from './roadStops.ts'
 import { admit, cot, entrance, inTreatment, onDuty, treatmentCot } from './admission.ts'
 import { exitGoal } from './buildings/exitGoal.ts'
 import type { Goal } from './goals.ts'
@@ -392,7 +393,9 @@ function landingFor(p: Spot, task: Extract<BookingInfo, { kind: 'passenger' }>) 
   return task.eitherBank && distance(p, site('Box Canyon')) < 48 ? 'Box Canyon' : task.to
 }
 function atDropoff(p: Spot, task: Extract<BookingInfo, { kind: 'passenger' }>, radius = 19) {
-  return inRange(p, site(landingFor(p, task)), radius) ||
+  // A hospital run still ends at its own door, not at the kerb.
+  const kerb = task.call ? undefined : roadStops[task.to]
+  return inRange(p, site(landingFor(p, task)), radius) || (!!kerb && inRange(p, kerb, radius)) ||
     (!!task.call && !!task.injury && onForecourt(p.x, p.y) && Math.abs(p.z - entrance.z) < .42)
 }
 
@@ -766,7 +769,7 @@ export function jobHint(f: WorkingFlight, job: Booking, pad = false): string {
       return 'Park and step out to drop off ' + first
     if (task.call && task.injury && distance(f.truck, entrance) < 50)
       return 'Drive ' + first + ' to the covered hospital entrance'
-    if (!task.flight) return 'Drive ' + first + ' to ' + task.to
+    if (!task.flight) return 'Drive ' + first + ' to ' + task.to + (roadStops[task.to] ? ' · ' + roadStops[task.to].where : '')
     return distance(f.truck, f) < 16
       ? 'Park and step out · ' + first + ' will change to the helicopter'
       : 'Drive ' + first + ' to the helicopter · Keep the rear doors clear'
@@ -865,7 +868,7 @@ export function waypoint(f: WorkingFlight, booking?: Booking): Waypoint | undefi
       return { x: truck.x + 1.5 * truck.s, y: truck.y - 1.5 * truck.c, z: truck.z, vehicle: true, label: 'Driver' }
     if (rider.truck && task.call && task.injury && distance(truck, entrance) < 50)
       return { ...entrance, door: riverside.surgery.lot, label: 'Hospital' }
-    if (rider.truck && !task.flight) return { ...site(task.to), label: task.to }
+    if (rider.truck && !task.flight) return { ...(roadStops[task.to] ?? site(task.to)), label: task.to }
     if (!rider.truck && (rider.mode !== 'riding' ||
         (stationStop(job) ? byStation(f) : !task.sights?.[job.visits] && inRange(f, site(task.to), 17))))
       return { ...handleMark(f, rider.side), z: f.z, vehicle: true, label: 'Door' }
@@ -881,6 +884,15 @@ export function waypoint(f: WorkingFlight, booking?: Booking): Waypoint | undefi
     }
   }
   return { x: f.x, y: f.y, z: f.z, vehicle: true, label: 'Heli' }
+}
+
+// Behind the wheel, aim for the kerb, the porch or the person waiting. The
+// pad is for the helicopter. A job that has to be flown keeps its own mark.
+export function drivingMark(f: WorkingFlight) {
+  if (f.pilot.mode !== 'driving') return
+  const point = waypoint(f)
+  if (!point?.label || point.vehicle || point.bearing) return
+  return { x: point.x, y: point.y, z: point.z, name: point.label }
 }
 
 // The bearing can only name one destination. Keep both vehicles lit

@@ -17,12 +17,14 @@ import { dt, neutral } from '../src/games/chopperValley/flight.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { LiveMesh } from '../src/games/chopperValley/geometry.ts'
 import { waterLevel } from '../src/games/chopperValley/lake.ts'
-import { cabVisit, insideTruck, truckStep } from '../src/games/chopperValley/pickup.ts'
+import { cabVisit, canExit, insideTruck, truckStep } from '../src/games/chopperValley/pickup.ts'
 import { crossingTime, pepperDoor, doorway } from '../src/games/chopperValley/pilot.ts'
 import { payload } from '../src/games/chopperValley/supplies.ts'
-import { walkingHeight } from '../src/games/chopperValley/valley.ts'
+import { streetGround, walkingHeight } from '../src/games/chopperValley/valley.ts'
 import { atDesk } from '../src/games/chopperValley/workingDay.ts'
 
+// There's no room to open the driver's door here.
+const blockedDoor = { x: -18, y: 12, c: 1, s: 0, z: streetGround(-18, 12) }
 const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
 function shift() {
   let saved = null
@@ -930,6 +932,66 @@ test('riding shotgun puts Pepper at the wheel and trying the pedals earns a look
   assert.equal(game.f.pepper.ride.side, 1)
   game.run(1, () => ({ walk: { x: 0, y: 0, throttle: 1 } }))
   assert.ok(game.f.truck.speed > 3)
+})
+
+test('with the driver’s door blocked the pilot slides across from the passenger side and can still drive', () => {
+  const change = (_, i) => ({ vehicle: !i })
+  const throttle = () => ({ walk: { x: 0, y: 0, throttle: 1 } })
+  for (const waiting of [undefined, 1, -1]) {
+    const game = shift()
+    // Parked tight along a wall on the driver's side.
+    const park = ({ truck }) => Object.assign(truck, blockedDoor)
+    if (waiting) {
+      // She keeps her seat away from the base, even behind the wheel.
+      Object.assign(game.f.truck, { x: 363, y: 94 })
+      besideDoor(game.f, true, -waiting)
+      game.run(5, change)
+      game.run(4, change)
+      assert.equal(game.f.pepper.ride.side, waiting)
+      park(game.f)
+      Object.assign(game.f.pilot, truckStep(game.f.truck, 1))
+      stand(game.f.pilot)
+    } else {
+      park(game.f)
+      besideDoor(game.f, true, 1)
+    }
+    assert.ok(!canExit(game.f, -1) && canExit(game.f, 1))
+    let last
+    const watch = (f) => {
+      const r = f.pepper.ride
+      // Once the pilot is at the wheel she is never on the same cushion.
+      if (f.pilot.mode === 'driving') assert.ok(!r || r.stage !== 'riding' || r.side === 1)
+      if (r?.stage === 'riding' && !r.tuck) {
+        const { y } = seatPose(r)
+        if (last !== undefined) assert.ok(Math.abs(y - last) < 0.04)
+        last = y
+      }
+      return {}
+    }
+    game.run(dt, change)
+    game.run(5, watch)
+    game.restore()
+    game.run(1, watch)
+    const { truck, pilot, pepper } = game.f
+    assert.equal(pilot.mode, 'driving')
+    assert.ok(!truck.shotgun && truck.ready)
+    assert.deepEqual([pepper.ride.stage, pepper.ride.side, pepper.ride.atWheel ?? 0], ['riding', 1, 0])
+    const { x, y } = truck
+    game.run(1.2, throttle)
+    assert.ok(Math.hypot(game.f.truck.x - x, game.f.truck.y - y) > 1)
+  }
+})
+
+test('a pilot who slid across gets out by the driver’s door once it is clear', () => {
+  const game = shift()
+  Object.assign(game.f.truck, blockedDoor)
+  besideDoor(game.f, true, 1)
+  game.run(6, (_, i) => ({ vehicle: !i }))
+  Object.assign(game.f.truck, { x: 363, y: 94, z: streetGround(363, 94) })
+  assert.ok(canExit(game.f, -1) && canExit(game.f, 1))
+  game.run(0.2, (_, i) => ({ vehicle: !i }))
+  assert.equal(game.f.pilot.mode, 'dismounting')
+  assert.equal(game.f.truck.side, -1)
 })
 
 test('Pepper crosses the parked SUV to clear either seat when the pilot returns through her door', () => {

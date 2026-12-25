@@ -1,6 +1,7 @@
-import { activeCall, pending } from './daybook.ts'
+import { activeCall, pending, pins } from './daybook.ts'
 import { serviceDue } from './extraWork.ts'
-import { destination, jobSites, order } from './jobs.ts'
+import { client, destination, jobSites, order } from './jobs.ts'
+import { riderFor } from './boarding.ts'
 import type { WorkingFlight } from './workingDay.ts'
 
 // Describe the *place*, from any approach. The bearing is only given on
@@ -39,7 +40,29 @@ export function directionsFor(f: WorkingFlight) {
   const name = destination(f, job)
   const site = jobSites().find(s => s.name === name)
   if (!site || !directions[name]) return
-  return { site, clue: directions[name] }
+  const task = order(job)
+  const aboard = task.kind === 'passenger' && riderFor(f, task.client)?.mode === 'riding'
+  const sight = aboard && task.sights?.[job.visits] === name
+  return { job, site, clue: directions[name], sight, voice: aboard ? client(job).name.split(' ')[0] : 'Kit' }
+}
+
+const approach = 115
+const enRoute = (f: WorkingFlight, site: { x: number; y: number }) => Math.hypot(f.x - site.x, f.y - site.y) >= approach
+
+// Remember whether the route was on screen for any part of a flight. The
+// last approach is always marked, so it can't cost the pilot a tip.
+export function noteDirections(f: WorkingFlight) {
+  const job = f.day.jobs[f.day.selected]
+  if (!f.day.shift || !job || job.guide === 'route' || f.grounded || f.pilot.mode !== 'seated') return
+  const leg = directionsFor(f)
+  if (!leg || !enRoute(f, leg.site)) return
+  job.guide = f.day.shift.landmarks && !pins(f.day) ? 'landmarks' : 'route'
+}
+
+// A view has no pad to line up on. Leave it to the passenger to say when
+// it's in sight, instead of drawing the area on the ground.
+export function findingView(f: WorkingFlight) {
+  return !!f.day.shift?.landmarks && !f.grounded && f.pilot.mode === 'seated' && !pins(f.day) && !!directionsFor(f)?.sight
 }
 
 export function repeatDirections(f: WorkingFlight) {
@@ -56,6 +79,6 @@ export function repeatDirections(f: WorkingFlight) {
 export function landmarkHint(f: WorkingFlight, pad: boolean) {
   if (!f.day.shift?.landmarks || f.grounded || f.pilot.mode !== 'seated') return
   const leg = directionsFor(f)
-  if (!leg || Math.hypot(f.x - leg.site.x, f.y - leg.site.y) < 115) return
-  return 'Kit · ' + leg.clue + ' · Hold ' + (pad ? 'X / □' : 'C') + ' for chart'
+  if (!leg || !enRoute(f, leg.site)) return
+  return leg.voice + ' · ' + (leg.sight ? leg.site.name + ', please. ' : '') + leg.clue + ' · Hold ' + (pad ? 'X / □' : 'C') + ' for chart'
 }

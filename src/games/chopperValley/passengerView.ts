@@ -65,3 +65,52 @@ export function takeBirthdayPhoto(f: Flight): WindowPrint {
   return { x, y, z, yaw: yaw - .16 * Math.sin(turn), tilt: Math.atan2(z - subjects.dam.z, Math.hypot(dx, dy)),
     at: f.time, id: 'dam', score: Math.round(100 * Math.cos(turn)) }
 }
+
+// Which way to turn to bring a sight round to a window with someone in
+// it. With passengers on both sides either window will do.
+function windowTurn(f: Flight, party: string[], spot: { x: number; y: number }) {
+  const angle = Math.atan2(spot.y - f.y, spot.x - f.x) - f.yaw
+  let best = Infinity
+  for (const id of party) {
+    const r = riderFor(f, id)
+    if (!r) continue
+    const turn = angle - Math.sign(r.seat || r.side || 1) * Math.PI / 2
+    const error = Math.atan2(Math.sin(turn), Math.cos(turn))
+    if (Math.abs(error) < Math.abs(best)) best = error
+  }
+  return Number.isFinite(best) ? best : 0
+}
+
+export function outTheWindow(f: Flight, party: string[], spot: { x: number; y: number }) {
+  return Math.hypot(spot.x - f.x, spot.y - f.y) <= 14 || Math.abs(windowTurn(f, party, spot)) < 1.05
+}
+
+// The passenger talks the pilot in. Keep the numbers a new pilot needs
+// after the words, and describe the view from where the aircraft is now.
+export function passengerCue(f: Flight, who: string, party: string[], spot: { x: number; y: number; name: string },
+  state: string, floor: number, progress: number, close = false) {
+  const { name } = spot
+  const range = Math.hypot(spot.x - f.x, spot.y - f.y)
+  if (state === 'higher') return who + ' · Can you take us up a bit? · At least ' + floor + ' m above ' + name
+  if (state === 'lower') return who + ' · I can’t make it out from up here · Below 100 m above ' + name
+  if (state === 'slower') return who + ' · Slow down, I want a proper look · Under 21 m/s'
+  if (state === 'approach') {
+    const angle = Math.atan2(spot.y - f.y, spot.x - f.x) - f.yaw
+    const turn = Math.atan2(Math.sin(angle), Math.cos(angle))
+    const side = turn > 0 ? 'right' : 'left'
+    const where = Math.abs(turn) < .4 ? 'straight ahead' : Math.abs(turn) < 1.2 ? 'off to the ' + side :
+      Math.abs(turn) < 2.3 ? 'out to the ' + side : 'behind us'
+    return who + ' · ' + (range < 260 ? 'There’s ' + name + ', ' + where + '!' : name + ' is ' + where + '.') +
+      ' · Pass ' + floor + '–100 m above it'
+  }
+  const seen = ' · ' + Math.floor(100 * progress) + '%'
+  if (range <= 14) return who + ' · It’s right underneath us!' + seen
+  const turn = windowTurn(f, party, spot)
+  if (!close && Math.abs(turn) >= 1.05) return who + ' · Turn ' + (turn > 0 ? 'right' : 'left') + ' so I can see it' + seen
+  return who + (close ? ' · There it is! Nice and steady' : ' · There it is, right out my window!') + seen
+}
+
+export function nextView(who: string, seen: string, another: string | undefined, home: boolean, to: string) {
+  if (another) return who + ' · I got a good look at ' + seen + '. ' + another + ' next, please.'
+  return who + ' · That was worth the trip. ' + (home ? 'Back to ' : 'You can set us down at ') + to + (home ? ', please.' : '.')
+}

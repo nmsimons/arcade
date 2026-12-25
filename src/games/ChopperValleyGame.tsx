@@ -49,7 +49,7 @@ import { readBag } from './chopperValley/bakery'
 import { latestPrint, millDesk } from './chopperValley/extraWork'
 import { inMill, millFor } from './chopperValley/millStation'
 import { missionRows, sameRows, trackedJobs, type MissionRow } from './chopperValley/trackedJobs'
-import { landmarkHint } from './chopperValley/landmarks'
+import { findingView, landmarkHint } from './chopperValley/landmarks'
 import { exitGoal } from './chopperValley/buildings/exitGoal'
 import type { Goal } from './chopperValley/goals'
 import { MissionStrip } from './chopperValley/MissionStrip'
@@ -611,7 +611,8 @@ function FlightSession({
         syncSaving()
         if (session.problem?.kind === 'conflict') return
         if (!ok || stay) {
-          setBook({ desk: 'Job board', flight: session.flight, warning: session.warning, rehearsal: !!practice })
+          const { flight, warning } = session
+          setBook(open => ({ desk: open?.desk ?? 'Job board', flight, warning, rehearsal: !!practice }))
           return
         }
         followJob = true
@@ -1208,7 +1209,9 @@ function FlightSession({
       const focused = routes?.find(r => r.focused)
       const landmark = session && followJob && !refuel && !via && !bearing && !line && !routes &&
         !chart && !lens && !camera && !mill && !incident && !f.stopped ? landmarkHint(session.flight, padHints) : undefined
-      const goal: Goal | undefined = chart || lens || mill || view.firstPerson || refuel || f.conversation || incident || f.stopped || focused?.held || landmark ? undefined :
+      // By landmarks, the area around a view stays off the ground and the map edge.
+      const unmarked = !!landmark || (!!session && followJob && !refuel && !routes && findingView(session.flight))
+      const goal: Goal | undefined = chart || lens || mill || view.firstPerson || refuel || f.conversation || incident || f.stopped || focused?.held || unmarked ? undefined :
         session && followJob ? boardGoal(session.flight) ?? jobGoal(session.flight, landingSites[target], via) :
         school && f.pilot.mode === 'walking' && (mark || f.rooms?.name === 'Ready room' || f.dreaming)
           ? exitGoal(f, mark?.onFoot ? mark.site : f) ?? (mark?.onFoot ? mark : { site: f, radius: 0, vehicles: 'helicopter' })
@@ -1257,10 +1260,10 @@ function FlightSession({
           session?.save()
         }
         viewfinder(c, overlay, f, camera, padHints)
-      } else prompt = instruments(c, f, overlay, passengers, hint, landmark ? -1 : target, chart, pickup, view.binoculars ? !keys.has('KeyB') : padHints, region, !!pixelTimer, mark, via,
+      } else prompt = instruments(c, f, overlay, passengers, hint, unmarked ? -1 : target, chart, pickup, view.binoculars ? !keys.has('KeyB') : padHints, region, !!pixelTimer, mark, via,
         chart || routes ? { top: header.current!.getBoundingClientRect().bottom / scale,
           tip: bounds(tip.current), panel: bounds(missionPanel.current) } :
-          session && !landmark && !f.grounded && view.w > 540 && (view.w < 985 || view.h < 510)
+          session && !unmarked && !f.grounded && view.w > 540 && (view.w < 985 || view.h < 510)
             ? { top: header.current!.getBoundingClientRect().bottom / scale } : undefined,
         bearing ? { ...bearing, name: bearing.label } : line, routes, followJob && !refuel)
       if (line && !chart && !lens && !camera && !mill) lineGauge(c, overlay, f, padHints)
@@ -1307,7 +1310,7 @@ function FlightSession({
         hud.dataset.carry = f.carry?.move?.kind ?? (f.carry ? 'carrying' : 'none')
         const phase = phaseOfDay(day, f.time)
         const showJobs = !incident && !mill && !camera && !lens && f.time >= wakeTime
-        const rows = showJobs && !landmark ? missionRows(session.flight, routes, padHints) : []
+        const rows = showJobs && !unmarked ? missionRows(session.flight, routes, padHints) : []
         const updates = showJobs && day.updates ? day.updates.filter(n => n.until > f.time) : []
         const notice = currentNotice(day, f.time)
         const call = day.jobs.find(job => job.offer === 'radio' && job.id === day.transmission)

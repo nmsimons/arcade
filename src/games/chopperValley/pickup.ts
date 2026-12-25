@@ -441,6 +441,10 @@ function followingLimit(f: Pick<Flight, 'traffic' | 'truck' | 'staff'>) {
   return limit
 }
 
+// With a wall or a ditch against the driver's door, the only way back to
+// the wheel is in through the passenger side and across the bench.
+export const slidesAcross = (f: Flight, side: number) => side > 0 && !canExit(f, -1)
+
 export function updateTruck(
   f: Flight,
   input: Controls,
@@ -470,22 +474,26 @@ export function updateTruck(
     }
     const blocked = !canExit(f, side)
     if (blocked || passingTraffic(f, side)) {
-      p.feedback = blocked ? 'Door blocked' : 'Wait for traffic'
+      const across = blocked && side < 0 && !rightDoorsBusy(f) && canExit(f, 1)
+      p.feedback = blocked ? 'Door blocked' + (across ? ' · Try the passenger side' : '') : 'Wait for traffic'
       p.messageUntil = f.time + 1.25
       return true
     }
     d.side = side
+    // Settle which seat it leads to now, so Pepper can take the other one.
+    d.shotgun = side > 0 && !slidesAcross(f, side)
     d.clock = 0
     p.mode = 'toTruck'
     p.feedback = ''
   }
   if (p.mode === 'toTruck') {
     d.clock += dt
-    if (input.walk?.drop || d.clock > 2.5) p.mode = 'walking'
-    else if (approach(f, truckStep(d, d.side), dt)) {
+    if (input.walk?.drop || d.clock > 2.5) {
+      p.mode = 'walking'
+      d.shotgun = false
+    } else if (approach(f, truckStep(d, d.side), dt)) {
       d.stance = capturePose(outdoorPose(p), 0.24)
       p.mode = 'mounting'
-      d.shotgun = d.side > 0
       d.clock = 0
     }
     return true
@@ -533,7 +541,9 @@ export function updateTruck(
     else if (Math.hypot(d.speed, d.slide, d.spin) > 0.15) p.feedback = 'Stop to get out'
     else {
       let passing = false
-      for (const side of [d.side, -d.side]) {
+      // Try the door beside the seat first, however the pilot got in.
+      const near = d.shotgun ? 1 : -1
+      for (const side of [near, -near]) {
         if ((side > 0 && rightDoorsBusy(f)) || !canExit(f, side)) continue
         if (passingTraffic(f, side)) {
           passing = true

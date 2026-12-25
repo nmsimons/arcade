@@ -32,7 +32,7 @@ import { approaching, meetPilot, startPeople, takeWalk } from './dailyLife.ts'
 import { shiftMark } from './shiftGuide.ts'
 import { highLine, lineBend, lineSite, markerIndex, outstanding, searching, station, westBend } from './lineSurvey.ts'
 import { lineHint, surveyHint, workLine } from './lineWork.ts'
-import { takeBirthdayPhoto, viewFloor, windowHint } from './passengerView.ts'
+import { nextView, outTheWindow, passengerCue, takeBirthdayPhoto, viewFloor, windowHint } from './passengerView.ts'
 import { fieldFor, fieldHint } from './fieldSurvey.ts'
 import { byStation, readLedger, springPickup, stationStop, visitingOffice } from './timberTrips.ts'
 import { bathhouseDoor, mailTrain, springMeadow, stationMeadow, steamPools, trestle } from './lostTimber.ts'
@@ -468,7 +468,10 @@ export function checkJobs(f: WorkingFlight) {
       const lookingOut = fernTrip && (rider?.outlook ?? 0) >= .68
       if (next) {
         const look = flying && !fieldFor(job) && observe(f, job, next)
-        job.dwell = look === 'start' || look === 'watch' ? job.dwell + dt : 0
+        // It takes twice as long to see much from the wrong side of the cabin.
+        // A pass along the railway is too short to ask for a turn as well.
+        const clear = sightRadius(next) < 85 || job.terms?.pass || outTheWindow(f, task.party, site(next))
+        job.dwell = look === 'start' || look === 'watch' ? job.dwell + (clear ? dt : dt / 2) : 0
         if (job.dwell >= seconds) {
           const photo = job.terms?.pass === 'birthday' && next === 'Dam works'
           if (photo && day.shift) day.shift.birthday = takeBirthdayPhoto(f)
@@ -487,7 +490,7 @@ export function checkJobs(f: WorkingFlight) {
               job.id === 'old-route' && next === trestle.name ? 'Abe · We used to hold our breath all the way across. Back to Town green, please.' :
               fernTrip && next === steamPools.name ? (lookingOut ? 'Ines · There’s the pool from my book! Set me down by the station.' :
                 'Ines · Was that the steam? All I could see was the back of your seat.') :
-              another ? next + ' in sight · Next stop, ' + another : 'Tour complete · Land at ' + task.to,
+              nextView(client(job).name.split(' ')[0], next, another, task.to === task.from, task.to),
           )
         }
         continue
@@ -791,24 +794,13 @@ export function jobHint(f: WorkingFlight, job: Booking, pad = false): string {
     if (field) return f.day.selected === f.day.jobs.indexOf(job) ? fieldHint(f, field, pad) : 'Track this flight to inspect ' + sight
     const state = observe(f, job, sight)
     const floor = viewFloor(job, sight)
-    switch (state) {
-      case 'approach':
-        if (sight === 'Granite crown') return 'Slow pass over Granite crown · At least ' + floor + ' m above the summit'
-        return 'Slow pass over ' + sight + ' · ' + floor + '–100 m above the site'
-      case 'higher':
-        return 'Climb to at least ' + floor + ' m above ' + sight
-      case 'lower':
-        return 'Descend below 100 m above ' + sight
-      case 'slower':
-        return 'Slow to 21 m/s for a good view'
-      case 'start':
-      case 'watch':
-        if (job.terms?.pass === 'birthday' && sight === 'Dam works') return 'Sylvie · That’s it, hold this line…'
-        if (job.terms?.pass === 'ridge') return 'Beck · Keep it steady…'
-        return 'Keep ' + sight + ' in view · ' + Math.floor((100 * job.dwell) / seconds) + '%'
-      default:
-        return state
+    if (state === 'start' || state === 'watch') {
+      if (job.terms?.pass === 'birthday' && sight === 'Dam works') return 'Sylvie · That’s it, hold this line…'
+      if (job.terms?.pass === 'ridge') return 'Beck · Keep it steady…'
     }
+    if (['approach', 'higher', 'lower', 'slower', 'start', 'watch'].includes(state))
+      return passengerCue(f, client(job).name.split(' ')[0], task.party, site(sight), state, floor, job.dwell / seconds, sightRadius(sight) < 85)
+    return state
   }
   if (!job.aboard || !inRange(f, site(landingFor(f, task)), 14))
     return ridgeAhead(f, site(landingFor(f, task))) ? overRidge(task.to) :

@@ -55,7 +55,7 @@ Pepper chases the bounce, jumps low fences and paddles out for a floating ball. 
 
 A throw can glance off a window or roll under a truck. If Pepper can’t reach it, she comes back empty-handed. Press **X** at the tray under the cabin porch to take a spare. There are three each morning. Balls you leave behind stay in the valley for the rest of the day. If you find one, you can play with it again.
 
-Board with **Y / △** or keyboard **E**. If you’re holding the ball when you climb in, you drop it beside the door. Pepper scoops it up and jumps in through your door, then scooches over to the spare seat. If you climb in through the SUV’s front passenger door, she waits for you to get behind the wheel first.
+Board with **Y / △** or keyboard **E**. If you’re holding the ball when you climb in, you drop it beside the door. Pepper scoops it up and jumps in through your door, then scooches over to the spare seat. If you climb in through the SUV’s front passenger door, she waits for you to get behind the wheel first. If something blocks the driver’s door, get in on the passenger side and slide across to the wheel.
 
 At Riverside base she hops down beside you through the same door. At other stops she keeps her seat. Stand beside a front door and press **D-pad left** or **Z** to whistle her out. She’ll use the door you’re standing at. If the ground is unsafe, try the other side. She follows you again on foot and climbs back in with you when there’s room.
 
@@ -93,7 +93,7 @@ Your first goal each morning is to **check the job board**. Press **D-pad up** o
 
 An extra order can take a slot too. Following a third job keeps the previous focus in view. Other accepted jobs stay on the board. Finishing one restores another route. If only new offers remain, check the board again.
 
-After your first paid day, **Fly by landmarks** on the Jobs tab lets you follow Kit’s directions on routine flights. Hold **C** or **X / □** to bring the route back on the chart. **Say again, Kit** gives a distance and bearing. **Restore full route** brings back your usual guidance.
+After your first paid day, **Fly by landmarks** on the Jobs tab lets you find your own way on routine flights. Kit describes the place, then your passenger takes over once they’re aboard. Fly the whole job like this and the customer adds 15%. On a tour the target area stays off the ground, so listen for “There it is!” Hold **C** or **X / □** to bring the route back on the chart. **Say again, Kit** gives a distance and bearing. **Restore full route** brings back your usual guidance.
 
 ### Dispatch radio
 
@@ -109,7 +109,7 @@ The alert gives the location. Press **D-pad up** or **J** to read the message. S
 
 ### Following a job
 
-When you're tracking a job, a dashed circle shows where to land. Four short bars mark a flyover. On foot, look for a pulsing outline around the door, then around the person, parcel or piece of furniture you need. The outline fades as a person responds and leaves a parcel when you lift it. A thin rectangle shows where the delivery fits. You can choose how to get there without an arrow pointing back to your SUV or helicopter. To resume guidance after cycling through pads, track the job again on the board.
+When you're tracking a job, a dashed circle shows where to land. Four short bars mark a flyover. Your passengers tell you where to look and which way to turn. A sight out of their own window, or straight below, takes half as long to see. On foot, look for a pulsing outline around the door, then around the person, parcel or piece of furniture you need. The outline fades as a person responds and leaves a parcel when you lift it. A thin rectangle shows where the delivery fits. You can choose how to get there without an arrow pointing back to your SUV or helicopter. To resume guidance after cycling through pads, track the job again on the board.
 
 Collect freight from the actual bench, crate or counter. Carry it to the rear doors of the SUV or the helicopter’s rear slider. Leave the parcel at the marked spot. The far side of the reservoir, the lookout and the canyon favour flight.
 

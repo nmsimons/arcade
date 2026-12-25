@@ -5408,8 +5408,7 @@
           "role": "crew",
           "person": "ray"
         }
-      ],
-      "helicopter": true
+      ]
     },
     "field-notes": {
       "type": "ride",

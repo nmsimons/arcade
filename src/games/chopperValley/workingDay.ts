@@ -24,6 +24,8 @@ import { atControls } from './millStation.ts'
 import { handToBo, stageParts, stepService } from './maintenance.ts'
 import { reconcileFuel, stepManifest } from './dispatchHelp.ts'
 import { checkFlying } from './flyingRules.ts'
+import { noteDirections } from './landmarks.ts'
+import { shiftMark } from './shiftGuide.ts'
 import { checkRide } from './sentiment.ts'
 import { overnight } from './story/runtime.ts'
 import { offers, setUpJobs, checkJobs, routeWind } from './jobs.ts'
@@ -150,7 +152,9 @@ export function atDesk(f: Flight, waking = false): 'board' | 'bed' | undefined {
 
 export function boardGoal(f: WorkingFlight) {
   if (f.pilot.mode !== 'walking' || f.time < wakeTime || f.conversation) return
-  if (offDuty(f.day)) {
+  // With the work done, home means the front door and then the bed. The
+  // middle of the cabin floor isn't somewhere to go.
+  if (offDuty(f.day) || shiftMark(f)?.label === 'Home') {
     if (atHome(f)) return { site: bed, radius: 0, subject: bed.prop }
     return exitGoal(f, cabin) ?? { site: cabin, radius: 0, door: cabin }
   }
@@ -267,6 +271,7 @@ export function stepDay(f: WorkingFlight, input: Controls, ambient: number) {
   if (f.crash) return
   checkFlying(f, wasGrounded)
   checkRide(f, dt)
+  noteDirections(f)
   if (!day.shift && day.dusk !== null) return
   updateRadio(day, f.time)
   if (day.finished == null) checkJobs(f)

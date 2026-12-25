@@ -23,6 +23,7 @@ import { atRiverside } from './district.ts'
 import { deckHeight, walkingHeight } from './valley.ts'
 import { waterLevel } from './lake.ts'
 import { footing } from './traversal.ts'
+import { cross } from './boarding.ts'
 import { openToDog, reconnect, type Track } from './dogPath.ts'
 
 type Ride = 'truck' | 'aircraft'
@@ -175,7 +176,8 @@ function approach(f: Flight, d: Track, kind: Ride): DogRide | undefined {
   return {
     kind,
     side,
-    seat: -side,
+    // She follows a pilot who has to slide across to the wheel.
+    seat: truck && side > 0 && !f.truck.shotgun ? side : -side,
     stage: 'approach',
     path: clear,
     clock: 0,
@@ -541,12 +543,15 @@ export function rideAlong(f: Flight, d: Pepper, dt: number) {
     // When the bank blocks one door the pilot has to climb across.
     // Duck into the footwell, then take the vacant seat on re-entry.
     const sameSide = (road ? f.truck.side : p.side) === r.side
-    const sharing = sameSide && (road ? leaving : p.mode === 'exiting')
-    const time = road ? f.truck.clock : p.clock
+    // The pilot's seat can be across the bench from the door in use.
+    const taken = road ? (f.truck.shotgun ? 1 : -1) : p.side
+    const past = road && p.mode === 'mounting' && sameSide && taken !== r.side
+    const sharing = past || (sameSide && (road ? leaving : p.mode === 'exiting'))
+    const time = past ? cross + 0.57 - f.truck.clock : road ? f.truck.clock : p.clock
     r.tuck = sharing ? ease(time / 0.38) * (1 - ease((time - 0.65) / 0.59)) : 0
     // She may have waited in the parked vehicle. Cross while the
     // pilot is opening her door, before the first boot comes inside.
-    if (sameSide && (road ? p.mode === 'mounting' : p.mode === 'entering' || p.mode === 'seated')) {
+    if (taken === r.side && (road ? p.mode === 'mounting' || p.mode === 'driving' : p.mode === 'entering' || p.mode === 'seated')) {
       r.swap = (r.swap ?? 0) + dt / 0.82
       if (r.swap >= 1) {
         r.side *= -1

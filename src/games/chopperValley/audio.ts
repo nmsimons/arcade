@@ -1,3 +1,4 @@
+import { shutterSample } from './cameraSound.ts'
 import { greetingSounds } from './voices.ts'
 import { pilotSounds } from './pilotAudio.ts'
 import { idleCollectiveRaised } from './engine.ts'
@@ -627,19 +628,17 @@ export function rotorSound(ctx = new AudioContext(), blades = 4) {
     tone.start(t)
     tone.stop(t + 0.43)
   }
+  let click: AudioBuffer | undefined
   function shutter() {
-    const now = ctx.currentTime
-    for (const [delay, duration, pitch] of [[0, .042, 1370], [.084, .071, 790]]) {
-      const n = Math.floor(duration * ctx.sampleRate)
-      const sample = ctx.createBuffer(1, n, ctx.sampleRate)
-      const data = sample.getChannelData(0)
-      for (let i = 0; i < n; i++)
-        data[i] = (.18 * Math.sin(i * pitch * 2 * Math.PI / ctx.sampleRate) + (Math.random() - .5) * .28) * Math.exp(-6 * i / n)
-      const sound = ctx.createBufferSource()
-      sound.buffer = sample
-      sound.connect(ctx.destination)
-      sound.start(now + delay)
+    if (!click) {
+      const sample = shutterSample(ctx.sampleRate)
+      click = ctx.createBuffer(1, sample.length, ctx.sampleRate)
+      click.getChannelData(0).set(sample)
     }
+    const sound = ctx.createBufferSource()
+    sound.buffer = click
+    sound.connect(ctx.destination)
+    sound.start()
   }
   return { update: flightMix(ctx, blades), signal, radio, shutter, resume: () => void ctx.resume(), dispose: () => void ctx.close() }
 }

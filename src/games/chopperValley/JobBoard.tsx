@@ -9,7 +9,7 @@ import { useControlHints } from '../hardVacuum/controlHints'
 import {
   activeCall, boardJobs, bonus, declineCost, fines, money, fuelBill, maintenance, pending, quote, repairCosts,
   service, standbyMessage, takeHome, phaseOfDay, rent, food, litrePrice, serviceBase, servicePerMinute,
-  checkFlight, earnedToday, recoveryFee, workPay, type Booking, type Damage, type Day, type Violation,
+  checkFlight, earnedToday, localRate, recoveryFee, workPay, type Booking, type Damage, type Day, type Violation,
 } from './daybook'
 import { caller, passengerNames, introduction, jobHint, jobRoute, order } from './jobs'
 import { forecasts } from './story/schema'
@@ -21,7 +21,7 @@ import { reserveLitres, tankLitres } from './engine'
 import { AircraftTitle, DispatchScene, DispatchStamp } from './DispatchScene'
 import { JobChart } from './JobChart'
 import './jobBoard.css'
-import { Choices, DispatchHelp, DispatchNote, EmergencyChoice, EveningPayment, ExtraOrders, OrderLog, OrderReview, SeasonEnd, SummerStatus } from './SeasonDesk'
+import { Choices, DispatchHelp, DispatchNote, EmergencyChoice, EveningPayment, KitsAdvice, ExtraOrders, OrderLog, OrderReview, SeasonEnd, SummerStatus } from './SeasonDesk'
 import { calendar, seasonLength, statement, type Settlement } from './season'
 import { canPractise, limited, onHold, orderBlock, type Order } from './extraWork'
 import { DialogPad } from './DialogPad'
@@ -176,7 +176,7 @@ function WorkLog({ jobs }: { jobs: Booking[] }) {
             <span className="valley-kind" data-kind={name}><Icon size={21} /></span>
             <span>
               <b>{request.title}</b>
-              <span>{passengerNames(job)} · {request.to}</span>
+              <span>{passengerNames(job)} · {request.to}{job.tip ? ' · Local knowledge +' + money(job.tip) : ''}</span>
             </span>
             {job.paid
               ? <strong><CircleCheck size={15} /> +{money(job.received ?? request.fare)}</strong>
@@ -462,7 +462,7 @@ export function JobBoard({
           <Navigation size={20} />
           <div>
             <b>Kit’s directions</b>
-            <p>On routine flights with one job, follow landmarks between stops. The route returns on approach and on the chart.</p>
+            <p>Find your own way on routine flights with one job. Fly the whole job like this and the customer adds {100 * localRate}%. Landing markers return on approach, and the chart still shows the route.</p>
             <div className="summer-presets">
               <button data-slot="button" aria-pressed={!!day.shift.landmarks} onClick={() => send('landmarks', true)}>
                 {day.shift.landmarks ? 'Restore full route' : 'Fly by landmarks'}
@@ -514,6 +514,7 @@ export function JobBoard({
                 {desk === 'Job board' ? listings : (
                   <div className="valley-orders">
                     {bedtime && <DailyResult day={day} recover={recover} />}
+                    {day.shift && !blocked && <KitsAdvice flight={flight} send={send} />}
                     {day.shift && !blocked && <EveningPayment day={day} choice={draft} change={setChoice} />}
                     <WorkLog jobs={jobs} />
                     {day.shift && <OrderLog day={day} />}

@@ -58,6 +58,7 @@
 .valley-book .summer-note[data-alert] { background: #fae8bf; color: #773613; }
 .valley-book .summer-note svg, .valley-book .summer-orders svg { flex-shrink: 0; }
 .summer-note b { display: block; margin-bottom: 2px; font-size: 16px; }
+.valley-book .summer-note .summer-choice { margin-top: 9px; }
 
 /* The tab strip and accounts stay put while the active page scrolls. */
 .valley-book > .summer-board {

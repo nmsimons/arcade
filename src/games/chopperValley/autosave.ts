@@ -336,6 +336,9 @@ function refreshBriefs(morning: Morning, day?: Day) {
   for (const [i, job] of saved.jobs.entries()) {
     if (typeof job === 'string' || !job.terms) continue
     const match = current.jobs.find(row => typeof row !== 'string' && row.id === job.id)
+    // Mel's trip to the depot used to insist on the helicopter. Open the
+    // road on a day saved before that, at the fare already agreed.
+    if (job.id === 'carbon-copy' && match && typeof match !== 'string' && !match.terms?.helicopter) delete job.terms.helicopter
     if (!match || typeof match === 'string' || !match.terms || match.terms.title !== job.terms.title ||
         setupOf(match.terms) !== setupOf(job.terms)) continue
     job.terms.request = match.terms.request

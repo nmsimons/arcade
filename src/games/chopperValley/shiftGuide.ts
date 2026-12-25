@@ -55,7 +55,7 @@ export function shiftMark(f: WorkingFlight, extra = false): Guide | undefined {
     return { ...photo, label: photo.name, pad: photo.site, flyover: true, radius: 16 }
   }
   if (day.finished != null && !shift.off && !offDuty(day))
-    return { ...neighbours.pilot.lot, label: 'Home', pad: 'Riverside' }
+    return { ...neighbours.pilot.lot, door: neighbours.pilot.lot, label: 'Home', pad: 'Riverside' }
 }
 
 export function shiftHint(f: WorkingFlight, pad: boolean, extra = false) {

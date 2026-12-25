@@ -4,6 +4,7 @@ import { saveKey, workingSession } from '../../src/games/chopperValley/autosave.
 import { stand } from '../../src/games/chopperValley/footwork.ts'
 import { doorway } from '../../src/games/chopperValley/pilot.ts'
 import { truckStep } from '../../src/games/chopperValley/pickup.ts'
+import { streetGround } from '../../src/games/chopperValley/valley.ts'
 
 // Exterior views from the cabin can include the entire forest on software GL.
 test.describe.configure({ timeout: 90_000 })
@@ -132,6 +133,43 @@ function installPad() {
   })
   Object.defineProperty(navigator, 'getGamepads', { value: () => [pad] })
 }
+
+test('when the driver’s door is blocked the pilot slides across from the passenger side and drives away', async ({ page }, info) => {
+  let saved = null
+  const session = workingSession({ getItem: () => saved, setItem: (_, value) => (saved = value) })
+  const f = session.flight
+  f.time = 5
+  Object.assign(f.truck, { x: -18, y: 12, c: 1, s: 0, z: streetGround(-18, 12) })
+  const mark = truckStep(f.truck, 1)
+  Object.assign(f.pilot, mark, { z: f.truck.z })
+  stand(f.pilot)
+  Object.assign(f.pepper, { x: mark.x - 1.13, y: mark.y - 0.13, z: f.truck.z, nap: 0, awake: true })
+  f.rooms.resume(f, 0)
+  session.save()
+  await page.setViewportSize({ width: 1100, height: 680 })
+  await installFlightClock(page, { deferFirstDraw: true })
+  await page.addInitScript(([key, data]) => localStorage.setItem(key, data), [saveKey, saved])
+  await page.goto('/chopper-valley/blackwood')
+  await expect(page.locator('canvas[data-day]')).toHaveAttribute('data-day', '1', { timeout: 15000 })
+  await pauseFlight(page)
+  const tip = page.locator('.chopper-valley-tip')
+  await advanceFlight(page, 400)
+  await expect(tip).toContainText('Drive SUV')
+  await page.keyboard.press('e')
+  for (const time of [1700, 700, 500, 600, 2200]) {
+    await advanceFlight(page, time)
+    if (process.env.CHOPPER_VALLEY_REVIEW) await page.screenshot({ path: info.outputPath(`across-${time}.png`) })
+  }
+  await expect(tip).toContainText('Exit SUV')
+  await expect(tip).not.toContainText('Passenger seat')
+  await page.keyboard.down('w')
+  await advanceFlight(page, 1400)
+  await page.keyboard.up('w')
+  const { truck, pepper } = await save(page)
+  expect(Math.hypot(truck.x + 18, truck.y - 12)).toBeGreaterThan(1)
+  expect(truck.shotgun).toBe(false)
+  expect(pepper.ride.side).toBe(1)
+})
 
 test('right-hand Y boards as a passenger and the triggers cannot drive Pepper’s SUV', async ({ page }, info) => {
   let saved = null

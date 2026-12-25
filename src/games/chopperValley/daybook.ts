@@ -32,6 +32,10 @@ export type Booking = {
   // complete and "received" is the fare on tonight’s statement.
   paid: boolean
   received?: number
+  // How the pilot found the way: with the route drawn, or by landmarks
+  // for every leg in the air. The customer's tip is part of received.
+  guide?: 'route' | 'landmarks'
+  tip?: number
   aboard: boolean
   transport?: import('./story/schema.ts').Transport
   visits: number
@@ -382,10 +386,22 @@ export function recordDamage(day: Day, now: number, kind: Damage, sameContact = 
   }
 }
 
+// Customers notice a pilot who doesn't need the chart. A trip by road
+// or one leg with the route drawn is still paid at the ordinary fare.
+export const localRate = 0.15
+export const localTip = (job: Booking, cents: number) =>
+  job.guide === 'landmarks' && job.transport !== 'truck' ? Math.round(cents * localRate / 100) * 100 : 0
+
 export function settle(day: Day, job: Booking, cents: number, now: number, title: string) {
   if (!pending(job) || job.offer) return
   cents = quote(job, cents)
-  missionUpdate(day, day.jobs.indexOf(job), now, acknowledgement(job) ?? title + ' · Complete', true)
+  const tip = localTip(job, cents)
+  if (tip) {
+    job.tip = tip
+    cents += tip
+  }
+  missionUpdate(day, day.jobs.indexOf(job), now, (acknowledgement(job) ?? title + ' · Complete') +
+    (tip ? ' · Local knowledge +' + money(tip) : ''), true)
   job.paid = true
   job.received = cents
   day.earnings += cents

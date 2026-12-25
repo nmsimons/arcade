@@ -336,7 +336,8 @@ function walk(f: Flight, move: FootInput, dt: number, speed = runSpeed) {
     const limit = Math.sqrt(84 * gap + half * half) - half
     return sign * Math.min(Math.abs(v) * dt, limit * dt, gap)
   }
-  const { vx, vy, brush, nearestGap } = stepAround(f, move, length, p.vx + dx * gain, p.vy + dy * gain, dt)
+  const around = stepAround(f, move, length, p.vx + dx * gain, p.vy + dy * gain, dt)
+  const { brush, nearestGap } = around
   // Resolve travel and rotation independently. Backing out of a
   // tight corner must remain possible, even from an older save.
   const loaded = patient && (f.rooms?.cut || f.rooms?.open)
@@ -349,6 +350,25 @@ function walk(f: Flight, move: FootInput, dt: number, speed = runSpeed) {
     margin = next
     return true
   }
+  // Brake into the room that's left. Rejecting whole steps behind someone
+  // backing out of the way would stop and restart the pilot several times
+  // a second, and shake the patient each time.
+  let squeezing = false
+  function settleInto(v: number, x: number, y: number, axisX: number, axisY: number) {
+    if (!loaded || Math.abs(v) < 0.01) return v
+    const sign = Math.sign(v), half = 9 * dt
+    const fits = (d: number) => space(x + axisX * sign * d, y + axisY * sign * d, yaw) >= margin
+    let far = (v * v) / 18 + Math.abs(v) * dt
+    if (fits(far)) return v
+    squeezing = true
+    let near = 0
+    for (let i = 0; i < 8; i++) {
+      const d = (near + far) / 2
+      if (fits(d)) near = d
+      else far = d
+    }
+    return sign * Math.min(Math.abs(v), near / dt, Math.sqrt(18 * near + half * half) - half)
+  }
   // Take both components of the last stride through the lip, even
   // when just the first axis leaves the deck.
   function leaveEdge() {
@@ -356,13 +376,14 @@ function walk(f: Flight, move: FootInput, dt: number, speed = runSpeed) {
     p.vy = (p.y - y0) / dt
     p.travel.launchSpeed = p.travel.strideSpeed = p.speed = Math.hypot(p.vx, p.vy)
   }
+  const vx = settleInto(around.vx, p.x, p.y, 1, 0)
   const x = p.x + travel(vx, 1, 0)
   const zx = footing(f, x, p.y, p.z)
   const hose = f.hose.place === 'hands'
   const carrying = f.carry || f.kit.place === 'hands' || hose
   if (!carrying && !f.kit.transfer && zx === undefined && stepOff(f, x, p.y)) {
     p.x = x
-    p.y += travel(vy, 0, 1)
+    p.y += travel(around.vy, 0, 1)
     leaveEdge()
     return
   }
@@ -370,6 +391,7 @@ function walk(f: Flight, move: FootInput, dt: number, speed = runSpeed) {
     p.x = x
     p.z = zx
   }
+  const vy = settleInto(around.vy, p.x, p.y, 0, 1)
   const y = p.y + travel(vy, 0, 1)
   const zy = footing(f, p.x, y, p.z)
   if (!carrying && !f.kit.transfer && zy === undefined && stepOff(f, p.x, y)) {
@@ -406,6 +428,12 @@ function walk(f: Flight, move: FootInput, dt: number, speed = runSpeed) {
   if (facing !== undefined && p.speed < .03 && !p.turn) {
     const turn = Math.atan2(Math.sin(facing - yaw), Math.cos(facing - yaw))
     p.yaw = yaw + Math.max(-dt * 7, Math.min(dt * 7, turn))
+  }
+  // Edging past the cot, the course flickers as each axis finds room.
+  // Follow it gradually so the patient's feet don't flick with it.
+  if (squeezing) {
+    const turn = Math.atan2(Math.sin(p.yaw - yaw), Math.cos(p.yaw - yaw)), most = 1.5 * dt
+    p.yaw = yaw + Math.max(-most, Math.min(most, turn))
   }
   if (loaded && space(p.x, p.y, p.yaw) < margin) p.yaw = yaw
   if (f.conversation && !length && p.speed < .05) {

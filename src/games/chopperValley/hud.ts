@@ -23,7 +23,7 @@ import { neighbour, nearbyPerson } from './staff.ts'
 import { inMill, millClosed } from './millStation.ts'
 import { millDesk } from './extraWork.ts'
 import { available } from './conversation.ts'
-import { nearTruck } from './pickup.ts'
+import { nearTruck, slidesAcross } from './pickup.ts'
 import { chassis, oneMph } from './driving.ts'
 import { atCargoDoors, bagAction, payload, parcels } from './supplies.ts'
 import { handToBo } from './maintenance.ts'
@@ -331,7 +331,7 @@ export function instruments(
           : ''
     const side = nearTruck(f)
     const entryHint = side > 0
-      ? rightDoorsBusy(f) ? 'Use the driver’s door' : door + '  Ride shotgun'
+      ? rightDoorsBusy(f) ? 'Use the driver’s door' : door + (slidesAcross(f, side) ? '  Drive SUV' : '  Ride shotgun')
       : side < 0 ? door + '  Drive SUV' : ''
     const truckHint =
       player.mode === 'driving'

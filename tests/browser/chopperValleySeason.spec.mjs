@@ -56,6 +56,39 @@ async function load(page, data) {
   return { hud, advance, button, read }
 }
 
+test('Kit says whether to take extra work, and landmarks can be chosen without leaving the report', async ({ page }) => {
+  const { advance, button, read } = await load(page, shift(2, evening, { worked: 1, income: 17000, costs: 9000, owing: 1192500 }))
+  await page.keyboard.press('e')
+  await advance(160)
+  const report = page.getByRole('dialog')
+  await expect(report).toContainText('Kit · No need for extra work')
+  const offer = button('Fly by landmarks tomorrow')
+  await offer.click()
+  await expect(report).toContainText('Kit’s evening report')
+  await expect(offer).toHaveAttribute('aria-pressed', 'true')
+  expect((await read()).state.day.shift.landmarks).toBe(true)
+  await button('Sleep until morning').click()
+  await advance(300)
+  await expect.poll(async () => (await read()).morning.season.landmarks).toBe(true)
+})
+
+test('Kit asks a pilot who is running short to take extra work', async ({ page }) => {
+  const { advance, button } = await load(page, shift(41, f => {
+    evening(f)
+    f.day.morning.balance = 6000
+  }, { worked: 34, income: 500000, costs: 470000, owing: 930000 }))
+  await page.keyboard.press('e')
+  await advance(160)
+  await expect(page.getByRole('dialog')).toContainText('Kit · Take some extra work today')
+  await expect(page.getByRole('dialog')).toContainText(/finish summer about \$[\d,]+ short/)
+  await button('Stay up').click()
+  await advance(250)
+  await page.keyboard.press('j')
+  await advance(120)
+  await button('Extra work').click()
+  await expect(page.getByRole('dialog')).toContainText('Kit · Take some extra work today.')
+})
+
 test('the only pilot cannot turn in before the first essential delivery', async ({ page }) => {
   const { hud, advance, button } = await load(page)
   await page.keyboard.press('j')

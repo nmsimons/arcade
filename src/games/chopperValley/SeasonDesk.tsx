@@ -2,14 +2,14 @@ import { useState } from 'react'
 import { summerLetters } from './summerStories'
 import {
   ArrowRight, Camera, Check, ChevronLeft, Clock3, Fuel, HandCoins, Helicopter, Images, Info,
-  Moon, Package, Radio, Route, Sun, Truck, Wrench, ZoomIn,
+  Moon, Navigation, Package, Radio, Route, Sun, Truck, Wrench, ZoomIn,
 } from 'lucide-react'
 import { KeyboardDialog } from '../hardVacuum/KeyboardDialog'
 import { DialogPad } from './DialogPad'
 import { AircraftTitle, DispatchScene } from './DispatchScene'
 import { BriefArt, RackArt } from './OrderArt'
 import { briefs, practiceSubjects, subjects, timberBrief, type Exposure } from './aerial'
-import { activeCall, fuelBudget, litrePrice, money, pending, regularWork, workPay, workShare, type Booking, type Day } from './daybook'
+import { activeCall, fuelBudget, localRate, litrePrice, money, pending, regularWork, workPay, workShare, type Booking, type Day } from './daybook'
 import { order, passengerNames } from './jobs'
 import { creditRoom, fuelCredit, helpBlock, roadManifest, type HelpAction } from './dispatchHelp'
 import { availableSeconds, canPractise, currentPhoto, inCharge, limited, orderBlock, orderClock, orderPrice, orderQuote, rackNumber, riskWarning, straightStackBonus, type Order } from './extraWork'
@@ -17,6 +17,7 @@ import { chapter, extras, type Extra, operatingReserve, purchasePrice, seasonLen
 import { atControls, millClosed } from './millStation'
 import { charterWindow, roster } from './summerCalendar'
 import { charterName } from './summerSchedule'
+import { kitsAdvice } from './outlook'
 import type { BoardAction } from './autosave'
 import type { WorkingFlight } from './workingDay'
 import './seasonDesk.css'
@@ -90,6 +91,27 @@ export function DispatchNote({ day }: { day: Day }) {
   </div>
 }
 
+// Kit gives a straight answer at the end of the shift. The route tip is
+// for a new pilot's first week and goes away once they've tried it.
+export function KitsAdvice({ flight, send }: { flight: WorkingFlight; send: Dispatch }) {
+  const { day } = flight
+  const advice = kitsAdvice(flight)
+  // Keep the offer in place once it's taken, so it can be undone here.
+  const [learning] = useState(!day.shift?.landmarks && regularWork(day) && day.morning.number <= 7)
+  const chosen = !!day.shift?.landmarks
+  if (!advice && !learning) return null
+  return <>
+    {advice && <div className="summer-note" data-advice={advice.tone} data-alert={advice.tone === 'behind' || undefined}>
+      <Radio size={23} /><div><b>Kit · {advice.title}</b><p>{advice.text}</p></div></div>}
+    {learning && <div className="summer-note"><Navigation size={23} /><div>
+      <b>Kit · You’re getting to know the valley</b>
+      <p>Fly a whole job by landmarks and the customer adds {100 * localRate}%.</p>
+      <button className="summer-choice" data-slot="button" aria-pressed={chosen} onClick={() => send('landmarks', true)}>
+        {chosen && <Check size={16} />} Fly by landmarks tomorrow</button>
+    </div></div>}
+  </>
+}
+
 export function EveningPayment({ day, choice, change }: { day: Day; choice: Settlement; change: (s: Settlement) => void }) {
   const { receipt, suggested, maximum, cash, short, room, pace, daysLeft, shiftsLeft, due,
     pumpCredit, automatic, repaymentLimit, canBuy } = statement(day, choice)
@@ -130,8 +152,8 @@ export function EveningPayment({ day, choice, change }: { day: Day; choice: Sett
       <dl><dt>After payment</dt><dd>{money(owing)} left</dd></dl>
       {owing ? <p>{!daysLeft ? cash >= due ? 'You have enough saved. Choose Pay off to keep the helicopter.' :
         'You need ' + money(due - cash) + ' more to keep the helicopter.' :
-        pace ? shiftsLeft === 1 ? 'Aim for ' + money(pace) + ' extra tomorrow.' :
-        'Aim for ' + money(pace) + ' extra on each of the ' + shiftsLeft + ' remaining workdays.' :
+        pace ? shiftsLeft === 1 ? 'Aim to pay ' + money(pace) + ' on top of your share tomorrow.' :
+        'Aim to pay ' + money(pace) + ' on top of your share on each of the ' + shiftsLeft + ' remaining workdays.' :
         'You can cover the rest with your work shares.'}</p> :
         <p className="summer-title">The helicopter’s yours when you turn in.</p>}
     </>}
@@ -252,6 +274,7 @@ export function ExtraOrders({ flight, send, showPrint, learning, showPractice, r
   const photoTotal = orders.receipts.reduce((sum, r) => sum + (r.order === 'rack' ? 0 : r.cents), 0)
   const time = availableSeconds(orders)
   const photo = prints.length >= 2 ? 'angle' : 'photos'
+  const advice = !learning && !active && !call ? kitsAdvice(flight) : undefined
   const picture = photo === 'photos' ? 'Accept photo job' : 'Take one more angle'
   function take(kind: Order, label: string) {
     const block = orderBlock(flight, kind)
@@ -266,6 +289,7 @@ export function ExtraOrders({ flight, send, showPrint, learning, showPractice, r
         active && practice ? 'Practice' :
         time && day.dusk === null ? 'Order clock · ' + orderClock(orders) + ' left' : 'No new orders'}</b>
         {call && <p>Pick up where you left off after the rescue.</p>}
+        {advice && <p>Kit · {advice.title}.</p>}
       </div>
       {favourite?.image && <button data-slot="button" onClick={() => showPrint(favourite)}>Hotel print</button>}
       {birthday?.image && <button data-slot="button" onClick={() => showPrint(birthday)}>Sylvie’s photo</button>}

@@ -1004,7 +1004,7 @@ for (const [day, slot] of passengerBookings) {
         if (task.sights.length > 1) flyOver(s, fix(task.sights[1]), 125)
         assert.equal(f.day.jobs[slot].visits, 0)
         flyOver(s, fix(task.sights[0]), 10, 33)
-        assert.match(jobHint(f, f.day.jobs[slot]), /Slow to/)
+        assert.match(jobHint(f, f.day.jobs[slot]), /Slow down/)
         for (const name of task.sights) {
           assert.equal(jobSites()[jobSite(f)], fix(name))
           flyOver(s, fix(name), 40)

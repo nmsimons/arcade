@@ -42,7 +42,7 @@ Dispatch prices the work when it is posted. Choice of vehicle, detours and time 
 - Choose **Customer requires a helicopter** to book a flight between two road stops. A local fare is deliberately low. Using the aircraft can cost more in fuel and servicing than the job pays.
 - A passenger trip or delivery with a roadless endpoint automatically uses the flight rate. Each distinct remote landing adds $55–90. Dam works is on the road. Lake shore and South cove are above the dam. Flyovers earn $10 per sight without a landing charge.
 - Dispatch uses straight-line distance through the stops in order. Parcel handling, rescue assistance and flight weather are separate items. The radio premium adds 20% after these adjustments. Each line rounds to whole dollars.
-- [Two more for the walk](/chopper-valley/story#missions/north-traverse) shows two people, two remote landings and short notice in one quote. [Proof of delivery](/chopper-valley/story#missions/carbon-copy) is a charter between road stops.
+- [Two more for the walk](/chopper-valley/story#missions/north-traverse) shows two people, two remote landings and short notice in one quote. Keep **Customer requires a helicopter** for work that only makes sense from the air. A ride or delivery between two road stops should be open to the SUV, especially when it starts where the last job ended.
 
 ## Put work on a day
 

@@ -1,0 +1,254 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { practiceSession, summerSession } from '../src/games/chopperValley/autosave.ts'
+import { local, worldPoint } from '../src/games/chopperValley/buildings/axes.ts'
+import { shutterSample, shutterSeconds } from '../src/games/chopperValley/cameraSound.ts'
+import { riverside } from '../src/games/chopperValley/district.ts'
+import { checkFlying } from '../src/games/chopperValley/flyingRules.ts'
+import { dt, hoverLever, neutral } from '../src/games/chopperValley/flight.ts'
+import { engine } from '../src/games/chopperValley/engine.ts'
+import { stand } from '../src/games/chopperValley/footwork.ts'
+import { checkJobs, jobHint, jobSites, order } from '../src/games/chopperValley/jobs.ts'
+import { findingView, landmarkHint, noteDirections } from '../src/games/chopperValley/landmarks.ts'
+import { settle } from '../src/games/chopperValley/daybook.ts'
+import { kitsAdvice, seasonOutlook } from '../src/games/chopperValley/outlook.ts'
+import { leaveErrand } from '../src/games/chopperValley/passenger.ts'
+import { shiftMark } from '../src/games/chopperValley/shiftGuide.ts'
+import { serviceFor } from '../src/games/chopperValley/story/schema.ts'
+import { summerPlan } from '../src/games/chopperValley/summerSchedule.ts'
+import { atHome, boardGoal, summerMorning } from '../src/games/chopperValley/workingDay.ts'
+import { outdoorPose } from '../src/games/chopperValley/traversalPose.ts'
+
+function open(number, change = () => {}) {
+  const m = summerMorning(7)
+  m.number = number
+  change(m)
+  m.season.plan = summerPlan(m.season, number)
+  let value = JSON.stringify({ morning: m })
+  const store = { getItem: () => value, setItem: (_, data) => { value = data } }
+  const s = summerSession(store)
+  s.flight.time = 3
+  return { s, f: s.flight, restore: () => summerSession(store) }
+}
+const site = name => jobSites().find(p => p.name === name)
+function hover(f, { x, y, z = 50 }, yaw = 0) {
+  Object.assign(f, { x, y, z, yaw, grounded: false, rpm: 1, lever: hoverLever(f.riders.length), vx: 0, vy: 0, vz: 0 })
+  Object.assign(f.pilot, { x, y, z, yaw, mode: 'seated' })
+  f.engine = engine(false)
+  f.rooms.update(f, dt)
+}
+function tour(landmarks) {
+  const { s, f, restore } = open(15)
+  s.board('open')
+  if (landmarks) s.board('landmarks')
+  const index = f.day.jobs.findIndex(j => order(j).sights && !j.terms.pass && !j.terms.stopover)
+  assert.ok(index >= 0)
+  s.board(index)
+  const job = f.day.jobs[index]
+  for (const [i, id] of order(job).party.entries()) {
+    const [person] = f.staff.splice(f.staff.findIndex(a => a.profile.id === id), 1)
+    leaveErrand(f, person)
+    // Everyone on the right, so only one window will do.
+    f.riders.push({ person, mode: 'riding', path: [], side: 1, seat: i ? 0 : 1, clock: 0, ground: 0, wait: 0 })
+  }
+  return { s, f, job, restore }
+}
+
+test('a rescue carried through the hospital follows people out of the way without stopping and starting', () => {
+  const { lot, direction } = riverside.surgery
+  for (const start of [.76, 0, -.5]) {
+    const session = practiceSession('arm')
+    const f = session.flight, p = f.pilot
+    const job = f.day.jobs.find(j => j.rescue)
+    const [person] = f.staff.splice(f.staff.findIndex(a => a.profile.id === job.rescue.id), 1)
+    person.trip = undefined
+    job.rescue.stage = 'escort'
+    job.aboard = true
+    f.carry = { person }
+    Object.assign(f, { x: 0, y: 0, z: 0 })
+    Object.assign(p, { ...worldPoint(lot, start, 8), z: 0, yaw: lot.turn - Math.PI / 2 })
+    f.rooms.resume(f, 0)
+    stand(p, true)
+    let last, jolts = 0, flicks = 0
+    function go(x, y) {
+      const length = Math.max(1, Math.hypot(x, y))
+      session.tick({ ...neutral(), walk: { x: x / length, y: y / length } }, 0)
+      const now = { hips: outdoorPose(p).hips, yaw: p.yaw, speed: p.speed }
+      if (last) {
+        const lift = now.hips - last.hips, turn = Math.atan2(Math.sin(now.yaw - last.yaw), Math.cos(now.yaw - last.yaw))
+        if (lift * last.lift < 0 && Math.min(Math.abs(lift), Math.abs(last.lift)) > .012) jolts++
+        if (turn * last.turn < 0 && Math.min(Math.abs(turn), Math.abs(last.turn)) > .04) flicks++
+        Object.assign(now, { lift, turn })
+      }
+      last = { lift: 0, turn: 0, ...now }
+    }
+    for (let i = 0; local(lot, p.x, p.y).y > 4; i++) {
+      assert.ok(i < 240)
+      go(0, -direction)
+    }
+    for (const point of [worldPoint(lot, 0, -2.77), worldPoint(lot, -3.21, -3.06)])
+      for (let i = 0; Math.hypot(point.x - p.x, point.y - p.y) > .185; i++) {
+        assert.ok(i < 400, 'blocked on the way to the cot')
+        go(point.x - p.x, point.y - p.y)
+      }
+    assert.equal(jolts, 0, 'the patient shakes up and down')
+    assert.equal(flicks, 0, 'the patient swings from side to side')
+  }
+})
+
+test('after the last job the guide points at the front door and then the bed, never the cabin floor', () => {
+  const { f } = open(2)
+  f.day.selected = -1
+  f.day.finished = f.time
+  for (const j of f.day.jobs) { j.paid = true; delete j.offer }
+  const mark = shiftMark(f)
+  assert.equal(mark.label, 'Home')
+  assert.ok(mark.door)
+  assert.ok(atHome(f))
+  assert.ok(boardGoal(f).subject)
+  Object.assign(f.pilot, { x: 0, y: 6, z: 0 })
+  f.rooms.resume(f, 0)
+  assert.ok(boardGoal(f).door)
+})
+
+test('crossing town is quiet and only a slow approach to a street is told to use the green', () => {
+  const { f } = open(2)
+  const place = { x: 403, y: 100 }
+  const advisory = (z, vx) => {
+    Object.assign(f, { ...place, z, vx, vy: 0, grounded: false })
+    checkFlying(f, false)
+    return f.day.record.advisory
+  }
+  assert.equal(advisory(30, 0), '')
+  assert.equal(advisory(15, 20), '')
+  assert.match(advisory(12, 4), /Land on Town green/)
+  f.grounded = true
+  checkFlying(f, false)
+  assert.equal(f.day.record.counts.town, 1)
+})
+
+test('the camera is a run of short mechanical clicks, quiet between them and silent at the end', () => {
+  const rate = 48000, sample = shutterSample(rate)
+  assert.equal(sample.length, Math.ceil(shutterSeconds * rate))
+  const level = (from, to) => Math.sqrt(sample.slice(from * rate, to * rate).reduce((s, v) => s + v * v, 0) / ((to - from) * rate))
+  assert.ok(sample.every(v => Math.abs(v) < .5))
+  assert.ok(level(0, .008) > 4 * level(.04, .06), 'the mirror needs its own click')
+  assert.ok(level(.062, .07) > 4 * level(.04, .06), 'the shutter needs a second click')
+  assert.ok(level(.12, .3) < level(0, .008) / 3, 'the winder drowns out the shutter')
+  assert.ok(Math.abs(sample.at(-1)) < .002)
+})
+
+test('a story job between two road stops can always be driven', () => {
+  const { missions } = JSON.parse(readFileSync(new URL('../public/stories/blackwood.json', import.meta.url)))
+  for (const [id, m] of Object.entries(missions))
+    if (m.type === 'ride' || m.type === 'freight') assert.notEqual(serviceFor(m), 'charter', id)
+  const { f } = open(4)
+  const mel = f.day.jobs.find(j => j.id === 'carbon-copy')
+  assert.ok(mel)
+  assert.ok(!order(mel).flight)
+})
+
+test('a day saved with Mel waiting for the helicopter opens the road and keeps the agreed fare', () => {
+  const m = summerMorning(7)
+  m.number = 4
+  m.season.plan = summerPlan(m.season, 4)
+  const row = m.season.plan.jobs.find(j => j.id === 'carbon-copy')
+  row.terms.helicopter = true
+  row.agreed = 15600
+  let value = JSON.stringify({ morning: m })
+  const store = { getItem: () => value, setItem: (_, data) => { value = data } }
+  for (let i = 0; i < 2; i++) {
+    const s = summerSession(store)
+    assert.equal(s.warning, '')
+    const job = s.flight.day.jobs.find(j => j.id === 'carbon-copy')
+    assert.ok(!order(job).flight)
+    assert.equal(job.agreed, 15600)
+    s.save()
+  }
+})
+
+test('Kit asks for extra work only when the season is falling behind', () => {
+  const steady = open(20, m => Object.assign(m.season, { worked: 17, income: 900000, costs: 330000, owing: 700000 }))
+  steady.f.day.morning.balance = 90000
+  const good = seasonOutlook(steady.f.day)
+  assert.equal(good.tone, 'ahead')
+  assert.ok(good.payoff > 20 && good.payoff < 55)
+  assert.match(kitsAdvice(steady.f).title, /No need/)
+  const late = open(40, m => Object.assign(m.season, { worked: 34, income: 500000, costs: 460000, owing: 900000 }))
+  late.f.day.morning.balance = 8000
+  const poor = seasonOutlook(late.f.day)
+  assert.equal(poor.tone, 'behind')
+  assert.ok(poor.short > 0 && poor.perDay > 0)
+  assert.match(kitsAdvice(late.f).title, /extra work/)
+  late.f.day.dusk = late.f.time
+  assert.match(kitsAdvice(late.f).title, /tomorrow/)
+  const saver = open(58, m => Object.assign(m.season, { worked: 50, income: 2000000, costs: 900000, owing: 300000 }))
+  saver.f.day.morning.balance = 600000
+  assert.match(kitsAdvice(saver.f).text, /tonight/)
+  const first = open(1)
+  assert.equal(seasonOutlook(first.f.day).tone, 'ahead', 'a new pilot is not behind before the first fare')
+  const owner = open(30, m => Object.assign(m.season, { owing: 0, owned: 29 }))
+  assert.equal(kitsAdvice(owner.f), undefined)
+})
+
+test('passengers say which way to turn, and a sight out their own window is seen in half the time', () => {
+  const { f, job } = tour(false)
+  const sight = site(order(job).sights[0])
+  const from = { x: sight.x - 50, y: sight.y, z: sight.z + 50 }
+  // Nose at the sight, with everyone sitting on the right.
+  hover(f, from, 0)
+  const ask = jobHint(f, job)
+  assert.match(ask, /^\w+ · Turn left so I can see it/)
+  for (let i = 0; i < 60; i++) checkJobs(f)
+  const slow = job.dwell
+  job.dwell = 0
+  hover(f, from, -Math.PI / 2)
+  assert.match(jobHint(f, job), /right out my window/)
+  for (let i = 0; i < 60; i++) checkJobs(f)
+  assert.ok(Math.abs(job.dwell - 2 * slow) < .001)
+  hover(f, { ...from, x: sight.x - 200 }, 0)
+  assert.match(jobHint(f, job), /straight ahead/)
+  hover(f, { ...from, z: sight.z + 5 }, 0)
+  assert.match(jobHint(f, job), /take us up a bit.*At least 18 m/)
+  hover(f, { ...from, z: sight.z + 130 }, 0)
+  assert.match(jobHint(f, job), /Below 100 m/)
+})
+
+test('finding the way by landmarks hides the view area and earns a tip that survives a save', () => {
+  const { s, f, job, restore } = tour(true)
+  const sight = site(order(job).sights[0])
+  hover(f, { x: sight.x - 300, y: sight.y, z: sight.z + 50 })
+  noteDirections(f)
+  assert.equal(job.guide, 'landmarks')
+  assert.match(landmarkHint(f, false), new RegExp('^\\w+ · ' + sight.name + ', please'))
+  hover(f, { x: sight.x - 60, y: sight.y, z: sight.z + 50 })
+  assert.equal(landmarkHint(f, false), undefined)
+  assert.ok(findingView(f), 'the target area must stay hidden up close')
+  const { fare } = order(job)
+  settle(f.day, job, fare, f.time, order(job).title)
+  assert.ok(job.tip > 0 && job.tip % 100 === 0)
+  assert.equal(f.day.earnings, job.received)
+  assert.match(f.day.updates?.at(-1).message ?? f.day.notice, /Local knowledge \+\$/)
+  assert.ok(s.save)
+  assert.equal(restore().warning, '')
+})
+
+test('one leg with the route drawn, or a trip by road, is paid the ordinary fare', () => {
+  for (const way of ['route', 'road']) {
+    const { s, f, job } = tour(way === 'road')
+    const sight = site(order(job).sights[0])
+    hover(f, { x: sight.x - 300, y: sight.y, z: sight.z + 50 })
+    noteDirections(f)
+    if (way === 'route') {
+      s.board('landmarks')
+      noteDirections(f)
+      assert.equal(job.guide, 'route')
+      assert.ok(findingView(f))
+    } else job.transport = 'truck'
+    const before = f.day.earnings
+    settle(f.day, job, order(job).fare, f.time, order(job).title)
+    assert.equal(job.tip, undefined)
+    assert.equal(f.day.earnings - before, job.received)
+  }
+})

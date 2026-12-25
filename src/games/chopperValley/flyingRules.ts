@@ -74,7 +74,9 @@ export function checkFlying(f: WorkingFlight, wasGrounded: boolean) {
     if (ticks[id] === disturbanceTicks) upset(f, id)
   }
 
-  if (landing === 'town' && z < 42)
+  // Crossing town is fine at any height. Only speak up when the pilot is
+  // slowing down to land in the street.
+  if (landing === 'town' && z < 18 && Math.hypot(f.vx, f.vy) < 9)
     record.advisory = 'Land on Town green · White corners north of Main Street'
   else if (landing === 'road' && z < 12)
     record.advisory = 'Keep clear of the road'

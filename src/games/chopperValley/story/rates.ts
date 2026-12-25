@@ -11,6 +11,7 @@ const base = {
   medevac: 110,
   woods: 185,
   cliff: 156,
+  mine: 195,
   pier: 110,
   cove: 110,
 }

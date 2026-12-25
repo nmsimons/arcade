@@ -1,3 +1,5 @@
+import { atWinch, loadDelay, reboard, runWinch, winchHint, winchSite, type RescueWinch } from './rescueWinch.ts'
+import { hookSpot, mineFloor } from './mine.ts'
 import { besideCot, escortInside, inTreatment, treatmentCot } from './admission.ts'
 import { atStep, handleMark, passengerCapacity, readyForPassenger, rearReach, rearSeat, releaseSeat, riderFor, slider, takeSeat } from './boarding.ts'
 import { focusJob, notify, type Booking } from './daybook.ts'
@@ -15,22 +17,27 @@ type Move = { target: Mark; time: number } & (
   | { kind: 'load' | 'out'; side: number }
   | { kind: 'cot' }
 )
-export type Carry = { person: Person; move?: Move }
+export type Carry = { person: Person; move?: Move; winch?: RescueWinch }
 
 export const carryDuration = { lift: 1.78, down: 1.64, load: 2.04, out: 2.04, cot: 1.82 }
 export const liftingGap = .82
 export const carryKey = (controller: boolean) => controller ? 'RT / R2' : 'G'
 const first = (a: Person) => a.profile.name.split(' ')[0]
 
+// The rescue collar fits anyone the pilot can carry, including a
+// patient already being led or set down at a different pickup point.
+export function carryable(r: Rescue, a: Person) {
+  return !!a.injury && (r.stage === 'search' || r.stage === 'guide' || r.stage === 'escort' || r.stage === 'pickup')
+}
+
 export function canLift(f: Flight, r: Rescue, a: Person) {
   const p = f.pilot
   const rider = riderFor(f, a.profile.id)
   const approaching = rider?.person === a && (rider.mode === 'coming' || rider.mode === 'waiting')
-  const reachable = r.stage === 'guide' || r.stage === 'escort' || r.stage === 'pickup' ||
-    (r.stage === 'search' && r.call !== 'cliff')
-  if (!a.injury || !reachable || (rider && !approaching) ||
+  const needsRopes = r.stage === 'search' && r.call === 'cliff' && !p.rappel
+  if (!carryable(r, a) || needsRopes || (rider && !approaching) ||
       (!rider && (f.riders.length >= passengerCapacity || f.rider?.truck)) || f.carry || f.sliders.handle || f.conversation ||
-      f.rooms?.cut || p.mode !== 'walking' || p.travel.mode !== 'ground' || p.ballast || p.rappel ||
+      f.rooms?.cut || p.mode !== 'walking' || p.travel.mode !== 'ground' || p.ballast || (p.rappel && !winchSite(f)) ||
       f.kit.place === 'hands' || f.kit.transfer || f.hose.place !== 'pump' || f.hose.transfer) return false
   const gap = Math.hypot(a.x - p.x, a.y - p.y)
   if (gap > 1.75 || Math.abs(p.z - a.z) > .32) return false
@@ -62,7 +69,7 @@ export function lift(f: Flight, job: Booking, a: Person) {
   const approaching = riderFor(f, a.profile.id)
   if (approaching) releaseSeat(f, approaching)
   a.trip = a.tread = undefined
-  a.floor = (u, v) => support(u, v, f.parking)
+  a.floor = f.mine.inside ? mineFloor : (u, v) => support(u, v, f.parking)
   stand(a)
   f.staff.splice(f.staff.indexOf(a), 1)
   f.carry = {
@@ -82,8 +89,9 @@ function doorSide(f: Flight) {
 }
 
 export function carryHint(f: Flight, r: Rescue, action: string, key: string) {
-  const { person, move } = f.carry!
+  const { person, move, winch } = f.carry!
   const name = first(person)
+  if (winch) return winchHint(f, winch, name, action === 'E' ? 'Q' : 'B / ○')
   if (move) {
     switch (move.kind) {
       case 'lift': return 'Lifting ' + name
@@ -95,16 +103,17 @@ export function carryHint(f: Flight, r: Rescue, action: string, key: string) {
   }
   if (r.stage === 'escort' && inTreatment(f)) return action + '  Hand over to Sal'
   if (f.rooms?.cut) return 'Carrying ' + name
+  if (atWinch(f)) return action + '  Hoist ' + name + '    ' + key + '  Set down'
   const load = doorSide(f) ? action + '  Load ' + name + '    ' : ''
   return load + key + '  Set ' + name + ' down'
 }
 
 // The seated patient needs a clear patch for hips, back and both boots.
 // Check the whole set-down, including the path from the pilot's hands.
-function setDown(f: Flight) {
+function setDown(f: Flight, yaw: number) {
   const p = f.pilot
   if (f.rooms?.cut) return
-  const c = Math.cos(p.yaw), s = Math.sin(p.yaw)
+  const c = Math.cos(yaw), s = Math.sin(yaw)
   const x = p.x + liftingGap * c, y = p.y + liftingGap * s
   const z = footing(f, x, y, p.z)
   if (z === undefined || z < 0 || Math.abs(z - p.z) > .14) return
@@ -114,7 +123,7 @@ function setDown(f: Flight) {
       if (h === undefined || h < 0 || Math.abs(h - z) > .12) return
     }
   }
-  return { x, y, z, yaw: p.yaw }
+  return { x, y, z, yaw }
 }
 
 function message(f: Flight, text: string) {
@@ -153,6 +162,7 @@ function finish(f: Flight, r: Rescue, a: Person, move: Move) {
     r.admission = { x, y, z, carried: true }
     escortInside(a, r.admission)
   } else if (move.kind === 'down') {
+    a.floor = f.mine.inside ? mineFloor : (u, v) => support(u, v, f.parking)
     Object.assign(a, move.ground)
     r.resting = f.time - 1
   }
@@ -180,6 +190,26 @@ export function handleCarry(f: Flight, job: Booking, input: Controls, use: boole
   p.travel.dropping = !!input.walk?.drop
   p.travel.buffer = 0
   p.travel.crouch *= Math.exp(-dt / .08)
+  if (!carry.move && !carry.winch && !input.carry && (use || input.vehicle)) {
+    const site = atWinch(f)
+    if (site) {
+      carry.winch = { site, phase: 'approach', time: 0, rig: 0, speed: 0 }
+      p.feedback = ''
+    }
+  }
+  if (carry.winch) {
+    const h = carry.winch
+    if (!runWinch(f, h, input, dt, lineUp)) return true
+    // The same cross-body handoff and seat assignment as a ground load,
+    // once the pilot has undone the rescue collar and supported the legs.
+    const time = Math.max(0, h.time - loadDelay)
+    carry.move = { kind: 'load', target: handleMark(f, h.site.side), side: h.site.side, time }
+    if (time >= carryDuration.load) {
+      finish(f, r, a, carry.move)
+      reboard(f, h)
+    }
+    return true
+  }
   if (!carry.move) {
     if (use && r.stage === 'escort' && inTreatment(f)) {
       const target = { ...besideCot(.756, -.27), yaw: treatmentCot.yaw + Math.PI - .22 }
@@ -190,15 +220,21 @@ export function handleCarry(f: Flight, job: Booking, input: Controls, use: boole
       carry.move = { kind, side, target, time: 0 }
       slider(f, side).open = true
     } else if (input.carry) {
-      const ground = setDown(f)
+      // At the foot of the chimney turn sideways so the seated
+      // patient's legs stay clear of the climbing seam.
+      const staging = f.mine.inside && Math.hypot(p.x - hookSpot.x, p.y - hookSpot.y) < 1.85
+      const side = p.x > hookSpot.x ? 0 : Math.PI
+      const ground = staging ?
+        setDown(f, p.y < hookSpot.y - .52 ? Math.PI / 2 : side) ?? setDown(f, Math.PI / 2) :
+        setDown(f, p.yaw)
       if (!ground) {
         message(f, f.rooms?.cut ? 'Use the cot in Treatment or step outside' : 'Find clear, level ground')
         return true
       }
-      const { x, y, yaw } = p
-      carry.move = { kind: 'down', target: { x, y, yaw }, ground, seated: true, time: 0 }
+      carry.move = { kind: 'down', target: { x: p.x, y: p.y, yaw: ground.yaw }, ground, seated: true, time: 0 }
     } else {
-      if (input.vehicle || use) message(f, 'Use the rear cabin door')
+      if (input.vehicle || use) message(f, winchSite(f) ? 'Move closer to the rappel line' :
+        f.mine.inside ? 'Set the patient down and bring the chopper over the chimney' : 'Use the rear cabin door')
       return false
     }
     p.feedback = ''

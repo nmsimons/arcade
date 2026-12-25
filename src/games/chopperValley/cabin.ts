@@ -1,3 +1,4 @@
+import { crankAngle, wheelPoint } from './mine.ts'
 import { greetPose } from './greeting.ts'
 import { drawParachute } from './parachute.ts'
 import { platform } from './linePlatform.ts'
@@ -6,7 +7,9 @@ import { aircraftFittings } from './aircraftFittings.ts'
 import { flightSeat, utilityShip } from './aircraft.ts'
 import { atDoor, capturePose } from './poseTransfer.ts'
 import { wake } from './swim.ts'
-import { drawRappel, hanging, ontoLine, skidOffset, takeWeight } from './rappel.ts'
+import { streamSurface } from './mineWater.ts'
+import { fitCollar, drawPilotHarness, drawRescueCollar, suspendedPose } from './rescueWinchModel.ts'
+import { drawRappel, drawShaftLine, hanging, ontoLine, skidOffset, takeWeight } from './rappel.ts'
 import { pilotPose } from './footwork.ts'
 import { millFor, operatorSpot } from './millStation.ts'
 import { craneDesk, leverTip, operator } from './lumber.ts'
@@ -21,6 +24,7 @@ import type { Flight, Point } from './flight.ts'
 import { ease } from './gait.ts'
 import type { LiveMesh, Mesh } from './geometry.ts'
 import { crossingTime, pilotId } from './pilot.ts'
+import { fallPose } from './fallPose.ts'
 import { outdoorPose } from './traversalPose.ts'
 import { wakeTime } from './daybook.ts'
 import { petPose } from './pepper.ts'
@@ -757,6 +761,19 @@ function waking(f: Flight): BoardingPose {
   }
 }
 
+function windGate(f: Flight, pose: BoardingPose) {
+  const reach = ease(f.mine.crank!.reach)
+  const angle = crankAngle(f.mine.raised)
+  const [x, y, z] = wheelPoint(angle, .317, .18)
+  const p = f.pilot, c = Math.cos(p.yaw), s = Math.sin(p.yaw)
+  pose.hand = () => [(x - p.x) * c + (y - p.y) * s, (y - p.y) * c - (x - p.x) * s, z - p.z]
+  pose.gripWeight = side => side === 1 ? reach : 0
+  pose.grip = side => side === 1 ? { axis: [1, 0, 0], amount: reach } : undefined
+  pose.twist = -.37 * reach
+  pose.duck += (.18 - .15 * Math.sin(angle)) * reach
+  pose.look = -.35 * reach
+}
+
 export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, scene: 'room' | 'offscreen' | 'full' = 'full') {
   const roomsOnly = scene === 'room'
   const p = f.pilot
@@ -766,13 +783,17 @@ export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, sc
   const time = p.mode === 'entering' ? crossingTime - p.clock : p.clock
   const open = crossing ? frontDoor(time) : 0
   const roped = p.travel.mode === 'rappel' && !crossing
-  if (p.travel.parachute || p.travel.releasedCanopy) drawParachute(m, p)
-  if (p.rappel && !roped) drawRappel(m, p, time, crossing)
+  const winch = f.carry?.winch
+  if (p.travel.parachute || p.travel.releasedCanopy) drawParachute(m, p, f.mine.inside)
+  if (!roomsOnly && !f.mine.inside && p.rappel && !roped) drawRappel(m, p, time, crossing)
   const dog=riding(f.pepper,'aircraft')
   const place = m.transform
   const away = p.mode === 'driving' || p.mode === 'mounting' || p.mode === 'dismounting'
+  const fallen = f.fall && fallPose(f, f.fall)
   const pose = !inside && !crossing && !away ?
-    ((f.day || f.dreaming) && f.time < wakeTime ? waking(f) : p.travel.mode === 'rappel' ? hanging(p) : outdoorPose(p)) : undefined
+    fallen?.pose ?? ((f.day || f.dreaming) && f.time < wakeTime ? waking(f)
+      : winch && p.travel.mode === 'hoist' ? suspendedPose(f, winch)
+      : p.travel.mode === 'rappel' ? hanging(p) : outdoorPose(p)) : undefined
   const cargo = sliderOpen(f.kit)
   if (f.hose.place !== 'pump' || f.hose.transfer) drawHose(m, f, pose)
   if (pose) {
@@ -781,6 +802,7 @@ export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, sc
     ballPose(f,pose)
     dogDoorPose(f, pose)
     tendDoor(f,pose)
+    if (f.mine.crank?.reach) windGate(f, pose)
     tendCargoPose(f, pose)
     const crane = millFor(f)
     if (crane?.operating && Math.hypot(p.x - operatorSpot.x, p.y - operatorSpot.y) < .1 &&
@@ -794,24 +816,30 @@ export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, sc
       }
     }
     const carrying = handlingBag(f)
-    if (p.travel.mode === 'swim' || p.travel.ripples.length) wake(m, p)
+    if (p.travel.mode === 'swim' || p.travel.ripples.length) wake(m, p, f.mine.inside ? streamSurface : undefined)
     if (carrying) m.pilotStart = m.length
     const roofBag =
       f.kit.place === 'ground' && !carrying && f.rooms?.showing?.onRoof(f.kit.x, f.kit.y, f.kit.z)
     if (!roofBag && (!roomsOnly || carrying ||
       (f.kit.place === 'ground' && f.rooms?.contains(f.kit.x, f.kit.y, f.kit.z)))) drawBag(m, bag, f, pose)
     if (!carrying) m.pilotStart = m.length
-    if (p.travel.line) {
+    if (p.travel.line && !f.mine.inside) {
       const line=p.travel.line
       climbingLine(m, line,p.travel.swing,p.travel.cords.find(r=>r.line===line))
     }
-    if (roped) drawRappel(m, p, time, false)
+    if (f.mine.inside) drawShaftLine(m, f)
+    else if (roped) drawRappel(m, p, time, false)
+    if (roped || p.travel.transfer?.support === 'line') drawPilotHarness(m, f, pose)
     if (f.carry) {
       const patient = carryPose(f, pose, side => cockpitPose(side, 0, false, true).pose)
+      if (winch) {
+        fitCollar(f, winch, pose, patient)
+        drawRescueCollar(m, f, winch, pose, patient)
+      }
       traveller(m, f, patient.position, patient.yaw, 0, patient.pose, f.carry.person)
     }
     m.bodyStart = m.length
-    traveller(m, f, [p.x, p.y, p.z], p.yaw, pilotId, pose)
+    traveller(m, f, [p.x, p.y, p.z], p.yaw, pilotId, pose, undefined, fallen?.frame)
     m.pilotEnd = m.length
     m.aircraftStart = m.length
     if (roomsOnly) return
@@ -888,8 +916,11 @@ export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, sc
     const across = y - p.side * 1.08 * pass + (p.rappel ? p.side * skidOffset * takeWeight(time) : 0)
     const along = x - 0.16 * Math.sin(Math.PI * pass)
     const transfer = p.rappel && time >= 1.26 ? ontoLine(p, pose, time, x, across, yaw) : pose
-    m.pilotStart = m.bodyStart = m.length
-    traveller(m, f, place([along, across, -1.45]), f.yaw + yaw, pilotId, transfer)
+    const position = place([along, across, -1.45])
+    m.pilotStart = m.length
+    if (p.rappel) drawPilotHarness(m, f, transfer, position, f.yaw + yaw)
+    m.bodyStart = m.length
+    traveller(m, f, position, f.yaw + yaw, pilotId, transfer)
     m.pilotEnd = m.length
   }
   m.aircraftShell = m.length

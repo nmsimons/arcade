@@ -51,7 +51,28 @@ export function atStep(f: Flight, side: number) {
   return f.riders.find(r => !r.truck && r.side === side && (r.mode === 'boarding' || r.mode === 'leaving'))
 }
 
-export function takeSeat(f: Flight, passenger: NonNullable<Flight['rider']>) {
+type Passenger = Flight['riders'][number]
+
+export function slideAcross(r: Passenger, from: number, to: number) {
+  r.seat = to
+  if (from !== to) r.slide = { from, to, time: 0, duration: .54 * Math.abs(from - to) }
+}
+
+// Plan without moving anybody. A walk-up party and a rescue on the
+// pilot line both need the seat beside their slider. Keep the seating
+// order and never ask a patient to shuffle across the bench.
+export function rearBench(occupied: Passenger[], side: number) {
+  if (occupied.length >= passengerCapacity ||
+      occupied.some(r => r.truck || r.mode !== 'riding' || r.getOut || r.slide)) return
+  const seated = occupied.slice().sort((u, v) => side * ((u.seat ?? u.side) - (v.seat ?? v.side)))
+  if (seated.some((r, i) => r.assisted && r.side !== (i - 1) * side)) return
+  return () => seated.forEach((r, i) => {
+    slideAcross(r, r.seat ?? r.side, (i - 1) * side)
+    r.side = -side
+  })
+}
+
+export function takeSeat(f: Flight, passenger: Passenger) {
   if (f.riders.length >= passengerCapacity) throw Error('No passenger seats available')
   f.riders.push(passenger)
 }

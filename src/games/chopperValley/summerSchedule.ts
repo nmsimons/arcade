@@ -158,7 +158,7 @@ function incident(s: Summer, date: number, slot: ReturnType<typeof roster>): Rec
     ledge: withRoute('ledge', {
       title: 'A lens on the ledge', client: 'tom', injury: { kind: 'leg', side: -1 },
       contacts: [{ role: 'caller', person: 'doug' }], clue: 'Ochre jacket on the first ledge',
-      request: 'Tom slipped trying to get a shot of the bridge. Doug can see his ochre jacket on the first ledge. Climb from North bank, rope down with him and take him to Riverside.',
+      request: 'Tom slipped trying to get a shot of the bridge. Doug can see his ochre jacket on the first ledge. You can hoist him right off the ledge or climb from North bank and rope down together. Take him to Riverside.',
     }),
     'one-star': withRoute('one-star', {
       title: 'The camera bag', plan: 'Checking the camera bag', arrival: 'Looking for the hotel',
@@ -169,7 +169,7 @@ function incident(s: Summer, date: number, slot: ReturnType<typeof roster>): Rec
     ledge: withRoute('ledge', {
       title: 'The old trail', client: 'june', injury: { kind: 'leg', side: -1 },
       contacts: [{ role: 'caller', person: 'doug' }], clue: 'Teal jacket on the first ledge',
-      request: 'June took the old trail above the bridge and hurt her left leg. Doug can see her on the first ledge. Climb the north face from North bank, rope down together and take her to Riverside.',
+      request: 'June took the old trail above the bridge and hurt her left leg. Doug can see her on the first ledge. Use the hoist or climb from North bank and rope down together. Take her to Riverside.',
     }),
     'one-star': withRoute('one-star', {
       title: 'A new edition', arrival: 'Crossing out the old trail',
@@ -183,6 +183,13 @@ function incident(s: Summer, date: number, slot: ReturnType<typeof roster>): Rec
       request: 'Sylvie calling from South cove. Val slipped on the steps and hit his head. Look by the cabin southeast of the clearing. Walk slowly or carry him, then fly him to Sal at Riverside.',
     }),
   }
+}
+
+const mineRescue: Mission = {
+  type: 'mine', client: 'sam', title: 'The Old Workings', from: 'Box Canyon', to: 'Riverside',
+  side: 1, plan: 'Keeping weight off his ankle', arrival: 'Having his ankle checked',
+  injury: { kind: 'leg', side: 1 }, contacts: [{ role: 'caller', person: 'bea' }],
+  request: 'Bea here. Sam’s fallen across the stream by the underground falls. He can’t walk. Keep the chopper hovering over the chimney. Rappel down, wind the ore gate open and hoist him out. Sal’s waiting at Riverside.',
 }
 
 export function summerPlan(s: Summer, date: number): Plan {
@@ -200,6 +207,7 @@ export function summerPlan(s: Summer, date: number): Plan {
     slot === 'gate-night' ? [date === 17 ? 'home-train' : 'tour', 'gate'] :
     slot === 'pier-night' ? [date === 42 ? 'flowers' : 'bolts', 'pier'] :
     slot === 'cove-night' ? ['smoke-test', 'cove'] : [...rounds[slot as Round]]
+  if (date === 37) ids.unshift('old-workings')
   if (date === 52) ids.push('washout')
   const charter = s.owned && s.charter?.date === date ? s.charter.id : undefined
   if (charter) ids.push(charter)
@@ -211,14 +219,17 @@ export function summerPlan(s: Summer, date: number): Plan {
   const calmDay = ids.some(id => id === 'missing-marker' || id === 'hot-connection')
   const part = slot === 'parts' ? parts[date > seasonLength ? draw(s.seed, date, 96, parts.length) : [14, 35, 48].indexOf(date)] : undefined
   const jobs = ids.map((id, i) => {
-    const original = id === 'ride-home' ? seat!.terms : id === 'return-motor' ? story.missions.generator :
+    const original = id === 'old-workings' ? mineRescue : id === 'ride-home' ? seat!.terms : id === 'return-motor' ? story.missions.generator :
       change?.[id] ?? lineDuties[id] ?? excursions[id] ?? transfers[id] ?? alternatives[id] ?? story.missions[id]
     const rescue = isRescue(original.type)
     const overnight = rescue && night
-    const old: Call | undefined = id === 'ride-home' ? { id, when: 'completed', after: seat!.after } : date === 56 && id === 'last-step'
+    const old: Call | undefined = id === 'old-workings' ? { id, when: 'check-in' } :
+      id === 'ride-home' ? { id, when: 'completed', after: seat!.after } : date === 56 && id === 'last-step'
       ? { id, when: 'completed', after: 'star-home' } : calls[id]
     const call = old && !overnight && (page || ('after' in old && ids.includes(old.after)) || rescue) ? old : undefined
     const terms = { ...original }
+    if (id === 'old-workings' && s.keepsakes?.oreGate)
+      terms.request = 'Bea here. Sam’s fallen by the underground falls. He can’t walk. The ore gate you opened is still up. Leave the chopper hovering over the chimney and hoist Sam out. Fly him to Sal.'
     if (overnight && (id === 'pier' || id === 'cove')) terms.request += ' Sweep your light over the ' +
       (id === 'pier' ? 'end of the pier' : 'cabin path') + ' and watch for two flashes.'
     if (date > 10 && !rescue) {
@@ -276,6 +287,7 @@ export function summerPlan(s: Summer, date: number): Plan {
     date === 31 ? (s.keepsakes?.birthday ? 'Sylvie’s back. She left something for you on the low table in the Switchback lounge.' :
       'Sylvie’s back for a few nights. She and Val have plans to go down to the cove.') :
     date === 33 ? 'Ken · Rough night up on the west line. If you see anything on your way back, give me a call.' :
+    date === 37 ? 'Bea called from Box Canyon. The shelf by the last climbing wall is tight. The main clearing gives you more room.' :
     date === 47 ? 'Tom’s last photo shows the split plank. The river took out the middle of the footbridge overnight. Use the clearings on either bank.' :
     date === 52 ? 'The bridge crew are on North bank. Ray’s timber is ready for the lift.' :
     date === 53 && s.keepsakes?.bridge ? 'Nell was first across the new boards this morning. She took her fishing rod.' :

@@ -25,6 +25,7 @@ import { distantPaint } from './vehicles.ts'
 import { inFrame, localScale } from './visibility.ts'
 import { cattleModels, drawCattle } from './cattle.ts'
 import { panels, shell } from './forms.ts'
+import { mineTrail, oreGate } from './mineModel.ts'
 import { accessGear } from './access.ts'
 import { aircraftCabin, drawCabin } from './cabin.ts'
 import { fleetModels, movement } from './life.ts'
@@ -271,6 +272,7 @@ export class LiveMesh extends Mesh {
   torsoEnd = 0
   chest: Point = [0, 0, 0]
   head: Point = [0, 0, 0]
+  headlamp?: { origin: Point; target: Point; power: number }
   pilotEnd = 0
   readonly soles = new Float32Array(12)
   readonly drawFootprints = bootTrail(this)
@@ -529,6 +531,7 @@ export function landscape(marks = bakeSurface()) {
   anglingDeck(cell)
   jetty(cell(1, -17))
   accessGear(cell)
+  mineTrail(cell, terrainHeight)
   station(cell)
   freightYard(cell)
   camp(cell)
@@ -931,6 +934,7 @@ function finishWithoutAircraft(m: LiveMesh, cue?: Float32Array) {
 export function beginActors(m: LiveMesh, v: View | undefined, pixelRatio: number) {
   m.length = 0
   m.parts.length = 0
+  m.headlamp = undefined
   m.storeyStart = m.storeyEnd = m.upperStoreyEnd = 0
   m.truckStart = m.truckEnd = 0
   m.subjectStart = m.subjectEnd = 0
@@ -941,6 +945,15 @@ export function beginActors(m: LiveMesh, v: View | undefined, pixelRatio: number
 export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(), pixelRatio = 1, night = false, roomsOnly = false, cue?: Float32Array) {
   const m = stream
   beginActors(m, v, pixelRatio)
+  if (f.mine.inside) {
+    m.transform = p => p
+    if (f.pilot.travel.lifeline) drawLifeline(m, f.pilot.travel.lifeline)
+    oreGate(m, f.mine.raised)
+    activity(m, f, wind, v)
+    drawCabin(m, airframe(f), f, v?.zoom ?? Infinity, 'room')
+    finishWithoutAircraft(m)
+    return m.buffer.subarray(0, m.length)
+  }
   if (roomsOnly) {
     f.rooms?.draw(m, f, v, true)
     m.transform = (p) => p

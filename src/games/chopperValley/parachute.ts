@@ -1,3 +1,4 @@
+import { chimney, chimneyClearance, chimneyShoulder, overChimney } from './chimney.ts'
 import type { BoardingPose } from './crew.ts'
 import type { Flight, Point } from './flight.ts'
 import { ease } from './gait.ts'
@@ -64,7 +65,7 @@ export function harnessPose(p: Pilot): BoardingPose {
 
 // Each inflated gore bulges between its load tapes. The crown comes out
 // first, the skirt spreads last, then the suspension takes up the slack.
-export function drawParachute(m: LiveMesh, p: Pilot) {
+export function drawParachute(m: LiveMesh, p: Pilot, underground = false) {
   const q = p.travel.releasedCanopy ?? canopyPose(p)
   if (!q.stretch || q.age >= collapseTime) return
   const { time, stretch, open, age, bank } = q
@@ -74,11 +75,23 @@ export function drawParachute(m: LiveMesh, p: Pilot) {
   const gather = ease((age - 0.54) / 0.77)
   const stow = ease((age - 1.18) / (collapseTime - 1.18))
   const drift = (1 - spill) * open * 0.062
-  m.transform = ([x, y, z]) => [
-    q.x + c * x - s * y - q.vx * drift * (z - 1.74),
-    q.y + s * x + c * y - q.vy * drift * (z - 1.74),
-    q.z + z,
-  ]
+  const mouth = underground ? chimney.inside : chimney
+  const dx = chimney.x - mouth.x, dy = chimney.y - mouth.y
+  const shaft = q.z < chimney.z && overChimney(q.x + dx, q.y + dy)
+  m.transform = ([x, y, z]) => {
+    const u = q.x + c * x - s * y - q.vx * drift * (z - 1.74)
+    const v = q.y + s * x + c * y - q.vy * drift * (z - 1.74)
+    const h = q.z + z
+    if (!shaft || h >= chimney.z + 1) return [u, v, h]
+    // The reserve still brakes a release from the aircraft. Press its
+    // skirt in and up against the rock, then let it spill into the gallery.
+    const cloth = { x: u + dx, y: v + dy, vx: 0, vy: 0 }
+    chimneyClearance(cloth, chimney.floor, .17)
+    const load = ease(chimney.z + 1 - h) * ease((h - chimneyShoulder + 2) / 2)
+    const a = (cloth.x - dx - u) * load, b = (cloth.y - dy - v) * load
+    const seam = Math.max(0, mouth.y + .12 - v - b) * ease(chimney.z + 1 - h)
+    return [u + a, v + b + seam, h + .28 * Math.hypot(a, b + seam)]
+  }
   const surge = 0.093 * Math.sin(Math.PI * ease((time - 0.54) / 0.39))
   const width = (0.13 * stretch + 2.58 * (open + surge)) * (1 - 0.84 * gather)
   const crown = 1.3 + stretch * (5.84 - 0.45 * open + 0.075 * Math.sin(time * 3.4))

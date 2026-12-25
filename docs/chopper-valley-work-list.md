@@ -15,7 +15,8 @@ The eight bug fixes are on main. The five smaller suggestions and the playable s
 
 | Work | Local implementation | What to check |
 | --- | --- | --- |
-| [Season](chopper-valley-season.md) | 60 dates, five days off, three parts runs, twelve rescues and the final ride down. Owner weeks begin on day 61. | Exact-cent payoff, early title, shortfall confirmation, save and resume on both sides of the last report. |
+| [Season](chopper-valley-season.md) | 60 dates, five days off, three parts runs, thirteen rescues and the final ride down. Owner weeks begin on day 61. | Exact-cent payoff, early title, shortfall confirmation, save and resume on both sides of the last report. |
+| [The Old Workings](chopper-valley-blackwood.md#the-old-workings) | The chimney is the only way in and out. A stream winds down a limestone slope to the ore gate. Wade across the shallows beyond it to find Sam. | On day 37, leave the chopper hovering and carry Sam back through the shallows. Test a stopped lift, a controlled descent and the rear-seat transfer. |
 | [Returning passengers](chopper-valley-summer-playtest.md) | Photos, remembered trips, damage and repairs, searches and optional rides. Practice starts at Kestrel Field. | Compare completed and skipped work. Carry the same save all the way to the final letters. |
 | [Ownership](chopper-valley-ownership.md) · [#133](https://github.com/nmsimons/arcade/issues/133) | $12,000. Earn $75 once per day with regular work. Kit previews optional payments, cash after bills and the pace needed. | No share from side work alone. Excess becomes cash. The stamped title retains the original payoff date. |
 | [Recovery](chopper-valley-ownership.md#a-playable-recovery-from-anywhere) | Separate $720 operating tab, road manifest, retrieval and duty fuel for the only helicopter. | With empty tanks and a full tab the pilot can still rescue, work and return. Unused duty fuel goes back to Dispatch. |

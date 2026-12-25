@@ -5,7 +5,7 @@ import { focusJob, offDuty, otherBooking, type Booking } from './daybook.ts'
 import { onHold } from './extraWork.ts'
 import type { Flight } from './flight.ts'
 import { nearbyPerson, type createStaff } from './staff.ts'
-import { atSlider, atStep, cross, passengerCapacity, rearPosition as position, handleMark, rearReach, pickupVehicle, readyForPassenger, rearSeat, releaseSeat, riderFor, slider, takeSeat } from './boarding.ts'
+import { atSlider, atStep, cross, passengerCapacity, rearPosition as position, handleMark, rearReach, pickupVehicle, readyForPassenger, rearBench, rearSeat, releaseSeat, riderFor, slideAcross, slider, takeSeat } from './boarding.ts'
 import { bagAction } from './supplies.ts'
 import { pepperOffering } from './ball.ts'
 import { booked, atPassengerStop, order } from './jobs.ts'
@@ -309,11 +309,6 @@ export function leaveErrand(f: Flight, a: Person) {
 
 type Route = Pick<Passenger, 'side' | 'path' | 'seat' | 'front' | 'queue'>
 
-function slideAcross(r: Passenger, from: number, to: number) {
-  r.seat = to
-  if (from !== to) r.slide = { from, to, time: 0, duration: .54 * Math.abs(from - to) }
-}
-
 // Plan against the stationary world, then yield to the other walkers
 // on the way. A party forms a single line at the nearest usable slider.
 function cabinRoutes(f: Flight, people: Person[], occupied: Passenger[], requested?: number) {
@@ -321,10 +316,8 @@ function cabinRoutes(f: Flight, people: Person[], occupied: Passenger[], request
   const near = (a.y - f.y) * Math.cos(f.yaw) - (a.x - f.x) * Math.sin(f.yaw) > 0 ? 1 : -1
   const first = !slider(f, near).open && slider(f, -near).open ? -near : near
   for (const side of requested ? [requested] : [first, -first]) {
-    // Keep the far window for the first guest and the near window for
-    // the last. Never ask an assisted passenger to shuffle out of the way.
-    const seated = occupied.slice().sort((u, v) => side * ((u.seat ?? u.side) - (v.seat ?? v.side)))
-    if (seated.some((r, i) => r.assisted && r.side !== (i - 1) * side)) continue
+    const makeRoom = rearBench(occupied, side)
+    if (!makeRoom) continue
     const routes: Route[] = []
     for (const person of people) {
       const route = arrival(f, person, side)
@@ -340,13 +333,10 @@ function cabinRoutes(f: Flight, people: Person[], occupied: Passenger[], request
       }
       return { route, length }
     }).sort((a, b) => a.length - b.length)
-    seated.forEach((r, i) => {
-      slideAcross(r, r.seat ?? r.side, (i - 1) * side)
-      r.side = -side
-    })
+    makeRoom()
     order.forEach(({ route }, i) => {
       route.queue = i
-      route.seat = i === order.length - 1 ? side : (i + seated.length - 1) * side
+      route.seat = i === order.length - 1 ? side : (i + occupied.length - 1) * side
     })
     return routes
   }

@@ -387,12 +387,12 @@ test('the SUV supports a run across both rows of its roof after parking on a gra
 
 test('the helicopter winch keeps a short loaded run, a flexible tail and a stationary pickup point', async () => {
   const { hoverLever } = await import('../src/games/chopperValley/flight.ts')
-  for (const height of [7.4, 25, 41]) {
+  for (const height of [7.4, 25, 41, 50, 66]) {
     const f = initialFlight()
     Object.assign(f, { grounded: false, z: height, lever: hoverLever(0), steadyTime: 1 })
     step(f, { ...neutral(), toggleHover: true })
     const p = f.pilot,
-      lower = height < 20 ? 352 : 590
+      lower = 260 + Math.ceil(Math.min(50, height) * 60 / 4.8)
     let arc = 0,
       tip = 0,
       n = 0,
@@ -410,23 +410,23 @@ test('the helicopter winch keeps a short loaded run, a flexible tail and a stati
       let extent = 0
       for (let k = 1; k <= r.n; k++) extent += distance(r.p[k - 1], r.p[k])
       close(extent, r.length, 0.027)
-      assert.ok(end[2] >= Math.max(0, height - 25) + 0.055)
+      assert.ok(end[2] >= Math.max(0, height - 50) + 0.055)
       tip = end[2]
     }
     assert.ok(n > 10 && n <= 32)
     assert.ok(arc > 0.085 && motion > 0.14)
     assert.equal(f.z, height)
-    close(tip, Math.max(0, height - 25) + 0.1, 0.13)
+    close(tip, Math.max(0, height - 50) + 0.1, 0.13)
     const r = p.rappel
     assert.equal(r.top, height)
-    if (height <= 25) {
+    if (height <= 50) {
       assert.equal(p.travel.mode, 'ground')
       for (let i = 0; i < 365; i++) step(f, { ...neutral(), walk: jog({ y: i < 44 ? 0.51 : 0 }) })
       assert.equal(r.tail, undefined)
       assert.ok(p.rappel === r)
     } else {
       assert.equal(p.travel.mode, 'rappel')
-      close(p.z, height - 25)
+      close(p.z, height - 50)
       for (let i = 0; i < 956; i++) step(f, { ...neutral(), walk: { x: 0, y: 0, climb: 1 } })
       assert.equal(p.mode, 'seated')
       assert.equal(p.rappel, null)

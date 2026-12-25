@@ -1,7 +1,7 @@
 import { foreground, subject, type Part } from './foreground.ts'
 import { detailStart, sceneryBlocks, visitScenery } from './sceneryBlocks.ts'
 import { clearOverhangs } from './cliffRoutes.ts'
-import { clipsTerrain, flightNear, groundCover, inverseFocal, inFrame, objectFades, panMargin, ridgeSection, ridgeView } from './visibility.ts'
+import { clipsTerrain, fadeToward, flightNear, groundCover, inverseFocal, inFrame, objectFades, panMargin, ridgeSection, ridgeView, terrainFades } from './visibility.ts'
 import { ease } from './gait.ts'
 import { meadow, meadowReach } from './meadow.ts'
 import { contactShade } from './contactShade.ts'
@@ -20,7 +20,10 @@ import type { Region, Tree } from './region'
 import { bakeSurface, surfaceHeight, surfaceOrigin, surfaceWidth } from './surface'
 import { tunnel } from './blackwood'
 import { terrainHeight, trees } from './valley'
-import { LiveMesh, helicopter, landscape, treeMesh } from './geometry'
+import { belowRidge, chimney, inChimney } from './mine.ts'
+import { mineModel } from './mineModel.ts'
+import { mineVertex, mineFragment } from './mineLight.ts'
+import { Mesh, LiveMesh, helicopter, landscape, treeMesh } from './geometry'
 import { goalPainter, type Goal } from './goals'
 import { missionFocus, outlineBounds, outlineFragment } from './goalOutline'
 import { circuitFor, lakeBuildings } from './lakeBuildings'
@@ -32,7 +35,9 @@ import { bedsideLamp, moonBuildings, moonLamps, moonSky, moonShade, occupiedFloo
 import { lightLevel, sunlightLost } from './daybook'
 import { movingLights, headlights, lightUniforms } from './lights'
 import type { Flight } from './flight'
-import type { View } from './view'
+import { doorwayView, type View } from './view'
+import { canyonSide, gallerySide, mineExposure } from './mineDoor.ts'
+import { chimneyBackground, chimneyExposure, chimneyWindow, mineCutaways, type WindowRect } from './mineView.ts'
 
 // Ten metres across the player, with the outer metre reserved for blending.
 const closeRadius = 5
@@ -54,7 +59,7 @@ const orientation = `
 uniform vec2 azimuth;
 uniform float lens;
 uniform vec3 center;
-uniform float ridgeExit;
+uniform vec2 ridgeExit;
 // -1 holds back the near bank, +1 draws that bank alone.
 uniform highp int bankPass;
 bool groundBank(int m,float stone){
@@ -95,9 +100,9 @@ float ridgeOpacity(vec3 p,float invW,float cover){
   float low=smoothstep(6.,10.,behind)*smoothstep(-3.5,-1.,rise);
   float nearBank=smoothstep(1.4,2.4,invW)*shallow*smoothstep(6.,12.,behind)*smoothstep(.2,3.,rise);
   float under=0.;
-  if(ridgeExit>0.){
-    float deep=1.-smoothstep(7.,14.,ridgeExit);
-    under=smoothstep(ridgeExit-7.*deep,ridgeExit+3.-8.*deep,behind)*smoothstep(-3.5-8.*deep,-1.-3.5*deep,rise);
+  if(ridgeExit.y>0.){
+    float deep=1.-smoothstep(7.,14.,ridgeExit.x);
+    under=ridgeExit.y*smoothstep(ridgeExit.x-7.*deep,ridgeExit.x+3.-8.*deep,behind)*smoothstep(-3.5-8.*deep,-1.-3.5*deep,rise);
   }
   return (1.-.75*cover*mix(cut,low,shallow))*(1.-cover*nearBank)*(1.-under);
 }
@@ -310,6 +315,7 @@ void main(){
   // from the eye, with the optical centre just above mid-screen.
   float w=1.+cam.z*lens;
   gl_Position=depth?vec4(sun(world),1.):vec4(cam.xy*projection+vec2(0.,.04*w),cam.z*depthScale,w);
+  if(!depth && material==8 && vapor.x>=8. && vapor.x<=9.)gl_Position.z=max(gl_Position.z,-.9999*w);
 }`
 const fragment = `#version 300 es
 precision highp float;
@@ -319,6 +325,10 @@ uniform int visibilityProbe;
 uniform vec4 pilotAxis;
 uniform float pilotRadius;
 uniform sampler2D behindObject, furnishings;
+#ifndef LARGE_REGION
+uniform sampler2D rockShaft;
+uniform vec2 passage;
+#endif
 uniform sampler2D waterMirror;
 uniform vec4 waterView;
 uniform float transparency;
@@ -404,6 +414,13 @@ void shade(){
     return;
   }
   #ifndef LARGE_REGION
+  // Only the open chimney connects the two layers.
+  if(passage.y>0. && world.z<=passage.y+.001)discard;
+  if(material==8 && vapor.x>7.5 && vapor.x<8.5){
+    vec3 view=passage.x>0.?texelFetch(rockShaft,ivec2(gl_FragCoord.xy),0).rgb:color;
+    pixel=vec4(mix(color,view,passage.x),1.);
+    return;
+  }
   // The retaining face only backs the far hillside. It can project
   // through the bore if the eye is inside the near hillside.
   if(material==0 && vapor.x>0. && (bankPass!=0 || insideRock) && dot(world.xy-viewer.xy,azimuth.yx)>0.)discard;
@@ -449,7 +466,7 @@ void shade(){
     if(material==10 && vapor.x>0.){
       float reach=length(world-viewer);
       // These blades are drawn after the near bank has been cut away.
-      if(flightView.x>0. || ridgeExit>0.)opacity*=ridgeOpacity(world-craft,gl_FragCoord.w,flightView.x);
+      if(flightView.x>0. || ridgeExit.y>0.)opacity*=ridgeOpacity(world-craft,gl_FragCoord.w,flightView.x);
       opacity*=smoothstep(5.,16.,detailRange.x)*(1.-smoothstep(15.,${meadowReach}.,reach));
     }
     if(opacity<=0.)discard;
@@ -646,8 +663,8 @@ void main(){
       // During a fast turn a single bough can fill the lens while
       // the rest of its tree is only just beginning to fade.
       if(material==4 && roadEye.w==1.){
-        float close=smoothstep(4.,9.,gl_FragCoord.w)*smoothstep(0.,.06,fade);
-        fade=max(fade,.96*max(close,focus*focus*smoothstep(0.,.29,fade)));
+        float close=smoothstep(4.,9.,gl_FragCoord.w);
+        fade=max(fade,.96*max(close,focus*focus)*smoothstep(0.,.8,fade));
       }
     }
     pixel.rgb=mix(pixel.rgb,texelFetch(behindObject,ivec2(gl_FragCoord.xy),0).rgb,fade);
@@ -758,10 +775,47 @@ ${light}
 ${canopyShade}`)
   gl.uniform1i(shadow.depth, 1)
   const sky = link(skyFragment, skyVertex)
+  let mine: {
+    pass: ReturnType<typeof link>
+    buffer: WebGLBuffer
+    count: number
+    lamp: WebGLUniformLocation | null
+    lampOrigin: WebGLUniformLocation | null
+    patient: WebGLUniformLocation | null
+    winchLight: WebGLUniformLocation | null
+    cutaways: ReturnType<typeof mineCutaways>
+    cuts: WebGLUniformLocation | null
+    cutCount: WebGLUniformLocation | null
+    fading: WebGLUniformLocation | null
+    exitView: WebGLUniformLocation | null
+  } | undefined
   const screenTriangle = `#version 300 es
 void main(){
   gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);
 }`
+  function snapshot(unit: number = gl.TEXTURE5) {
+    const texture = gl.createTexture()
+    gl.activeTexture(unit)
+    gl.bindTexture(gl.TEXTURE_2D, texture)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+    return { texture, unit, width: 0, height: 0 }
+  }
+  function copyScene(target: ReturnType<typeof snapshot>, rect?: WindowRect) {
+    gl.activeTexture(target.unit)
+    gl.bindTexture(gl.TEXTURE_2D, target.texture)
+    if (target.width !== gl.drawingBufferWidth || target.height !== gl.drawingBufferHeight) {
+      target.width = gl.drawingBufferWidth
+      target.height = gl.drawingBufferHeight
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, target.width, target.height, 0, gl.RGB, gl.UNSIGNED_BYTE, null)
+    }
+    const { left, bottom, width, height } = rect ?? { left: 0, bottom: 0, width: target.width, height: target.height }
+    gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, left, bottom, left, bottom, width, height)
+  }
+  function scissor(rect: WindowRect) {
+    gl.enable(gl.SCISSOR_TEST)
+    gl.scissor(rect.left, rect.bottom, rect.width, rect.height)
+  }
+  let shaftView: ReturnType<typeof snapshot> | undefined
   // Mix the two finished views once, without stacking opacity through
   // layers of walls and furniture. Only allocate a copy when needed.
   function sceneBlend() {
@@ -780,28 +834,14 @@ void main(){
     const opacity = gl.getUniformLocation(program, 'opacity')
     const aperture = gl.getUniformLocation(program, 'aperture')
     gl.uniform1i(gl.getUniformLocation(program, 'landing'), 5)
-    function snapshot() {
-      const texture = gl.createTexture()
-      gl.activeTexture(gl.TEXTURE5)
-      gl.bindTexture(gl.TEXTURE_2D, texture)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
-      return { texture, width: 0, height: 0 }
-    }
     // Both views of a doorway can contain faded scenery. Keep the first
     // view intact while resolving foreground objects in the second.
     const scene = snapshot()
     let background: ReturnType<typeof snapshot> | undefined
     return {
-      capture(foreground = false) {
+      capture(foreground = false, rect?: WindowRect) {
         const target = foreground ? (background ??= snapshot()) : scene
-        gl.activeTexture(gl.TEXTURE5)
-        gl.bindTexture(gl.TEXTURE_2D, target.texture)
-        if (target.width !== gl.drawingBufferWidth || target.height !== gl.drawingBufferHeight) {
-          target.width = gl.drawingBufferWidth
-          target.height = gl.drawingBufferHeight
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, target.width, target.height, 0, gl.RGB, gl.UNSIGNED_BYTE, null)
-        }
-        gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, target.width, target.height)
+        copyScene(target, rect)
       },
       mix(amount: number, opening?: number[]) {
         gl.useProgram(program)
@@ -828,6 +868,8 @@ void main(){
   const windows = windowView(gl, glass.program)
   const mirror = link(mirrorFragment)
   const valley = link(fragment)
+  const passage = gl.getUniformLocation(valley.program, 'passage')
+  gl.uniform1i(gl.getUniformLocation(valley.program, 'rockShaft'), 12)
   const transparency = gl.getUniformLocation(valley.program, 'transparency')
   gl.uniform1i(gl.getUniformLocation(valley.program, 'furnishings'), 9)
   const foregroundFade = gl.getUniformLocation(valley.program, 'foregroundFade')
@@ -979,6 +1021,9 @@ void main(){
   const reflection = waterMirror(gl, mirror.program, valley.program, blocks)
   const blockers = foreground()
   const fades = objectFades()
+  const landscapeFade = terrainFades()
+  let flightFrame: { source: Flight; time: number; angle: number } | undefined
+  const treeCover = new Map<Tree, number>()
   const cliffs = terrainParts.filter(part => part.cliff)
   gl.bindBuffer(gl.ARRAY_BUFFER, terrain)
   gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW)
@@ -1022,10 +1067,11 @@ void main(){
     length: 0, end: 0, close: 0, shadows: new Int32Array(radii.length),
     data: new Float32Array(256 * stride),
   }))
-  function gather(v: View, x: number, y: number, closeX: number, closeY: number, ridge: number, reflected?: View) {
+  function gather(v: View, x: number, y: number, closeX: number, closeY: number, ridge: number, dt: number, reflected?: View) {
     const lens = inverseFocal(v)
     candidates.length = 0
     behindRidge = false
+    if (!ridge || !Number.isFinite(dt)) treeCover.clear()
     for (const g of groups) {
       g.length = g.close = 0
       g.shadows.fill(0)
@@ -1082,8 +1128,13 @@ void main(){
             const dz = (v.centerZ - t.z) * lens + v.sin
             const rise = ridgeHeight(t.x + dx, t.y + dy) - t.z - dz
             cover = ridge * ease(rise * 4) * ease(2 + 4 * front)
-            if (cover > 0 && cover < 1) behindRidge = true
           }
+          const prior = treeCover.get(t) ?? 0
+          cover = fadeToward(prior, cover, dt)
+          if (cover) {
+            treeCover.set(t, cover)
+            if (cover < 1) behindRidge = true
+          } else if (prior) treeCover.delete(t)
         }
         g.data[at + 4] = cover
         // Carry a one-based index through the shadow ordering above.
@@ -1155,7 +1206,7 @@ void main(){
   let hidden = false
   function visibility(f: Flight, next: string) {
     if (f !== flight || next !== previous) {
-      if (f !== flight || !next || !previous) fades.reset()
+      if (f !== flight) fades.reset()
       flight = f
       previous = next
       stale = pending
@@ -1379,9 +1430,147 @@ void main(){
     gl.uniform1f(foregroundFade, 0)
     bind(actor)
   }
+  function drawMine(f: Flight, v: View, wind: number, dusk: number, entering: boolean, light = 0, source = f, backdrop = false) {
+    if (!mine) {
+      const pass = link(mineFragment, mineVertex)
+      gl.uniform1i(gl.getUniformLocation(pass.program, 'canyon'), 5)
+      const vertices = mineModel(new Mesh())
+      const buffer = gl.createBuffer()!
+      bind(buffer)
+      gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW)
+      mine = {
+        pass, buffer, count: vertices.length / 5,
+        lamp: gl.getUniformLocation(pass.program, 'lamp'),
+        lampOrigin: gl.getUniformLocation(pass.program, 'lampOrigin'),
+        patient: gl.getUniformLocation(pass.program, 'patient'),
+        winchLight: gl.getUniformLocation(pass.program, 'winchLight'),
+        cutaways: mineCutaways(),
+        cuts: gl.getUniformLocation(pass.program, 'cuts[0]'),
+        cutCount: gl.getUniformLocation(pass.program, 'cutCount'),
+        fading: gl.getUniformLocation(pass.program, 'fading'),
+        exitView: gl.getUniformLocation(pass.program, 'exitView'),
+      }
+    }
+    const { pass, buffer, count } = mine
+    const p = f.pilot
+    const lens = inverseFocal(v)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight)
+    // A cut through the near wall can see past the far lip. Preserve
+    // that view, but give the underground geometry its own depth.
+    if (backdrop) gl.clear(gl.DEPTH_BUFFER_BIT)
+    else {
+      gl.clearColor(.034, .054, .084, 1)
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+      gl.clearColor(...horizon, 1)
+    }
+    gl.useProgram(pass.program)
+    const people = helicopter(f, wind, v, stream, gl.drawingBufferWidth / v.w)
+    gl.uniform3f(pass.viewer, p.x, p.y, p.z)
+    const lamp = stream.headlamp
+    const origin = lamp?.origin ?? stream.head
+    gl.uniform4f(mine.lampOrigin, ...origin, lamp?.power ?? 0)
+    const guest = f.staff.find(belowRidge)
+    gl.uniform3f(mine.patient, guest?.x ?? 0, guest?.y ?? 0, guest?.z ?? 0)
+    const winch = f.carry?.winch
+    if (winch?.site.shaft) {
+      const beam = ease(winch.rig / .64) * (1 - ease((p.z - chimney.floor) / 9))
+      const rope = (f.mine.hoist ?? p.rappel)?.tail
+      const reach = rope ? ease((chimney.z - rope.p[rope.n][2]) / (chimney.z - chimney.floor - 2.5)) : 0
+      gl.uniform2f(mine.winchLight, beam, reach)
+    } else gl.uniform2f(mine.winchLight, 0, 0)
+    // The views through the openings must never advance or replace
+    // the history of the camera following the pilot.
+    const cuts = entering ? undefined : mine.cutaways(f, v, source)
+    gl.uniform1i(mine.fading, 0)
+    gl.uniform1i(mine.cutCount, cuts?.count ?? 0)
+    if (cuts) gl.uniform4fv(mine.cuts, cuts.data, 0, cuts.count * 12)
+    gl.uniform1f(mine.exitView, light)
+    if (entering) gl.uniform4f(mine.lamp, Math.cos(p.yaw), Math.sin(p.yaw), -.32, 3)
+    else if (v.firstPerson) gl.uniform4f(mine.lamp, -v.s * v.cos, -v.c * v.cos, -v.sin, 1)
+    else if (lamp && (f.fall || p.travel.mode === 'climb' || p.travel.mode === 'abseil' ||
+        p.travel.mode === 'rappel' || p.travel.mode === 'hoist'))
+      gl.uniform4f(mine.lamp, lamp.target[0] - origin[0], lamp.target[1] - origin[1], lamp.target[2] - origin[2], 0)
+    else gl.uniform4f(mine.lamp, Math.cos(p.yaw), Math.sin(p.yaw), -.32, 0)
+    gl.uniform3f(pass.center, v.centerX, v.centerY, v.centerZ)
+    gl.uniform2f(pass.elevation, v.sin, v.cos)
+    gl.uniform2f(pass.azimuth, v.c, v.s)
+    gl.uniform1f(pass.lens, lens)
+    gl.uniform1f(pass.depthScale, v.firstPerson ? .075 : .02 + lens * .12)
+    gl.uniform2f(pass.projection, 2 * v.zoom / v.w, -2 * v.zoom / v.h)
+    gl.uniform1f(pass.clock, f.time)
+    gl.uniform1f(pass.dusk, dusk)
+    bind(buffer)
+    gl.drawArrays(gl.TRIANGLES, 0, count)
+    bind(actor)
+    gl.bufferData(gl.ARRAY_BUFFER, people, gl.STREAM_DRAW)
+    // Keep the depth of the floor, the ladder and the gate for the
+    // whole party. Only omit the near pilot from a view through the door.
+    const end = entering && !(inChimney(source.pilot) && p.z < chimney.z) ? stream.pilotStart : v.firstPerson ? stream.bodyStart : stream.length
+    gl.drawArrays(gl.TRIANGLES, 0, end / 5)
+    if (cuts && cuts.count > 1) {
+      // Resolve only changing surfaces against the finished solid view.
+      // The nearest face wins, so the back of a post, its iron shoe and
+      // the lamp behind it don't stack opacity over the pilot.
+      blend ??= sceneBlend()
+      blend.capture(true)
+      gl.useProgram(pass.program)
+      gl.uniform1i(mine.fading, 1)
+      bind(buffer)
+      gl.drawArrays(gl.TRIANGLES, 0, count)
+      bind(actor)
+      gl.drawArrays(gl.TRIANGLES, 0, end / 5)
+    }
+  }
+
+  function lookIn(f: Flight, v: View, wind: number, dusk: number) {
+    const view = doorwayView(v, chimney, chimney.inside)
+    const rect = chimneyWindow(view, gl.drawingBufferWidth, gl.drawingBufferHeight)
+    if (!rect) return 0
+    scissor(rect)
+    drawMine(gallerySide(f), view, wind, dusk, true, 0, f)
+    gl.disable(gl.SCISSOR_TEST)
+    copyScene(shaftView ??= snapshot(gl.TEXTURE12), rect)
+    return rect.amount
+  }
+
   return {
-    draw(f: Flight, v: View, wind = 0, reduced = false, goal?: Goal) {
+    draw: function draw(f: Flight, v: View, wind = 0, reduced = false, goal?: Goal,
+      exit?: typeof chimney, crop?: WindowRect, source = f, canyonOnly = false): void {
       const dusk = night ? lighting === 'cycle' && f.day ? ease(sunlightLost(f.day, f.time)) : 1 : 0
+      // At eye level the projection is continuous through the opening.
+      // Switch layers at the near plane, without moving the camera.
+      const descending = !f.mine.inside && inChimney(f.pilot)
+      const depth = mineExposure(f)
+      const inside = descending ? chimneyExposure(v, f.pilot, depth) : depth
+      if (!canyonOnly && (f.mine.inside || inside)) {
+        const gallery = descending ? gallerySide(f) : f
+        const view = descending ? doorwayView(v, chimney, chimney.inside) : v
+        const rect = v.firstPerson ? chimneyWindow(view, gl.drawingBufferWidth, gl.drawingBufferHeight, false) : undefined
+        const outside = 1 - inside
+        const background = descending && chimneyBackground(v)
+        if (outside || rect || background) {
+          const canyon = descending ? f : canyonSide(f)
+          const exterior = descending ? v : doorwayView(v, chimney.inside, chimney)
+          const opening = rect || (!outside && background === 'sky')
+          draw(canyon, exterior, wind, reduced, undefined, opening ? chimney : undefined, outside ? undefined : rect, f, true)
+          if (outside === 1) return
+          if (outside || rect) {
+            blend ??= sceneBlend()
+            blend.capture(false, outside ? undefined : rect)
+          }
+        }
+        drawMine(gallery, view, wind, dusk, false, rect?.amount, f, !!background)
+        if (outside) {
+          gl.enable(gl.BLEND)
+          gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+          blend!.mix(outside)
+          gl.disable(gl.BLEND)
+        }
+        return
+      }
+      const nearMine = !region && v.centerX > 1256 && v.centerX < 1386 && Math.abs(v.centerY) < 70
+      const reveal = nearMine && !exit ? lookIn(f, v, wind, dusk) : 0
       if (night) {
         // One moving light for the shadow atlas and the live scenery.
         // Give the low sun a short warm stretch before the moon takes over.
@@ -1409,8 +1598,10 @@ void main(){
       const cut = inspecting && room ? { ...room, mesh: inspecting.mesh, landing: undefined } : room
       const enclosed = room && !inspecting ? (f.rooms?.enclosed ?? 0) : 0
       const indoors = v.mill || enclosed === 1
-      const tracked = mode && !indoors ? subject(f) : ''
-      visibility(f, tracked)
+      // The shaft already cuts the near wall. A second obstruction
+      // test against the buried pilot would fade the whole rock shelf.
+      const tracked = mode && !indoors && !crop && !descending ? subject(f) : ''
+      visibility(source, tracked)
       const threshold = crossing || (enclosed > 0 && !indoors && !f.rooms?.showing?.landing)
       const visible = tiles.visible(v, cut, f.rooms?.openings)
       const lampsOn = dusk > lightLevel
@@ -1427,9 +1618,13 @@ void main(){
       gl.bufferData(gl.ARRAY_BUFFER, live, gl.STREAM_DRAW)
       const lens = inverseFocal(v)
       const flying = mode === 'seated' && lens > 0
-      const terrainView = flying ? ridgeView(v, f, ridgeHeight) : undefined
-      const ridge = (1 - v.overhead) * (terrainView?.cover ?? 0)
-      const backdrop = (1 - v.overhead) * (terrainView?.behind ?? 0)
+      const elapsed = flightFrame?.source === source ? f.time - flightFrame.time : 0
+      const delta = v.rotation - (flightFrame?.angle ?? v.rotation)
+      const panAhead = elapsed > 0 && elapsed < .16
+        ? Math.max(-.3, Math.min(.3, Math.atan2(Math.sin(delta), Math.cos(delta)) * .13 / elapsed)) : 0
+      const terrainView = flying ? ridgeView(v, f, ridgeHeight, panAhead) : undefined
+      flightFrame = flying ? { source, time: f.time, angle: v.rotation } : undefined
+      const angled = 1 - v.overhead
       const density = v.zoom * gl.drawingBufferWidth / v.w
       const strength = reduced ? 0 : ease((density - 8) / 6)
       mapsForSun.prepare(strength > 0, reduced)
@@ -1445,22 +1640,25 @@ void main(){
       const wet = !!p.bed || p.travel.mode === 'swim' || !!p.travel.hold?.fromWater
       const waterZ = wet ? p.travel.waterZ : -100
       const driving = tracked === 'driving'
-      const bank = driving ? groundCover(v, f.truck, ridgeHeight, true)
+      const ground = driving ? groundCover(v, f.truck, ridgeHeight, true)
         : tracked === 'walking' ? groundCover(v, p, p.bed ?? ridgeHeight, false, p.travel.waterZ) : 0
       const px = f.x + p.focus * (p.x - f.x)
       const py = f.y + p.focus * (p.y - f.y)
       const pz = f.z + p.focus * (p.z - f.z)
-      const arch = !region && !threshold && !cut && (tracked === 'walking' || driving)
+      const bore = !region && !threshold && !cut && (tracked === 'walking' || driving)
         ? portalCover(v, px, py, pz, lens) : 0
       const inPortal = !region && pz < 5 && py >= 640 && py <= tunnel.end && Math.abs(px - tunnel.x) < 8
-      const exterior = arch && !driving ? portalExterior(v, lens, ridgeHeight) : 0
+      const layer = landscapeFade(source, f.time, ground, angled * (terrainView?.cover ?? 0),
+        angled * (terrainView?.behind ?? 0), terrainView?.exit ?? 0, bore,
+        bore && !driving ? portalExterior(v, lens, ridgeHeight) : 0, v)
+      const { bank, ridge, backdrop, arch, exterior } = layer
       const blendPortal = arch > 0 && (arch < 1 || exterior > 0)
       const closeX = Math.round((px - sunX * pz) / closeStep) * closeStep
       const closeY = Math.round((py - sunY * pz) / closeStep) * closeStep
       const landing = cut?.landing
       deferred.length = 0
       overlays.length = 0
-      const scan = blockers.begin(f, v, stream, tracked, hidden)
+      const scan = blockers.begin(f, v, stream, tracked, hidden, source)
       blockers.clip(cliffs)
       if (scan) {
         blockers.scan(terrainParts)
@@ -1474,7 +1672,7 @@ void main(){
         }
       }
       const plane = region || indoors || reduced ? undefined : waterPlane(water, v, px, py, pz)
-      if (!indoors) gather(v, x, y, closeX, closeY, backdrop, plane?.reflected)
+      if (!indoors) gather(v, x, y, closeX, closeY, backdrop, layer.dt, plane?.reflected)
       const sweep = blockers.finish()
       if (cliffs.length && blockers.covered.size) clearOverhangs(blockers.covered, blockers.near)
       fades.update(blockers.covered, blockers.near, sweep, blockers.crossings)
@@ -1577,6 +1775,7 @@ void main(){
         const radius = quadrant ? radii[level] : closeRadius
         gl.useProgram(pass.program)
         gl.bindFramebuffer(gl.FRAMEBUFFER, target?.frame ?? null)
+        if (!depth && crop) scissor(crop)
         if (!quadrant || level === 0) {
           gl.viewport(0, 0, target?.size ?? gl.drawingBufferWidth, target?.size ?? gl.drawingBufferHeight)
           if (roomOnly && !depth) gl.clearColor(...roomBackdrop, 1)
@@ -1618,10 +1817,11 @@ void main(){
             gl.uniform4fv(directions,lightRig.direction,0,beams*4)
           }
           gl.uniform3f(closeLight, closeX, closeY, actorMap ? strength : 0)
+          gl.uniform2f(passage, reveal, exit?.z ?? 0)
           gl.uniform1i(portal, arch && firstView ? 1 : 0)
           gl.uniform4f(pass.roadEye, p.x, p.y, f.region || v.firstPerson ? 0 : p.focus,
             driving ? 2 : Number(p.mode === 'walking'))
-          gl.uniform1f(pass.ridgeExit, terrainView?.exit ?? 0)
+          gl.uniform2f(pass.ridgeExit, layer.depth, layer.exit)
           gl.uniform4f(pass.flightView, ridge, flying ? 0.01 + v.clearance * 0.55 : 0, v.skyBlend, v.radius - 10)
           if (cutRidge) gl.uniform1i(ridgePass, -1)
           gl.uniform1f(pass.shallow, v.shallow)
@@ -1773,7 +1973,7 @@ void main(){
         const skipStart = upstairs ? stream.storeyStart : stream.storeyEnd
         const startSolid = upstairs ? stream.storeyEnd : stream.upperStoreyEnd
         if (startSolid) drawBatch(0, skipStart / 5, stream.parts, separate)
-        if (!depth && v.firstPerson) {
+        if (!depth && (v.firstPerson || crop)) {
           // Keep the pilot in the sun pass without drawing the inside of the helmet.
           gl.drawArrays(gl.TRIANGLES, startSolid / 5, (stream.bodyStart - startSolid) / 5)
           gl.drawArrays(gl.TRIANGLES, stream.pilotEnd / 5, (endSolid - stream.pilotEnd) / 5)
@@ -1831,6 +2031,7 @@ void main(){
             blend.mix(arch, [at.x * ratio, (v.h - at.y) * gl.drawingBufferHeight / v.h, 1 / density, exterior])
           } else blend.mix(blendPortal ? arch : landing ? landing.opacity : 1 - (crossing ? interior : enclosed))
         }
+        if (!depth && crop) gl.disable(gl.SCISSOR_TEST)
         gl.disable(gl.BLEND)
       }
     },
@@ -1857,8 +2058,13 @@ void main(){
       }
       tiles.dispose()
       blend?.dispose()
+      if (shaftView) gl.deleteTexture(shaftView.texture)
       gl.deleteBuffer(section)
       gl.deleteBuffer(terrain)
+      if (mine) {
+        gl.deleteProgram(mine.pass.program)
+        gl.deleteBuffer(mine.buffer)
+      }
       gl.deleteProgram(sky.program)
       gl.deleteProgram(valley.program)
       gl.deleteProgram(shadow.program)

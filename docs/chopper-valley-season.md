@@ -43,7 +43,7 @@ The [returning passengers](../src/games/chopperValley/summerStories.ts) remember
 
 After a working day, open **Jobs → Fly by landmarks** to listen to directions on ordinary legs. Hold **C** or **X / □** for the chart, ask **Say again, Kit**, or restore the full route. Close approaches, emergencies, special work and safety warnings retain their cues.
 
-By default a crash restarts the morning. **Dispatch help → Enable safe stops** protects completed jobs after a safe shutdown. Let everyone out, finish transfers, disconnect the hose and stop the rotor. The board shows how many jobs are protected. A night call restarts at the ringing radio with daytime work intact. Explicitly restarting or abandoning a rescue still resets the whole day.
+By default, a crash or an unprotected fall of more than 10 m restarts the morning. **Dispatch help → Enable safe stops** protects completed jobs after a safe shutdown. Let everyone out, finish transfers, disconnect the hose and stop the rotor. The board shows how many jobs are protected. A night call restarts at the ringing radio with daytime work intact. Explicitly restarting or abandoning a rescue still resets the whole day.
 
 ### Ken’s high-line jobs
 
@@ -95,6 +95,7 @@ The [radio rules](../src/games/chopperValley/daybook.ts) use advance bookings, e
 | 17 | Joy at the gate | Night call |
 | 24 | Robin on the ledge | Check in |
 | 32 | Sylvie at South cove | Finish the survey or reach 45 seconds after check-in |
+| 37 | [Sam by the underground falls](chopper-valley-blackwood.md#the-old-workings) | Check in |
 | 38 | Art at the gate | 95 seconds after check-in |
 | 42 | Jo on the pier | Night call |
 | 46 | Tom on the ledge | Check in |

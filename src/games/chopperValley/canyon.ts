@@ -1,3 +1,4 @@
+import { chimney, mineClimb, upperPitch } from './mine.ts'
 import type { Site } from './region.ts'
 import { abutments, footbridge } from './footbridge.ts'
 import { descent, summit, summitHeight } from './summit.ts'
@@ -103,7 +104,8 @@ export const crags = [
   summit,
   { x: 1064, y: 84, normal: 1, z: 6, pitches: [[0, 0, 9], [-3, 7, 12], [1, 13, 16]] },
   { x: 1184, y: 70, normal: 1, z: 7, pitches: [[0, 0, 18]] },
-  { x: 1292, y: 15, normal: 1, z: 8, pitches: [[0, 0, 11], [4, 6, 14]] },
+  { ...mineClimb, normal: 1, pitches: [[0, 0, upperPitch.z - mineClimb.z],
+    [upperPitch.x - mineClimb.x, upperPitch.y - mineClimb.y, chimney.z - upperPitch.z]] },
 ]
 export const tracks = [
   trail,
@@ -114,6 +116,7 @@ export const tracks = [
   [[1053, 41], [1055, 47], [1050, 56], [1053, 67], [1064, 74], [1064, 84]],
   [[1184, 51], [1182, 62], [1184, 70]],
   [[1294, 2], [1296, 8], [1292, 15]],
+  [[1294, 2], [1304, 3], [1310, 7], [1313, 12]],
   descent,
 ]
 

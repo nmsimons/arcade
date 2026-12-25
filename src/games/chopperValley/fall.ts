@@ -1,5 +1,16 @@
 import type { Flight } from './flight.ts'
 
+export const maxFall = 10
+
+// Aircraft and pilot accidents share the dream, save and retry path.
+// Only an aircraft crash should damage the rotor or leave a wreck.
+export const accident = (f: Pick<Flight, 'crash' | 'fall'>) => f.fall ?? f.crash
+
+export function readyToWake(f: Flight) {
+  const event = accident(f)
+  return event && (f.stopped || f.time - event.start > 2.8)
+}
+
 const gravity = 9.81
 // A spread body approaches terminal speed smoothly on a long drop.
 const drag = gravity / (55 * 55)

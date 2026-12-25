@@ -49,7 +49,7 @@ export function validSummerPlan(s: Summer) {
       if (memories.reported !== markerIndex(s.seed)) delete memories.reported
       if (memories.walkIn !== 2 && memories.walkIn !== 21 && memories.walkIn !== 52) delete memories.walkIn
       if (memories.roadLift !== true) delete memories.roadLift
-      for (const key of ['power', 'motor', 'timber', 'glasses', 'mapCorrection', 'marker', 'bridge', 'wedding', 'lookout', 'roll', 'tents', 'shears'] as const)
+      for (const key of ['oreGate', 'power', 'motor', 'timber', 'glasses', 'mapCorrection', 'marker', 'bridge', 'wedding', 'lookout', 'roll', 'tents', 'shears'] as const)
         if (memories[key] !== true) delete memories[key]
       if (memories.survey !== 'crossing' && memories.survey !== 'channel') delete memories.survey
     }
@@ -97,6 +97,7 @@ export function validShift(day: Day) {
   const { shift, morning } = day
   if (!shift || !morning.season) return !shift && !morning.season
   if (shift.landmarks !== true) delete shift.landmarks
+  if (shift.oreGate !== true) delete shift.oreGate
   if (!count(shift.savedJobs ?? -1, day.jobs.length)) delete shift.savedJobs
   const { orders: b, recovery, service, alarm, final } = shift
   const shot = shift.birthday

@@ -3,7 +3,7 @@
 import type { Injury } from '../injury.ts'
 import type { Activity } from './stations.ts'
 
-export type RescueType = 'medevac' | 'woods' | 'cliff' | 'pier' | 'cove'
+export type RescueType = 'medevac' | 'woods' | 'cliff' | 'pier' | 'cove' | 'mine'
 export const periods = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening' }
 export type Period = keyof typeof periods
 export type Moment = { note: string; steps?: Activity[] }
@@ -201,6 +201,7 @@ export const kinds = {
   medevac: 'Medical evacuation',
   woods: 'Forest search',
   cliff: 'Cliff rescue',
+  mine: 'Mine rescue',
   pier: 'Fishing pier rescue',
   cove: 'South cove rescue',
 }
@@ -234,6 +235,7 @@ export const fixedRoutes = {
   sling: { from: 'Mill yard', to: 'Logging camp' },
   medevac: { from: 'South muster', to: 'Riverside' },
   woods: { from: 'Logging camp', to: 'Riverside' },
+  mine: { from: 'Box Canyon', to: 'Riverside' },
   cliff: { from: 'North bank', to: 'Riverside' },
   pier: { from: 'Canyon camp', to: 'Riverside' },
   cove: { from: 'South cove', to: 'Riverside' },

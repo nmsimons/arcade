@@ -2,7 +2,8 @@ import { tunnel } from './blackwood.ts'
 import type { Booking } from './daybook.ts'
 import type { Flight } from './flight.ts'
 import { tower } from './gym.ts'
-import { jobRoute, jobSite, jobSites, order, rescueCrossing } from './jobs.ts'
+import { chimneyHover } from './mine.ts'
+import { jobRoute, jobSite, jobSites, jobVia, order, rescueCrossing } from './jobs.ts'
 import type { Region, Site } from './region.ts'
 import { boundary, mapCenter, mapRadius } from './relief.ts'
 import { riversideChart } from './riversideChart.ts'
@@ -55,6 +56,11 @@ export function chartRoute(f: Flight) {
   const next = sites[jobSite(f as WorkingFlight)]
   // Show the wider landing before the pilot commits to a bank. The
   // approach ring decides which bank leads the key, even after a reload.
+  if (job.rescue?.call === 'mine' && f.pilot.mode === 'seated' &&
+      (job.rescue.stage === 'search' || job.rescue.stage === 'guide')) {
+    if (jobVia(f as WorkingFlight) === chimneyHover) stops.splice(0, 1, chimneyHover)
+    return { stops, index: 0, job }
+  }
   if (job.rescue?.call === 'cliff' && job.rescue.stage === 'search' && !f.parking.washedOut &&
       f.pilot.mode === 'seated' && (next?.name === 'North bank' || next?.name === 'Box Canyon')) {
     const other = next.name === 'Box Canyon' ? 'North bank' : 'Box Canyon'
@@ -148,6 +154,7 @@ export function drawHeldChart(c: CanvasRenderingContext2D, f: Flight, chart: Cha
   const selected = target && target !== next
   const places: Place[] = [...sites]
   if (!region) places.push({ name: 'Tunnel', x: tunnel.x, y: tunnel.mouth })
+  if (stops.includes(chimneyHover)) places.push(chimneyHover)
   if (f.training) places.push({ ...tower, name: 'GYM' })
   const highlights = [...(routes?.map(o => o.site) ?? stops), ...(target ? [target] : [])]
   const important = new Set(highlights.map(p => p.name))

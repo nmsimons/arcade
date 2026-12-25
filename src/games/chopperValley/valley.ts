@@ -1,3 +1,4 @@
+import { mineSign } from './mine.ts'
 import { inPowerClearing, powerFootings } from './powerGrid.ts'
 import { northWoods, ridge as foxRidge } from './northWoods.ts'
 import { blocks, houses, homes, shopFront, flues, ridge, overhang, riverside, hospitalGarden, gardenGate } from './district.ts'
@@ -463,6 +464,7 @@ export function pierAt(x: number, y: number, margin = 0) {
 }
 
 const obstacles = [
+  mineSign,
   ...forecourtSolids,
   ...[jettyDeck, fishingPier, ...lakeDocks].flatMap(({ sides, rows, radius, cap }) =>
     sides.flatMap((x) =>
@@ -942,7 +944,10 @@ export function ground(x: number, y: number, fromZ = Infinity, washedOut = false
     const relic = relicHeight(x, y)
     if (relic !== undefined) return relic
   }
-  if (x >= mouth) return bridgeSurface(x, y, fromZ, canyonRock.height(x, y, naturalGround(x, y)), washedOut)
+  if (x >= mouth) {
+    const base = canyonRock.height(x, y, naturalGround(x, y))
+    return bridgeSurface(x, y, fromZ, base, washedOut)
+  }
   if (y>550 && y<625 && x>=39 && x<=68) {
     const height=freightHeight(x,y,fromZ)
     if(height!==undefined) return height

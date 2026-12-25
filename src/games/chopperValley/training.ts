@@ -255,7 +255,7 @@ export function schoolSession(region: Survey, start: number, storage?: StorageAc
     cue = 0
     const f = session.flight
     step(f, f.dreaming && f.time < wakeTime ? neutral() : input, wind)
-    if (f.crash || f.stopped || id === free.id) return
+    if (f.fall || f.crash || f.stopped || id === free.id) return
     // The door unlocks while the rotor coasts. Finishing the shutdown
     // counts even if the pilot is already walking away from the pad.
     if (
@@ -348,7 +348,7 @@ export function schoolSession(region: Survey, start: number, storage?: StorageAc
         : current + 1 + ' / ' + lessons.length + ' · ' + drill.name
     const prefix = f.time < until ? '✓ ' + flash : title
     const card = (prompt: string, heading = prefix, progress = 0) => ({ heading, prompt, progress })
-    if (f.crash) return
+    if (f.fall || f.crash) return
     if (edge > fieldLimit - (here === f ? 12 : 2))
       return card('You can’t leave the training area. Turn back towards the runway.', 'Field boundary')
     if (f.dreaming && f.time < 5)

@@ -26,7 +26,7 @@ import { support } from '../src/games/chopperValley/traversal.ts'
 import { helicopter, LiveMesh, Mesh } from '../src/games/chopperValley/geometry.ts'
 import { foreground, staticParts } from '../src/games/chopperValley/foreground.ts'
 import {
-  clipsTerrain, eyeRange, groundCover, inverseFocal, localScale, objectFades, occlusionFade, ridgeSection, ridgeView,
+  clipsTerrain, eyeRange, groundCover, inverseFocal, localScale, objectFades, occlusionFade, ridgeSection, ridgeView, terrainFades,
 } from '../src/games/chopperValley/visibility.ts'
 
 test('a fast walking orbit anticipates a post but cannot see through the wall behind the pilot', () => {
@@ -145,6 +145,55 @@ test('a second tree has its own delay and an unrelated tree never fades', () => 
   sample(1)
   sample(1.31)
   assert.equal(fades.active.size, 0)
+})
+
+test('near-plane cover, banks, ridges and the road tunnel ease both ways and reverse from their current opacity', () => {
+  for (const hz of [30, 60, 120]) {
+    const fades = objectFades(), terrain = terrainFades(), wall = {}, source = {}
+    function frame(i, cut) {
+      const time = i / hz
+      fades.begin(time, time)
+      fades.update(new Set(cut ? [wall] : []), new Map([[wall, 1]]))
+      const amount = Number(cut)
+      const t = terrain(source, time, amount, amount, amount, 11 * amount, amount, amount)
+      if (t.exit) assert.equal(t.depth, 11)
+      return [1 - (fades.opacity.get(wall) ?? 1), t.bank, t.ridge, t.backdrop, t.exit, t.arch, t.exterior]
+    }
+    let prior = frame(0, false)
+    for (let i = 1; i <= hz; i++) {
+      const on = i / hz <= .08 || (i / hz > .35 && i / hz <= .64)
+      const next = frame(i, on)
+      assert.deepEqual(frame(i, on), next, 'redrawing a paused frame')
+      for (const [index, value] of next.entries()) {
+        assert.ok(Math.abs(value - prior[index]) <= 8 / hz)
+        if (i / hz > .05 && i / hz <= .08) assert.ok(value > 0 && value < 1)
+        if (i / hz > .57 && i / hz < .64) assert.ok(value >= .79)
+        if (i === hz) assert.equal(value, 0)
+      }
+      prior = next
+    }
+  }
+})
+
+test('late depth queries count elapsed frames without skipping a live fade', () => {
+  const f = objectFades(), object = {}
+  function frame(first, time, hidden) {
+    f.begin(first, time)
+    f.update(new Set(hidden ? [object] : []), new Map())
+    return f.opacity.get(object) ?? 1
+  }
+  frame(0, 0, false)
+  frame(.4, .4, false)
+  assert.ok(frame(0, .4, true) < .21)
+  f.reset()
+  frame(0, 0, false)
+  frame(.4, .4, false)
+  frame(0, .5, true)
+  assert.ok(frame(.5, .6, true) < .21)
+  f.reset()
+  for (let i = 0; i < 30; i++) frame(i / 60, i / 60, false)
+  assert.ok(frame(0, .5, true) > .95)
+  assert.ok(frame(.5, .58, true) < .95)
 })
 
 test('a quick pan past the rotor mast needs more than one covered frame', () => {

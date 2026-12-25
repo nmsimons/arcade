@@ -2,6 +2,7 @@ import type { Lot } from './buildings/inventory.ts'
 import { worldPoint } from './buildings/axes.ts'
 import { walkAt } from './buildings/walking.ts'
 import { lamps } from './townPaving.ts'
+import { reflectivePaint } from './finishes.ts'
 import { pumps } from './fillingStation.ts'
 import { dam, poolEdge } from './lake.ts'
 import { circuitFor, lakeBuildings, lots } from './lakeBuildings.ts'
@@ -101,6 +102,7 @@ export function moonLamps() {
   for (const x of lamps) pool(x, 125.72, 5.91, 6.55, 210)
   for (const p of pumps) pool(p.x, p.y, 5.2, 6.8, 224)
   pool(8.3, 3.8, 7.3, 5.4, 178)
+
   return data
 }
 
@@ -208,5 +210,8 @@ export const moonShade = `
     c=(group==1?vec3(255,183,94):group==2?vec3(220,140,82):group==3?vec3(255,224,160):
        group==4?vec3(237,196,133):vec3(255,237,190))/255.;
   }
+  // Pick out the lettering and trail blazes at walking distance.
+  if(material==8 && abs(vapor.x-${Math.floor(reflectivePaint / 64)}.)<.5)
+    c=mix(c,color,.53*(1.-smoothstep(26.,58.,rangeToEye)));
   if((material==8 || material==9) && vapor.z<0.)c=color;
 `

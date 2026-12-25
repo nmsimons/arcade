@@ -9,8 +9,9 @@ import { traceLine } from './abseil.ts'
 import { outdoorPose } from './traversalPose.ts'
 import { moveRopes } from './swing.ts'
 import { wetSteps } from './swim.ts'
+import { inStream, streamSurface } from './mineWater.ts'
 import { scramble, faceSlope } from './scramble.ts'
-import { attach, atLine, catchHoist, releaseLine, rig, rappel, type Rappel } from './rappel.ts'
+import { attach, atLine, pickupLine, catchHoist, releaseLine, rig, rappel, type Rappel } from './rappel.ts'
 import { tendSlider, handlePassenger, updatePassenger } from './passenger.ts'
 import { greetPepper } from './pepper.ts'
 import { playBall } from './ball.ts'
@@ -20,6 +21,8 @@ import { canExit, nearTruck, truckStep, updateTruck } from './pickup.ts'
 import { passingTraffic } from './traffic.ts'
 import { bagAction, startTransfer, tendCargoDoors, transferDuration } from './supplies.ts'
 import type { Flight, Controls } from './flight.ts'
+import { takeWheel, raiseGate } from './mine.ts'
+import { crossChimney } from './mineDoor.ts'
 import { carryRadius, clearSolids, holdingPatient, pilotPassage } from './pilotClearance.ts'
 import { footbridge } from './footbridge.ts'
 import { displayDepth, nearbyPost, nearbyTrees, verandaCorner } from './valley.ts'
@@ -184,7 +187,7 @@ function stepAround(
       const clearance = post.h - p.z <= .45 ? .82 : carryRadius + .112
       avoid(post.x, post.y, (patient ? clearance : .591) + post.w, post.w + .112)
     }
-    for (const tree of (f.region?.nearbyTrees ?? nearbyTrees)(p.x, p.y)) {
+    if (!f.mine.inside) for (const tree of (f.region?.nearbyTrees ?? nearbyTrees)(p.x, p.y)) {
       // The grip solved both shoulders against the fork. Do not also
       // steer the departing wrists around the root at ground height.
       if (tree === p.travel.branch && p.travel.time < 0.26) continue
@@ -229,8 +232,8 @@ function walk(f: Flight, move: FootInput, dt: number, speed = runSpeed) {
     // before the patient's head or boots reach the timber uprights.
     const centre = Math.max(-1, Math.min(1, (footbridge.x - p.x) * 4))
     move = { x: centre * Math.abs(move.y), y: move.y }
-  } else if (f.rooms && !f.kit.transfer) {
-    const guided = f.rooms.guide(p.x, p.y, move, patient)
+  } else if (!f.kit.transfer) {
+    const guided = f.rooms?.guide(p.x, p.y, move, patient) ?? { ...move, facing: undefined }
     facing = guided.facing
     // Back through a narrow opening if the player reverses before
     // the patient is clear. There isn't room to pivot on the sill.
@@ -525,6 +528,12 @@ function handleBag(f: Flight, use: boolean, drop: boolean, dt: number) {
 
 export const crossingTime = cross + 0.57
 
+function mineSteps(p: Flight['pilot'], dt: number) {
+  if (p.x >= 1370 && p.x < 1389 && !p.travel.ripples.length && !p.travel.wetBoots) return
+  p.travel.waterZ = streamSurface(p.x, p.y)
+  wetSteps(p, dt, (x, y) => inStream(x, y) ? streamSurface(x, y) : undefined)
+}
+
 export function updatePilot(f: Flight, input: Controls, dt: number, passengers: number) {
   const p = f.pilot
   let use = !!(input.action || input.interact)
@@ -554,6 +563,15 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
     if (f.sliders.handle && (input.vehicle || (input.interact && !f.rider)) && nearDoor(f))
       f.sliders.handle = null
     if (tendSlider(f, dt, use, lineUp)) return
+    if (f.mine.lifting) {
+      raiseGate(f, dt, lineUp, input)
+      return
+    }
+    // G / RT can still pick up a patient resting beside the wheel.
+    if (use && takeWheel(f)) {
+      stand(p, true)
+      return
+    }
     if (f.day && helpHiker(f, input, dt, use, lineUp)) return
     if (input.inspecting && t.mode === 'ground') {
       // Plant immediately, even mid-sprint. Don't bank an action for
@@ -569,6 +587,7 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
     }
     if (f.carry) {
       walk(f, input.walk ?? { x: 0, y: 0 }, dt)
+      if (f.mine.inside) mineSteps(p, dt)
       return
     }
     if (p.travel.mode === 'rappel') {
@@ -579,10 +598,11 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
       else rappel(f, m, dt, use)
       return
     }
-    if (p.travel.releaseLine) {
-      if ((input.walk?.climb ?? 0) < -0.05 && !input.walk?.jump && !input.vehicle && !use)
+    if (t.releaseClimb) {
+      const held = (input.walk?.climb ?? 0) * (t.releaseClimb === 'up' ? 1 : -1)
+      if (held > .05 && held > Math.abs(input.walk?.across ?? 0) && !input.walk?.drop && !input.walk?.jump && !input.vehicle && !use)
         input = { ...input, walk: { x: 0, y: 0 } }
-      else p.travel.releaseLine = false
+      else t.releaseClimb = null
     }
     if (use && f.cargo && attachTether(f)) return
     if (use && handlePassenger(f, !!input.interact && !!nearDoor(f))) return
@@ -596,7 +616,7 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
     }
     // A passenger, parcel, fuel coupling or rescue always gets first use
     // of X. E still operates the vehicle doors when standing at a handle.
-    if (use && !greeting && !input.vehicle && !(input.interact && (nearDoor(f) || nearTruck(f))) &&
+    if (use && !f.mine.inside && !greeting && !input.vehicle && !(input.interact && (nearDoor(f) || nearTruck(f))) &&
         startConversation(f)) {
       use = false
       if (input.interact) input = { ...input, interact: false }
@@ -607,7 +627,7 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
     if (f.pepper && greetPepper(f, input, freeAction, dt)) return
   }
   const door = input.vehicle || input.interact
-  if (door && atLine(p)) {
+  if (door && atLine(f)) {
     p.clock = 0
     p.mode = 'approaching'
     return
@@ -630,14 +650,9 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
       p.clock = 2
       return
     }
-    let line = parked ? undefined : rig(f)
-    if (!line && f.autoHover && f.cargo) {
-      // The generator can occupy one skid's landing patch.
-      p.side *= -1
-      line = rig(f)
-      if (!line) p.side *= -1
-    }
+    const line = parked ? undefined : rig(f)
     if (line) {
+      p.side = line.side
       p.rappel = line
       p.z = line.top
       p.travel = traversal()
@@ -700,13 +715,15 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
       p.focus = 0
     }
   } else if (p.mode === 'approaching') {
-    if (!p.rappel && (!f.grounded || f.crash)) {
+    const line = pickupLine(f)
+    if (!line && (!f.grounded || f.crash || f.mine.inside)) {
       p.mode = 'walking'
       return
     }
-    const target = p.rappel ?? { ...doorway(f), yaw: f.yaw - (p.side * Math.PI) / 2 }
+    const target = line ?? { ...doorway(f), yaw: f.yaw - (p.side * Math.PI) / 2 }
     if (lineUp(f, target, dt)) {
       p.clock = 0
+      if (line && f.mine.inside) crossChimney(f, false)
       if (p.rappel) {
         p.mode = 'walking'
         attach(p, p.rappel)
@@ -730,7 +747,8 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
       : t.mode === 'air' || t.mode === 'ground'
         ? stepAround(f, move, 0, 0, 0, dt).brush
         : undefined
-    if (p.bed || t.wetBoots || t.ripples.length) wetSteps(p, dt)
+    if (f.mine.inside) mineSteps(p, dt)
+    else if (p.bed || t.wetBoots || t.ripples.length) wetSteps(p, dt)
     moveRopes(f, dt)
     t.passage =
       !f.rooms?.cut &&

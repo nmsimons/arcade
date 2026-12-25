@@ -7,6 +7,7 @@ import type { Summer } from './season.ts'
 // shift stays immutable even when a pilot restarts halfway through a job.
 export type Beach = { x: number; y: number; z: number; fetches: number }
 export type Keepsakes = {
+  oreGate?: true
   beach?: Beach
   breakfasts?: number
   breakfastBank?: 'north' | 'south'
@@ -36,6 +37,7 @@ export function collectKeepsakes(day: Day): Keepsakes {
   // arrangement after the return so a later climb starts afresh.
   if (date === 4 || date === 23 || date === 56) delete keepsakes.walkIn
   if (date === 53) delete keepsakes.roadLift
+  if (day.shift?.oreGate) keepsakes.oreGate = true
   if (day.shift?.beach) keepsakes.beach = day.shift.beach
   for (const j of day.jobs) {
     if (j.closed === 'declined' || j.closed === 'cancelled') {

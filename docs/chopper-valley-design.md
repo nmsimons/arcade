@@ -62,11 +62,15 @@ Press **LB / L1** or **H** in flight to toggle **Auto-hover**. You can also clic
 
 Press **Y / △** or **E** in flight to rappel. You can do this at any height. Without auto-hover the helicopter keeps moving and the collective eases down as you leave the controls. The line goes with the helicopter. If it crashes while you’re outside, you can keep playing as the pilot.
 
-Pull the left stick down or hold **S** to descend. Centre the stick or release the key to brake. Push up or hold **W** to climb back into the cabin. Auto-hover stays on until you switch it off. If the line reaches a clear landing spot, walk away and return to it with **Y / △** or **E** to clip back in.
+Pull the left stick down or hold **S** to descend. Centre the stick or release the key to brake. Push up or hold **W** to winch yourself back to the cabin. You can reverse partway down or pause the hoist at any height. Auto-hover stays on until you switch it off. If the line reaches a clear landing spot, walk away and return to it with **Y / △** or **E** to clip back in.
 
-**The line runs out at 25 m.** You can hang there, climb back up or press **B / ○** or **Q** to let go. The parachute opens automatically for drops over 5 m. Steer with the left stick or WASD. The lines stretch, the canopy fills and the pilot pulls both toggles to slow down just above the ground. You can walk away while the canopy folds behind you. If the line ends above the ground, you can’t reach it to climb back up.
+**Every helicopter carries a 50 m line.** At the end you can hang in place, hoist back up or press **B / ○** or **Q** to let go. The parachute opens automatically when you release the helicopter line more than 5 m above the ground. Steer with the left stick or WASD. The lines stretch, the canopy fills and the pilot pulls both toggles to slow down just above the ground. You can walk away while the canopy folds behind you. If the line ends above the ground, you can’t reach it to climb back up.
 
-On foot **A / ×** or **Space** jumps, even when you’re standing beside a passenger or parcel. Hold for more height. Use **X / □** or **E** to interact. Run at the low rail by the SUV and jump to vault it. In Blackwood, land on the sawmill roof and look for the gold rail tips beside the loading bay. Press **X / □** or **E** to take the ladder, then move up or down. Try stopping between rungs, reversing and stepping back onto the roof. Jump to push off or use **B / ○** or **Q** to drop.
+On foot **A / ×** or **Space** jumps, even when you’re standing beside a passenger or parcel. Hold for more height. Use **X / □** or **E** to interact. Run at the low rail by the SUV and jump to vault it. In Blackwood, land on the sawmill roof and look for the gold rail tips beside the loading bay. Walk into either end of a ladder and keep moving in the same direction to climb or descend. Release to stop and use up or down to move again. **X / □** or **E** also grabs a ladder from a standstill. Try stopping between rungs, reversing and stepping back onto the roof. Jump to push off or use **B / ○** or **Q** to drop.
+
+At the [Box Canyon chimney](chopper-valley-blackwood.md#the-old-workings), the pilot carries a separate climbing rope. Every edge works, including on a return visit or after a helicopter rappel. Press **B / ○** or **Q** on the rim and move down. Use **X / □** or **E** to take a rock hold from the rope or start climbing from the gallery. The upper walls allow a sideways traverse around the whole opening.
+
+A hovering utility helicopter can lift the pilot and an injured passenger together on the same line. Carry the patient back to the line and press **X / □** or **E**. The pilot fits a padded rescue collar under the passenger’s arms and clips it to the end fitting. They hold on to each other as the winch takes the weight. Push up to hoist, release to brake or pull down to lower together. At the skid the pilot braces, helps the passenger into the rear seat and returns to the cockpit.
 
 At [Lake shore](/chopper-valley/blackwood?start=lake-shore), step out and walk down the gravel beach in front of the helicopter. The boots follow the lake bed and the water slows each stride. At about a metre deep the pilot pushes off into breaststroke. Use the movement stick or WASD to steer, release to tread water, or tap **A / ×** or **Space** for an extra kick. Swim into the end of a dock and keep pressing towards the planks to climb out.
 
@@ -151,7 +155,8 @@ At the clinic the skids settle beside a waiting stretcher. The crew rolls it ins
 | First person on foot | Hold LT / L2 and move right stick | Hold B and use arrows |
 | Cycle binoculars on foot | Hold LT / L2 and click R3 | Hold B and press Space |
 | Deploy or rejoin pilot line | Y / △ | E |
-| Descend / climb | Left stick down / up | S / W |
+| Rappel / hoist on the helicopter line | Left stick down / up | S / W |
+| Descend / climb on fixed ropes and ladders | Left stick down / up | S / W |
 | Let go | B / ○ | Q |
 | Jump on foot | A / × | Space |
 | Chart on foot | Hold LB / L1, tap Y / △ to cycle pads | C / M |
@@ -193,6 +198,8 @@ Keep [The Crossing's orthographic projection](../src/games/urbanFire/crossing/ca
 
 In third person, let a partial overlap pass. When the pilot, SUV or helicopter disappears behind foreground objects, fade the objects crossing the sightline together. A glimpse of a boot under a chassis is too little to navigate by. Give passing objects 60 ms to clear, then ease the blockers to 20% opacity over 240 ms. Restore them over 300 ms when the subject comes back into view.
 
+Every camera cutaway fades in both directions. Give nearby cliffs, terrain, tunnel faces and mine scenery about 160 ms to change visibility, even when the camera crosses a threshold in a single frame. On a reversal, resume from the current opacity. Keep the mine floor and ledges solid throughout. Resolve overlapping surfaces against one clear view so transparency never stacks over the pilot.
+
 Fade an entire vehicle, including its doors, wheels and seated passengers. Keep pedestrians, people stepping in or out, and the helicopter blades overhead at their normal opacity. Preserve shadows, collisions and the solid scenery beyond the obstruction. Follow still tracks movement and aligns with the controls once the pilot catches a climbing hold.
 
 Judge cover against the posed head and torso on foot and the cabin in a vehicle. Leave a tree beside the tail solid, even if its crown reaches into the rotor disc. In a fast turn, a tree or rock sweeping across most of the cabin can fade sooner. Check the slope along the actual sightline to the cabin before fading a ridge. A steep wall at the edge of the screen can stay close to the lens without hiding the aircraft. From outside a building, a fading façade must never reveal a furnished room or its occupants. Reveal that floor on entry.
@@ -215,7 +222,7 @@ On a prepared site like the pump house, grapple the eye of the basket on site. F
 
 **Land.** Both skids supported inside the marked zone, level within 8°, horizontal and vertical speed each below 1 m/s for two seconds. Show the unmet condition. Passengers board or leave automatically. A rescue counts when the receiving crew takes over. Save the handoff immediately.
 
-**Recover.** A missed hook costs a pass. A rough landing can bounce. A glancing strike should leave room to recover. During a working day, show the [repair charge](chopper-valley-blackwood.md#evening-and-autosave) when the aircraft takes damage and collect it with maintenance at bedtime. Count a string of bounces or a sustained scrape as one incident. A crash during a working day is a nightmare. Wake in the cabin with the original morning’s jobs, balance, fuel and vehicles. Free flight keeps its site reset.
+**Recover.** A missed hook costs a pass. A rough landing can bounce. A glancing strike should leave room to recover. During a working day, show the [repair charge](chopper-valley-blackwood.md#evening-and-autosave) when the aircraft takes damage and collect it with maintenance at bedtime. Count a string of bounces or a sustained scrape as one incident. A crash or an unprotected fall of more than 10 m during a working day triggers the same bad dream. Count from the highest point reached since the last firm footing or secure grip to the landing. At exactly 10 m the pilot recovers normally. A fatal landing ends with the pilot collapsing and lying still before the fade. By default, wake in the cabin with the original morning’s jobs, balance, fuel and vehicles. Safe stops and night calls keep their usual recovery points. Free flight keeps its site reset.
 
 ## A season in Blackwood
 

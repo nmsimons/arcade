@@ -12,7 +12,10 @@ import { compassJobs, jobPointers } from './jobPointers.ts'
 import { deliverySurface } from './consignments.ts'
 import type { WorkingFlight } from './workingDay.ts'
 import { atHolds, tower } from './gym.ts'
-import { atLine, lineEnd } from './rappel.ts'
+import { atLine, lineEnd, lineLength } from './rappel.ts'
+import { mineChart } from './mineChart.ts'
+import { chimneyHold, inChimney, rappelEdge } from './chimney.ts'
+import { atWheel, gateStrokes, mineHint } from './mine.ts'
 import { liftHint, rescueHint } from './rescue.ts'
 import { passengerAction } from './passenger.ts'
 import { neighbour, nearbyPerson } from './staff.ts'
@@ -182,6 +185,18 @@ export function dangerMessage(f: Flight, door: string) {
   return ''
 }
 
+function pilotLineHint(p: Flight['pilot'], action: string) {
+  const line = p.rappel!
+  if (line.fastening !== undefined && line.fastening < 1) return 'Clipping in'
+  const paid = line.top - p.z + (p.travel.ride?.rise ?? 0)
+  const hold = chimneyHold(p)
+  if (paid >= lineLength - .04 && lineEnd(line) > line.floor) {
+    const reach = hold ? action + '  Grab rock' : Math.ceil(lineEnd(line) - line.floor) + ' m to the floor'
+    return 'End of line · ↑  Hoist    ' + reach
+  }
+  return 'Pilot line · ' + paid.toFixed(1) + ' / ' + lineLength + ' m    ↑  Hoist' + (hold ? '    ' + action + '  Grab rock' : '    ↓  Rappel')
+}
+
 // Draw gauges and world markers here. All player-facing instructions and
 // feedback share the same text panel, including when the chart is open.
 export function instruments(
@@ -223,15 +238,19 @@ export function instruments(
     c.restore()
     return danger ? { text: danger, tone: 'danger' } : undefined
   }
-  if (f.crash && f.pilot.mode === 'seated') return
+  if (f.fall || (f.crash && f.pilot.mode === 'seated')) return
   if (v.binoculars && !overview) {
     if (danger) return { text: danger, tone: 'danger' }
     if (v.binoculars.showHint && v.binoculars.elapsed < 3)
       return { text: controller ? 'R3  Binoculars · Release LT / L2 to return' : 'Space  Binoculars · Release B to return' }
     return
   }
+  if (overview && f.mine.inside) {
+    mineChart(c, f, w, h, Math.max(chartSpace?.top ?? 60, chartSpace?.panel?.bottom ?? 0, chartSpace?.tip?.bottom ?? 0))
+    return danger ? { text: danger, tone: 'danger' } : undefined
+  }
   if (f.conversation && !overview && !danger) return
-  if (routes && !overview && !danger && !v.firstPerson && f.hose.place === 'pump')
+  if (routes && !f.mine.inside && !overview && !danger && !v.firstPerson && f.hose.place === 'pump')
     jobPointers(c, f, v, routes, chartSpace?.top ?? 130, chartSpace?.panel)
   if (f.pilot.mode !== 'seated' && !overview) {
     const player = f.pilot
@@ -298,25 +317,34 @@ export function instruments(
     const rope = player.rappel
     const winch =
       player.mode === 'walking' && motion === 'rappel' && rope
-        ? 'Pilot line · ' + (rope.top - player.z + (player.travel.ride?.rise ?? 0)).toFixed(1) + ' / 25 m'
-        : atLine(player) && f.kit.place !== 'hands' && !task
+        ? pilotLineHint(player, action)
+        : !f.carry && atLine(f) && f.kit.place !== 'hands' && !task
           ? door + '  Clip into pilot line'
           : ''
+    const rescue = f.day && rescueHint(f, controller)
+    const mine = mineHint(f, action, jump, controller ? chartButton(true).short : 'C')
+    const transfer = winch && mine && motion === 'ground' && !f.region && rappelEdge(player)
+    const interaction = f.mine.lifting || atWheel(f) ? mine || rescue : rescue || mine
     const message =
       danger ||
       (handToBo(f) && action + '  Give Bo the ' + f.day!.shift!.service!.part) ||
       (rider?.booking && action + '  ' + rider.label + ' · ' + passengerNames(rider.booking, true)) ||
       hoseHint(f, action) ||
       (inMill(f) && millClosed(f) && 'Cole Timber · Closed for the night') ||
+      (f.mine.lifting && mine) ||
       (f.day && hint) ||
       millHint ||
       (f.autoHover && f.engine.fuelAlertUntil > f.time && 'Low fuel · Return to the chopper') ||
       player.feedback ||
       (f.pepper?.ride?.call && 'Letting Pepper out') ||
-      (player.rappel && player.mode === 'approaching' && 'Clipping in') ||
+      ((player.rappel || f.mine.hoist) && player.mode === 'approaching' && 'Clipping in') ||
       (atGenerator(f) && action + '  Attach tether') ||
-      winch ||
-      (f.day && rescueHint(f,controller)) ||
+      (transfer && (controller ? 'B / ○' : 'Q') + '  Rappel into chimney    ' + door + '  Return to chopper') ||
+      (winch && rescue && motion === 'ground' ? controller ? rescue + '    ' + winch : rescue : winch) ||
+      (motion === 'ladder' && (player.travel.ladderApproach
+        ? 'Keep moving to ' + (player.travel.start.z >= player.travel.line!.top - .22 ? 'descend' : 'climb') + ' · Release to stop'
+        : '↓  Descend    ↑  Climb')) ||
+      interaction ||
       (motion === 'ground' &&
         player.z > 2.6 &&
         (player.travel.scramble?.weight ?? 0) > 0.47 &&
@@ -338,7 +366,8 @@ export function instruments(
       neighbour(f, person ?? null) ||
       (!near && !greet && player.speed < .45 && canPetPepper(f) &&
         (controller ? action : 'X') + '  Pet Pepper') ||
-      (motion === 'ground' && line?.bunk && action + '  Grab ladder') ||
+      (motion === 'ground' && line?.ladder &&
+        (player.z >= line.top - .22 ? 'Walk into the ladder to descend' : 'Walk into the ladder to climb')) ||
       (f.rooms?.cut && f.rooms.name) ||
       (player.mode !== 'walking'
         ? player.mode === 'exiting'
@@ -347,11 +376,33 @@ export function instruments(
         : near
           ? door + '  Board'
           : motion === 'ground' && line
-            ? action + '  Grab ' + (line.ladder ? 'ladder' : 'rope')
+            ? action + '  Grab rope'
             : '')
     c.save()
     c.textAlign = 'center'
     c.font = '600 13px system-ui,sans-serif'
+    const crank = f.mine.crank
+    if (crank) {
+      c.save()
+      c.translate(Math.round(w / 2), h - 42)
+      c.fillStyle = '#0b1c21ee'
+      c.beginPath()
+      c.roundRect(-123, -16, 246, 32, 7)
+      c.fill()
+      c.fillStyle = '#fff1cd'
+      c.fillText('Gate', -98, 4)
+      c.fillText(Math.floor(f.mine.raised * 100 + 1e-6) + '%', 95, 4)
+      for (let i = 0; i < gateStrokes; i++) {
+        const x = -69 + 11 * i + (i >= gateStrokes / 2 ? 6 : 0)
+        c.fillStyle = '#445751'
+        c.fillRect(x, -5, 9, 10)
+        c.fillStyle = '#996c35'
+        c.fillRect(x, -5, 9 * clamp(crank.target * gateStrokes - i, 0, 1), 10)
+        c.fillStyle = f.mine.raised === 1 ? '#91f4ce' : '#ffbf53'
+        c.fillRect(x, -5, 9 * clamp(f.mine.raised * gateStrokes - i, 0, 1), 10)
+      }
+      c.restore()
+    }
     // Keep speed and gear fixed in place while moving. Show the exit prompt when parked.
     const moving = player.mode === 'driving' && f.truck.ready && f.truck.pace > 0.32
     if (moving) {
@@ -397,7 +448,7 @@ export function instruments(
         }
       }
       const foot = project(player.x, player.y, player.z)
-      const line = player.rappel
+      const line = f.carry || inChimney(player) ? null : player.rappel
       const navigating = !line && !f.rooms?.cut && !task && hose.place === 'pump'
       const point = !navigating ? undefined : f.day ? waypoint(f as WorkingFlight) :
         lesson?.onFoot ? { ...lesson.site, label: lesson.site.name, bearing: false } : undefined
@@ -411,7 +462,9 @@ export function instruments(
         (dy > 0 ? h - (moving ? 84 : 60) - foot.y : foot.y - (point ? 112 : 68)) / Math.abs(dy),
       )
       const direction = line || (f.day ? (f.day.selected >= 0 || f.day.shift) && point?.label && !('vehicle' in point && point.vehicle) : point)
-      if (!routes && direction && scale > 0 && scale < 1 && !near && !f.rooms?.cut && motion !== 'rappel' && !player.travel.parachute) {
+      // Leave the cave itself unmarked. The held survey shows the
+      // shape of the passages and the pilot's bearing when needed.
+      if (!routes && !f.mine.inside && direction && scale > 0 && scale < 1 && !near && !f.rooms?.cut && motion !== 'rappel' && !player.travel.parachute) {
         const x = foot.x + dx * scale, y = foot.y + dy * scale
         c.translate(x, f.training ? Math.max(y, belowCoach(w, h, x)) : y)
         c.fillStyle = '#0c201fee'

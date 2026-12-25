@@ -192,13 +192,13 @@ export function cargoHint(f: Flight, q: Cargo) {
     if (!q.grounded) return 'Tether released · Watch the landing'
     if (range(f, q) > 20) return 'Fly to the ' + cargoDescription(q) + ' at ' + (range(q, q.to) < 11 ? to : q.from.name ?? 'Mill yard')
     const reason = riggingBlocker(f, q)
-    if (reason) return p.rappel ? 'Climb back up · ' + reason : reason
+    if (reason) return p.rappel ? 'Hoist back up · ' + reason : reason
     if (!p.rappel) return 'Rappel down beside the ' + load
     if (p.mode === 'entering' || p.mode === 'approaching') return 'Returning to the cabin'
     if (p.travel.mode === 'rappel') return 'Descend to the ground to rig the load'
     return atGenerator(f) ? 'Clip the belly tether to the ' + load : 'Walk up to the ' + cargoDescription(q)
   }
-  if (p.mode !== 'seated') return 'Tether attached · Climb the pilot line back to the cabin'
+  if (p.mode !== 'seated') return 'Tether attached · Hoist back to the cabin'
   if (q.grounded && q.lifted && inDropZone(q)) return cargoName(q) + ' in place · Release the tether'
   if (q.grounded && f.autoHover) return 'Disengage auto-hover and raise collective slowly'
   if (q.grounded) return 'Take up slack · Lift the ' + load + ' clear'

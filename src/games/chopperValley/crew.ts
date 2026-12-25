@@ -1,3 +1,4 @@
+import { belowRidge } from './mine.ts'
 import { partnerPose } from './rescueRope.ts'
 import { millFor, signalling } from './millStation.ts'
 import { sawyer } from './millScene.ts'
@@ -113,6 +114,7 @@ export type BoardingPose = {
 }
 
 type CrewView = Pick<Flight, 'x' | 'y' | 'z' | 'time' | 'crash'> & {
+  mine?: Flight['mine']
   day?: Flight['day']
   region?: Flight['region']
   conversation?: Flight['conversation']
@@ -347,10 +349,13 @@ function worker(
   const scan = focus < 1 ? (1 - focus) * ease(1.35 * Math.sin(time * 0.98)) * Math.sin(time * 0.47) : 0
   const turnHead = lead + 0.28 * scan * (action ? 1 - walk : 1) + 0.035 * opposite
   const gaze = (pose?.glance ?? 0) + (headInjury ? 0.25 * turnHead : turnHead)
+  const lamp = isPilot(i) && f.mine?.inside ? f.mine.headlamp ?? 1 : 0
+  const nodToLamp = lamp > 0 && lamp < 1 ? Math.sin(Math.PI * ease(lamp)) : 0
   const look =
     (fit?.chin ?? 0) * resting +
     (headInjury ? -0.36 + 0.045 * Math.sin(time * 2) : 0) +
     (pose?.look ?? 0) -
+    .23 * nodToLamp -
     0.23 * radio -
     0.45 * duck -
     0.07 * walk +
@@ -375,6 +380,23 @@ function worker(
   }
   m.transform = ([a, b, h]) => headPoint(a, b, h)
   m.stamp('face' in kit ? kit.face(feeling) : kit.head)
+  if (lamp) {
+    // The barrel slides out over the crown stripe, then pivots down.
+    // The lens and the pool on the rock share the same warm-up.
+    const out = ease(lamp / .78)
+    const power = ease((lamp - .32) / .64)
+    const tilt = -.23 - .47 * nodToLamp
+    const x = -.043 + .174 * out, h = .27 + .067 * out + .08 * Math.sin(Math.PI * out)
+    const along = (d: number): Point => [x + Math.cos(tilt) * d, 0, h + Math.sin(tilt) * d]
+    m.material = 26
+    m.tube([.023, 0, .297], [x, 0, h], .041, 0x354555, 6)
+    m.tube(along(-.027), along(.083), .078, 0x293740, 8)
+    m.tube(along(.061), along(.081), .081, 0xf38b26, 8)
+    m.material = 28
+    m.tube(along(.081), along(.107), .059, 0xffed98, 8)
+    m.material = 0
+    if (m instanceof LiveMesh) m.headlamp = { origin: m.transform(along(.107)), target: m.transform(along(1.107)), power }
+  }
   if (apron?.hat && !headInjury) m.stamp(apron.hat)
   // These two meshes are the part we need to see to steer. Track their
   // actual pose while swimming, hanging, ducking or stepping into a cab.
@@ -870,6 +892,7 @@ export function activity(
   const reply = f.day?.shift?.alarm && f.day.jobs.find(j => j.rescue?.stage === 'search' &&
     j.rescue.torch !== undefined && f.time - j.rescue.torch < 1.77)?.rescue
   for (const person of f.staff) {
+    if (belowRidge(person) !== f.mine.inside) continue
     const { x, y, z, yaw, jacket, index } = person
     if (view && !inFrame(view, x, y, z + 0.9, 3)) continue
     const j = person.trip
@@ -916,7 +939,7 @@ export function activity(
   m.pixelsPerMetre = density
   m.material = 0
   m.transform = (p) => p
-  if (throughGlass) return
+  if (throughGlass || f.mine.inside) return
   const d = f.pepper
   if (d && (!d.ride || d.ride.stage === 'approach') &&
       (!roomsOnly || f.rooms?.contains(d.x, d.y, d.z, level)) &&

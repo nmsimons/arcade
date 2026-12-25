@@ -1,3 +1,5 @@
+import { ladderSolids } from './access.ts'
+import { chimney, mineFloor, mineLadder, overChimney } from './mine.ts'
 import type { Flight } from './flight.ts'
 import type { SolidVisitor } from './region.ts'
 import { walkingHeight, nearbySolids, passage, type ContactPlane } from './valley.ts'
@@ -5,11 +7,14 @@ import { walkingHeight, nearbySolids, passage, type ContactPlane } from './valle
 // Use the same support for a footstep, a falling pilot and a ledge probe.
 // Aircraft still use the region's unmodified terrain and roof survey.
 export function walkingFloor(f: Flight, x: number, y: number, fromZ = Infinity, stride = 0) {
-  if (!f.region) return walkingHeight(x, y, fromZ, f.parking, stride)
+  if (f.mine.inside) return mineFloor(x, y)
+  if (!f.region) return overChimney(x, y) ? chimney.floor : walkingHeight(x, y, fromZ, f.parking, stride)
   const deck = f.region.walkingDeck?.(x, y)
   const floor = f.ground(x, y, fromZ)
   return deck ? Math.max(deck, floor) : floor
 }
+
+const mineRails = ladderSolids(mineLadder)
 
 // Use the closest point on each box for both sliding and posing. In
 // particular, a corner should deflect a glancing stride along the wall.
@@ -33,6 +38,17 @@ function faces(
     // Directly above the footprint the deck supports the pilot.
     if (distance > 1e-8 && distance < reach)
       contact((dx * c - dy * s) / distance, (dy * c + dx * s) / distance, distance, top - z)
+  }
+  if (f.mine.inside) {
+    for (const b of mineRails) box(b.x, b.y, b.w, b.d, b.h)
+    // The service pipes stand proud of the rock at shoulder height.
+    // Keep a walker alongside the collars, clear of the lower shelf.
+    if (p.y >= 24) {
+      box(1366, 24, 1, .42, 10.62)
+      box(1376.5, 24, 5.5, .42, 10.62)
+    }
+    else if (z > 12) box(1369, 8, 11, .42, 14.62)
+    return
   }
   if (f.region) f.region.nearbySolids?.(p.x, p.y, box)
   else nearbySolids(p.x, p.y, box, f.parking)

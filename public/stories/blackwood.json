@@ -5215,7 +5215,7 @@
       },
       "plan": "Signalling from the first ledge",
       "arrival": "Waiting for an ankle X-ray",
-      "request": "Robin’s on the first ledge above the bridge with a twisted right ankle. Climb the north face from North bank and rope down together. Bring Robin to Riverside.",
+      "request": "Robin’s on the first ledge above the bridge with a twisted right ankle. Hoist Robin straight off the ledge or climb from North bank and rope down together. Bring Robin to Riverside.",
       "contacts": [
         {
           "role": "caller",
@@ -5225,12 +5225,12 @@
       "briefs": [
         {
           "after": "field-glasses",
-          "request": "Nate’s been watching through those binoculars you brought him. Robin never came out of the canyon. First ledge above the bridge, twisted right ankle. Climb the north face from North bank, rope down together and bring Robin to Riverside."
+          "request": "Nate’s been watching through those binoculars you brought him. Robin never came out of the canyon. First ledge above the bridge, twisted right ankle. Use the hoist or climb from North bank and rope down together. Bring Robin to Riverside."
         },
         {
           "after": "hiking",
           "visit": true,
-          "request": "Robin’s pencilled route ends at the bridge. Robin’s on the first ledge above it with a twisted right ankle. Climb the north face from North bank, rope down together and bring Robin to Riverside."
+          "request": "Robin’s pencilled route ends at the bridge. Robin’s on the first ledge above it with a twisted right ankle. Use the hoist or climb from North bank and rope down together. Bring Robin to Riverside."
         }
       ]
     },

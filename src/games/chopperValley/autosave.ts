@@ -1,4 +1,6 @@
+import { belowRidge, mineFloor, mineHeight } from './mine.ts'
 import { saveKey, validMorning, type SavedGame } from './savedDay.ts'
+import { accident } from './fall.ts'
 import type { Controls, Flight } from './flight.ts'
 import { cottageRooms, lots } from './lakeBuildings.ts'
 import { locate, type Journey, type Point } from './errands.ts'
@@ -374,6 +376,25 @@ function restoreFlightRecord(day: Day) {
   }
 }
 
+// Older flights have no mine state. The ratchet can hold any height,
+// but an active winding stroke needs a pilot and a valid grip.
+function validMine({ mine, pilot }: ReturnType<typeof snapshot>) {
+  if (mine === undefined) return !belowRidge(pilot)
+  if (!mine || typeof mine.inside !== 'boolean' || typeof mine.lifting !== 'boolean' ||
+      !Number.isFinite(mine.raised) || mine.raised < 0 || mine.raised > 1 ||
+      !Number.isFinite(mine.approach) || mine.approach < 0 || mine.approach > 3.5) return false
+  if (mine.inside !== belowRidge(pilot) ||
+      (mine.inside && (pilot.mode !== 'walking' || mineHeight(pilot.x, pilot.y) === undefined))) return false
+
+  const c = mine.crank
+  if (!mine.lifting) return !c && mine.approach === 0
+  return mine.inside && !!c && typeof c.releasing === 'boolean' && (mine.raised < 1 || c.releasing) &&
+    Number.isFinite(c.reach) && c.reach >= 0 && c.reach <= 1 &&
+    Number.isFinite(c.target) && c.target >= mine.raised && c.target <= 1 &&
+    Number.isFinite(c.sweep) && Number.isFinite(c.peak) && c.peak >= 0 &&
+    (c.last === undefined || Number.isFinite(c.last))
+}
+
 function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper'] }) {
   if ((state.survey ?? 1) < hospitalSetback) migrateHospital(state, state.survey ?? 1)
   const { survey = 1, level, parking, staff, rider, riders, carry, truck, pilot, daisy, ...body } = state
@@ -386,8 +407,9 @@ function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper']
     !Number.isFinite(body.engine.fuel) ||
     body.engine.fuel < 0 ||
     body.engine.fuel > tankLitres ||
-    body.crash ||
+    accident(body) ||
     (!body.day.jobs.length && !body.day.shift?.off) ||
+    !validMine(state) ||
     !validShift(body.day) ||
     body.day.jobs.some((j) => !order(j))
   )
@@ -501,6 +523,7 @@ function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper']
       a.tread = undefined
       a.floor = (x, y) => support(x, y, f.parking)
     }
+    if (belowRidge(a)) a.floor = mineFloor
     for (const foot of a.feet) {
       foot.x = a.x - Math.sin(a.yaw) * foot.side * 0.13
       foot.y = a.y + Math.cos(a.yaw) * foot.side * 0.13
@@ -522,6 +545,7 @@ function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper']
   })
   if (carry) f.carry = { ...carry, person: actor(carry.person) }
   f.pilot = { ...pilot, parking: f.parking }
+  if (f.mine.inside) f.pilot.floor = mineFloor
   recoverPickup(f)
   f.rooms = cottageRooms()
   f.rooms.resume?.(f, level)
@@ -662,7 +686,7 @@ function checkpoint(f: WorkingFlight) {
   const p = f.pilot
   return (
     !f.day.jobs.some((j) => j.rescue?.stage === 'rig' || j.rescue?.stage === 'descent') &&
-    !p.rappel &&
+    !p.rappel && !f.mine.hoist && !f.carry?.winch &&
     !p.travel.lifeline &&
     !p.travel.line &&
     !p.travel.ascent &&
@@ -686,7 +710,7 @@ function newStop(f: WorkingFlight) {
 
 function sameShift(stop: ReturnType<typeof snapshot>, active: WorkingFlight) {
   const d = stop.day, current = active.day
-  return stop.survey === currentSurvey && stop.time <= active.time && !stop.crash && !d?.shift?.final &&
+  return stop.survey === currentSurvey && stop.time <= active.time && !accident(stop) && !d?.shift?.final &&
     d?.morning?.number === current.morning.number && d.morning.season?.seed === current.morning.season?.seed &&
     !!d.shift?.savedJobs && d.shift.savedJobs === current.shift?.savedJobs &&
     Array.isArray(d.jobs) && d.jobs.length === current.jobs.length &&
@@ -844,7 +868,7 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
         for (let i = 0; i < count; i++) stepDay(active, input, tick.wind)
         inputs.push(tick)
       }
-      if (active.crash) return { flight: startDay(save.morning, true) }
+      if (accident(active)) return { flight: startDay(save.morning, true) }
       if (save.selected !== undefined) {
         const selected = active.day.jobs[save.selected]
         if (selected && !selected.offer && !selected.paid) active.day.selected = save.selected
@@ -889,10 +913,11 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
     return true
   }
   function saveData() {
-    const morning = f.crash ? restartMorning(f) : f.day.morning
+    const incident = accident(f)
+    const morning = incident ? restartMorning(f) : f.day.morning
     if (f.day.shift?.savedJobs === undefined) stop = ''
-    if (f.crash && stop) return '{"morning":' + JSON.stringify(morning) + ',"state":' + stop + ',"stop":true,"recovered":true}'
-    if (f.crash) return JSON.stringify({ morning, dream: true, survey: currentSurvey })
+    if (incident && stop) return '{"morning":' + JSON.stringify(morning) + ',"state":' + stop + ',"stop":true,"recovered":true}'
+    if (incident) return JSON.stringify({ morning, dream: true, survey: currentSurvey })
     // A climber or swinging pilot has live references to specific
     // holds and lines. Replay only the steps since the last firm
     // footing, instead of trying to persist the geometry itself.
@@ -1022,7 +1047,7 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
       const earnings = f.day.earnings
       const memories = f.memories
       const pump = f.engine.refuelling
-      const crash = f.crash
+      const previous = accident(f)
       const mode = f.pilot.mode
       const part = f.day.shift?.service?.stage
       const stack = f.day.shift?.orders.mill?.placed
@@ -1035,8 +1060,8 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
       const visits = assignment?.visits
       const firstPier = assignment?.firstPier
       stepDay(f, input, wind)
-      if (f.crash) {
-        if (!crash) save()
+      if (accident(f)) {
+        if (!previous) save()
         return
       }
       recent.push({ input, wind })
@@ -1089,9 +1114,13 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
       return commit(startDay(tomorrow(f, f.day.shift?.draft?.recover)))
     },
     restart() {
-      if (approachSave) return commit(load(approachSave).flight)
+      if (approachSave) {
+        const retry = load(approachSave).flight
+        if (accident(f)) retry.day.dream = true
+        return commit(retry)
+      }
       if (problem?.kind === 'conflict' || f.day.shift?.final) return f
-      if (f.crash && stop) {
+      if (accident(f) && stop) {
         const recovered = load(saveData())
         if (recovered.stop) {
           f = recovered.flight
@@ -1101,7 +1130,7 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
           return f
         }
       }
-      return wake(restartMorning(f), !!f.crash)
+      return wake(restartMorning(f), !!accident(f))
     },
     newGame() {
       if (problem?.kind === 'conflict') return problem.message

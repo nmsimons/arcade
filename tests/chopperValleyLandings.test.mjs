@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { airfield, planes } from '../src/games/chopperValley/airfield.ts'
 import { initialFlight, neutral, step } from '../src/games/chopperValley/flight.ts'
+import { LiveMesh, helicopter } from '../src/games/chopperValley/geometry.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { fuelTank } from '../src/games/chopperValley/hose.ts'
 import { dam } from '../src/games/chopperValley/lake.ts'
@@ -19,6 +20,47 @@ function approach(region, x, y, yaw, dropFrom) {
   const tick = (x = 0, y = 0, jump = false) => step(f, { ...neutral(), walk: { x, y, jump } })
   return { f, p, tick }
 }
+
+test('only an unprotected drop of more than ten metres from the apex ends a flight', () => {
+  for (const [height, upward, end] of [[9.99, 0, false], [10, 0, false], [10.001, 0, true], [9.9, 2, true]]) {
+    const { f, p, tick } = approach(undefined, -40, 0, 0, height)
+    p.travel.vz = upward
+    for (let i = 0; i < 180 && p.travel.mode !== 'ground'; i++) {
+      assert.ok(!f.fall)
+      tick()
+    }
+    assert.equal(p.z, 0)
+    assert.equal(!!f.fall, end, [height, upward].join(' '))
+    assert.ok(!f.crash && !f.impact)
+    for (let i = 0; i < 160; i++) tick()
+    assert.equal(f.stopped, end ? 'Long fall' : '')
+  }
+})
+
+test('a fatal landing folds, tips sideways and stays down until the dream fade', () => {
+  const mesh = new LiveMesh()
+  for (const yaw of [0, 1.84]) {
+    const { f, p, tick } = approach(undefined, -40, 0, yaw, 14)
+    for (let i = 0; i < 180 && !f.fall; i++) tick()
+    assert.ok(f.fall)
+    const heights = []
+    let settled
+    for (let i = 0; i <= 71; i++) {
+      helicopter(f, 0, undefined, mesh)
+      const { buffer, head, bodyStart, pilotEnd } = mesh
+      let foot = Infinity
+      for (let j = bodyStart + 2; j < pilotEnd; j += 5) foot = Math.min(foot, buffer[j] - p.z)
+      assert.ok(foot > -.006 && foot < .031, 'contact at frame ' + i + ' was ' + foot)
+      heights.push(head[2] - p.z)
+      if (i === 54) settled = buffer.slice(bodyStart, pilotEnd)
+      if (i === 71) assert.deepEqual(buffer.slice(bodyStart, pilotEnd), settled)
+      tick(1, 1, true)
+    }
+    assert.ok(heights[0] > 1.47 && heights[10] < 1.07 && heights[10] > .8)
+    assert.ok(heights[54] < .32 && Math.hypot(mesh.head[0] - p.x, mesh.head[1] - p.y) > .88)
+    assert.ok(!f.stopped)
+  }
+})
 
 test('one jump onto stacked boards, parked vehicles and a plane leaves a walkable way back down', () => {
   // Region, target, outward direction, jump frame, stop frame, top and ground.

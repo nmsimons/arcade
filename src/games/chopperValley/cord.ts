@@ -267,6 +267,10 @@ function slack(r: Cord, grip: number) {
         bend(a, b, l, u / d, v / d, w / d, offset)
       }
     }
+    // When the far end is fixed to a hook, both ends constrain the
+    // motion. Keep the actual previous position. Preserving the free
+    // velocity here would launch a stationary bow on release.
+    if (grip === r.n) continue
     const last = old[i]
     last[0] += b[0] - x
     last[1] += b[1] - y

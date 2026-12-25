@@ -31,7 +31,7 @@ const blackwoodNotes: Record<string, string> = {
   'South muster': 'Follow the road south past the freight depot to the one-lane tunnel through the Cascades.',
   'Freight depot': 'Four markers pick out the freight clearing beside the tunnel road. Goods for the valley come in at the loading dock.',
   'Canyon camp': 'Land on the grass west of the camp office. Take the footpath east above the rapids into Box Canyon.',
-  'Box Canyon': 'Follow the cairns east to see the river disappear into the mountain. The campground’s back west, above the rapids.',
+  'Box Canyon': 'Follow the cairns east. The climb to the mine starts above the landing shelf. The campground’s back west, above the rapids.',
 }
 
 const valleys = {

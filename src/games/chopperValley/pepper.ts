@@ -525,7 +525,7 @@ function follow(f: Flight, d: Pepper, dt: number) {
 
 export function updatePepper(f: Flight, dt: number) {
   const d = f.pepper
-  if (!d || f.crash) return
+  if (!d || f.crash || f.mine.inside) return
   const x = d.x,
     y = d.y,
     yaw = d.yaw

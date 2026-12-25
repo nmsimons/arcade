@@ -1,4 +1,6 @@
+import { chimney, eastShelf, mineClimb } from './mine.ts'
 import { dt, hoverLever } from './flight.ts'
+import { pilotStation } from './rappel.ts'
 import { startDay, summerMorning, wakeForCall, type WorkingFlight } from './workingDay.ts'
 import { summerPlan } from './summerSchedule.ts'
 import { checkBoard, updateRadio, workShare, type Booking } from './daybook.ts'
@@ -71,12 +73,13 @@ function onFoot(f: WorkingFlight, job: Booking, name: string) {
 // Start each rehearsal from its real summer shift. The seed is independent
 // of the pilot's save. A retry reuses the same scene, including the gap.
 const rehearsals = {
+  mine: [37, 'old-workings'], 'mine-trail': [37, 'old-workings'], 'mine-chimney': [37, 'old-workings'], 'mine-rim': [37, 'old-workings'],
   'line-patrol': [13, 'line-patrol'], 'missing-marker': [34, 'missing-marker'], 'hot-connection': [55, 'hot-connection'],
   'window-seat': [3, 'tour'], 'empty-hook': [29, 'generator'],
   ridge: [19, 'negatives'], washout: [52, 'washout'], 'first-to-notice': [33, ''],
   'first-map': [49, 'first-map', 3], 'new-map': [49, 'new-map', 7], 'wrong-smoke': [54, 'smoke-test'],
   'dark-pier': [42, 'pier'], 'dark-bank': [54, 'cove'],
-  'two-banks': [23, 'two-rolls'], 'one-last-photo': [46, 'ledge'],
+  'two-banks': [23, 'two-rolls'], 'one-last-photo': [46, 'ledge'], hoist: [46, 'ledge'],
   'warm-rolls': [23, 'two-rolls'], kestrels: [31, 'kestrels'], sisters: [49, 'park-sisters'],
   bridge: [53, ''], 'broken-bridge': [47, ''], 'last-watch': [60, 'last-watch'], 'breakfast-bag': [59, ''],
 } as const
@@ -123,10 +126,33 @@ export function approach(name: string) {
   } else if (name === 'last-watch') {
     const site = jobSites().find(p => p.name === 'Fire lookout')!
     fly(f, site.x + 28, site.y, site.z + 32, Math.PI, true)
+  } else if (name === 'mine') {
+    fly(f, eastShelf.x, eastShelf.y, eastShelf.z + 12, 0, true)
+  } else if (name === 'mine-chimney') {
+    // Centre the line above the opening, with a continuous descent
+    // from the cockpit to the place Sam will clip in on the way out.
+    fly(f, chimney.x + .63, chimney.y + 2.5 - f.pilot.side * 1.86, chimney.z + 14, 0, true)
+  } else if (name === 'mine-rim') {
+    // Put the pilot line on solid rock within a step of the rim.
+    fly(f, chimney.x + .63, chimney.y - .76 - f.pilot.side * 1.86, chimney.z + 14, 0, true)
+  } else if (name === 'mine-trail') {
+    Object.assign(f, { x: eastShelf.x, y: eastShelf.y, z: eastShelf.z, yaw: 0 })
+    const x = mineClimb.x, y = mineClimb.y - 3, yaw = Math.PI / 2
+    Object.assign(f.pilot, { x, y, z: ground(x, y), yaw })
+    stand(f.pilot)
+    f.rooms = cottageRooms()
   } else if (job?.rescue) {
     const p = f.staff.find(p => p.profile.id === job.rescue!.id)!
-    const yaw = id === 'pier' ? -Math.PI / 2 : 0
-    fly(f, p.x - 23 * Math.cos(yaw), p.y - 23 * Math.sin(yaw), p.z + 45, yaw, true)
+    if (name === 'hoist') {
+      // Keep the ledge and the helicopter in view down the valley.
+      const yaw = -.55, c = Math.cos(yaw), s = Math.sin(yaw)
+      const { along, across } = pilotStation
+      fly(f, p.x - 1.32 - along * c + f.pilot.side * across * s,
+        p.y - .29 - along * s - f.pilot.side * across * c, p.z + 26, yaw, true)
+    } else {
+      const yaw = id === 'pier' ? -Math.PI / 2 : 0
+      fly(f, p.x - 23 * Math.cos(yaw), p.y - 23 * Math.sin(yaw), p.z + 45, yaw, true)
+    }
   } else if (name === 'first-to-notice' || job.terms?.line) {
     const solo = name === 'first-to-notice' || searching(job)
     const site = solo ? sections[0] : station(f.day, job)!

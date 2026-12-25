@@ -109,6 +109,7 @@ export function reconfigure(m: Mission, type: Mission['type']) {
     Object.assign(m, { from, to })
   } else if (type === 'sling' || isRescue(type)) {
     Object.assign(m, fixedRoutes[type])
+    if (type === 'mine') m.injury ??= { kind: 'leg', side: 1 }
     if (isRescue(type)) Object.assign(m, { side: 1, plan: 'Waiting for help', arrival: 'Resting' })
   } else {
     if (!wasPassenger)

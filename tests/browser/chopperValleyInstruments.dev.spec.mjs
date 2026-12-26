@@ -71,3 +71,36 @@ test('the airborne readout leaves terrain visible between the scale and both rea
   }
   expect(new Set(samples.map(({ labels }) => labels[1].color)).size).toBe(3)
 })
+
+test('the way finder is in the bottom right on foot, at the wheel and in the cockpit', async ({ page }) => {
+  const spots = await page.evaluate(async () => {
+    const { instruments } = await import('/src/games/chopperValley/hud.ts')
+    const { framing } = await import('/src/games/chopperValley/view.ts')
+    const { startDay } = await import('/src/games/chopperValley/workingDay.ts')
+    const { jobSites, selectJob } = await import('/src/games/chopperValley/jobs.ts')
+    const f = startDay(undefined, false, ['relay'])
+    selectJob(f, 0)
+    f.kit.place = 'truck'
+    const site = jobSites().findIndex(p => p.name === 'Dam works')
+    const c = document.createElement('canvas').getContext('2d')
+    const draw = c.fillText.bind(c)
+    const result = {}
+    let mode
+    c.fillText = (text, x, y, ...rest) => {
+      const p = c.getTransform().transformPoint({ x, y })
+      if (/^\d+ m$/.test(text)) (result[mode] ??= []).push([Math.round(p.x), Math.round(p.y)])
+      draw(text, x, y, ...rest)
+    }
+    for (mode of ['walking', 'driving', 'seated']) {
+      Object.assign(f.pilot, { mode, x: f.truck.x, y: f.truck.y + 2, z: f.truck.z, focus: mode === 'seated' ? 0 : 1 })
+      // A hint on screen no longer hides it.
+      instruments(c, f, framing(f, 0, 1280, 768, false, false, 0), 0, 'Drive to Dam works', site)
+    }
+    return result
+  })
+  expect(spots.walking).toHaveLength(1)
+  expect(spots.driving).toEqual(spots.walking)
+  expect(spots.seated).toEqual(spots.walking)
+  expect(spots.walking[0][0]).toBeGreaterThan(1100)
+  expect(spots.walking[0][1]).toBeGreaterThan(690)
+})

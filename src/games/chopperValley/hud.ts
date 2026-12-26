@@ -8,7 +8,7 @@ import { atGenerator, cargoName, inDropZone, slingTrim } from './tether.ts'
 import { canLower } from './abseil.ts'
 import { readyToTravel, rightDoorsBusy } from './boarding.ts'
 import { jobSites, passengerNames, waypoint } from './jobs.ts'
-import { pinColors, type Objectives } from './trackedJobs.ts'
+import { missionRange, pinColors, type Objectives } from './trackedJobs.ts'
 import { compassJobs, jobPointers } from './jobPointers.ts'
 import { deliverySurface } from './consignments.ts'
 import type { WorkingFlight } from './workingDay.ts'
@@ -20,6 +20,8 @@ import { mineHint } from './mine.ts'
 import { liftHint, rescueHint } from './rescue.ts'
 import { passengerAction } from './passenger.ts'
 import { interruption } from './holdActions.ts'
+import { instrumentScale } from './instrumentScale.ts'
+import { wayFinder } from './wayFinder.ts'
 import { neighbour, nearbyPerson } from './staff.ts'
 import { inMill, millClosed } from './millStation.ts'
 import { millDesk } from './extraWork.ts'
@@ -105,7 +107,7 @@ export type HudMessage = {
 }
 
 export const hudScale = (w: number, h: number) => Math.max(1, Math.min(2, w / 1440, h / 900))
-export const instrumentScale = (w: number, h: number) => Math.min(1, w / 565, h / 420)
+export { instrumentScale }
 
 // Lay out every overlay in the same units, including projected world
 // points. The camera and the canvas backing resolution stay untouched.
@@ -290,6 +292,22 @@ export function instruments(
     mineChart(c, f, w, h, Math.max(chartSpace?.top ?? 60, chartSpace?.panel?.bottom ?? 0, chartSpace?.tip?.bottom ?? 0))
     return danger ? { text: danger, tone: 'danger' } : undefined
   }
+  const observed = f.pilot.mode === 'seated' ? f : f.pilot
+  function find(to: { x: number; y: number }, name: string, range?: string, color = goalColor) {
+    // Bearing is measured on the map plane. Height must not turn the arrow.
+    const { x, y } = v.groundVector(to.x - observed.x, to.y - observed.y)
+    wayFinder(c, w, h, f.pilot.mode === 'seated', { name, range, angle: Math.atan2(y, x), color })
+  }
+  // The mine has its own chart, and leaves its passages unmarked.
+  if (f.day && !overview && !f.stopped && !f.mine.inside) {
+    const leg = follow ? routes?.find(r => r.focused) : undefined
+    if (leg && !leg.point.mapOnly) find(leg.point, leg.point.name, missionRange(leg, observed), leg.color)
+    else if (!routes && observed !== f && (f.day.selected >= 0 || f.day.shift)) {
+      const point = waypoint(f as WorkingFlight)
+      if (point?.label) find(point, point.label, point.bearing ? undefined :
+        Math.round(Math.hypot(point.x - observed.x, point.y - observed.y)) + ' m')
+    }
+  }
   if (f.conversation && !overview && !danger) return
   if (routes && !f.mine.inside && !overview && !danger && !v.firstPerson && f.hose.place === 'pump')
     jobPointers(c, f, v, routes, chartSpace?.top ?? 130, chartSpace?.panel)
@@ -471,31 +489,26 @@ export function instruments(
       }
       const foot = project(player.x, player.y, player.z)
       const line = f.carry || inChimney(player) ? null : player.rappel
-      const navigating = !line && !task && hose.place === 'pump'
-      const point = !navigating ? undefined : f.day ? waypoint(f as WorkingFlight) :
+      const navigating = !line && !f.rooms?.cut && !task && hose.place === 'pump'
+      const point = !navigating || f.day ? undefined :
         lesson?.onFoot ? { ...lesson.site, label: lesson.site.name, bearing: false } : undefined
       const home = line ? project(line.x, line.y, lineEnd(line)) :
-        point ? project(point.x, point.y, point.z + 2.2) : project(f.x, f.y, f.z + 1.45)
+        point ? project(point.x,point.y,point.z+.67) : project(f.x, f.y, f.z + 1.45)
       const dx = home.x - foot.x,
         dy = home.y - foot.y
       const at = point ?? f
       const range = Math.round(Math.hypot(at.x - player.x, at.y - player.y))
       const label = point?.bearing ? point.label : (point ? point.label + ' · ' : '') + range + ' m'
       const span = point ? Math.min(w * .4, Math.max(62, Math.ceil(c.measureText(label).width / 2) + 17)) : 40
-      // From inside a building, only the way to somewhere outside matters.
-      const outdoors = !!point && !!f.rooms?.cut && !f.rooms.contains(point.x, point.y, point.z)
       const scale = Math.min(
         (w / 2 - span - 13) / Math.abs(dx),
         (dy > 0 ? h - (moving ? 84 : 60) - foot.y : foot.y - (point ? 112 : 68)) / Math.abs(dy),
       )
-      const direction = line || (f.day ? (f.day.selected >= 0 || f.day.shift) && point?.label && range > ('vehicle' in point && point.vehicle ? 8 : 3) : point)
-      // The way to the next stop stays up for the whole job. In view it sits
-      // over the place itself, and out of view it waits at the edge.
-      const visible = !!f.day && !!point && scale >= 1 && !outdoors
+      const direction = line || point
       // Leave the cave itself unmarked. The held survey shows the
       // shape of the passages and the pilot's bearing when needed.
-      if (!routes && !f.mine.inside && direction && scale > 0 && (scale < 1 || visible || outdoors) && (f.day || !near || f.kit.place === 'hands') && motion !== 'rappel') {
-        const x = visible ? home.x : foot.x + dx * scale, y = visible ? home.y - 26 : foot.y + dy * scale
+      if (!routes && !f.mine.inside && direction && scale > 0 && scale < 1 && (!near || f.kit.place === 'hands') && !f.rooms?.cut && motion !== 'rappel') {
+        const x = foot.x + dx * scale, y = foot.y + dy * scale
         c.translate(x, f.training ? Math.max(y, belowCoach(w, h, x)) : y)
         c.fillStyle = '#0c201fee'
         c.beginPath()
@@ -504,7 +517,7 @@ export function instruments(
         c.fillStyle = point ? goalColor : '#ffcb71'
         c.fillText(label, 8, 5, span*2-26)
         c.translate(14-span, 0)
-        c.rotate(visible ? Math.PI / 2 : Math.atan2(dy, dx))
+        c.rotate(Math.atan2(dy, dx))
         c.beginPath()
         c.moveTo(8, 0)
         c.lineTo(-6, -6)
@@ -711,7 +724,9 @@ export function instruments(
     else if (overview && compact && !below) top = h < 520 ? 101 : 138
     verticalInstrument(c, v, centre, top, climb, rate, rateColor, f.aircraft.rotor, onApproach, !!f.linePlatform)
   }
-  if ((!routes || !follow) && (!lesson || overview) && target && (!notice || (!!f.day && w >= 540)) && !f.stopped && (!landed || overview || !compact)) {
+  if (f.day && !overview) {
+    if (target && (!routes || !follow) && !f.stopped) find(target, target.name, Math.round(Math.hypot(target.x - f.x, target.y - f.y)) + ' m')
+  } else if ((!routes || !follow) && (!lesson || overview) && target && !notice && !f.stopped && (!landed || overview || !compact)) {
     const dx = target.x - observer.x,
       dy = target.y - observer.y,
       dist = Math.hypot(dx, dy)

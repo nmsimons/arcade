@@ -220,7 +220,7 @@ They’ll remember this trip. If they bring breakfast for the trail crew, you ca
 
 In a local development build, [start beside the helicopter at Canyon camp](/chopper-valley/blackwood?practice=breakfast) with a temporary save.
 
-On foot and at the wheel, the way finder stays on screen for the whole job. It sits over the next stop when it's in view and waits at the edge when it isn't. On the road it uses the name on the job. Inside the old mine the chart does this work instead.
+The way finder stays in the bottom right for the whole job, on foot, at the wheel and in the air. It gives the next stop, its distance and an arrow. On the road it uses the name on the job. Inside the old mine the chart does this work instead.
 
 An SUV passenger gets out as soon as you stop at their kerb. You can stay at the wheel. Patients still need you to step out and help.
 

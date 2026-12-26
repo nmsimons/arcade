@@ -1,4 +1,5 @@
 import type { Flight } from './flight.ts'
+import { finderPlace } from './wayFinder.ts'
 import { missionRange, type Objective, type Objectives } from './trackedJobs.ts'
 import type { View } from './view.ts'
 
@@ -119,6 +120,8 @@ export function jobPointers(c: CanvasRenderingContext2D, f: Flight, v: View, rou
   const blocks: Block[] = []
   if (panel) blocks.push(panel)
   if (compass) blocks.push({ left: 0, top: h - 158, right: 162, bottom: h })
+  const corner = finderPlace(w, h, seated)
+  blocks.push({ left: corner.x - 98, top: corner.y - corner.half, right: corner.x + 98, bottom: corner.y + corner.half })
   const body = v.project(observer.x, observer.y, observer.z + 1.45)
   const feet = v.project(observer.x, observer.y, observer.z)
   blocks.push(seated ?
@@ -129,7 +132,7 @@ export function jobPointers(c: CanvasRenderingContext2D, f: Flight, v: View, rou
     if (shared && !leg.focused) continue
     const { point: p, directionOnly, color } = leg
     if (p.mapOnly) continue
-    const outdoors = !!f.rooms?.cut && !f.rooms.contains(p.x, p.y, p.z)
+    if (f.rooms?.cut && !f.rooms.contains(p.x, p.y, p.z)) continue
     const dx = p.x - observer.x, dy = p.y - observer.y
     const pos = v.project(p.x, p.y, p.z + (seated ? 1 : 2))
     const last = seated && pins?.[leg.slot]
@@ -137,14 +140,12 @@ export function jobPointers(c: CanvasRenderingContext2D, f: Flight, v: View, rou
     const margin = prior?.close === false ? 12 : 0
     // Leave room to expand the range to the right of the letter.
     const right = seated ? 2 * span - 6 : 24
-    // On the ground a distant stop keeps its range, even in plain view.
-    const far = !seated && Math.hypot(dx, dy) > 25
-    const close = !directionOnly && !outdoors && pos.x > 24 + margin && pos.x < w - right - margin &&
+    const close = !directionOnly && pos.x > 24 + margin && pos.x < w - right - margin &&
       pos.y > top + 21 + margin && pos.y < bottom + 21 - margin
     const vector = v.groundVector(dx, dy)
-    const angle = close && far ? Math.PI / 2 : Math.atan2(vector.y, vector.x)
+    const angle = Math.atan2(vector.y, vector.x)
     let x = pos.x, y = pos.y - 21
-    const half = close && !far ? shared ? 25 : 14 : span
+    const half = close ? shared ? 25 : 14 : span
     if (!close) {
       const ox = w / 2, oy = clamp(h * .48, top + 1, bottom - 1)
       // Clip the projected landing site to the display. A ground
@@ -173,7 +174,7 @@ export function jobPointers(c: CanvasRenderingContext2D, f: Flight, v: View, rou
       pins[leg.slot] = { x, y, half, time: f.time, index: leg.index, close }
     }
     c.globalAlpha = leg.held ? .77 : 1
-    if (close && !far) {
+    if (close) {
       c.beginPath()
       c.moveTo(x, y)
       c.lineTo(pos.x, pos.y)

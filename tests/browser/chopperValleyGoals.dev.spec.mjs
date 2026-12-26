@@ -190,7 +190,8 @@ test('Day 1 lights the exit, available vehicles and the Hydro porch on approach'
     renderer.dispose()
     return { results, labels }
   }, !!process.env.CHOPPER_VALLEY_REVIEW)
-  expect(frames.labels).toContainEqual({ label: expect.stringMatching(/^Blackwood Hydro · \d+ m$/), fits: true })
+  expect(frames.labels).toContainEqual({ label: 'Dam works', fits: true })
+  expect(frames.labels.some(({ label }) => /^\d+ m$/.test(label))).toBe(true)
   const counts = {}
   for (const { name, image, error, counts: light } of frames.results) {
     if (image) await writeFile(info.outputPath(name + '.png'), Buffer.from(image.split(',')[1], 'base64'))

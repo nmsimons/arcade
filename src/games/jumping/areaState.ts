@@ -31,6 +31,11 @@ export interface AreaState {
   water: number[]
   /** Tied ropes, by index, that have let go of their switched anchor. */
   ropes: number[]
+  /**
+   * Whether the robots that sleep in this place's charging pods have left them, as they have once the player's
+   * robot has gone out by a door. Only an area with such robots saves it, and saves from before it was kept lack it.
+   */
+  podsEmpty?: boolean
 }
 
 /** Every untimed level keeps its state; the facility resets timed courses. */
@@ -63,6 +68,7 @@ export function trackAreaProps(run: Run) { authoredProps.set(run, [...run.props]
 
 export function captureAreaState(run: Run, fingerprint: string): AreaState {
   const props = authoredProps.get(run) ?? run.props, held = run.gadgets.held, ropes = run.player.ropes ?? []
+  const vacant = !!run.level.vacantPods?.some(pod => pod.robot), asleep = run.robots.some(robot => robot.definition.chargingBay)
   return {
     level: fingerprint,
     // A tool still in hand stays behind at the robot's feet, as it does at a door.
@@ -73,6 +79,7 @@ export function captureAreaState(run: Run, fingerprint: string): AreaState {
     floats: run.floatSwitches.map(state => state.raised),
     water: run.water.pools.map(pool => pool.level),
     ropes: run.level.climbables.ropes.flatMap((rope, i) => rope.end && ropes[i] && !ropes[i].definition.end ? [i] : []),
+    ...vacant || asleep ? { podsEmpty: vacant || !!run.hub?.departure } : {},
   }
 }
 
@@ -131,6 +138,7 @@ function isAreaState(value: unknown): value is AreaState {
     && Array.isArray(value.floats) && value.floats.every(raised => typeof raised === 'boolean')
     && Array.isArray(value.water) && value.water.every(level => finite(level) && level >= 0 && level <= 100)
     && Array.isArray(value.ropes) && value.ropes.every(i => Number.isInteger(i) && i >= 0) && new Set(value.ropes).size === value.ropes.length
+    && (value.podsEmpty === undefined || typeof value.podsEmpty === 'boolean')
 }
 /** Every saved place, by level ID. Unreadable entries are dropped: their places start afresh. */
 export function readAreaStates(storage: Pick<Storage, 'getItem'>): Record<string, AreaState> {
@@ -144,6 +152,16 @@ export function readAreaStates(storage: Pick<Storage, 'getItem'>): Record<string
 export function readAreaState(storage: Pick<Storage, 'getItem'>, level: JumpLevel): AreaState | null {
   const state = readAreaStates(storage)[level.id]
   return state?.level === levelFingerprint(level) ? state : null
+}
+/**
+ * Whether the robots that start asleep in this place's charging pods have left them. A reload, a pause or an
+ * autosave before the player's robot has gone out by a door leaves them asleep. An earlier save did not record it:
+ * there, arriving by a door shows that the robot had been through one.
+ */
+export function podsLeft(storage: Pick<Storage, 'getItem'>, level: JumpLevel, byDoor: boolean) {
+  if (!level.robots?.some(robot => robot.chargingBay)) return false
+  const state = readAreaState(storage, level)
+  return !!state && (state.podsEmpty ?? byDoor)
 }
 /** Save a level's state, or forget it with `null`. */
 export function writeAreaState(storage: Pick<Storage, 'getItem' | 'setItem'>, id: string, state: AreaState | null) {

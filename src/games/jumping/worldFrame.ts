@@ -28,6 +28,7 @@ import { wallLettering } from './wallDoor.ts'
 import { clipOpenAir, drawLandscape, hasRegionLighting } from './environment.ts'
 import { EnvironmentLighting } from './environmentLighting.ts'
 import { drawPuzzleWorld, drawWaterBackdrop } from './challengeRender.ts'
+import { drawPowerDownBorder, powerDownWarning } from './powerDownWarning.ts'
 import { drawWallWiring } from './wallWiring.ts'
 import { drawWallTexts } from './wallText.ts'
 import { wallWear } from './wallWear.ts'
@@ -178,6 +179,8 @@ export class WebGLWorldFrame {
       // The glow sits over the wall's artwork but behind the fixtures it comes from, and behind every object.
       if (night) { recorder.effect('glow'); drawLightFixtures(ctx, sources, ambientPaint(paint)) }
       drawPuzzleWorld(ctx, run, false, paint, ink, sources, 'objects', playerExposure, () => { if (!layerSkipped('terrain')) recorder.scene('terrain') })
+      const warning = powerDownWarning(run)
+      if (warning) drawPowerDownBorder(ctx, bounds, warning, paint)
     })
     if (recorder.unsupported) return this.decline(recorder.unsupported)
     const recorded = performance.now()

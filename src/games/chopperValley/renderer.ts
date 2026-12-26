@@ -1,4 +1,5 @@
 import { foreground, subject, type Part } from './foreground.ts'
+import { terrainTolerance } from './distantTerrain.ts'
 import { detailStart, sceneryBlocks, visitScenery } from './sceneryBlocks.ts'
 import { clearOverhangs } from './cliffRoutes.ts'
 import { clipsTerrain, fadeToward, flightNear, groundCover, inFrame, inverseFocal, objectFades, panMargin, ridgeSection, ridgeView, terrainFades } from './visibility.ts'
@@ -19,7 +20,7 @@ import { tileStream } from './tileStream'
 import { crownMargin, forestPatches, streamedPatches, treeReach } from './groveStream'
 import { cascadeJoints, cascadeLevel, castsInto, forestLists, packSpecies, reflectionLevel, reflectionScale, slideStep, treeSlider, treeStrideInstance as stride, type ForestPass } from './forest.ts'
 import { detailLevel, type DetailLists } from './simplify.ts'
-import { cascadeInner, frameTest, lightTest, liveRuns, nearestScale, rangeList, type LevelOf, visitCell, visitRuns, rockBank, shoreBank, stoneBank, type BoxTest, type Runs } from './runs.ts'
+import { cascadeInner, directionalShadows, frameTest, lightTest, longShadowSlope, liveRuns, nearestScale, rangeList, type LevelOf, visitCell, visitRuns, rockBank, shoreBank, stoneBank, type BoxTest, type Runs } from './runs.ts'
 import { treeEye, treeLevel, treeLevels, treeSize, treeStride, type TreeEye } from './treeModels.ts'
 import type { Region, Tree } from './region'
 import { bakeSurface, surfaceHeight, surfaceOrigin, surfaceWidth } from './surface'
@@ -1091,7 +1092,7 @@ void main(){
     if (!ridge || !Number.isFinite(dt)) treeCover.clear()
     forest.clear()
     const slope = Math.max(Math.abs(sunX), Math.abs(sunY))
-    const long = slope > .5
+    const long = slope > longShadowSlope
     const halfWidth = v.w * (.5 + panMargin), halfHeight = v.h * (.52 + panMargin)
     const active = fades.active.size
     for (const grove of groves(v, reflected, long ? { x: sunX, y: sunY } : undefined)) {
@@ -1775,7 +1776,7 @@ void main(){
         gl.uniform1f(mirror.downwash, f.rpm * f.rpm)
         const near = nearestScale(plane.reflected, mirrorScale * ratio)
         const levelOf: LevelOf = box => detailLevel(near(box), 1.6)
-        reflection.landscape(plane, levelOf)
+        reflection.landscape(plane, near)
         for (const t of visible) {
           if (t.landing !== undefined) continue
           bind(t.buffer)
@@ -1806,6 +1807,7 @@ void main(){
       const passes = landing || crossing ? targets.concat(targets)
         : threshold || blendPortal ? targets.concat(null) : targets
       const inView = frameTest(v), nearScale = nearestScale(v, ratio)
+      const shadowReach = directionalShadows(v, sunX, sunY)
       const inColour: LevelOf = box => detailLevel(nearScale(box))
       for (const [index, target] of passes.entries()) {
         const firstView = index < targets.length
@@ -1965,6 +1967,10 @@ void main(){
           bind(terrain)
           const add = omitted.length ? (first: number, count: number) => drawBatch(first, count, omitted, separate) : ranges.add
           const light = depth ? { x: lightX, y: lightY, radius, sunX, sunY } : undefined
+          // A landscape cascade fills one quadrant. The actor map uses its
+          // whole texture. Keep the original light-space test on both.
+          const sceneryTest = target && shadowReach
+            ? shadowReach(test, (quadrant ? 4 : 2) * radius / target.size) : test
           let band = 0
           visitScenery(blocks, v, flying || cutBank ? bankBase - (cutRidge ? 12 : 0) : undefined, light, (cell, foreground, detail) => {
             if (band !== detail) {
@@ -1981,10 +1987,18 @@ void main(){
             if (!detail && (backdrop || cutBank) && foreground) {
               corners.push(cell)
             }
-            const list = cell.lists[levelOf(cell)]
+            let list = cell.lists[levelOf(cell)]
+            if (!depth && !foreground) {
+              // Share the mirror mesh below two art pixels of height tolerance.
+              if (cell.distant && nearScale(cell) * terrainTolerance < 2) list = cell.distant
+              // Below two art pixels per metre, a bale is about three pixels
+              // tall. Keep the ordinary list if it is already cheaper.
+              if (cell.crops && nearScale(cell) < 2 && (!list || cell.crops.end - cell.crops.first < list.end - list.first))
+                list = cell.crops
+            }
             if (list && !(separate && omitted.some(p => p.first < cell.end && p.end > cell.start)))
-              visitCell(list.runs, list.first, list.end, cell, test, add)
-            else visitCell(cell.runs, cell.start, cell.end, cell, test, add)
+              visitCell(list.runs, list.first, list.end, cell, sceneryTest, add)
+            else visitCell(cell.runs, cell.start, cell.end, cell, sceneryTest, add)
           })
           ranges.flush()
           if (band) {

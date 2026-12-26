@@ -92,9 +92,25 @@ export function vegetable(cell: Cell, plant: Plant) {
   const { x, y, size, crop } = plant
   const m = cell(x, y)
   const angle = x * 5.73 + y * 2.31
-  if (crop === 'cabbage') return cabbage(m, x, y, size, angle)
-  vine(m, plant, angle)
-  if (Math.sin(x * 8.4 - y * 0.52) > (crop === 'pumpkin' ? -0.55 : 0.26)) squash(cell, m, plant, angle)
+  const start = m.data.length
+  if (crop === 'cabbage') cabbage(m, x, y, size, angle)
+  else {
+    vine(m, plant, angle)
+    if (Math.sin(x * 8.4 - y * 0.52) > (crop === 'pumpkin' ? -0.55 : 0.26)) squash(cell, m, plant, angle)
+  }
+  // At a few pixels across, retain a rooted canopy and the colour of each row.
+  m.cropDetail(start, far => {
+    far.material = 4
+    const r = size * (crop === 'cabbage' ? .45 : .89)
+    const tint = crop === 'cabbage' ? 0x87ae67 : crop === 'pumpkin' ? 0x66873e : 0x578638
+    const tip: Point = [x, y, .42 * size]
+    const edges: Point[] = [[x + r, y, 0], [x, y + r, 0], [x - r, y, 0], [x, y - r, 0]]
+    for (let i = 0; i < 4; i++) {
+      far.vertex(edges[i], tint)
+      far.vertex(edges[(i + 1) % 4], tint)
+      far.vertex(tip, tint)
+    }
+  })
 }
 
 // Gentle rounded corners where the baler turns. Keep all the stubble on
@@ -118,6 +134,7 @@ export function hayfield(cell: Cell, x: number, y: number, w: number, d: number,
 // One continuous roll with two inset ties. The end faces show the cut
 // straw instead of exposing the caps of multiple overlapping cylinders.
 export function hayRoll(m: Mesh, x: number, y: number) {
+  const start = m.data.length
   m.material = 0
   const point = (i: number, at: number, r: number): Point => {
     const a = ((i + 0.5) * Math.PI) / 4
@@ -140,4 +157,16 @@ export function hayRoll(m: Mesh, x: number, y: number) {
         m.vertex(v, 0xd2a157)
     }
   }
+  // Keep the octagonal silhouette and both cut faces. Lose the ties and bevels.
+  m.cropDetail(start, far => {
+    far.material = 0
+    for (let i = 0; i < 8; i++) {
+      far.quad(point(i, -.7, .8), point(i + 1, -.7, .8), point(i + 1, .7, .8), point(i, .7, .8), 0xd29b46)
+      for (const end of [-.7, .7]) {
+        far.vertex(point(i, end, .8), 0xe5b665)
+        far.vertex(point(i + 1, end, .8), 0xe5b665)
+        far.vertex([x, y + end, .765], 0xd2a157)
+      }
+    }
+  })
 }

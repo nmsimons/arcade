@@ -1,6 +1,7 @@
 // One fixed world scale per quadrant. Resizing a single sun camera with
 // every change in pitch or altitude made the entire forest jump at once.
 export const radii = [16, 48, 144, 432] as const
+export const minCliffIncidence = .055
 
 export function alignShadows(grids: Float32Array, x: number, y: number, size: number) {
   for (let i = 0; i < radii.length; i++) {
@@ -75,7 +76,7 @@ float shadowAt(int level,vec2 point,vec3 n,vec3 ray,bool rockSide){
   // At grazing angles a single texel can reach across both the ledge
   // and the backing cliff. Limit the reach on those near-vertical faces.
   float incidence=dot(n,ray);
-  float limit=material==11?.055:material==4?.09:.16;
+  float limit=material==11?${minCliffIncidence}:material==4?.09:.16;
   vec2 slope=n.xy/max(limit,abs(incidence));
   vec2 gradient=stepZ*slope*sign(incidence);
   float rise=abs(slope.x)+abs(slope.y);

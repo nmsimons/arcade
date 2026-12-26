@@ -261,4 +261,29 @@ The coarser meshes saved 16.2% of geometry, with a lower GPU timer reading but o
 
 I compared 48 matched 960 × 540 world captures for each visual experiment across daylight and dusk cabin rotations, loading and driving. Coarser surveys changed eight captures, including 7,653 pixels at tick 108. A separate experiment skipped reflected scenery cells entirely beyond 600 m from the view centre. It affected 38 captures. At tick 108 it visibly darkened the water under the bridge. A 200 m cutoff also affected 38 captures. A hard distance cutoff would harm the image.
 
-**Next experiment.** Try a separate distant terrain mesh in the mirror first. Preserve the full survey for simulation, nearby views and shoreline contact. Join boundaries and preserve ridge silhouettes, then check moving views from both banks and the canyon before considering the colour pass. Keep the current run size and reflection distance. Verify on modest integrated graphics before deciding whether to ship a change.
+## Distant scenery and low sunlight
+
+The [distant mesh](../src/games/chopperValley/distantTerrain.ts) reuses survey vertices on dry tiles. It keeps all boundary samples and splits edges where the midpoint differs by more than 2 m from a straight line. The mirror uses this mesh when that tolerance projects to less than one mirror pixel at the nearest corner. The main camera uses a two-art-pixel threshold. Shorelines, simulation and shadow maps retain the original survey.
+
+Below two art pixels per metre, the main camera can draw [simpler crops](../src/games/chopperValley/crops.ts). A hay roll keeps its octagonal outline with 32 triangles instead of 160. Each vegetable keeps four triangles. Mixed cells preserve intervening scenery. The renderer keeps full foreground detail and skips alternate buffers that would save less than a quarter of the cell.
+
+### Combined results
+
+These are full-turn Node peaks at 1920 × 1080 against `c2a6b69f`, with all three changes enabled. Each column measures its own peak. The original regression budgets remain in place.
+
+| Turn | Triangles before | Triangles after | Fallback calls before | Fallback calls after |
+|---|---:|---:|---:|---:|
+| Cabin, daylight | 825,776 | 788,112 | 523 | 617 |
+| Cabin, dusk | 870,079 | 832,407 | 556 | 653 |
+| Canyon, daylight | 779,141 | 726,029 | 301 | 322 |
+| Canyon, dusk | 874,813 | 743,362 | 376 | 351 |
+
+Peak grouped calls stayed level in all four turns. The extra buffers cost 3.47 MiB per valley renderer. Switching between full and distant terrain breaks up contiguous draws on the fallback path. The cabin remains above the 500,000-triangle walking target, as does loading on foot at 516,912. At the dusk cabin peak, terrain accounts for 210,280 triangles, trees for 192,092 and structures for 140,059. Check frame pacing on modest integrated graphics before drawing conclusions about frame rate.
+
+### Directional shadow culling
+
+In low sunlight, a ridge behind the camera can fill most of the outer shadow map even when its shadow falls away from the view. For static scenery the [renderer](../src/games/chopperValley/renderer.ts) first checks the light footprint and cascade overlap as usual. The [directional test](../src/games/chopperValley/runs.ts) then sweeps each box along the shadow direction. Each camera plane limits how far the box can travel. The renderer skips the box only if no distance satisfies all five planes at once. An offscreen tower that casts onto a visible road still passes.
+
+The test uses the allocated map size. A landscape quadrant has half the atlas width, and the close map uses its full width. The guard includes receiver motion, three texels for the widest bilinear filter and the maximum depth shift from the cliff shader. Keep these bounds in sync with [the shadow filters](../src/games/chopperValley/shadowAtlas.ts). Short daylight and moon shadows keep the cheaper light-space test.
+
+In a separate development build with terrain and crop detail held constant, directional culling reduced mean shadow geometry from 166,804 to 113,834 triangles over the 315-frame dusk canyon turn. At tick 218 the 432 m map drew 9,126 terrain triangles, down from 53,904. The daylight turn was unchanged. The [regression tests](../tests/chopperValleyDirectionalShadows.test.mjs) check offscreen casters, filter margins, both atlas sizes and the canyon opening. When changing the test, compare both directions along the valley and check the transition to moonlight.

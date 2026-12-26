@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { decodeLevelFile, loadLocalLevelFiles, loadLevelCatalog } from '../src/games/jumping/levelAssets.ts'
 import { MAX_COLLECTION_BYTES, MAX_LEVEL_BYTES, readLevelResponse, readInBatches } from '../src/games/jumping/levelLimits.ts'
-import { prepareLevelInWorker, clonePreparedLevel, LEVEL_PREPARATION_TIMEOUT, LEVEL_WORKER_START_TIMEOUT } from '../src/games/jumping/levelPreparation.ts'
+import { prepareLevelInWorker, clonePreparedLevel, LevelWorkerUnavailable, LEVEL_PREPARATION_TIMEOUT, LEVEL_WORKER_START_TIMEOUT } from '../src/games/jumping/levelPreparation.ts'
 import { blankTrial, levelProblems, prepareLevelRopes } from '../src/games/jumping/level.ts'
 import { createRun, createPreviewRun } from './helpers/jumping-active-run.mjs'
 import { ropeCanSleep } from '../src/games/jumping/ropeSleep.ts'
@@ -126,6 +126,15 @@ test('a worker that never starts is terminated without blaming level geometry or
   worker.onmessage({ data: { ready: true } })
   assert.equal(worker.message, undefined)
   assert.equal(worker.terminated, true)
+})
+
+test('a worker whose code will not load asks for a reload; one that fails later blames the level', async t => {
+  const workers = mockWorker(t)
+  const missing = assert.rejects(prepareLevelInWorker(FIRST_LEVEL), error => error instanceof LevelWorkerUnavailable && /updated.*Reload the page/.test(error.message))
+  workers[0].onerror({ preventDefault() {} }); await missing
+  assert.equal(workers[0].terminated, true)
+  const broken = assert.rejects(prepareLevelInWorker(FIRST_LEVEL), error => !(error instanceof LevelWorkerUnavailable) && /could not be prepared/.test(error.message))
+  workers[1].onmessage({ data: { ready: true } }); workers[1].onerror({ preventDefault() {} }); await broken
 })
 
 test('edits during worker startup cannot change the requested level snapshot', async t => {

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRun, settleRun, stepRun } from '../src/games/jumping/challenge.ts'
-import { AREA_STATE_KEY, captureAreaState, keepsState, levelFingerprint, readAreaState, readAreaStates, restoreAreaState, trackAreaProps, writeAreaState } from '../src/games/jumping/areaState.ts'
+import { AREA_STATE_KEY, captureAreaState, keepsState, levelFingerprint, podsLeft, readAreaState, readAreaStates, restoreAreaState, trackAreaProps, writeAreaState } from '../src/games/jumping/areaState.ts'
 import { blankTrial, parseLevel, prepareLevelRopes } from '../src/games/jumping/level.ts'
 import { NEUTRAL_INPUT } from '../src/games/jumping/model.ts'
 import { createForceField } from '../src/games/jumping/forceField.ts'
@@ -209,4 +209,39 @@ test('saved states are kept by level and only for the same level file', () => {
   writeAreaState(save, concourse.id, state)
   writeAreaState(save, concourse.id, null)
   assert.deepEqual(readAreaStates(save), {})
+})
+
+test('the hunter asleep in Orientation has left only once the robot has gone out by a door', () => {
+  const save = storage(), fingerprint = levelFingerprint(orientation), run = fresh(orientation)
+  assert.equal(podsLeft(save, orientation, false), false, 'a new game')
+  const keep = of => { writeAreaState(save, orientation.id, captureAreaState(of, fingerprint)); return podsLeft(save, orientation, false) }
+  assert.equal(keep(run), false, 'saved before the first step, as at the start screen')
+  for (let i = 0; i < 240; i++) stepRun(run, { ...NEUTRAL_INPUT, move: 1 })
+  assert.equal(run.robots.find(robot => robot.definition.chargingBay).awakening.triggered, false)
+  assert.equal(keep(run), false, 'an autosave in the middle of the visit')
+  const again = fresh(orientation)
+  assert.equal(restoreAreaState(again, readAreaState(save, orientation)), true)
+  assert.ok(again.robots.some(robot => robot.definition.chargingBay), 'a reload finds it asleep')
+  // Out through Service access.
+  const leaving = fresh(arrivalLevel(orientation, { kind: 'door', id: orientation.bulkheads[0].id }))
+  leaving.hub.open.add(orientation.bulkheads[0].id)
+  for (let i = 0; i < 240; i++) stepRun(leaving, NEUTRAL_INPUT)
+  stepRun(leaving, { ...NEUTRAL_INPUT, climb: true })
+  assert.ok(leaving.hub.departure)
+  assert.equal(keep(leaving), true, 'leaving by the door empties the pod')
+  // Later visits are played without it, and their saves keep it gone.
+  const later = fresh(arrivalLevel(orientation, { kind: 'entrance' }, true))
+  assert.equal(keep(later), true)
+  // An area without such robots has nothing to record.
+  assert.equal('podsEmpty' in captureAreaState(fresh(concourse), 'x'), false)
+})
+
+test('a save from before the pods were recorded goes by how the robot arrives', () => {
+  const save = storage(), state = captureAreaState(fresh(orientation), levelFingerprint(orientation))
+  delete state.podsEmpty
+  writeAreaState(save, orientation.id, state)
+  assert.equal(podsLeft(save, orientation, false), false, 'still in the opening: a reload deleted the hunter, and it is back')
+  assert.equal(podsLeft(save, orientation, true), true, 'back from the concourse: it left on the first visit')
+  save.setItem(AREA_STATE_KEY, JSON.stringify({ [orientation.id]: { ...state, podsEmpty: 'yes' } }))
+  assert.deepEqual(readAreaStates(save), {}, 'an unreadable flag drops the entry')
 })

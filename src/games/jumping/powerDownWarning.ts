@@ -32,26 +32,29 @@ export function powerDownWarning(run: WarnedRun): PowerDownWarning | null {
 /** Whether the wall clocks are lit red at this point in the beat. */
 export const powerDownFlash = (warning: PowerDownWarning | null) => !!warning && warning.phase < POWER_DOWN_FLASH_SECONDS
 
-/** How far the border glow reaches into the level, and in how many steps it fades. */
+/** How far the border glow reaches into the view, in world units, and in how many steps it fades. */
 const BORDER_DEPTH = 64, BORDER_BANDS = 8
 
 /**
- * A red glow just inside the level's border, swelling on each beat and settling to a low hold between them. Plain
- * bands of falling opacity rather than a gradient, so either renderer draws it; it lights itself, like a display.
+ * A red glow just inside the edge of the view (`view`, in the context's units), swelling on each beat and settling to
+ * a low hold between them. It goes with the camera, so the warning is on screen wherever the robot is: drawn along the
+ * level's own border, it was out of sight in any level bigger than the view. Plain bands of falling opacity rather
+ * than a gradient, so either renderer draws it; it lights itself, like a display. Every renderer draws it last, over
+ * the whole world.
  */
-export function drawPowerDownBorder(ctx: CanvasRenderingContext2D, level: { width: number; height: number }, warning: PowerDownWarning, paint: WorldPaint) {
+export function drawPowerDownBorder(ctx: CanvasRenderingContext2D, view: { x: number; y: number; w: number; h: number }, warning: PowerDownWarning, paint: WorldPaint) {
   const strength = .35 + .65 * Math.exp(-warning.phase * 3.5), band = BORDER_DEPTH / BORDER_BANDS
-  const { width: w, height: h } = level
+  const { x, y, w, h } = view
   paint(ctx, 1, () => {
     ctx.save(); ctx.fillStyle = '#d6483a'
     for (let i = 0; i < BORDER_BANDS; i++) {
       const inset = i * band
       ctx.globalAlpha = .55 * strength * (1 - i / BORDER_BANDS) ** 2
-      ctx.fillRect(inset, inset, w - 2 * inset, band)
-      ctx.fillRect(inset, h - inset - band, w - 2 * inset, band)
-      ctx.fillRect(inset, inset + band, band, h - 2 * inset - 2 * band)
-      ctx.fillRect(w - inset - band, inset + band, band, h - 2 * inset - 2 * band)
+      ctx.fillRect(x + inset, y + inset, w - 2 * inset, band)
+      ctx.fillRect(x + inset, y + h - inset - band, w - 2 * inset, band)
+      ctx.fillRect(x + inset, y + inset + band, band, h - 2 * inset - 2 * band)
+      ctx.fillRect(x + w - inset - band, y + inset + band, band, h - 2 * inset - 2 * band)
     }
     ctx.restore()
-  }, false, { x: 0, y: 0, w, h })
+  }, false, view)
 }

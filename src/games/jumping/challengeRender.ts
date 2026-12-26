@@ -18,8 +18,7 @@ import { GOAL_LIGHT_HEIGHT, GOAL_OPEN_SECONDS, awakeningProgress, drawDoorChevro
 import type { AndroidAppearance } from './androidArtwork.ts'
 import { drawWallTimer } from './wallTimer.ts'
 import { gradeClock, gradeTimes } from './grading.ts'
-import { levelHeight } from './level.ts'
-import { drawPowerDownBorder, powerDownFlash, powerDownWarning } from './powerDownWarning.ts'
+import { powerDownFlash, powerDownWarning } from './powerDownWarning.ts'
 import { drawPickup, TIME_PENALTY_COLOR } from './pickups.ts'
 import { drawCoinSwitch } from './coins.ts'
 import { gameCamera } from './camera.ts'
@@ -401,9 +400,6 @@ export function drawPuzzleWorld(ctx: CanvasRenderingContext2D, run: Run, editor 
   if (!layerSkipped('water')) for (const plate of run.water.plates) drawWaterRegion(ctx, plate, paint, waterSurface, run.waterSpaces.get(plate))
   if (waterSurface) drawWaterSurfaceDetails(ctx, waterSurface, paint)
   if (!editor && !layerSkipped('effects')) drawSplashes(ctx, run, paint)
-  // The power-down warning glows along the level's border, over everything in it.
-  const borderWarning = editor ? null : powerDownWarning(run)
-  if (borderWarning) drawPowerDownBorder(ctx, { width: level.width, height: levelHeight(level) }, borderWarning, paint)
 }
 export function drawChallenge(ctx: CanvasRenderingContext2D, width: number, height: number, run: Run, view = gameCamera(width, height, run.player, run.level, true)) {
   const { level } = run

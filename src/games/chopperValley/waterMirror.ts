@@ -2,6 +2,8 @@ import { ease } from './gait.ts'
 import { springLevel } from './lostTimber.ts'
 import { dam, poolEdge } from './lake.ts'
 import { inFrame, inverseFocal } from './visibility.ts'
+import { terrainTolerance } from './distantTerrain.ts'
+import { detailLevel } from './simplify.ts'
 import { frameTest, visitCell, type rangeList, type LevelOf, type Window } from './runs.ts'
 import { visitScenery, type sceneryBlocks, type WetCell } from './sceneryBlocks.ts'
 import type { View } from './view.ts'
@@ -120,10 +122,14 @@ export function waterMirror(
       gl.clear(gl.DEPTH_BUFFER_BIT)
       return { width, height }
     },
-    landscape(plane: Plane, level: LevelOf) {
+    landscape(plane: Plane, near: LevelOf) {
       gl.uniform1f(surfaceZ, plane.height)
       visitScenery(terrain, plane.reflected, undefined, undefined, cell => {
-        const list = cell.lists[level(cell)]
+        const scale = near(cell)
+        // Use the closest corner, and leave the waterline untouched even
+        // when the reflecting pool is higher than the river downstream.
+        const list = cell.distant && scale * terrainTolerance < 1 && cell.z - cell.dz > plane.height + .004
+          ? cell.distant : cell.lists[detailLevel(scale, 1.6)]
         if (list) visitCell(list.runs, list.first, list.end, cell, plane.test, ranges.add)
         else visitCell(cell.runs, cell.start, cell.end, cell, plane.test, ranges.add)
       })

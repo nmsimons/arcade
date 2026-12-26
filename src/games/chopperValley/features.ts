@@ -132,7 +132,7 @@ export function features(
     // A blunt end, so nobody has a beak from the side.
     const tip = (s: number): Point => [0.151 + out * 0.82, s * 0.0096, z + up + 0.004]
     const end = (s: number): Point => [0.151 + out * 0.74, s * 0.0085, z + up - 0.009]
-    const wing = (s: number): Point => [0.151 - 0.24 * wide, s * wide, z - 0.006]
+    const wing = (s: number): Point => [0.151 - 0.267 * wide, s * wide, z - 0.006]
     const under: Point = [0.15, 0, z - 0.013]
     m.quad(bridge(-1), bridge(1), tip(1), tip(-1), tint(flushed, 1.1))
     m.quad(tip(-1), tip(1), end(1), end(-1), flushed)

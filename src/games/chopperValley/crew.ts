@@ -592,7 +592,7 @@ function worker(
       const goal: Point = sling
         ? chestPoint(fit ? 0.113 + fit.depth : 0.242, -0.094 * side, -0.147)
         : temple
-          ? headPoint(0.066, -0.178, 0.134, true)
+          ? headPoint(0.066, -0.16, 0.134, true)
           : (pose.hand?.(side) ?? [0, 0, 0])
       let tip = 0
       if (holding && pose.toMouth && fit) {

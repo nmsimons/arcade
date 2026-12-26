@@ -1,6 +1,6 @@
 import { form, panels, type Section } from './forms.ts'
 import { hands } from './hands.ts'
-import { drawHead } from './portraits.ts'
+import { drawHead, slender } from './portraits.ts'
 import { headset as earphones } from './headwear.ts'
 import type { Appearance } from './cast.ts'
 import type { Point } from './flight.ts'
@@ -74,7 +74,7 @@ export function flightSuit(MeshType: new () => Mesh) {
       vest.quad(edge(rows[i - 1], 0), edge(rows[i - 1], 1), edge(rows[i], 1), edge(rows[i], 0), tee)
   }
   drawHead(head, look, undefined, false, 'rest')
-  earphones(headset)
+  slender(headset, () => earphones(headset))
   // The limb solver scales the long axis of each piece between its
   // sockets. Preserve the sole limits used by the heel and toe pivots.
   form(

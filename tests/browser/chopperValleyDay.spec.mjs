@@ -93,7 +93,7 @@ test('a pre-season save can still wake, read the board, skip work and resume the
   await expect(hud).toHaveAttribute('data-day', '1', { timeout: 15000 })
   await pauseFlight(page)
   await advanceFlight(page, 2670)
-  await expect(hud).toHaveAttribute('data-room', 'Pilot’s Cabin')
+  await expect(hud).toHaveAttribute('data-room', 'Jason’s Cabin')
   const task = page.locator('.valley-task')
   await expect(task).toHaveText('Check the job board · J')
   await page.keyboard.press('j')

@@ -25,7 +25,7 @@ test('the pilot can greet Pepper in the cabin using X and resume the same moment
   await expect(hud).toHaveAttribute('data-day', '1', { timeout: 15000 })
   await pauseFlight(page)
   await advanceFlight(page, 2800)
-  await expect(hud).toHaveAttribute('data-room', 'Pilot’s Cabin')
+  await expect(hud).toHaveAttribute('data-room', 'Jason’s Cabin')
   // A short walk leaves the pilot in range of both the bed and Pepper.
   await page.keyboard.down('w')
   await advanceFlight(page, 530)

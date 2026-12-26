@@ -1,3 +1,4 @@
+import { pilotCabin } from './pilotName.ts'
 import { porchDoor, riversidePanes } from './buildings/glazing.ts'
 import { bays, buildings, palette, type BuildingId, type Household, type Lot, type Pane } from './buildings/inventory.ts'
 
@@ -167,7 +168,7 @@ export const neighbours = {
   cole: dwelling('cole','Cole House','cottage',277,147,Math.PI,palette.red),
   hart: dwelling('hart','Hart House','cottage',299,159,Math.PI,palette.blue),
   fran: dwelling('mckay','McKay Cabin','cabin',297,137,Math.PI,palette.pine),
-  pilot: dwelling('pilot','Pilot’s Cabin','cabin',-27,23,Math.PI,palette.blue),
+  pilot: dwelling('pilot',pilotCabin,'cabin',-27,23,Math.PI,palette.blue),
   orchard: dwelling('vega','Vega Farm','farmhouse',-125,68,Math.PI,palette.pine),
   homestead: dwelling('rhodes','Rhodes Farm','farmhouse',50,128,Math.PI,palette.red),
   wharf: dwelling('solis','Solis Cottage','cottage',611,34,0,palette.blue),

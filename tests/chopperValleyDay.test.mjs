@@ -109,7 +109,7 @@ function fuel(session) {
 test('the day opens at home with a posted job, no assignment and two physical boards', () => {
   const session = ready()
   const f = session.flight
-  assert.equal(f.rooms.name, 'Pilot’s Cabin')
+  assert.equal(f.rooms.name, 'Jason’s Cabin')
   assert.equal(f.rooms.enclosed, 1)
   assert.equal(atDesk(f), 'bed')
   assert.equal(f.day.jobs[0].id, 'relay')
@@ -538,7 +538,7 @@ test('a rotor strike rolls back even a completed and refuelled day before the wr
   for (const wake of [resumed.flight, s.restart()]) {
     assert.deepEqual(wake.day.morning, firstMorning())
     assert.equal(wake.day.dream, true)
-    assert.equal(wake.rooms.name, 'Pilot’s Cabin')
+    assert.equal(wake.rooms.name, 'Jason’s Cabin')
     assert.equal(wake.truck.x, 10.6)
     assert.equal(wake.day.earnings + fuelBill(wake.day) + wake.day.engineTicks, 0)
     assert.equal(wake.engine.fuel, 180)
@@ -639,7 +639,7 @@ test('new game replaces the morning and the active shift, including replay input
     assert.equal(f.day.jobs[0].offer, 'board')
     assert.equal(f.memories, undefined)
     assert.equal(f.time, 0)
-    assert.equal(f.rooms.name, 'Pilot’s Cabin')
+    assert.equal(f.rooms.name, 'Jason’s Cabin')
     assert.equal(f.pepper.awake, false)
     assert.equal(f.ball.place, 'ground')
     assert.equal(f.truck.x, fresh.truck.x)

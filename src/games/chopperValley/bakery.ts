@@ -1,3 +1,4 @@
+import { pilotName } from './pilotName.ts'
 import { neighbours } from './district.ts'
 import { at, worldPoint } from './buildings/axes.ts'
 import { walkAt } from './buildings/walking.ts'
@@ -35,7 +36,7 @@ function paperBag(m: Mesh) {
     m.cone(0, 0, .339, .095, .067, .052, 0xf4a344, 9, .89)
     for (const d of [-1, 0, 1]) m.tube([-.037, d*.031-.012, .389], [.037, d*.031+.012, .389], .009, 0xffdc8b, 5)
     m.box(-.116, -.114, .082, .232, .008, .098, 0xffedba)
-    lettering(m, 'PILOT', 0, -.124, .105, .0105, 0x62351d)
+    lettering(m, pilotName.toUpperCase(), 0, -.124, .105, .0105, 0x62351d)
     m.sheet(-.13, .13, .004, .26, .16, 0xffecc4)
     for (let i = 0; i < 3; i++) m.sheet(-.099, .16 + .034*i, .009, i === 2 ? .11 : .192, .009, 0x814428)
   })
@@ -68,7 +69,7 @@ export function readBag(c: CanvasRenderingContext2D, f: Flight, v: View) {
   c.fillStyle = '#ac4b28'
   c.textAlign = 'left'
   c.font = '800 13px system-ui, sans-serif'
-  c.fillText('FOR THE PILOT', 18, 27)
+  c.fillText('FOR ' + pilotName.toUpperCase(), 18, 27)
   c.fillStyle = '#493727'
   c.font = 'italic 18px Georgia, serif'
   c.fillText('We saved you the end one.', 18, 56, 216)

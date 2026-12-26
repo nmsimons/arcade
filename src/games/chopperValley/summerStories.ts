@@ -1,3 +1,4 @@
+import { pilotName } from './pilotName.ts'
 import type { Exposure } from './aerial.ts'
 import type { Day } from './daybook.ts'
 import type { Mission } from './story/schema.ts'
@@ -97,9 +98,9 @@ export function summerLetters(final: Summer) {
 function breakfast(t: Mission, count: number, date: number) {
   if (!count) return
   if (date === 58) {
-    t.title = 'One for the pilot'
+    t.title = 'One for ' + pilotName
     t.request = 'Jo and June want one last look at the canyon before the show. They’ve packed a third roll this time. There’s a name on the bag.'
-    t.arrival = 'Leaving breakfast for the pilot'
+    t.arrival = 'Leaving breakfast for ' + pilotName
     t.plan = 'Writing a name on a paper bag'
     return
   }

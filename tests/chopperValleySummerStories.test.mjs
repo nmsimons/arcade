@@ -123,7 +123,7 @@ test('a missed outing leaves a pickup by another route and expires after the ret
 test('the same regulars know the flights they actually took and leave the pilot breakfast', () => {
   let past = {}
   for (const [date, title] of [[4, 'Two extra rolls'], [14, 'The bridge from above'], [23, 'Down for breakfast'],
-    [28, 'The long way up'], [58, 'One for the pilot']]) {
+    [28, 'The long way up'], [58, 'One for Jason']]) {
     const f = startDay(morning(date, past))
     const j = f.day.jobs.find(j => j.id === 'two-rolls')
     assert.ok(selectJob(f, f.day.jobs.indexOf(j)))

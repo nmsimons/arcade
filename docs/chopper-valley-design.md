@@ -4,7 +4,7 @@
 
 ## The game
 
-You’re a working chopper pilot in a mountain valley. Taxi tourists over a saddle, look for a stranded hiker, carry someone to safety, fight a grass fire and coax cattle through a gate. It’s civilian work, with rescue gear and no weapons. The chopper is the heart of it, and you’re still the pilot when you step out.
+You’re Jason, a working chopper pilot in a mountain valley. Taxi tourists over a saddle, look for a stranded hiker, carry someone to safety, fight a grass fire and coax cattle through a gate. It’s civilian work, with rescue gear and no weapons. The chopper is the heart of it, and you’re still the pilot when you step out.
 
 **It’s mostly a Pepper sim.** Pepper has a window seat, a private pilot and a man who throws the ball. The fares cover her operating costs.
 
@@ -22,7 +22,7 @@ Spot a coat halfway down a bluff. From the air, pick a patch of grass big enough
 
 ## Start playing
 
-Open [Chopper Valley](/chopper-valley) to choose a working day, a free flight or the [flight school at Kestrel Field](/chopper-valley/training). A new [working game](/chopper-valley/blackwood) spans a [60-day summer](chopper-valley-season.md). Wake in the pilot’s cabin or resume the autosave. Check the board with **D-pad up** or **J**. Track two jobs together and switch focus with **D-pad right** or **T**. The [Blackwood guide](chopper-valley-blackwood.md) covers charters, rescues, night calls, extra orders and buying the helicopter. Paid detours can affect waiting customers. Ordinary work and exploration remain unhurried.
+Open [Chopper Valley](/chopper-valley) to choose a working day, a free flight or the [flight school at Kestrel Field](/chopper-valley/training). A new [working game](/chopper-valley/blackwood) spans a [60-day summer](chopper-valley-season.md). Wake in Jason’s Cabin or resume the autosave. Check the board with **D-pad up** or **J**. Track two jobs together and switch focus with **D-pad right** or **T**. The [Blackwood guide](chopper-valley-blackwood.md) covers charters, rescues, night calls, extra orders and buying the helicopter. Paid detours can affect waiting customers. Ordinary work and exploration remain unhurried.
 
 The [Blackwood story](../public/stories/blackwood.json) supplies the missions, briefs, radio calls and daily routines. [Write and rehearse a shift](chopper-valley-story.md) in the local editor. Put the reason for a trip in its brief. Let the pilot discover the rest through a familiar face, a new destination or the way someone reacts to yesterday’s landing. Give the pilot a reason to combine trips or change plans. Flying a local errand can cost more than the fare. Charters, remote landings, extra passengers and short notice all pay more.
 

@@ -1,3 +1,4 @@
+import { pilotName } from '../pilotName'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { CalendarDays, ChevronLeft, ChevronRight, Plus, Radio, Search, X } from 'lucide-react'
 import { Stops, Visit } from './Stops'
@@ -11,7 +12,7 @@ import { dayQuote } from './rates'
 import { dayMissions, periods, type Period, type Moment as PeriodPlan, type PersonalDay, type Story } from './schema'
 
 const parts = Object.keys(periods) as Period[]
-const people: Record<string, string> = { pilot: 'Pilot', ...names }
+const people: Record<string, string> = { pilot: pilotName, ...names }
 
 function crossings(book: Story, id: string) {
   return book.days.map((day) =>
@@ -288,7 +289,7 @@ export function Timeline({ tools, person, period }: { tools: Tools; person: stri
                   <th scope="row">
                     <button onClick={() => choose(n, who)}>
                       {people[who]}
-                      <small>{who === 'pilot' ? 'Work for the day' : profiles[who].job}</small>
+                      <small>{who === 'pilot' ? 'Pilot' : profiles[who].job}</small>
                     </button>
                   </th>
                   {columns.map(({ n: date, part }, i) => {

@@ -1,8 +1,8 @@
 # A day in Blackwood
 
-Blackwood is a small community in the Cascades. The pilot lives and works here. A good day can be as simple as dropping a case at the lake and bringing a camper home. A good rescue starts when you recognise a voice on the radio.
+Blackwood is a small community in the Cascades. You play Jason, the valley’s helicopter pilot. A good day can be as simple as dropping a case at the lake and bringing a camper home. A good rescue starts when you recognise a voice on the radio.
 
-Open [Blackwood Valley](/chopper-valley/blackwood) to start or resume a working day. The pilot wakes in uniform in a small cabin southwest of Riverside Dispatch. The valley has 25 locals. Over the summer, 32 visitors take turns staying at the Switchback Hotel and Canyon camp. A passenger on the helicopter has left their place in town.
+Open [Blackwood Valley](/chopper-valley/blackwood) to start or resume a working day. Jason wakes in uniform in a small cabin southwest of Riverside Dispatch. The valley has 25 locals. Over the summer, 32 visitors take turns staying at the Switchback Hotel and Canyon camp. A passenger on the helicopter has left their place in town.
 
 New games cover one [60-day summer](chopper-valley-season.md). Earn a share of the helicopter and buy out Dispatch by the last evening. To try a tricky approach without changing your save, open **Blackwood practice** from the pilot logbook at [Kestrel Field](/chopper-valley/training).
 
@@ -43,7 +43,7 @@ Use the prompts at the bottom of a dialog to see which shortcuts are available. 
 
 When you’re escorting a guest, Pepper circles their legs, sometimes bounds up for a greeting, then runs off again. She gives a person room to get into a vehicle. A greeting never changes the fare or ends the escort.
 
-Look beside the stove when you wake up. Pepper is the pilot’s blue merle Australian shepherd. Stand near her with your hands free and press **X / □** or keyboard **X** to kneel down and scratch her head. Walk away whenever you like. A nearby person, parcel or door gets first use of the action button.
+Look beside the stove when you wake up. Pepper is Jason’s blue merle Australian shepherd. Stand near her with your hands free and press **X / □** or keyboard **X** to kneel down and scratch her head. Walk away whenever you like. A nearby person, parcel or door gets first use of the action button.
 
 She follows your footsteps through doorways, around fences and up stairs. She can clear a low rail. She’ll wait at the water’s edge. Whistle with **D-pad left** or **Z** while you’re swimming or from the far bank and she’ll paddle over. Give her a clear stretch of water away from boats, piers and the road bridge. If you leave her at the foot of a steep climb, come back the same way.
 

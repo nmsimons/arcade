@@ -1,3 +1,4 @@
+import { pilotCabin } from '../pilotName.ts'
 import { palette } from './inventory.ts'
 import type { Layout } from './interiors.ts'
 
@@ -23,7 +24,7 @@ export function cabin(p: Layout, pilot: boolean) {
   const cloth = pilot ? teal : captain ? brick : blue
   // Keep the wake-up spot, the path between the doors and both sides of
   // the chart accessible. The little wet room shares the kitchen plumbing.
-  area(pilot ? 'Pilot’s Cabin' : 'Living room', -3, -4, 0.72, 4)
+  area(pilot ? pilotCabin : 'Living room', -3, -4, 0.72, 4)
   put('bed', -2.12, -2.55, 0, cloth)
   put('nightstand', -1.195, -3.516, 0, cloth)
   line(true, 0.72, -4, -1.58, [[-2.29, 0.96]])

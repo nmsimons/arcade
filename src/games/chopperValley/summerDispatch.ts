@@ -1,10 +1,11 @@
+import { pilotName } from './pilotName.ts'
 import type { Booking } from './daybook.ts'
 import type { Mission } from './story/schema.ts'
 
 // Use the patient, since several calls share a landing and a radio code.
 const handoffs: Record<string, string> = {
   lucia: 'Lucia · Thanks for coming right out to the end of the pier.',
-  lou: 'Lou · Heard your whistle before I saw you. Thanks, pilot.',
+  lou: `Lou · Heard your whistle before I saw you. Thanks, ${pilotName}.`,
   martin: 'Martin · Thanks. That descent needs a warning on the map.',
   joy: 'Joy · I owe you one. Art can mend that gate himself.',
   robin: 'Robin · Thank you. I couldn’t see a way down from there.',
@@ -24,7 +25,7 @@ export function acknowledgement(job: Booking) {
   if (job.id === 'first-look') return 'Kit · That’s the valley. Not bad for a first day.'
   if (job.priority === 'rescue') return handoffs[t.client]
   if (t.pass === 'birthday') return 'Sylvie · Thanks for holding her steady. Dad will love that one.'
-  if (t.lift === 'deck') return 'Ray · Thanks, pilot. We can have the bridge open by morning.'
+  if (t.lift === 'deck') return `Ray · Thanks, ${pilotName}. We can have the bridge open by morning.`
   if (t.line === 'connection') return 'Ken · That’s the clamp done. Thanks for the steady platform.'
   if (t.pass === 'smoke' && t.client === 'fran') return 'Fran · Ray’s put it out. Good eyes up there.'
   if (job.id === 'last-watch') return 'Nate · Thanks for all the lifts. See you next summer.'

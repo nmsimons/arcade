@@ -495,7 +495,7 @@ test('a night page is audible in the dark, wakes the same evening and requires e
   await advance(3620)
   await expect(hud).toHaveAttribute('data-day', '17')
   await expect(hud).toHaveAttribute('data-phase', 'Night')
-  await expect(hud).toHaveAttribute('data-room', 'Pilot’s Cabin')
+  await expect(hud).toHaveAttribute('data-room', 'Jason’s Cabin')
   await expect(page.locator('.valley-radio')).toContainText('Joy Rhodes')
   expect((await read()).morning.season.receipt).toBeUndefined()
   await page.keyboard.press('j')
@@ -1082,7 +1082,7 @@ async function watchNotes(page) {
   await page.addInitScript(() => {
     const draw = CanvasRenderingContext2D.prototype.fillText
     CanvasRenderingContext2D.prototype.fillText = function (...args) {
-      if (['For Dad', 'FOR THE PILOT'].includes(args[0])) window.printCaption = args[0]
+      if (['For Dad', 'FOR JASON'].includes(args[0])) window.printCaption = args[0]
       return draw.apply(this, args)
     }
   })
@@ -1101,7 +1101,7 @@ test('the extra rolls come with a handwritten note at the pilot’s kitchen tabl
   const data = shift(59, f => atTable(f, 'Kitchen', -27.764, 21.54, -2.5), { keepsakes: { breakfasts: 5, roll: true } })
   const { advance } = await load(page, data)
   await advance(650)
-  expect(await page.evaluate(() => window.printCaption)).toBe('FOR THE PILOT')
+  expect(await page.evaluate(() => window.printCaption)).toBe('FOR JASON')
   await page.screenshot({ path: info.outputPath('rolls.png') })
 })
 

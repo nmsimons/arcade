@@ -1,3 +1,4 @@
+import { pilotName } from './pilotName.ts'
 import { rideInTruck } from './dogRide.ts'
 import { takeWalk, walkBetween } from './dailyLife.ts'
 import { currentNotice, money, pending, wakeTime } from './daybook.ts'
@@ -71,7 +72,7 @@ const after = (seconds: number) => (_: WorkingFlight, waited: number) => waited 
 const past = (y: number) => (f: WorkingFlight) => f.truck.y < y
 const lines: Record<Arrival['stage'], Line[]> = {
   road: [
-    [past(622), 'There you are! Welcome to Blackwood. Follow this road north, all the way to Riverside.'],
+    [past(622), `Welcome to Blackwood, ${pilotName}! Follow this road north, all the way to Riverside.`],
     [past(540), 'It’s the only road in, so you can’t get lost.', 4.4],
     [past(330), 'Take your time. The light’s good this evening.', 4.4],
     [past(130), 'Nearly here. Park beside Dispatch and leave the pad clear.'],
@@ -85,7 +86,7 @@ const lines: Record<Arrival['stage'], Line[]> = {
   flight: [[(f) => f.pilot.mode === 'walking' && !f.rooms?.cut && gap(f.pilot, f) < 8,
     'She’s not much to look at, but she flies. Take me over town first.', 5],
     [seen(1), 'That’s town. The café’s good. Now swing past the fire lookout, up on the ridge.'],
-    [seen(2), 'And that’s the sun going. Take us home, pilot.', 5]],
+    [seen(2), `And that’s the sun going. Take us home, ${pilotName}.`, 5]],
   bed: [
     [after(3.4), 'She could be yours, you know. Dispatch wants ' + money(purchasePrice) + ' for her by the end of the summer.', 7],
     [after(10.8), 'Bo can paint her up, too, once you’ve got the cash. You can charge more if your gear looks shiny and new.', 6],

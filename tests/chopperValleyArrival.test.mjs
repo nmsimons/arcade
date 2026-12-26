@@ -149,7 +149,7 @@ test('an evening plays from the tunnel to bed with ordinary controls, then day 1
   const game = arrival()
   game.settleIn()
   assert.ok(atHome(game.f))
-  assert.match(game.heard.join('|'), /Welcome to Blackwood.*I’m Kit\. And this must be Pepper.*where you’re sleeping.*yours for the summer.*Want to see/s)
+  assert.match(game.heard.join('|'), /Welcome to Blackwood, Jason!.*I’m Kit\. And this must be Pepper.*where you’re sleeping.*yours for the summer.*Want to see/s)
   assert.equal(shiftHint(game.f), 'Meet Kit at the helicopter')
   assert.equal(atDesk(game.f), undefined)
   game.board()

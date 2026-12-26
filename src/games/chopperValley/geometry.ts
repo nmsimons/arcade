@@ -82,6 +82,15 @@ export type OverhangSide = 'front' | 'rear'
 export type OverhangGroup = OverhangSide | `post-${number}`
 export class Mesh {
   data: number[] = []
+  // A cell may also contain roads, trees and other objects between crops.
+  // Copy those unchanged and replace only the span just drawn.
+  distantCrops?: { mesh: Mesh; through: number }
+  cropDetail(start: number, draw: (mesh: Mesh) => void) {
+    const far = this.distantCrops ??= { mesh: new Mesh(), through: 0 }
+    for (let i = far.through; i < start; i++) far.mesh.data.push(this.data[i])
+    draw(far.mesh)
+    far.through = this.data.length
+  }
   entrances?: Entrance[]
   overhangs?: { from: number; to: number; group: OverhangGroup }[]
   recesses?: { from: number; to: number }[]

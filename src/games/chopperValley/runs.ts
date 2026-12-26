@@ -1,4 +1,4 @@
-import { radii } from './shadowAtlas.ts'
+import { minCliffIncidence, radii } from './shadowAtlas.ts'
 import type { View } from './view.ts'
 import { inverseFocal, panMargin } from './visibility.ts'
 
@@ -101,7 +101,7 @@ export const wholeFrame: Window = { left: -panMargin, right: 1 + panMargin, top:
 
 // The sides of the view are planes through the eye, so a box test is exact
 // along each one. The optical centre sits 2% above the middle.
-export function frameTest(v: View, window = wholeFrame, floor = -Infinity): BoxTest {
+function framePlanes(v: View, window: Window) {
   const lens = inverseFocal(v)
   // One less the depth over the focal length: the homogeneous weight.
   const wx = -lens * v.s * v.cos, wy = -lens * v.c * v.cos, wz = -lens * v.sin
@@ -119,6 +119,11 @@ export function frameTest(v: View, window = wholeFrame, floor = -Infinity): BoxT
   plane(3, v.s * v.sin, v.c * v.sin, -v.cos, (window.bottom - .48) * height, 1)
   // Nothing behind the eye.
   planes.set([-wx, -wy, -wz, -1], 16)
+  return planes
+}
+
+export function frameTest(v: View, window = wholeFrame, floor = -Infinity): BoxTest {
+  const planes = framePlanes(v, window)
   return (x, y, z, dx, dy, dz) => {
     if (z + dz < floor) return false
     x -= v.centerX
@@ -129,6 +134,49 @@ export function frameTest(v: View, window = wholeFrame, floor = -Infinity): BoxT
       if (a * x + b * y + c * z + planes[i + 3] > Math.abs(a) * dx + Math.abs(b) * dy + Math.abs(c) * dz) return false
     }
     return true
+  }
+}
+
+export const longShadowSlope = .5
+
+// The light map can contain a whole ridge behind the eye at sunset. A box
+// can shade the view only if it reaches all five camera half-spaces at the
+// same distance along (-sunX, -sunY, -1). Share the planes across the atlas.
+export function directionalShadows(v: View, sunX: number, sunY: number) {
+  // Match the long-shadow threshold used when gathering trees.
+  if (Math.max(Math.abs(sunX), Math.abs(sunY)) <= longShadowSlope) return
+  const planes = framePlanes(v, wholeFrame)
+  const slopes = new Float64Array(5)
+  for (let i = 0; i < slopes.length; i++) {
+    const k = i * 4
+    slopes[i] = planes[k] * sunX + planes[k + 1] * sunY + planes[k + 2]
+  }
+  return (light: BoxTest, texel: number): BoxTest => {
+    // Allow for receiver motion and the widest bilinear cliff filter.
+    const margin = liveMargin + 3 * texel
+    // A two-texel tap can reach one gradient step past the bias. The
+    // steepest receiver in shadowAt has |slope.x| + |slope.y| <= √2 / minCliffIncidence.
+    const rise = texel * Math.SQRT2 / minCliffIncidence
+    return (x, y, z, dx, dy, dz) => {
+      if (!light(x, y, z, dx, dy, dz)) return false
+      x -= v.centerX
+      y -= v.centerY
+      z -= v.centerZ
+      dx += margin
+      dy += margin
+      dz += liveMargin
+      let enter = -rise, exit = Infinity
+      for (let i = 0; i < slopes.length; i++) {
+        const k = i * 4, a = planes[k], b = planes[k + 1], c = planes[k + 2]
+        const gap = a * x + b * y + c * z + planes[k + 3] - Math.abs(a) * dx - Math.abs(b) * dy - Math.abs(c) * dz
+        const slope = slopes[i]
+        if (slope > 0) enter = Math.max(enter, gap / slope)
+        else if (slope < 0) exit = Math.min(exit, gap / slope)
+        else if (gap > 0) return false
+        if (enter > exit) return false
+      }
+      return true
+    }
   }
 }
 

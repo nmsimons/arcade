@@ -2,14 +2,15 @@ import { staticParts, type StaticPart } from './foreground.ts'
 import type { landscape } from './geometry.ts'
 import { dam } from './lake.ts'
 import { springLevel } from './lostTimber.ts'
-import { detailLists, type DetailLists } from './simplify.ts'
+import { distantTerrain } from './distantTerrain.ts'
+import { detailLists, type DetailList, type DetailLists } from './simplify.ts'
 import { meshRuns, type Runs } from './runs.ts'
 import type { View } from './view.ts'
 import { inverseFocal, panMargin } from './visibility.ts'
 
 export type WetCell = { left: number; right: number; top: number; bottom: number; z: number }
 type Box = { x: number; y: number; z: number; dx: number; dy: number; dz: number }
-type Range = Box & { start: number; end: number; runs: Runs; lists: DetailLists }
+type Range = Box & { start: number; end: number; runs: Runs; lists: DetailLists; distant?: DetailList; crops?: DetailList }
 type Block = Box & { detail: number; cells: Range[] }
 type Light = { x: number; y: number; radius: number; sunX: number; sunY: number }
 
@@ -87,9 +88,44 @@ export function sceneryBlocks(cells: ReturnType<typeof landscape>) {
   const cellsInOrder = blocks.flatMap(b => b.detail ? [] : b.cells)
   const { vertices, lists } = detailLists(data, cellsInOrder)
   cellsInOrder.forEach((cell, i) => { cell.lists = lists[i] })
-  const all = new Float32Array(data.length + vertices.length)
+  // Append distant terrain once, in draw order, for both colour and reflection.
+  const distant: number[] = []
+  const base = (data.length + vertices.length) / 5
+  for (const cell of cellsInOrder) {
+    const indices = distantTerrain(data, cell.start, cell.end, cell)
+    if (!indices) continue
+    const first = base + distant.length, end = first + indices.length
+    cell.distant = { first, end, runs: meshRuns(data, first, end, indices) }
+    distant.push(...indices)
+  }
+  // Solid cells lead both arrays in the same order. Keep each alternate
+  // contiguous so the camera can draw a field without a call per plant.
+  const fields: { cell: Range; data: number[]; tail: number }[] = []
+  let length = (base + distant.length) * 5
+  cellsInOrder.forEach((cell, i) => {
+    const far = cells[i].m.distantCrops
+    if (!far) return
+    const tail = cell.start * 5 + far.through
+    const size = far.mesh.data.length + cell.end * 5 - tail
+    // Avoid duplicating large neighbouring objects for a handful of crops.
+    if (size >= .75 * (cell.end - cell.start) * 5) return
+    fields.push({ cell, data: far.mesh.data, tail })
+    length += size
+  })
+  const all = new Float32Array(length)
   all.set(data)
   all.set(vertices, data.length)
+  let at = base * 5
+  for (const i of distant) for (let j = 0; j < 5; j++) all[at++] = data[i * 5 + j]
+  for (const { cell, data: crop, tail } of fields) {
+    const first = at / 5
+    all.set(crop, at)
+    at += crop.length
+    all.set(data.subarray(tail, cell.end * 5), at)
+    at += cell.end * 5 - tail
+    const end = at / 5
+    cell.crops = { first, end, runs: meshRuns(all, first, end) }
+  }
   return { data: all, blocks, parts, water }
 }
 

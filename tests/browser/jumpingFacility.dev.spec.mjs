@@ -113,6 +113,36 @@ test('a new save wakes in Orientation, an untimed facility area', async ({ page 
   await expect(paused.getByRole('heading', { level: 2 })).toHaveText('Paused.')
 })
 
+test('reloading the opening keeps its hunter asleep, and before Start it is still a new game', async ({ page }) => {
+  test.setTimeout(120000)
+  const areas = () => page.evaluate(() => JSON.parse(localStorage.getItem('arcade.jumping.areas.v1') ?? '{}'))
+  // The robots in the run being played, read from the component's own ref.
+  const hunters = () => page.evaluate(() => {
+    const element = document.querySelector('.jumping-game canvas'), key = Object.keys(element).find(name => name.startsWith('__reactFiber$'))
+    for (let fiber = element[key]; fiber; fiber = fiber.return) for (let hook = fiber.memoizedState; hook && typeof hook === 'object' && 'next' in hook; hook = hook.next) {
+      const run = hook.memoizedState?.current
+      if (run?.robots && run.level && run.mechanisms) return run.robots.length
+    }
+    return null
+  })
+  const start = await openFacility(page, { stop: true })
+  await expect(start.getByRole('button', { name: 'Start', exact: false })).toBeVisible()
+  expect([await saved(page), await areas()], 'nothing is saved at the start screen').toEqual([null, {}])
+  await page.clock.resume(); await page.reload()
+  await expect(start.getByRole('button')).toHaveText(['Start Esc', 'Controls', 'Level studio', 'Back to arcade'], { timeout: 30000 })
+  await page.keyboard.press('Enter')
+  await expect(start).toHaveCount(0)
+  expect(await saved(page), 'Start saves the place').toEqual({ place: { kind: 'hub', level: 'lab-orientation', arrival: { kind: 'entrance' } } })
+  await expect.poll(hunters, { message: 'the hunter sleeps in its pod' }).toBe(1)
+  // Paused partway, which saves the area, then reloaded.
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog', { name: 'Game paused' })).toBeVisible()
+  expect((await areas())['lab-orientation'].podsEmpty).toBe(false)
+  await page.reload()
+  await expect(page.getByRole('img', { name: 'Orientation', exact: true })).toBeFocused({ timeout: 30000 })
+  await expect.poll(hunters, { message: 'and still does after a reload' }).toBe(1)
+})
+
 test('the concourse and Orientation join through bulkheads, arriving at the far end of each', async ({ page }, info) => {
   test.setTimeout(240000)
   const errors = []; page.on('pageerror', error => errors.push(error.message))

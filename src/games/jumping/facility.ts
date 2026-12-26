@@ -151,8 +151,8 @@ export function nextPlace(_campaign: Campaign, place: FacilityPlace, departure: 
 
 /**
  * The hub as the robot arrives: its entrance moves to the door it steps out of, and the area's own charging
- * pod stays where it is, empty. Once the area has been visited before (`visited`, as when it has a saved
- * state), robots that start asleep in charging pods have left them; their pods stand empty too.
+ * pod stays where it is, empty. Once the robot has left the area by a door (`visited`, from `podsLeft` in
+ * areaState.ts), robots that start asleep in charging pods have left them; their pods stand empty too.
  */
 export function arrivalLevel(level: HubLevel, arrival: Arrival, visited = false): HubLevel {
   const door = arrival.kind === 'door' ? [...level.courseDoors, ...level.bulkheads].find(d => d.id === arrival.id) : undefined

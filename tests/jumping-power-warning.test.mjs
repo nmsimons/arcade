@@ -25,19 +25,6 @@ function clocks(run) {
   drawPuzzleWorld(ctx, run, false, undefined, undefined, [], 'wall', 0, () => {})
   return displays.filter(display => display.value[2] === ':').map(({ value, color }) => ({ value, color }))
 }
-/** The border glow's bands in one full draw: each fillRect in its red, with the opacity in force. */
-function border(run) {
-  const bands = [], state = { fillStyle: '', globalAlpha: 1 }
-  const ctx = new Proxy({ canvas: { width: 1800, height: 920 }, getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
-    measureText: () => ({ width: 20 }), createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }),
-    fillRect: (x, y, w, h) => { if (state.fillStyle === '#d6483a') bands.push({ x, y, w, h, alpha: state.globalAlpha }) } }, {
-    get: (target, key) => key in target ? target[key] : key in state ? state[key] : () => {},
-    set: (target, key, value) => { if (key in state) state[key] = value; else target[key] = value; return true },
-  })
-  drawPuzzleWorld(ctx, run, false, undefined, undefined, [], 'all', 0, () => {})
-  return bands
-}
-
 test('wall clocks count the run time up from zero, and stop, dimmed, at the D limit on F', () => {
   const run = createRun(level())
   assert.deepEqual(clocks(run), [{ value: '00:00', color: DIGITAL_GREEN }])
@@ -63,16 +50,7 @@ test('the warning starts under ten seconds before D, beats each second, and hold
   steps(run, 2)
   assert.equal(powerDownWarning(run)?.beat, 0)
   assert.equal(clocks(run)[0].color, DIGITAL_RED, 'each beat opens red')
-  const { width } = run.level, height = run.level.floor, opening = border(run)
-  assert.ok(opening.length > 0, 'and the level border glows')
-  assert.ok(opening.some(band => band.x === 0 && band.y === 0 && band.w === width), 'along its top')
-  assert.ok(opening.some(band => band.x + band.w === width), 'its right side')
-  assert.ok(opening.some(band => band.y + band.h === height), 'and its floor, not the window')
-  assert.ok(opening.every(band => band.x >= 0 && band.y >= 0 && band.x + band.w <= width && band.y + band.h <= height), 'inside the level')
   steps(run, 72)
-  const settled = border(run)
-  assert.ok(Math.max(...settled.map(band => band.alpha)) < Math.max(...opening.map(band => band.alpha)) * .6, 'swelling on the beat, settling between')
-  assert.ok(settled.length > 0)
   assert.equal(powerDownWarning(run).beat, 0)
   assert.equal(clocks(run)[0].color, DIGITAL_GREEN, 'and then shows its usual colour')
   steps(run, 48)
@@ -87,7 +65,6 @@ test('the warning starts under ten seconds before D, beats each second, and hold
   while (!run.failed) { steps(run, 1); last = powerDownWarning(run) ?? last }
   assert.ok(last.remaining < .01, 'it holds to the deadline')
   assert.equal(powerDownWarning(run), null, 'power down ends it')
-  assert.deepEqual(border(run), [])
   steps(run, 240)
   assert.equal(powerDownWarning(run), null)
   assert.equal(clocks(run)[0].color, DIGITAL_DIM)

@@ -48,9 +48,10 @@ in development builds only. What exists:
   climbs the rope to Service access, Orientation's bulkhead to the concourse.
   The two dead doors are blocked doors (`wallDoors`), wall art that never opens. Arriving from the concourse steps out of Service
   access, at that far end. The robot's own pod stays where it is, open and empty, whenever it arrives by a
-  door. Once Orientation has been visited (it has a saved state), the Repulsorbot has left: its pod stands
-  open and empty and the robot is gone, however the robot arrives (`arrivalLevel`). Restart area forgets the
-  saved state, so the Repulsorbot is back the next time Orientation is entered fresh. A headless test plays it end to end with ordinary
+  door. Once the robot has gone out through Service access, the Repulsorbot has left: its pod stands
+  open and empty and the robot is gone, however the robot arrives (`arrivalLevel`). The saved state records
+  that (`podsEmpty`), so a reload, a pause or an autosave before then leaves the Repulsorbot asleep, and
+  Restart area on that first visit puts it back in its pod. A headless test plays it end to end with ordinary
   inputs. Wake, the four tutorial levels and Company stay in the collection but
   leave the campaign; their direct links stay open. Orientation's golden traces await recording on Apple
   Silicon, like the other facility areas.
@@ -346,8 +347,9 @@ them. Each untimed level saves, by its level ID:
 - tied ropes that have let go of an anchor, which come back already hanging
   from the other one rather than falling again.
 
-Robots go back to their posts and the player's robot resumes at its door, as
-the place autosave says; neither is saved. The state saves when the robot
+Robots go back to their posts, except that one asleep in a charging pod is gone for
+good once the player's robot has left by a door, and the player's robot resumes at its door, as
+the place autosave says. The state saves when the robot
 leaves through a door or bulkhead, when the game pauses or the page is hidden
 or closed, and every five seconds of play when something has changed. A course
 that keeps its state, such as Exit, starts afresh once finished. **Restart
@@ -443,7 +445,9 @@ hardware as the evaluation board in miniature (`facilityScreens.ts`): a plain
 steel frame around dark glass, with one lamp in its thicker bottom rail. Its
 screen and lit lamp are emissive; the cabinet takes the room's light. It is reserved for
 the course's data; the name is lettered above the door and stays while the door
-is shut. It shows **three labelled lines**, short so the placard stands taller
+is shut. In a night hub the names are lettered in a light ink at full strength,
+at least 3:1 against the wall whether or not a lamp reaches it; the day ink was
+lost there. It shows **three labelled lines**, short so the placard stands taller
 rather than wider, and its cabinet is fitted to them; a fourth line is never drawn:
 
 | State | Placard |
@@ -622,6 +626,12 @@ door connections and wiring before it evaluates a link or resumes a save.
 If a file fails to load or a connection is broken, **Try again** reloads
 both and checks the original address again.
 
+A page left open across a release can no longer load the code that prepares a
+level, because the release replaced that file. Trying again would only fail
+again, so the notice says the game may have been updated and offers **Reload**
+first. Reloading keeps the door the robot was going through, so the updated game
+opens on its other side.
+
 A new save starts in Orientation's charging pod.
 A save with passed courses but no autosaved place, such as one from the level
 grid, starts there too.
@@ -647,7 +657,8 @@ robot's phosphor system display, as on the pause screen, over the place it
 wakes in, still and ready to play and darkened behind the menu. One column holds
 the L.A.B. Experiments mark the robot boots under, the place's name and
 "ONLINE.", then the menu. Progress and Controls open in the same column and
-scroll within it. A new save offers only **Start** and **Controls**. A save with a place or any
+scroll within it. A new save offers only **Start** and **Controls**, and nothing is saved until
+Start, so reloading there still offers Start. A save with a place or any
 course record offers:
 
 | Action | What it does |

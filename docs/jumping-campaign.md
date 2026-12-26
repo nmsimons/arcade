@@ -121,7 +121,10 @@ Terminals (message screens), door placards and the evaluation board letter in
 lit 5-by-7 dots (`dotText.ts`), like a character display, not in a smooth font.
 On an upright screen each dot is a whole number of device pixels on the pixel
 grid, so the lettering stays sharp and even under the game's unsmoothed pixel
-scaling; a long line steps its dots down a pixel at a time to fit. Rounding to
+scaling; a long line steps its dots down a pixel at a time to fit. A message
+screen steps its dots down until its whole message fits, and where even one
+pixel a dot is too big for the window, its housing grows evenly about its centre
+until it does: a terminal never cuts off its message. Rounding to
 whole pixels makes the lettering a little bigger or smaller than its size asks,
 by window: at the 2x art pixel a dot is only one or two pixels, so a 13-inch
 Retina laptop letters at one pixel a dot and a 16-inch one at two. The evaluation
@@ -262,7 +265,9 @@ no save points to visit.
 
 The wall clock counts the run's time up while showing the current A/B/C/D
 grade. In the last 10 seconds before the D deadline, the clocks flash red, the
-level's border glows and a double pip sounds each second until the power goes.
+edge of the view glows and a double pip sounds each second until the power goes.
+The glow goes with the camera, so the warning shows with the sound off and no
+clock in sight.
 Passing D permanently makes that run F: the timer stops at D and dims, and the
 level powers down with a breaker clunk. The room lights flicker out, coins and
 clock collectibles vanish, and mechanisms, fields, bots and gadgets lose power

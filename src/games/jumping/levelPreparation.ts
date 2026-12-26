@@ -9,6 +9,14 @@ export const LEVEL_WORKER_START_TIMEOUT = 30000
 export interface PreparedLevel { level: JumpLevel; run: Run | null; player: Player | null; lighting?: CasterGroup[] }
 export type PreparationReply = { ready: true } | { result: PreparedLevel } | { error: string }
 
+/**
+ * The worker's own code did not load, so no level can be prepared. A deployment replaces its hashed file, and a page
+ * opened before then still asks for the old one: only reloading the page finds the new one.
+ */
+export class LevelWorkerUnavailable extends Error {
+  constructor() { super('Part of the game could not be loaded. It may have been updated since this page was opened. Reload the page to carry on.') }
+}
+
 /** Worker transfer and restart copies do not preserve WeakMap simulation caches. */
 export function clonePreparedLevel(prepared: PreparedLevel): PreparedLevel {
   const world = structuredClone(prepared)
@@ -46,7 +54,7 @@ export function prepareLevelInWorker(level: JumpLevel, options: { signal?: Abort
       } else if ('error' in event.data) finish(new Error(event.data.error))
       else finish(undefined, event.data.result)
     }
-    worker.onerror = event => { event.preventDefault(); finish(new Error('This level could not be prepared.')) }
+    worker.onerror = event => { event.preventDefault(); finish(started ? new Error('This level could not be prepared.') : new LevelWorkerUnavailable()) }
     worker.onmessageerror = () => finish(new Error('This level could not be prepared.'))
   })
 }

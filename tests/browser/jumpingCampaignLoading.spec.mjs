@@ -76,10 +76,40 @@ test('a linked course replaces the previous save only after its worker succeeds'
   await page.route(pattern, offline)
   const file = builtinLevelFile('ff487efc-cbdb-42f0-85c0-8df2b69532b4')
   await page.goto(`/lab/levels/built-in/${encodeURIComponent(file)}`)
-  await expect(unavailable(page)).toContainText('could not be prepared')
+  await expect(unavailable(page)).toContainText('may have been updated')
   expect(await saved(page)).toEqual({ place })
   await page.unroute(pattern, offline)
   await unavailable(page).getByRole('button', { name: 'Try again' }).click()
   await expect(page.getByRole('img', { name: 'Hop Skip Jump I: reach the exit' })).toBeFocused()
   expect((await saved(page)).place.level).not.toBe(place.level)
+})
+
+test('a page older than the deployed game offers Reload, which opens on the other side of the same door', async ({ page }) => {
+  const standing = { ...place, arrival: { kind: 'door', id: 'concourse-to-movement' } }
+  await page.addInitScript(([key, place]) => { if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ place })) }, [FACILITY_KEY, standing])
+  // A release replaces the worker's file once the concourse is open: it is gone, and the site answers with its page.
+  // The room behind the door the robot stands at is prepared ahead, so that fails first and going through tries again.
+  const pattern = '**/*ropeLayout.worker*'
+  let loads = 0
+  const gone = route => loads++ ? route.fulfill({ status: 404, contentType: 'text/html', body: '<!doctype html>' }) : route.continue()
+  await page.route(pattern, gone)
+  await page.goto('/lab')
+  await expect(start(page)).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('img', { name: 'Concourse', exact: true })).toBeFocused()
+  // Up, once the robot has stepped out of the door it stands at, goes back through it.
+  await expect(async () => {
+    await page.keyboard.down('ArrowUp'); await page.waitForTimeout(120); await page.keyboard.up('ArrowUp')
+    await expect(unavailable(page)).toBeVisible({ timeout: 2000 })
+  }).toPass({ timeout: 20000 })
+  const dialog = unavailable(page)
+  await expect(dialog).toContainText('Reload the page to carry on')
+  await expect(dialog.getByRole('button').first()).toHaveText('Reload')
+  expect(await saved(page), 'a failure alone moves nobody').toEqual({ place: standing })
+  await page.evaluate(() => { window.originalPage = true })
+  await page.unroute(pattern, gone)
+  await dialog.getByRole('button', { name: 'Reload', exact: true }).click()
+  await expect(page.getByRole('img', { name: 'Boot Camp', exact: true })).toBeFocused()
+  expect(await page.evaluate(() => window.originalPage)).toBeUndefined()
+  expect((await saved(page)).place).toMatchObject({ kind: 'hub', level: 'facility-movement' })
 })

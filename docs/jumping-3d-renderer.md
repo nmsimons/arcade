@@ -1361,7 +1361,8 @@ The owner's next round (2026-12-12):
   now be glass: its art tests depth but writes none, as the water's top and the
   field sheets already did. The force field's art, the water's front, and a new
   effects plane at the play plane (sparks, impact rings, EMP rings, gadget beams,
-  movement effects, splashes, the power-down border) are glass. The charging
+  movement effects, splashes) are glass. The power-down warning, drawn around the
+  edge of the view, is glass in front of everything. The charging
   pods' covers keep writing depth, since their bezels are solid, and are drawn
   after everything that can stand behind them (the robots in them, the player,
   sparks and beams) rather than a Rbot's cover before the player. Checked in

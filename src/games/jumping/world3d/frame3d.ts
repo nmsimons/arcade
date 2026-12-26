@@ -77,7 +77,7 @@ import { drawImpactEffects, drawSparkEffects } from '../impactRender.ts'
 import { splashSolids, type SplashSurface } from './splash3d.ts'
 import { drawGadgets } from '../gadgetRender.ts'
 import { glancePose, idleGlance, robotsStir } from '../idleGlance.ts'
-import { bulkheadSign, courseDoorSign, coursePassed, hubDoorBounds, placardBounds } from '../hub.ts'
+import { coursePassed, drawDoorSigns, hubDoorBounds, placardBounds } from '../hub.ts'
 import { drawExitGate } from '../exitGate.ts'
 import { drawEvaluationBoard, drawPlacard, placardCabinet } from '../facilityScreens.ts'
 import type { Player } from '../characterTypes.ts'
@@ -317,6 +317,8 @@ const PLAY: PlaneSpec = { z: 0, share: 1, anySide: true, self: 0 }
  * movable bodies for pickups and signs, in front for sparks and beams. */
 const PLAY_ART: PlaneSpec = { ...PLAY, glass: true }
 const EFFECTS = PLAY_ART
+/** The power-down warning at the view's edge: in front of everything in the room, however near the camera. */
+const VIEW_EDGE: PlaneSpec = { ...PLAY_ART, depthZ: 1 - DEPTH_RANGE }
 /**
  * Matter in the air (landing and slide dust, debris, splash spray): glass like the effects, but not light. It takes
  * the room's light and shade as today's draws it, and no shadow, so dust over a floor's top keeps its value there.
@@ -1046,9 +1048,10 @@ export class World3DFrame {
       })
       // Splashes over the water's front: their near part stands in front of the cut's waterline.
       recorder.mesh('splash')
-      on(EFFECTS, () => {
-        const border = powerDownWarning(run)
-        if (border) drawPowerDownBorder(ctx, { width: level.width, height: levelHeight(level) }, border, paint)
+      const border = powerDownWarning(run)
+      if (border) on(VIEW_EDGE, () => {
+        const m = planeDevice(view, VIEW_EDGE.z)
+        drawPowerDownBorder(ctx, { x: -m.e / m.a, y: -m.f / m.d, w: view.width / m.a, h: view.height / m.d }, border, paint)
       })
     })
     for (const reason of recorder.reasons) this.leftOut(reason)
@@ -1199,8 +1202,7 @@ export class World3DFrame {
       }
     })
     const sign = (door: { id: string }) => hub?.signs.get(door.id) ?? ''
-    on(WALL, () => drawWallTexts(ctx, [...(level.courseDoors ?? []).map(door => courseDoorSign(door, sign(door))), ...(level.bulkheads ?? []).map(door => bulkheadSign(door, sign(door)))]
-      .filter(text => text.text), false, paint))
+    on(WALL_ART, () => drawDoorSigns(ctx, level, sign, true, paint))
   }
 
   /** Every lamp that lights the view, with its structure shadows in the mask's pixels. */

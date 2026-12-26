@@ -19,6 +19,8 @@ import type { WorldFrameStats } from './worldFrame.ts'
 import type { LightingDefinition, LightingWorld } from './lightingModel.ts'
 import type { JumpLevel } from './level.ts'
 import { LIGHTING_PIXEL_BUDGET } from './lightingBudget.ts'
+import { drawPowerDownBorder, powerDownWarning } from './powerDownWarning.ts'
+import { paintNormally } from './worldPaint.ts'
 import { World3DFrame } from './world3d/frame3d.ts'
 import { showing3d, world3dOn } from './world3d/compare.ts'
 
@@ -39,6 +41,15 @@ export function worldRendererSetting(): WorldRendererSetting {
   let value: string | null = null
   try { value = new URLSearchParams(window.location.search).get('renderer') ?? window.localStorage.getItem('jumping:renderer') } catch { /* The default. */ }
   return value === 'canvas' ? 'off' : value === 'webgl-software' ? 'software' : 'hardware'
+}
+
+/** The power-down warning over a frame Canvas drew: it is its own light, so it goes on after the room's. WebGL's frames draw their own. */
+function drawWarning(ctx: CanvasRenderingContext2D, world: LightingWorld, view: LightingView) {
+  const warning = 'elapsed' in world ? powerDownWarning(world) : null
+  if (!warning) return
+  ctx.save(); ctx.setTransform(view.zoom, 0, 0, view.zoom, -view.x * view.zoom, -view.y * view.zoom)
+  drawPowerDownBorder(ctx, { x: view.x, y: view.y, w: view.width / view.zoom, h: view.height / view.zoom }, warning, paintNormally)
+  ctx.restore()
 }
 
 export class WorldRenderer {
@@ -118,7 +129,11 @@ export class WorldRenderer {
       this.declinedLevel = world.level
     }
     this.show(false)
-    if (view.width * view.height <= CANVAS_PIXELS) return this.lighting.render(ctx, world, definition, view, dt, undefined, editor, shadows, false, advanced)
+    if (view.width * view.height <= CANVAS_PIXELS) {
+      const stats = this.lighting.render(ctx, world, definition, view, dt, undefined, editor, shadows, false, advanced)
+      if (!editor) drawWarning(ctx, world, view)
+      return stats
+    }
     // Too large for Canvas's lighting: draw at a whole fraction of the size and scale it up, unsmoothed.
     const n = Math.ceil(Math.sqrt(view.width * view.height / CANVAS_PIXELS) - 1e-9)
     const width = Math.ceil(view.width / n), height = Math.ceil(view.height / n)
@@ -128,6 +143,7 @@ export class WorldRenderer {
     const stats = this.lighting.render(small, world, definition, { ...view, width, height, zoom: view.zoom / n }, dt, undefined, editor, shadows, false, advanced)
     ctx.save(); ctx.resetTransform(); ctx.globalCompositeOperation = 'copy'; ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false
     ctx.drawImage(reduced, 0, 0, width * n, height * n); ctx.restore()
+    if (!editor) drawWarning(ctx, world, view)
     return stats
   }
 

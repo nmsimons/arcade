@@ -1,4 +1,4 @@
-import { DOT_ADVANCE, DOT_LINE, dotSize, dotTextLines, drawDotText } from './dotText.ts'
+import { DOT_ADVANCE, DOT_LINE, DOT_ROWS, dotSize, dotTextLines, drawDotText } from './dotText.ts'
 import type { NamedObject } from './objectNames.ts'
 import { drawLabStamp } from '../../branding/lab.ts'
 import { DIGITAL_GREEN, drawDigitalHousing } from './digitalDisplay.ts'
@@ -14,6 +14,8 @@ export interface WallText extends NamedObject {
   text: string; fontSize: number; align: 'left' | 'center' | 'right'
   rotation?: number // Clockwise degrees around the center of the text area.
   style?: 'official' | 'graffiti' | 'lab-stamp' | 'terminal'
+  /** Official lettering's ink at night, which only the facility's door names have (hub.ts). Never in a level's file. */
+  nightInk?: string
 }
 export const WALL_TEXT_COLOR = '#718074'
 export const OFFICIAL_FONT = 'UJG Official'
@@ -116,14 +118,51 @@ export function messageScreenContent(text: WallText): WallText {
   }
   return content
 }
+/** A message screen as drawn: how far its housing reaches past its authored area on every side, its dot, its lines and their pitch. */
+export interface MessageScreenLayout { growX: number; growY: number; dot: number; step: number; lines: string[] }
+/**
+ * Lays a message out in dots with every word whole and every line on the screen. Dots are whole canvas pixels, so on a
+ * coarse canvas (a small window at one device pixel a point) the authored size can round up until a long word breaks
+ * and the last line drops off. The dot then shrinks a pixel at a time, and where one pixel is still too big the
+ * housing grows evenly around the message, as a placard's does. A message too long for its screen at its authored
+ * size is the author's to fix: its dots shrink, but its housing stays as authored.
+ */
+export function messageScreenLayout(ctx: CanvasRenderingContext2D, text: WallText): MessageScreenLayout {
+  const content = messageScreenContent(text)
+  const longest = Math.max(1, ...content.text.split(/\s+/).map(word => word.length))
+  const at = (dot: number, width: number) => {
+    const lines = dotTextLines(content.text, Math.max(1, Math.floor((width / dot + 1 + 1e-9) / DOT_ADVANCE)))
+    const step = Math.max(DOT_LINE, Math.round(content.fontSize * WALL_TEXT_LINE_HEIGHT / dot)) * dot
+    // What the message needs of the content area: its longest word across, and from the area's top to its last dot.
+    return { dot, lines, step, across: (longest * DOT_ADVANCE - 1) * dot, down: content.fontSize * .25 + (lines.length - 1) * step + DOT_ROWS * dot }
+  }
+  const fits = (layout: ReturnType<typeof at>) => layout.across <= content.w + 1e-6 && layout.down <= content.h + 1e-6
+  const authored = content.fontSize * .1
+  let layout = at(dotSize(ctx, authored), content.w)
+  while (!fits(layout)) {
+    const smaller = dotSize(ctx, layout.dot, layout.dot * .95, 1)
+    // Lettering turned off the pixel grid shrinks smoothly, and stops before it is too small to read.
+    if (smaller >= layout.dot || smaller < authored * .4) break
+    layout = at(smaller, content.w)
+  }
+  let growX = 0, growY = 0
+  if (!fits(layout) && fits(at(authored, content.w))) {
+    growX = Math.max(0, layout.across - content.w) / 2
+    layout = at(layout.dot, content.w + growX * 2)
+    growY = Math.max(0, layout.down - content.h) / 2
+  }
+  return { growX, growY, dot: layout.dot, step: layout.step, lines: layout.lines }
+}
+
 function drawMessageScreen(ctx: CanvasRenderingContext2D, text: WallText, paint: WorldPaint) {
   ctx.save(); ctx.translate(text.x + text.w / 2, text.y + text.h / 2); ctx.rotate((text.rotation ?? 0) * Math.PI / 180)
-  ctx.translate(-text.w / 2, -text.h / 2)
-  ctx.beginPath(); ctx.rect(0, 0, text.w, text.h); ctx.clip()
-  paint(ctx, 0, () => drawDigitalHousing(ctx, text.w, text.h), true, { x: 0, y: 0, w: text.w, h: text.h })
-  const content = messageScreenContent(text)
+  const layout = messageScreenLayout(ctx, text), w = text.w + layout.growX * 2, h = text.h + layout.growY * 2
+  ctx.translate(-w / 2, -h / 2)
+  ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip()
+  paint(ctx, 0, () => drawDigitalHousing(ctx, w, h), true, { x: 0, y: 0, w, h })
+  const authored = messageScreenContent(text), content = { ...authored, w: authored.w + layout.growX * 2, h: authored.h + layout.growY * 2 }
   // Dot lettering (dotText.ts), sharp on the pixel grid when the screen is upright.
-  paint(ctx, .65, () => drawScreenMessage(ctx, content), true, { x: content.x, y: content.y, w: content.w, h: content.h })
+  paint(ctx, .65, () => drawScreenMessage(ctx, content, layout), true, { x: content.x, y: content.y, w: content.w, h: content.h })
   ctx.restore()
 }
 
@@ -132,10 +171,7 @@ function drawMessageScreen(ctx: CanvasRenderingContext2D, text: WallText, paint:
  * words, and placed as its printed lettering was (the cap top a quarter of the font size down, lines
  * WALL_TEXT_LINE_HEIGHT apart, in whole dots).
  */
-function drawScreenMessage(ctx: CanvasRenderingContext2D, content: WallText) {
-  const dot = dotSize(ctx, content.fontSize * .1)
-  const columns = Math.max(1, Math.floor((content.w / dot + 1) / DOT_ADVANCE))
-  const lines = dotTextLines(content.text, columns), step = Math.max(DOT_LINE, Math.round(content.fontSize * WALL_TEXT_LINE_HEIGHT / dot)) * dot
+function drawScreenMessage(ctx: CanvasRenderingContext2D, content: WallText, { dot, step, lines }: MessageScreenLayout) {
   const x = content.align === 'center' ? content.x + content.w / 2 : content.align === 'right' ? content.x + content.w : content.x
   // Clip a dot wider than the text area: a dot rounded onto the pixel grid may start a fraction past its edge.
   ctx.save(); ctx.beginPath(); ctx.rect(content.x - dot, content.y - dot, content.w + dot * 2, content.h + dot * 2); ctx.clip()
@@ -152,7 +188,8 @@ function drawScreenMessage(ctx: CanvasRenderingContext2D, content: WallText) {
 export function drawWallTexts(ctx: CanvasRenderingContext2D, texts: readonly WallText[], nightMode = false, paint: WorldPaint = paintNormally, wear: WallWear = wallWear()) {
   for (const text of texts) {
     if (text.style === 'terminal') drawMessageScreen(ctx, text, paint)
-    else paint(ctx, 0, () => drawPrintedWallTexts(ctx, [text], nightMode, undefined, wear))
+    // A door's night ink shows its own color, whatever the light on the wall.
+    else paint(ctx, nightMode && text.nightInk ? 1 : 0, () => drawPrintedWallTexts(ctx, [text], nightMode, undefined, wear))
   }
 }
 /**
@@ -206,7 +243,7 @@ function drawPrintedWallTexts(ctx: CanvasRenderingContext2D, texts: readonly Wal
     const font = graffiti ? `400 ${text.fontSize * scale}px "${GRAFFITI_FONT}", cursive`
       : `400 ${text.fontSize * scale}px ${WALL_TEXT_FONT}`
     ctx.font = font
-    ctx.fillStyle = ink ?? (graffiti ? nightMode ? NIGHT_GRAFFITI_COLOR : GRAFFITI_COLOR : WALL_TEXT_COLOR); ctx.textAlign = text.align; ctx.textBaseline = 'alphabetic'
+    ctx.fillStyle = ink ?? (graffiti ? nightMode ? NIGHT_GRAFFITI_COLOR : GRAFFITI_COLOR : nightMode && text.nightInk || WALL_TEXT_COLOR); ctx.textAlign = text.align; ctx.textBaseline = 'alphabetic'
     let layout = layouts.get(text)
     if (!layout || layout.text !== text.text || layout.width !== text.w || layout.font !== font || layout.scale !== scale) {
       // Safari's top baseline includes extra font ascent. Anchor to measured ink

@@ -5,6 +5,10 @@ import type { Platform } from './model.ts'
 import { drawWallTexts } from './wallText.ts'
 import { drawEvaluationBoard, drawPlacard } from './facilityScreens.ts'
 import { wallWear } from './wallWear.ts'
+import { nightModeEnabled } from './ambientLight.ts'
+import { hasRegionLighting } from './environment.ts'
+import { terrainRegionLighting } from './terrainRegionLighting.ts'
+import type { JumpLevel } from './level.ts'
 import type { WallText } from './wallText.ts'
 import type { WorldPaint } from './worldPaint.ts'
 import type { Grade } from './grading.ts'
@@ -75,15 +79,21 @@ function doorSign(door: Pick<CourseDoor, 'x' | 'y'> & { dispatch?: boolean }, ki
   doorSigns.set(door, { key, sign })
   return sign
 }
-/** Door and bulkhead lettering is painted on the wall, so it follows the room's light and stays when the door is shut. */
+/**
+ * A door's name is what the player steers by, so at night it is lettered in a pale ink that keeps its own colour
+ * in a lamp's light and out of it: at least 3 to 1 against the wall either way, in every renderer. The day ink,
+ * shaded with the wall, fell to about 1.5 to 1.
+ */
+export const NIGHT_SIGN_COLOR = '#c4cfc6'
+/** Door and bulkhead lettering is painted on the wall and stays when the door is shut. */
 export function bulkheadSign(door: Pick<Bulkhead, 'x' | 'y'>, text: string): WallText {
-  return doorSign(door, 'bulkhead', text, () => ({ ...bulkheadSignBounds(door), text, fontSize: 18, align: 'center', style: 'official' }))
+  return doorSign(door, 'bulkhead', text, () => ({ ...bulkheadSignBounds(door), text, fontSize: 18, align: 'center', style: 'official', nightInk: NIGHT_SIGN_COLOR }))
 }
 export function courseDoorSign(door: Pick<CourseDoor, 'x' | 'y' | 'dispatch'>, text: string): WallText {
-  return doorSign(door, 'door', text, () => door.dispatch ? exitSign(door, text) : { ...courseDoorSignBounds(door), text, fontSize: 16, align: 'center', style: 'official' })
+  return doorSign(door, 'door', text, () => door.dispatch ? { ...exitSign(door, text), nightInk: NIGHT_SIGN_COLOR } : { ...courseDoorSignBounds(door), text, fontSize: 16, align: 'center', style: 'official', nightInk: NIGHT_SIGN_COLOR })
 }
 /** A facility area's doors and boards, and what ages them: its ID, stains and water. */
-export type HubArt = { courseDoors?: CourseDoor[]; bulkheads?: Bulkhead[]; evaluationBoards?: EvaluationBoard[] } & NonNullable<Parameters<typeof wallWear>[0]>
+export type HubArt = { courseDoors?: CourseDoor[]; bulkheads?: Bulkhead[]; evaluationBoards?: EvaluationBoard[]; lighting?: JumpLevel['lighting']; environment?: JumpLevel['environment'] } & NonNullable<Parameters<typeof wallWear>[0]>
 /**
  * Doors sit in the back wall with no collision. An open door is a dark doorway;
  * a locked one stays shut. Every door has where it leads lettered above it, and
@@ -119,5 +129,14 @@ export function drawHubDoors(ctx: CanvasRenderingContext2D, level: HubArt, hub: 
   for (const door of level.courseDoors ?? []) if (!door.dispatch)
     drawPlacard(ctx, { id: door.id, ...placardBounds(door) }, screen(door), coursePassed(hub?.grades.get(door.course) ?? null), paint)
   // A door with nowhere to lead has no lettering.
-  drawWallTexts(ctx, [...(level.courseDoors ?? []).map(door => courseDoorSign(door, sign(door))), ...(level.bulkheads ?? []).map(door => bulkheadSign(door, sign(door)))].filter(text => text.text), false, paint)
+  drawDoorSigns(ctx, level, sign, !editor, paint)
 }
+/** Letters every door's name, each in the ink of the room it is in. The studio shows a level by day. */
+export function drawDoorSigns(ctx: CanvasRenderingContext2D, level: HubArt, name: (door: CourseDoor | Bulkhead) => string, lit: boolean, paint: WorldPaint) {
+  for (const text of [...(level.courseDoors ?? []).map(door => courseDoorSign(door, name(door))), ...(level.bulkheads ?? []).map(door => bulkheadSign(door, name(door)))]) {
+    if (text.text) drawWallTexts(ctx, [text], lit && nightAt(level, text), paint)
+  }
+}
+/** Whether a fixed thing on the wall stands in the dark: in a night room, or in the night part of a room lit by regions. */
+const nightAt = (level: HubArt, bounds: { x: number; y: number; w: number; h: number }) => nightModeEnabled(level.lighting)
+  && (!hasRegionLighting(level.environment) || terrainRegionLighting(level.environment!, bounds) === 'night')

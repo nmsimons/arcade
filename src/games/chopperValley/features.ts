@@ -5,8 +5,8 @@ import type { Expression } from './portraits.ts'
 
 // The world is drawn small: a head is about 17 art pixels across when you walk
 // up to someone. Eyes, brows and mouth are the only dark marks, each at least a
-// pixel or two thick. The nose is warmer than the skin, never darker, or it
-// runs into the mouth. Judge changes in the game, not in a large render.
+// pixel or two thick. There is no nose: at this size it only muddies the mouth.
+// Judge changes in the game, not in a large render.
 // Mouths sit a little off centre.
 
 export type Setting = {
@@ -23,17 +23,6 @@ const dark = 0x3a2322,
   inside = 0x5a1f28,
   tongue = 0xd4644f,
   teeth = 0xfff1d6
-
-// Length, half width, height of the tip and how far it turns up.
-const noses: Record<Appearance['shape'], [number, number, number, number]> = {
-  heart: [0.037, 0.019, 0.121, 0.006],
-  square: [0.054, 0.029, 0.116, 0],
-  oval: [0.049, 0.021, 0.118, 0.002],
-  long: [0.065, 0.022, 0.111, -0.004],
-  round: [0.038, 0.024, 0.122, 0.006],
-  broad: [0.054, 0.035, 0.118, 0.002],
-  taper: [0.045, 0.019, 0.12, 0.005],
-}
 
 // How far the corners turn up, and the slant of the brows.
 const manners: Record<Appearance['smile'], [curl: number, slant: number]> = {
@@ -103,8 +92,6 @@ export function features(
   const bandaged = feeling === 'bandaged'
   const hurt = bandaged || feeling === 'hurt' || feeling === 'anxious'
   const happy = feeling === 'happy' || feeling === 'laugh' || feeling === 'wink'
-  const flushed = mix(skin, 0xe0452c, 0.31)
-  const shade = mix(skin, 0xa02c28, 0.42)
 
   function triangle(a: Point, b: Point, c: Point, color: number) {
     m.vertex(a, color)
@@ -124,25 +111,6 @@ export function features(
     }
     const centre = point(y, z, lift)
     for (let i = 0; i < n; i++) triangle(centre, p(i), p(i + 1), color)
-  }
-
-  function nose() {
-    const [out, wide, z, up] = noses[fit.shape]
-    const bridge = (s: number): Point => [0.15, s * 0.005, 0.163]
-    // A blunt end, so nobody has a beak from the side.
-    const tip = (s: number): Point => [0.151 + out * 0.82, s * 0.0096, z + up + 0.004]
-    const end = (s: number): Point => [0.151 + out * 0.74, s * 0.0085, z + up - 0.009]
-    const wing = (s: number): Point => [0.151 - 0.267 * wide, s * wide, z - 0.006]
-    const under: Point = [0.15, 0, z - 0.013]
-    m.quad(bridge(-1), bridge(1), tip(1), tip(-1), tint(flushed, 1.1))
-    m.quad(tip(-1), tip(1), end(1), end(-1), flushed)
-    for (const s of [-1, 1]) {
-      const side = tint(flushed, s > 0 ? 0.86 : 0.95)
-      triangle(bridge(s), tip(s), wing(s), side)
-      triangle(tip(s), end(s), wing(s), side)
-      triangle(end(s), wing(s), under, shade)
-    }
-    triangle(end(-1), end(1), under, shade)
   }
 
   function eyes(s: number) {
@@ -202,7 +170,6 @@ export function features(
     )
   }
 
-  nose()
   for (const s of [-1, 1]) {
     eyes(s)
     brows(s)

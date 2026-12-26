@@ -230,6 +230,14 @@ function bib() {
   }
   return m
 }
+// A plain leather collar, until someone buys her a scarf.
+function collar() {
+  const m = part()
+  m.transform = ([x, y, z]) => [x, y, z - 0.169 * x + 0.095 * y]
+  form(m, [[0, 0, -0.032, 0.21, 0.209], [0, 0, 0.002, 0.212, 0.21]], [0x6d4226], 10)
+  return m
+}
+
 function scarf(colour = orange, fold = 0xe44b18) {
   const m = part()
   m.transform = ([x, y, z]) => [x, y, z - 0.169 * x + 0.095 * y]
@@ -272,7 +280,7 @@ export function shepherd() {
     ear: ear(),
     bib: bib(),
     scarf: scarf(),
-    blueScarf: scarf(0x29c6e7, 0x137ab8),
+    collar: collar(),
     jaw: piece(
       [
         [-0.012, 0, 0.004, 0.036, 0.028],

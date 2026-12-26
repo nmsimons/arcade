@@ -43,6 +43,10 @@ export type Booking = {
   tip?: number
   // What a freshly painted machine added to the fare, also in received.
   polish?: number
+  // What visitors added for a smooth ride, also in received, and whether
+  // Pepper came along for it.
+  thanks?: number
+  pepper?: true
   aboard: boolean
   transport?: import('./story/schema.ts').Transport
   visits: number
@@ -402,16 +406,18 @@ export const localRate = 0.15
 export const localTip = (job: Booking, cents: number) =>
   job.guide === 'landmarks' && job.transport !== 'truck' ? Math.round(cents * localRate / 100) * 100 : 0
 
-export function settle(day: Day, job: Booking, cents: number, now: number, title: string) {
+export function settle(day: Day, job: Booking, cents: number, now: number, title: string, tipRate = 0) {
   if (!pending(job) || job.offer) return
   cents = quote(job, cents)
-  // Both extras work from the fare, so neither compounds the other.
-  const tip = localTip(job, cents), polish = liveryBonus(day, job, cents)
+  // Every extra works from the fare, so none compounds another.
+  const tip = localTip(job, cents), polish = liveryBonus(day, job, cents), thanks = Math.round(cents * tipRate / 100) * 100
   if (tip) job.tip = tip
   if (polish) job.polish = polish
-  cents += tip + polish
+  if (thanks) job.thanks = thanks
+  cents += tip + polish + thanks
   missionUpdate(day, day.jobs.indexOf(job), now, (acknowledgement(job) ?? title + ' · Complete') +
-    (tip ? ' · Local knowledge +' + money(tip) : '') + (polish ? ' · Fresh paint +' + money(polish) : ''), true)
+    (tip ? ' · Local knowledge +' + money(tip) : '') + (polish ? ' · Fresh paint +' + money(polish) : '') +
+    (thanks ? ' · Tip +' + money(thanks) : ''), true)
   job.paid = true
   job.received = cents
   day.earnings += cents

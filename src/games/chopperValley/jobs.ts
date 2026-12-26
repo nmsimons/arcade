@@ -8,6 +8,7 @@ import { carriedToHospital } from './carry.ts'
 import { belowRidge, chimneyHover, hookSpot, mineFloor, wayOut } from './mine.ts'
 import { rescueStart, rescueGoal, rescueTask, southApproach, updateRescue } from './rescue.ts'
 import type { WorkingFlight } from './workingDay.ts'
+import { noteCompany, touristRate } from './tourists.ts'
 import { acceptOffer, assignments, dayClear, focusJob, missionUpdate, offDuty, pending, settle, type Booking } from './daybook.ts'
 import { rememberJob } from './conversation.ts'
 import { story } from './story/book.ts'
@@ -453,6 +454,7 @@ export function checkJobs(f: WorkingFlight) {
       if (flying || (!task.flight && riding && rider.truck && f.pilot.mode === 'driving' && Math.abs(f.truck.speed) > 0.5)) {
         job.aboard = true
         job.transport = flying ? 'helicopter' : 'truck'
+        noteCompany(f, job)
       }
       if (outstanding(job)) {
         workLine(f, job, !!flying, dt)
@@ -542,7 +544,7 @@ export function checkJobs(f: WorkingFlight) {
         }
       }
     }
-    settle(day, job, task.fare, f.time, task.title)
+    settle(day, job, task.fare, f.time, task.title, task.kind === 'passenger' ? touristRate(f, job, task) : 0)
     for (const id of task.party) rememberJob(f, id, job.id)
   }
 }

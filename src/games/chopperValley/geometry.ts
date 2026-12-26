@@ -804,7 +804,7 @@ export function landingPad(m: Mesh, { x, y, z, surface, corners }: Site) {
 
 const cream = 0xfff0c9,
   black = 0x293239
-export function fuselage(ship = utilityShip, tailPaint = ship.paint) {
+export function fuselage(ship = utilityShip) {
   if (!ship.rearSeats) return finch(Mesh)
   const { tail } = ship
   const orange = ship.paint
@@ -824,12 +824,12 @@ export function fuselage(ship = utilityShip, tailPaint = ship.paint) {
   }
   for (let i = 0; i < sections.length - 1; i++)
     for (let j = 0; j < 12; j++) {
-      const paint = i < 2 ? (j === 0 || j === 5 ? cream : tailPaint) : j >= 1 && j <= 4 ? tailPaint : cream
+      const paint = i < 2 ? (j === 0 || j === 5 ? cream : orange) : j >= 1 && j <= 4 ? orange : cream
       m.quad(boomSection(i, j), boomSection(i + 1, j), boomSection(i + 1, j + 1), boomSection(i, j + 1), paint)
     }
   // Close the aft end of the boom between the two swept fins.
   for (let j = 2; j < 12; j++)
-    for (const k of [0, j, j - 1]) m.vertex(boomSection(0, k), tailPaint)
+    for (const k of [0, j, j - 1]) m.vertex(boomSection(0, k), orange)
   // Taper the fins toward their tips. The cream band wraps around
   // both bevelled edges and shares its seams with the orange panels.
   panels(
@@ -840,7 +840,7 @@ export function fuselage(ship = utilityShip, tailPaint = ship.paint) {
       [-6.758, -6.245, 0.084, 1.83, 0.031],
       [-6.79, -6.34, 0.08, 2.09, 0.03],
     ],
-    [tailPaint, cream, tailPaint],
+    [orange, cream, orange],
   )
   panels(
     m,
@@ -848,9 +848,9 @@ export function fuselage(ship = utilityShip, tailPaint = ship.paint) {
       [-6.69, -6.4, 0.065, -0.31, 0.025],
       [-6.58, -6.06, 0.095, 0.5, 0.035],
     ],
-    [tailPaint],
+    [orange],
   )
-  stabiliser(m, tailPaint)
+  stabiliser(m, orange)
   for (const [a, b, r] of utilitySkids) m.tube(a, b, r, black)
   for (const s of [-1, 1]) turbine(m, s)
   // A rolled cowling narrows around the transmission and the air intake.
@@ -938,10 +938,10 @@ let schoolCabin: Airframe | undefined
 const cabins: Record<string, Airframe> = {}
 export function airframe(f: Flight) {
   if (!f.aircraft.rearSeats) return schoolCabin ??= fuselage(trainer)
-  const lake = !!f.day?.morning.season?.extras?.tail, fresh = restored(f.day, 'helicopter')
-  const key = (lake ? 'lake' : '') + (fresh ? 'fresh' : 'tired')
+  const fresh = restored(f.day, 'helicopter')
+  const key = fresh ? 'fresh' : 'tired'
   if (cabins[key]) return cabins[key]
-  const ship = fuselage(utilityShip, lake ? 0x187984 : undefined)
+  const ship = fuselage(utilityShip)
   if (!fresh) {
     const worn = tiredShip(utilityShip.paint, cream)
     const donor = donorDoor(worn, utilityShip.paint)

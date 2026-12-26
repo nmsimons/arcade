@@ -3,6 +3,7 @@ import type { Mesh } from './geometry.ts'
 import { ease } from './gait.ts'
 import { aussieScale, gait, limited, pawArc, type DogPose } from './dogMotion.ts'
 import { shepherd } from './shepherd.ts'
+import { dressed } from './tourists.ts'
 import { steeringWheel } from './roadFrame.ts'
 import { ballMesh } from './ballPose.ts'
 
@@ -252,7 +253,7 @@ export function drawShepherd(m: Mesh, f: Flight, d: DogPose) {
           0.16 * x * walk -
           0.084 * stretch,
       )
-    m.stamp(f.day?.morning.season?.extras?.scarf ? kit.blueScarf : kit.scarf)
+    m.stamp(dressed(f.day) ? kit.scarf : kit.collar)
   }
   const head = (x: number, y: number, z: number) => {
     const h = z * ct + y * st,

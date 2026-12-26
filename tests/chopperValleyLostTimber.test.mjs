@@ -261,8 +261,10 @@ test('Vera reads the ledger before she can reboard and only earns the fare back 
   g.sliders.right.open = false
   g.sliders.right.phase = 0
   disembark(g, site('Town green'))
-  assert.equal(g.day.earnings, back.agreed)
-  assert.equal(reload().day.earnings, back.agreed)
+  // The smooth flight home earns a visitor's tip on top of the fare.
+  assert.equal(back.thanks, Math.round(back.agreed / 1000) * 100)
+  assert.equal(g.day.earnings, back.agreed + back.thanks)
+  assert.equal(reload().day.earnings, g.day.earnings)
 })
 
 test('Evie commissions the Lost Timber pair on the day off and pays separately for the pools', () => {

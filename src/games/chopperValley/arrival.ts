@@ -88,7 +88,7 @@ const lines: Record<Arrival['stage'], Line[]> = {
     [seen(2), 'And that’s the sun going. Take us home, pilot.', 5]],
   bed: [
     [after(3.4), 'She could be yours, you know. Dispatch wants ' + money(purchasePrice) + ' for her by the end of the summer.', 7],
-    [after(10.8), 'Bo can paint her up, too, once you’ve got the cash. Customers pay more for a tidy machine.', 6],
+    [after(10.8), 'Bo can paint her up, too, once you’ve got the cash. You can charge more if your gear looks shiny and new.', 6],
     [after(17.2), 'That gives you ' + seasonLength + ' days. Get some sleep. There’ll be work on the board in the morning.'],
   ],
 }

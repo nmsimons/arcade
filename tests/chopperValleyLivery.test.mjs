@@ -71,7 +71,7 @@ test('worn paint covers every painted panel and restoring brings back one shared
 
 test('a save keeps its restorations and drops anything the workshop no longer sells', () => {
   const { season } = summerMorning(7)
-  const saved = { ...season, extras: { scarf: true, helicopter: true, truck: 'yes', roof: true } }
+  const saved = { ...season, extras: { scarf: true, helicopter: true, truck: 'yes', roof: true, tail: true } }
   validSummerPlan(saved)
   assert.deepEqual(saved.extras, { scarf: true, helicopter: true })
 })

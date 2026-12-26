@@ -13,7 +13,6 @@ import { activeCall, fuelBudget, localRate, litrePrice, money, pending, regularW
 import { order, passengerNames } from './jobs'
 import { creditRoom, fuelCredit, helpBlock, roadManifest, type HelpAction } from './dispatchHelp'
 import { availableSeconds, canPractise, currentPhoto, inCharge, limited, orderBlock, orderClock, orderPrice, orderQuote, rackNumber, riskWarning, straightStackBonus, type Order } from './extraWork'
-import { matchedRate, tidyRate } from './livery'
 import { chapter, extras, type Extra, operatingReserve, purchasePrice, seasonLength, statement, tabLimit, type Settlement } from './season'
 import { atControls, millClosed } from './millStation'
 import { charterWindow, roster } from './summerCalendar'
@@ -190,14 +189,14 @@ export function EveningPayment({ day, choice, change }: { day: Day; choice: Sett
     {(receipt.extra || receipt.cash >= operatingReserve + extras.scarf.price || s.extras) && <div className="summer-workshop">
       <h3>From Bo’s workshop</h3>
       <p>Optional · Ready tomorrow. Clear your tab and keep {money(operatingReserve)} for flying. Choose one or tap again to cancel.</p>
-      {!(s.extras?.helicopter && s.extras.truck) && <p>Customers add {100 * tidyRate}% for jobs in a restored machine, or {100 * matchedRate}% on every job once the pair match.</p>}
+      {!(s.extras?.helicopter && s.extras.truck) && <p>You can charge more if your gear looks shiny and new.</p>}
+      {!s.extras?.scarf && <p>Tourists tip for a smooth ride. They tip more when Pepper comes along, and she’d look good in a scarf.</p>}
       {(Object.keys(extras) as Extra[]).map(id => {
         const item = extras[id]
         if (s.extras?.[id]) return <p key={id}>✓ {item.name}</p>
-        const locked = id === 'tail' && !!owing
         return <button key={id} className="summer-choice" data-slot="button" disabled={!canBuy(id)}
           aria-pressed={receipt.extra === id} onClick={() => change({ ...choice, extra: receipt.extra === id ? undefined : id })}>
-          {receipt.extra === id && <Check size={16} />}{item.name} · {money(item.price)}{locked && ' · After payoff'}
+          {receipt.extra === id && <Check size={16} />}{item.name} · {money(item.price)}
         </button>
       })}
       {receipt.extra && <dl><dt>Workshop order</dt><dd>−{money(extras[receipt.extra].price)}</dd></dl>}

@@ -9,10 +9,9 @@ export const operatingReserve = 42_000
 export const limited = (day: Day) => !!day.morning.season &&
   (day.morning.season.invoices > 0 || day.morning.season.tab > tabLimit - 10000)
 export const extras = {
-  scarf: { name: 'Sky blue scarf for Pepper', price: 5000 },
+  scarf: { name: 'Orange scarf for Pepper', price: 5000 },
   helicopter: { name: 'Helicopter restored in rescue orange', price: 180000 },
   truck: { name: 'SUV restored in matching orange', price: 60000 },
-  tail: { name: 'Lake green helicopter tail', price: 400000 },
 }
 export type Extra = keyof typeof extras
 
@@ -166,8 +165,7 @@ export function statement(day: Day, choice: Settlement = {}) {
   // Apply one optional order after bills, tab and aircraft payment.
   // Never alter a payment or borrow against tomorrow to cover it.
   const spare = cash - payment - operatingReserve
-  const canBuy = (id: Extra) => !s.extras?.[id] && !invoices && !tab &&
-    (id !== 'tail' || !owing) && spare >= extras[id].price
+  const canBuy = (id: Extra) => !s.extras?.[id] && !invoices && !tab && spare >= extras[id].price
   const id = choice.extra
   const extra = id && Object.hasOwn(extras, id) && canBuy(id) ? id : undefined
   const purchase = extra ? extras[extra].price : 0

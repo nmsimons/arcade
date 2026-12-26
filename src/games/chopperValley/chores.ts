@@ -81,7 +81,9 @@ function taskPose(a:Actor, clock:number): BoardingPose {
   pose.look=(-.23*attention-.14)*strength
   pose.elbowDown=.64
   pose.gripWeight=()=>strength
-  switch (j.motion) {
+  // Binoculars stay down indoors, except for whoever has the fire watch.
+  const indoors = j.inside && j.inside.envelope?.use !== 'watch'
+  switch (j.motion === 'watch' && indoors ? 'talk' : j.motion) {
     case 'cot': {
       // Only an injured leg is extended towards Sal. With a sling or
       // head dressing, sit squarely and brace with the free hand.

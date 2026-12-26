@@ -32,7 +32,7 @@ export function arrive(f: WorkingFlight, from: NonNullable<Morning['arriving']>)
     if (f.pepper) rideInTruck(f, f.pepper)
     // Kit has come out to the edge of the pad to watch the road.
     const kit = kitOf(f)
-    if (kit) takeWalk(kit, [pause(trail(-5.5, 11.6), 'Watching the road', Infinity, .1, 'watch')], 'pickup', true)
+    if (kit) takeWalk(kit, [pause(trail(-5.5, 11.6), 'Watching the road', Infinity, .1, 'look')], 'pickup', true)
     return
   }
   // A second try at the test flight starts beside the helicopter.
@@ -127,7 +127,7 @@ export function stepArrival(f: WorkingFlight) {
     next(f, 'greet')
     const d = gap(p, kit), u = Math.max(0, d - 1.7) / (d || 1)
     const meet = trail(kit.x + (p.x - kit.x) * u, kit.y + (p.y - kit.y) * u)
-    if (openWalk(kit, meet, f.parking)) send(f, pause(meet, 'Coming over to say hello', Infinity, Math.atan2(p.y - meet.y, p.x - meet.x), 'watch'), 2.1)
+    if (openWalk(kit, meet, f.parking)) send(f, pause(meet, 'Coming over to say hello', Infinity, Math.atan2(p.y - meet.y, p.x - meet.x), 'talk'), 2.1)
   } else if (a.stage === 'greet') {
     if (p.mode !== 'walking' || gap(p, kit) > 2.7) return
     f.conversation = { id: 'kit', ...greeting('happy', false, f.time) }
@@ -136,7 +136,7 @@ export function stepArrival(f: WorkingFlight) {
   } else if (a.stage === 'walk') {
     if (!settled) return
     if (kit.trip?.path.at(-1)?.lot !== cabin && !f.conversation)
-      send(f, pause(localPoint(cabin, 0, { x: 0, y: .3 }), 'Showing you the cabin', Infinity, cabin.turn - Math.PI / 2, 'watch'), 2.1)
+      send(f, pause(localPoint(cabin, 0, { x: 0, y: .3 }), 'Showing you the cabin', Infinity, cabin.turn - Math.PI / 2, 'talk'), 2.1)
     if (f.rooms?.cut?.lot === cabin && kit.trip?.inside === cabin) next(f, 'home')
   } else if (a.stage === 'home') {
     if (settled && !currentNotice(day, f.time)) showHelicopter(f)
@@ -153,7 +153,7 @@ function showHelicopter(f: WorkingFlight) {
   // From here a crash comes back to the helicopter, never to the tunnel.
   f.day.morning = { ...f.day.morning, arriving: 'flight' }
   const job = flight(f)
-  send(f, pause(trail(-7.5, 0), flightTerms.plan!, Infinity, 0, 'watch'), 3)
+  send(f, pause(trail(-7.5, 0), flightTerms.plan!, Infinity, 0, 'look'), 3)
   if (job) offerFlight(f)
 }
 

@@ -8,6 +8,8 @@ import { dt, neutral } from '../src/games/chopperValley/flight.ts'
 import { neighbours } from '../src/games/chopperValley/district.ts'
 import { handleMark } from '../src/games/chopperValley/boarding.ts'
 import { jobHint, jobSites } from '../src/games/chopperValley/jobs.ts'
+import { workingPose } from '../src/games/chopperValley/chores.ts'
+import { watchHouse } from '../src/games/chopperValley/lookout.ts'
 import { roadStops } from '../src/games/chopperValley/roadStops.ts'
 import { track } from '../src/games/chopperValley/roadSurvey.ts'
 import { shiftHint, shiftMark } from '../src/games/chopperValley/shiftGuide.ts'
@@ -229,4 +231,23 @@ test('a damaged evening is repaired instead of losing the summer', () => {
   const back = arrival(JSON.stringify(save))
   assert.equal(back.stage, 'road')
   assert.equal(back.f.pilot.mode, 'driving')
+})
+
+test('Kit never raises binoculars on the first evening, and nobody does indoors except on fire watch', () => {
+  const game = arrival()
+  const props = new Set()
+  const { tick } = game
+  game.tick = input => {
+    tick(input)
+    const kit = game.kit()
+    if (game.f.staff.includes(kit)) props.add(workingPose(kit, game.f.time).prop)
+  }
+  game.settleIn()
+  assert.ok(!props.has('glasses'))
+  const kit = game.kit()
+  const trip = { path: [{ x: 0, y: 0, z: 0 }], next: 1, motion: 'watch', wait: 9, elapsed: 4 }
+  const prop = inside => workingPose({ ...kit, trip: { ...trip, inside } }, 6).prop
+  assert.equal(prop(cabin), undefined)
+  assert.equal(prop(watchHouse.lot), 'glasses')
+  assert.equal(prop(undefined), 'glasses')
 })

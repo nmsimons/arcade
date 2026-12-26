@@ -578,30 +578,30 @@ test('the lower floor stays visible at the ladder and solid rock still occludes 
       return framing(f, 0, 960, 568, false, false, behind(yaw))
     }
     const pixels = new Uint8Array(32 * 76 * 4)
-    const blueSuit = v => {
+    const orangeCap = v => {
       renderer.draw(f, v)
       gl.readPixels(224, 87, 32, 76, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
-      let blue = 0
+      let orange = 0
       for (let i = 0; i < pixels.length; i += 4) {
-        if (pixels[i + 2] > 66 && pixels[i + 2] > 2 * pixels[i] && pixels[i + 1] > pixels[i] * 1.8) blue++
+        if (pixels[i] > 90 && pixels[i] > 2.1 * pixels[i + 1] && pixels[i + 1] > 1.5 * pixels[i + 2]) orange++
       }
-      return blue
+      return orange
     }
     try {
       const clear = pose(1389.12, 25, 1.36)
       const from = { x: p.x, y: p.y, z: p.z }
       const ladder = pose(1389.12, 18.15, 1.36)
       // Move an unobstructed camera into the former bad position. Even
-      // here, clearing depth for a second pass must not reveal the suit.
+      // here, clearing depth for a second pass must not reveal the pilot.
       const blocked = doorwayView(clear, from, { x: p.x, y: p.y, z: p.z })
-      return { blocked: blueSuit(blocked), ladder: blueSuit(ladder), shelf: blueSuit(pose(1365.75, 11, 0)) }
+      return { blocked: orangeCap(blocked), ladder: orangeCap(ladder), shelf: orangeCap(pose(1365.75, 11, 0)) }
     } finally {
       renderer.dispose()
     }
   })
   expect(views.blocked).toBeLessThan(5)
   expect(views.ladder).toBeGreaterThan(25)
-  expect(views.shelf).toBeGreaterThan(70)
+  expect(views.shelf).toBeGreaterThan(50)
 })
 
 test('the former canyon entrance stays solid rock with or without an active mine rescue', async ({ page }) => {

@@ -1,50 +1,14 @@
+import { cadence, type Phrase } from './cadence.ts'
 import { cast } from './cast.ts'
 import type { Flight } from './flight.ts'
 
 // Everyone who speaks in text is shown as 'Name · What they say'. Give each
 // of those lines a voice, in time with its words.
 export type Spoken = { id: string; words: string; radio: boolean; duration: number; phrases: Phrase[] }
-export type Phrase = { at: number; length: number; syllables: number; rise: number }
 // Rows keep changing as the flight goes on. A notice is said once.
 export type Shown = { slot: string; text: string; row?: boolean; call?: boolean; until?: number }
 
 const click = .13
-
-export function syllables(word: string) {
-  const digits = word.replace(/\D/g, '')
-  if (digits) return Math.min(5, digits.replace(/0+$/, '').length + 1)
-  const sounds = word.toLowerCase().replace(/[^a-z]/g, '').replace(/(?<=[a-z]{2})(?<![^aeiou]l)e$|(?<=[^td])ed$/, '').match(/[aeiouy]+/g)
-  return Math.max(1, sounds?.length ?? 0)
-}
-
-// Break at punctuation, and take a breath in anything too long to say at once.
-export function phrasing(words: string, limit = Infinity) {
-  const phrases: Phrase[] = []
-  let at = 0
-  const add = (count: number, mark: string) => {
-    if (!count) return
-    const length = .07 + count * .168
-    const rise = mark === '?' ? .27 : mark === '!' ? .04 : mark === ',' ? .07 : mark ? -.2 : .02
-    phrases.push({ at, length, syllables: count, rise })
-    at += length + (mark === ',' ? .13 : mark ? .27 : .03)
-  }
-  let count = 0
-  for (const word of words.replace(/(\d)[.,](?=\d)/g, '$1').split(/\s+/)) {
-    if (!/[a-z\d]/i.test(word)) continue
-    const mark = /[.,!?…;:](?=[”’]?$)/.exec(word)?.[0] ?? ''
-    count += syllables(word)
-    if (mark || count >= 9) {
-      add(count, mark === ';' || mark === ':' ? ',' : mark)
-      count = 0
-    }
-  }
-  add(count, '.')
-  const last = phrases.at(-1)
-  const duration = last ? last.at + last.length : 0
-  // Talk a little faster rather than run past the text.
-  const pace = Math.max(.62, Math.min(1, limit / duration))
-  return { duration: duration * pace, phrases: phrases.map(p => ({ ...p, at: p.at * pace, length: p.length * pace })) }
-}
 
 // The numbers and key hints after the words are for reading, not saying.
 export function spokenWords(text: string) {
@@ -55,7 +19,7 @@ export function spokenWords(text: string) {
 
 // Someone on the radio while the job board is open.
 export function radioCall(name: string, words: string): Spoken {
-  const { duration, phrases } = phrasing(words)
+  const { duration, phrases } = cadence(words)
   return { id: name.toLowerCase(), words, radio: true, duration: click + duration, phrases: phrases.map(p => ({ ...p, at: p.at + click })) }
 }
 
@@ -106,7 +70,7 @@ export function speech() {
       const radio = t.call || who.radio
       // A call follows the two tones of the pager.
       const lead = (t.call ? .5 : 0) + (radio ? click : 0)
-      const { duration, phrases } = phrasing(spoken.words, t.until === undefined ? Infinity : t.until - now - lead - .3)
+      const { duration, phrases } = cadence(spoken.words, t.until === undefined ? Infinity : t.until - now - lead - .3)
       if (!phrases.length) return t.text
       next = { id: who.id, words: spoken.words, radio, duration: lead + duration,
         phrases: phrases.map(p => ({ ...p, at: p.at + lead })) }

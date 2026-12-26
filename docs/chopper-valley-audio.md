@@ -26,7 +26,7 @@ The pilot gives a short greeting, the other person answers and the pilot nods. [
 
 ## Speech
 
-Anyone who talks to the pilot in text is heard too, in the same wordless voice they greet with. [The speech code](../src/games/chopperValley/speech.ts) reads every `Name · What they say` line on screen, counts its syllables and pauses at its punctuation. Numbers and key hints after the words aren't said. Passengers finish a sentence before their text changes, and don't repeat a line within 20 seconds.
+Anyone who talks to the pilot in text is heard too, in the same wordless voice they greet with. [The speech code](../src/games/chopperValley/speech.ts) reads every `Name · What they say` line on screen. [The cadence](../src/games/chopperValley/cadence.ts) comes from the text alone: where each syllable falls, how long it lasts, which ones carry the weight, and the pauses at its punctuation. None of the sounds come from the words. If a new word leans on the wrong syllable, add its opening letters to `late` or `early` there. Numbers and key hints after the words aren't said. Passengers finish a sentence before their text changes, and don't repeat a line within 20 seconds.
 
 People within 22 m, or aboard with the pilot, just talk. Everyone else is on the radio: a narrow, slightly overdriven speaker with a faint hiss, and a click at the start and end. New calls follow the two tones of the pager. Write anything a person says in that form so it gets a voice, and don't use a first name that way for a label.
 

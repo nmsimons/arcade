@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { phrasing, radioCall, speech, spokenWords, syllables } from '../src/games/chopperValley/speech.ts'
+import { cadence, syllables } from '../src/games/chopperValley/cadence.ts'
+import { radioCall, speech, spokenWords } from '../src/games/chopperValley/speech.ts'
 import { phraseSamples, radioClick, voiceRate } from '../src/games/chopperValley/voices.ts'
 import { practiceSession } from '../src/games/chopperValley/autosave.ts'
 import { arrive } from '../src/games/chopperValley/arrival.ts'
@@ -16,13 +17,24 @@ function valley() {
 
 test('a line is said in time with its words', () => {
   assert.deepEqual(['town', 'Riverside', 'little', 'the', 'slowed', 'wanted', '12000'].map(syllables), [1, 3, 2, 1, 1, 2, 3])
-  const { duration, phrases } = phrasing('You made it! I’m Kit. Want to see her?')
-  assert.deepEqual(phrases.map(p => p.syllables), [3, 2, 4])
+  const { duration, phrases } = cadence('You made it! I’m Kit. Want to see her?')
+  assert.deepEqual(phrases.map(p => p.beats.length), [3, 2, 4])
   assert.ok(phrases[2].rise > 0 && phrases[1].rise < 0)
   assert.ok(phrases.every((p, i) => !i || p.at > phrases[i - 1].at + phrases[i - 1].length))
   // Long lines hurry up so the text never goes before the voice.
-  assert.ok(phrasing('one two three four five six seven eight nine ten eleven twelve.', 1.9).duration <= 1.9)
-  assert.ok(duration > 1.5 && duration < 3)
+  assert.ok(cadence('one two three four five six seven eight nine ten eleven twelve.', 2.2).duration <= 2.2)
+  assert.ok(duration > 1.3 && duration < 3)
+})
+
+test('a line leans where a person would', () => {
+  const lean = words => cadence(words).phrases.map(p => p.beats.findIndex(b => b.stress === Math.max(...p.beats.map(b => b.stress))))
+  assert.deepEqual(lean('There you are!'), [2])
+  assert.deepEqual(lean('Slow down, I want a proper look.'), [1, 5])
+  assert.deepEqual(lean('Give me a moment.'), [3])
+  const [{ beats }] = cadence('I want a proper look.').phrases
+  // Small words go by quickly and the last one lingers.
+  assert.ok(beats[1].length > 1.4 * beats[2].length)
+  assert.ok(beats.at(-1).length > beats[1].length)
 })
 
 test('numbers, keys and labels are read, not said', () => {
@@ -102,9 +114,9 @@ test('what the pilot has to do next never waits for somebody to finish talking',
 })
 
 test('each person has their own voice, and radio calls start and end with a click', () => {
-  const phrase = { at: 0, length: .8, syllables: 4, rise: -.2 }
+  const [phrase] = cadence('Back to Town green.').phrases
   const kit = phraseSamples('kit', phrase, 3), ken = phraseSamples('ken', phrase, 3)
-  assert.equal(kit.length, Math.ceil(.82 * voiceRate))
+  assert.equal(kit.length, Math.ceil((phrase.length + .03) * voiceRate))
   assert.ok(rms(kit) > .01 && kit.every(Number.isFinite))
   assert.notDeepEqual(kit.slice(0, 4000), ken.slice(0, 4000))
   for (const opening of [true, false]) {

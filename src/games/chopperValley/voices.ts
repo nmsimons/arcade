@@ -1,6 +1,7 @@
 import type { Flight } from './flight.ts'
 import type { Greeting } from './greeting.ts'
-import type { Phrase, Spoken } from './speech.ts'
+import type { Phrase } from './cadence.ts'
+import type { Spoken } from './speech.ts'
 import { ease } from './gait.ts'
 
 // A soft glottal pulse through three moving vocal resonances. Keep
@@ -9,21 +10,26 @@ import { ease } from './gait.ts'
 export const voiceRate = 22050
 const tau = Math.PI * 2
 
-function resonance(width: number) {
+function resonance(width: number, tolerance = 0) {
   const r = Math.exp(-Math.PI * width / voiceRate)
-  let a = 0, b = 0
+  let a = 0, b = 0, held = -1e9, feedback = 0, gain = 0
   return (sample: number, hz: number) => {
-    const angle = tau * hz / voiceRate
-    const next = 2 * r * Math.cos(angle) * a - r * r * b + (1 - r) * Math.sin(angle) * sample
+    // Trigonometry is most of the cost. A few hertz can't be heard.
+    if (Math.abs(hz - held) > tolerance) {
+      const angle = tau * hz / voiceRate
+      feedback = 2 * r * Math.cos(angle)
+      gain = (1 - r) * Math.sin(angle)
+      held = hz
+    }
+    const next = feedback * a - r * r * b + gain * sample
     b = a
     a = next
     return next
   }
 }
 
-type Manner = Pick<Greeting, 'mood' | 'pitch' | 'rise' | 'repeated' | 'started'>
-
-function throat(data: Float32Array, g: Manner, person: string) {
+export function voices(g: Greeting, person: string) {
+  const data = new Float32Array(Math.ceil(g.end * voiceRate))
   // Stable pitch and mouth size per person. Vary the rhythm on each visit.
   let identity = 17
   for (const c of person) identity = Math.imul(identity ^ c.charCodeAt(0), 16777619) >>> 0
@@ -33,7 +39,7 @@ function throat(data: Float32Array, g: Manner, person: string) {
     return seed / 4294967296
   }
 
-  return (start: number, length: number, pilot: boolean, said?: Phrase) => {
+  function murmur(start: number, length: number, pilot: boolean) {
     // The pilot has a familiar register. The second voice, pace and
     // inflection belong to the resident and the current situation.
     const register = pilot ? 144 : 129 + identity % 105
@@ -42,7 +48,7 @@ function throat(data: Float32Array, g: Manner, person: string) {
     const brisk = g.mood === 'anxious'
     const quiet = g.mood === 'grumpy' || g.mood === 'awkward'
     const units = pilot || quiet ? 1 : brisk ? 3 : 2
-    const count = said?.syllables ?? Math.max(1, units + Number(rand() > .32) - Number(g.repeated))
+    const count = Math.max(1, units + Number(rand() > .32) - Number(g.repeated))
     const first = resonance(126), second = resonance(162), third = resonance(224)
     const offset = Math.round(start * voiceRate)
     let phase = 0, flutter = 0, wind = 0
@@ -54,7 +60,7 @@ function throat(data: Float32Array, g: Manner, person: string) {
       const stop = Math.floor(length * voiceRate * (last ? 1 : (i + .64 + rand() * .53) / count))
       const width = stop - cursor
       const stress = i === 0 || (last && !pilot && g.mood === 'awkward') ? 1 : .72 + .24 * rand()
-      const bend = last ? (pilot ? .02 + .24 * rand() : said?.rise ?? g.rise) : .51 * rand() - .27
+      const bend = last ? (pilot ? .02 + .24 * rand() : g.rise) : .51 * rand() - .27
       const pitch = .89 + .14 * stress + (rand() - .5) * .2
       const f1 = (pilot ? 380 + 260 * rand() : 395 + 325 * rand()) * size
       const f2 = (pilot ? 1050 + 740 * rand() : 980 + 1220 * rand()) * size
@@ -99,11 +105,7 @@ function throat(data: Float32Array, g: Manner, person: string) {
     const gain = (pilot ? .078 : g.mood === 'cool' ? .084 : .102) / Math.max(.01, peak)
     for (let i = 0; i < cursor; i++) data[offset + i] *= gain
   }
-}
 
-export function voices(g: Greeting, person: string) {
-  const data = new Float32Array(Math.ceil(g.end * voiceRate))
-  const murmur = throat(data, g, person)
   murmur(.12, g.hello, true)
   murmur(g.reply, g.end - g.reply, false)
   return data
@@ -137,10 +139,57 @@ export function greetingSounds(ctx: BaseAudioContext, output: AudioNode) {
   }
 }
 
+// The voice from the greeting, with the weight and tune of the phrase.
 export function phraseSamples(person: string, phrase: Phrase, started: number) {
-  const data = new Float32Array(Math.ceil((phrase.length + .02) * voiceRate))
-  throat(data, { mood: 'cool', pitch: 1, rise: phrase.rise, repeated: false, started: started + phrase.at }, person)(0, phrase.length, false, phrase)
-  return data
+  let identity = 17
+  for (const c of person) identity = Math.imul(identity ^ c.charCodeAt(0), 16777619) >>> 0
+  let seed = identity ^ Math.round(started * 60)
+  const rand = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
+  const base = 129 + identity % 105, size = .86 + ((identity >>> 9) % 31) / 100
+  const first = resonance(126, 3), second = resonance(162, 6), third = resonance(224, 9)
+  const data = new Float32Array(Math.ceil((phrase.length + .03) * voiceRate))
+  let phase = 0, flutter = 0, wind = 0, lastPitch = 1.02, lastF1 = 290, lastF2 = 1230, peak = 0
+  phrase.beats.forEach((beat, n) => {
+    const from = Math.round(beat.at * voiceRate), width = Math.round((beat.at + beat.length) * voiceRate) - from
+    const next = phrase.beats[n + 1], last = !next, weight = Math.min(1.5, beat.stress)
+    // The voice drifts down through a phrase and lifts where it leans.
+    const along = beat.at / phrase.length
+    const pitch = 1.03 - .15 * along + .17 * weight + (rand() - .5) * .05
+    const bend = last ? phrase.rise : -.05 * weight
+    const reach = .45 + .55 * Math.min(1, weight)
+    const f1 = (520 + (rand() - .5) * 330 * reach) * size, f2 = (1540 + (rand() - .5) * 1220 * reach) * size
+    const f1End = last ? 305 * size : f1 * (.73 + .34 * rand()), f2End = f2 + (rand() - .45) * 660 * reach
+    const airiness = .32 + .43 * rand(), arch = .03 + .07 * weight
+    const attack = beat.joined ? .16 : .1, tail = next?.joined ? .2 : .26
+    // Syllables of one word run together. Words part a little.
+    const start = beat.joined ? .42 : .06, end = next?.joined ? .42 : .06
+    const loud = .42 + .5 * Math.min(1.25, weight)
+    for (let i = 0; i < width; i++) {
+      const t = i / width, u = ease(t * 3.4), v = ease((t - .48) * 2.1)
+      const open = ease(t / .22) * ease((1 - t) / .36)
+      const target = pitch + arch * Math.sin(t * Math.PI) + bend * ease(t)
+      const noise = rand() * 2 - 1
+      flutter += .025 * (noise - flutter)
+      wind += .21 * (noise - wind)
+      phase += base * (lastPitch + (target - lastPitch) * u + .155 * flutter) / voiceRate
+      phase -= Math.floor(phase)
+      const pulse = phase < .44 ? .47 * Math.sin(Math.PI * phase / .44) : phase < .65 ? -Math.sin(Math.PI * (phase - .44) / .21) : 0
+      const breath = airiness * (.29 * noise + .34 * wind), air = breath * (.47 + 1.75 * (1 - open))
+      const voice = (.25 + .75 * open) * pulse + air
+      const low = first(voice, lastF1 + (f1 - lastF1) * u + (f1End - f1) * v)
+      const high = second(low + .78 * voice, lastF2 + (f2 - lastF2) * u + (f2End - f2) * v)
+      const edge = third(high + .53 * voice, size * (2710 + 260 * open))
+      const env = Math.min(start + (1 - start) * ease(t / attack), end + (1 - end) * ease((1 - t) / tail)) *
+        (n ? 1 : ease(t / .08)) * (last ? ease((1 - t) / .12) : 1)
+      const y = env * loud * (.13 * Math.sin(tau * phase) + .88 * low + (.74 + .96 * open) * high + edge * 1.37 + air * .035)
+      data[from + i] = y
+      peak = Math.max(peak, Math.abs(y))
+    }
+    lastPitch = pitch + bend
+    lastF1 = f1End
+    lastF2 = f2End
+  })
+  return data.map(v => v * .09 / Math.max(.01, peak))
 }
 
 // The key going down or coming up, and the breath of static behind it.

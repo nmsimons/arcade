@@ -108,6 +108,8 @@ test('the main menu offers a saved day and current lesson without exposing devel
 })
 
 test('New game on the title screen defaults to Cancel and replaces only Blackwood on confirmation', async ({ page }) => {
+  // The opening loads twice here, and is slow to draw without a graphics card.
+  test.setTimeout(120_000)
   await savedDay(page)
   await page.goto('/chopper-valley')
   await expect(page.getByRole('link', { name: 'Continue day 2' })).toBeFocused()
@@ -128,11 +130,11 @@ test('New game on the title screen defaults to Cancel and replaces only Blackwoo
   await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
   await dialog.getByRole('button', { name: 'Start day 1' }).click()
   const hud = page.locator('canvas[data-day]')
-  await expect(hud).toHaveAttribute('data-day', '1', { timeout: 15000 })
+  await expect(hud).toHaveAttribute('data-day', '1', { timeout: 30_000 })
   await expect(page.getByText('First evening')).toBeVisible()
   await expect(hud).toHaveAttribute('data-room', '')
   await page.reload()
-  await expect(hud).toHaveAttribute('data-day', '1', { timeout: 15000 })
+  await expect(hud).toHaveAttribute('data-day', '1', { timeout: 30_000 })
   await expect(page.getByText('First evening')).toBeVisible()
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Skip to day 1' }).click()

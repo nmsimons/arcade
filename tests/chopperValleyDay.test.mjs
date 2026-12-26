@@ -109,7 +109,7 @@ function fuel(session) {
 test('the day opens at home with a posted job, no assignment and two physical boards', () => {
   const session = ready()
   const f = session.flight
-  assert.equal(f.rooms.name, 'Jason’s Cabin')
+  assert.equal(f.rooms.name, 'Kit’s Cabin')
   assert.equal(f.rooms.enclosed, 1)
   assert.equal(atDesk(f), 'bed')
   assert.equal(f.day.jobs[0].id, 'relay')
@@ -538,7 +538,7 @@ test('a rotor strike rolls back even a completed and refuelled day before the wr
   for (const wake of [resumed.flight, s.restart()]) {
     assert.deepEqual(wake.day.morning, firstMorning())
     assert.equal(wake.day.dream, true)
-    assert.equal(wake.rooms.name, 'Jason’s Cabin')
+    assert.equal(wake.rooms.name, 'Kit’s Cabin')
     assert.equal(wake.truck.x, 10.6)
     assert.equal(wake.day.earnings + fuelBill(wake.day) + wake.day.engineTicks, 0)
     assert.equal(wake.engine.fuel, 180)
@@ -639,7 +639,7 @@ test('new game replaces the morning and the active shift, including replay input
     assert.equal(f.day.jobs[0].offer, 'board')
     assert.equal(f.memories, undefined)
     assert.equal(f.time, 0)
-    assert.equal(f.rooms.name, 'Jason’s Cabin')
+    assert.equal(f.rooms.name, 'Kit’s Cabin')
     assert.equal(f.pepper.awake, false)
     assert.equal(f.ball.place, 'ground')
     assert.equal(f.truck.x, fresh.truck.x)
@@ -1325,18 +1325,22 @@ test('wobbling on the skids is one arrival across a reload, and a later flight c
       }
     }
     assert.ok(touches >= 4)
+    if (kind === 'road') {
+      assert.equal(s.flight.day.record.total, 0)
+      tick(s, 400, { collectiveTarget: 0 })
+    }
     assert.equal(s.flight.day.record.counts[kind], 1)
     assert.equal(s.flight.day.record.total, cost)
     tick(s, 140, { collectiveTarget: .85 })
     assert.ok(s.flight.z > 2)
     approach(s, x, y, .005)
-    tick(s)
+    tick(s, kind === 'road' ? 310 : 1, { collectiveTarget: 0 })
     assert.equal(s.flight.day.record.counts[kind], 2)
     assert.equal(s.flight.day.record.total, 2 * cost)
   }
 })
 
-test('low approaches stay free and only a touchdown on vehicle paving incurs the road fine', () => {
+test('low approaches stay free and only five seconds on vehicle paving incurs the road fine', () => {
   const f = ready().flight
   const loading = { x: loadingPad.right - .5, y: loadingPad.top + .5 }
   const locations = [
@@ -1353,8 +1357,35 @@ test('low approaches stay free and only a touchdown on vehicle paving incurs the
     assert.equal(f.day.record.total, before)
     f.grounded = true
     checkFlying(f, false)
+    f.time += 4.99
+    checkFlying(f, true)
+    assert.equal(f.day.record.total, before)
+    f.time += .01
+    checkFlying(f, true)
     assert.equal(f.day.record.total - before, cost)
   }
+})
+
+test('lifting off resets the road countdown and a reload preserves a stop in progress', () => {
+  const store = storage()
+  let s = ready(store)
+  approach(s, 31, 70, .005)
+  tick(s, 230, { collectiveTarget: 0 })
+  assert.match(s.flight.day.record.advisory, /until fine/)
+  tick(s, 150, { collectiveTarget: .9 })
+  assert.equal(s.flight.day.record.total, 0)
+  assert.equal(s.flight.day.record.roadSince, undefined)
+  approach(s, 31, 70, .005)
+  tick(s, 180, { collectiveTarget: 0 })
+  s.save()
+  s = workingSession(store)
+  assert.ok(s.resumed)
+  tick(s, 110, { collectiveTarget: 0 })
+  assert.equal(s.flight.day.record.total, 0)
+  tick(s, 20, { collectiveTarget: 0 })
+  assert.equal(s.flight.day.record.total, 6500)
+  tick(s, 420, { collectiveTarget: 0 })
+  assert.equal(s.flight.day.record.total, 6500)
 })
 
 test('the highway is clear for emergencies and a rescue booking alone gives no exemption', () => {
@@ -1370,8 +1401,10 @@ test('the highway is clear for emergencies and a rescue booking alone gives no e
     approach(s, 31, 70, .005, kind === 'flameout' ? kind : 'running')
     tick(s)
     assert.equal(f.grounded, true)
-    assert.equal(f.day.record.total, kind === 'routine' ? 6500 : 0)
+    assert.equal(f.day.record.total, 0)
     if (kind !== 'routine') assert.match(f.day.notice, /waived/)
+    tick(s, 330, { collectiveTarget: 0 })
+    assert.equal(f.day.record.total, kind === 'routine' ? 6500 : 0)
   }
 })
 

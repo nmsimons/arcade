@@ -1,3 +1,4 @@
+import { movedIn } from './home.ts'
 import type { Call, StoryDay } from './story/schema.ts'
 import { acknowledgement } from './summerDispatch.ts'
 import { ease } from './gait.ts'
@@ -70,6 +71,7 @@ export const flightRecord = () => ({
   total: 0,
   homeTicks: undefined as Record<string, number> | undefined,
   landingContact: undefined as number | undefined,
+  roadSince: undefined as number | undefined,
   advisory: '',
 })
 
@@ -124,6 +126,7 @@ export type Day = {
 }
 
 export const rent = 4200
+export const cabinRent = (day: Day) => movedIn(day) ? 0 : rent
 export const food = 1800
 export const litrePrice = 180
 export const serviceBase = 1200
@@ -287,7 +290,7 @@ export const maintenance = (day: Day) => service(day) + (day.repairs?.total ?? 0
 export const balance = (day: Day) => day.shift?.final?.receipt?.cash ?? day.morning.balance
 export const fuelBudget = (day: Day) => Math.max(0, day.morning.balance - fuelBill(day))
 export const costsDue = (day: Day, recover = false) =>
-  rent + food + maintenance(day) + fuelBill(day) + day.record.total + (day.shift?.towing ?? 0) + (recover ? recoveryFee : 0)
+  cabinRent(day) + food + maintenance(day) + fuelBill(day) + day.record.total + (day.shift?.towing ?? 0) + (recover ? recoveryFee : 0)
 const countsForBonus = (j: Booking) => j.paid || j.closed === 'unneeded' || j.overnight
 export const bonus = (day: Day) => day.finished !== null && !day.record.total &&
   (!day.shift || (day.jobs.some(j => j.paid) && day.jobs.every(countsForBonus))) ? cleanDayBonus : 0

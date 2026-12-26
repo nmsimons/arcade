@@ -13,13 +13,12 @@ import { drawPanel, partitions } from './privacy.ts'
 import { interiorMesh, sill } from './rooms.ts'
 import { sideLights } from './shutter.ts'
 import { windowBars } from './windows.ts'
-import { walkAt } from './walking.ts'
+import { walkAt, type Site } from './walking.ts'
 
 // Furnish the same floors used by the walk-in cutaway. The street supplies
 // the near wall, frames and openings. The lining is one-sided, facing into
 // the room, so a ray through one pane can reach the opposite wall.
-export function windowRooms(lot: Lot) {
-  const site = walkAt(lot)
+export function windowRooms(lot: Lot, site = walkAt(lot)) {
   const house = new Mesh()
   const base = site(0).floor
   const windows = base.windows ?? (base.veranda ? [] : exterior(lot.id).windows)
@@ -137,7 +136,7 @@ function openings(lot: Lot) {
 }
 
 export function windowView(gl: WebGL2RenderingContext, program: WebGLProgram) {
-  const models = new Map<Lot, { buffer: WebGLBuffer; count: number; seen: number }>()
+  const models = new Map<Lot, { site: Site; buffer: WebGLBuffer; count: number; seen: number }>()
   // A faded hotel between the eye and the walker must not furnish the
   // storefront across the road. Match the two exterior passes. The second
   // colour copy is allocated only for a view through a faded building.
@@ -190,13 +189,14 @@ export function windowView(gl: WebGL2RenderingContext, program: WebGLProgram) {
         gl.clearBufferfv(gl.COLOR, 0, empty)
         gl.clearBufferfv(gl.DEPTH, 0, far)
         for (const lot of visible) {
+          const site = walkAt(lot, f.day)
           let model = models.get(lot)
-          if (!model) {
-            const data = windowRooms(lot)
-            const buffer = gl.createBuffer()
+          if (model?.site !== site) {
+            const data = windowRooms(lot, site)
+            const buffer = model?.buffer ?? gl.createBuffer()
             gl.bindBuffer(gl.ARRAY_BUFFER,buffer)
             gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW)
-            model = { buffer, count: data.length/5, seen: frame }
+            model = { site, buffer, count: data.length/5, seen: frame }
             models.set(lot, model)
           }
           model.seen = frame

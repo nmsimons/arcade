@@ -15,7 +15,7 @@ const white = 0xfff9e5,
   brass = 0xe9b14d,
   leather = 0xa75032
 
-export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number, cloth?: number, ceiling?: number) {
+export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number, cloth?: number, ceiling?: number, vacant = false) {
   const { w, d } = footprint(item, 0),
     a = w / 2,
     b = d / 2
@@ -144,6 +144,15 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number,
         legs(item === 'bunk' ? 1.86 : 0.44, frame)
         for (const z of item === 'bunk' ? [0.32, 1.59] : [hospital ? 0.54 : 0.36]) {
           slab(z - 0.1, 0.12, frame)
+          if (vacant) {
+            // Old ticking, with a piped edge and rows of recessed tufts.
+            box(0, 0, z, w - .09, d - .09, .17, 0xb0a78e)
+            box(0, 0, z + .14, w - .066, d - .066, .021, 0x8d8878)
+            box(0, 0, z + .17, w - .13, d - .13, .024, 0xd2c9b1)
+            row(w - .31, 4, u => row(d - .36, 5, v => box(u, v, z + .194, .055, .044, .006, 0xaba38e)))
+            box(0, -b + .043, z - .05, w, .086, .59, frame)
+            continue
+          }
           box(0, 0, z, w - 0.09, d - 0.09, 0.18, white)
           box(
             0,
@@ -180,6 +189,18 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number,
       }
       case 'sofa':
       case 'armchair': {
+        if (vacant) {
+          // A dust sheet draped over the back, arms and down to the floor.
+          slab(.054, .39, 0xb4afa1)
+          box(0, -b + .18, .444, w, .36, .455, 0xc7c2b3)
+          for (const s of [-1, 1]) box(s * (a - .095), .18, .444, .19, d - .36, .195, 0xc7c2b3)
+          for (const u of [-.67, -.54, .22, .59]) {
+            box(u, .18, .444, .05, d - .36, .02, 0xcac6b8)
+            box(u, -b + .37, .464, .05, .024, .435, 0xd4cfc0)
+            box(u, b, .031, .05, .024, .433, 0xcac6b8)
+          }
+          break
+        }
         const fabric = cloth ?? pine
         legs(0.29)
         slab(0.18, 0.14, fabric)
@@ -226,6 +247,7 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number,
       case 'nightstand':
         cabinet(0.5, cedar, 1)
         slab(0.5, 0.045, larch)
+        if (vacant) break
         m.cone(0, 0, 0.545, 0.1, 0.082, 0.14, cloth ?? teal, 8)
         m.cone(0, 0, 0.685, 0.174, 0.112, 0.19, cream, 8)
         break
@@ -294,6 +316,7 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number,
         if (item === 'counter' || item === 'pulpit') cabinet(h - 0.045, cedar)
         else legs(h, iron)
         slab(h - 0.045, 0.075, item === 'cart' ? zinc : larch)
+        if (vacant) break
         if (item === 'desk' || item === 'counter') {
           // Leave the end facing the stockroom free for the shears.
           screen(item === 'counter' && turn === 1 ? 0.37 : -0.37, h + 0.03)
@@ -423,6 +446,7 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number,
       case 'kettle':
         cabinet(0.858, sage, item === 'kettle' ? 1 : 2)
         slab(0.858, 0.048, larch)
+        if (vacant) break
         if (item === 'prep') {
           box(-0.16, 0, 0.906, 0.47, 0.32, 0.036, cream)
           box(-0.415, 0, 0.906, 0.107, 0.106, 0.036, cream)
@@ -507,7 +531,7 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number,
         box(0, 0.05, 0.51, w - 0.16, d - 0.29, 0.018, 0x9bbfc1)
         box(0, -0.76, 0.51, 0.065, 0.058, 0.17, iron)
         box(0, -0.67, 0.64, 0.065, 0.216, 0.045, iron)
-        box(-0.373, 0.35, 0.513, 0.101, 0.48, 0.044, teal)
+        if (!vacant) box(-0.373, 0.35, 0.513, 0.101, 0.48, 0.044, teal)
         break
       case 'toilet':
         box(0, -0.264, 0, w, 0.212, 0.814, linen)
@@ -583,6 +607,12 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number,
         slab(h, 0.044, bark)
         break
       }
+      case 'carton':
+        slab(0, .36, 0xad8157)
+        slab(.36, .022, 0xc79b69)
+        box(0, 0, .382, .078, d, .008, 0xe3c292)
+        for (const s of [-1, 1]) box(0, s * b, .27, .078, .008, .12, 0xe3c292)
+        break
       case 'lamp':
       case 'plant':
         m.cone(0, 0, 0, 0.145, 0.21, 0.36, item === 'lamp' ? iron : cedar)

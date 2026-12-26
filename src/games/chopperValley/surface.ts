@@ -18,7 +18,7 @@ import {
 import { freightSolids } from './blackwood.ts'
 import { cottages } from './lake.ts'
 import { footpaths, backPaths, yardTracks } from './paths.ts'
-import { forecourt, homes } from './district.ts'
+import { forecourt, homes, turnoff } from './district.ts'
 import { hospitalDrive } from './roadSurvey.ts'
 import { buildings } from './buildings/inventory.ts'
 import { boundary, mapCenter, mapRadius } from './relief.ts'
@@ -77,6 +77,7 @@ export function bakeSurface() {
       trail(3.6, 245, points.slice(1))
     } else trail(throughRoads.has(points) ? 4.65 : 3.6, 245, points)
   }
+  stamp(turnoff.x + 1, turnoff.y - 14, 3.4, 1.2, 5, 0, 207)
   for(const path of turnouts) trail(4.76,205,path)
   for (const path of footpaths) trail(1.58, 228, path)
   for (const path of backPaths) trail(1.39, 209, path)

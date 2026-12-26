@@ -1,3 +1,4 @@
+import { dogBedCentre, homeLot } from './home.ts'
 import type { Controls, Flight } from './flight.ts'
 import {
   dogAt,
@@ -37,14 +38,14 @@ import { playAlong, skirtPeople, type Hello } from './pepperCompany.ts'
 const footprintRadius = 0.068
 const spot = ({ x, y, z }: Track): Track => ({ x, y, z })
 
-export function atHearth() {
-  const home = neighbours.pilot.lot
+export function atHearth(home = neighbours.pilot.lot) {
+  if (home === neighbours.turnoff.lot) return { ...dogBedCentre, z: home.z + sill }
   return { ...worldPoint(home, -0.975, 0.145), z: home.z + sill }
 }
-export function pepper() {
-  const { x, y, z } = atHearth()
+export function pepper(home = neighbours.pilot.lot) {
+  const { x, y, z } = atHearth(home)
   return {
-    ...dogAt(x, y, z, Math.PI * 0.51),
+    ...dogAt(x, y, z, home === neighbours.turnoff.lot ? home.turn : Math.PI * 0.51),
     nap: 1,
     trail: [] as Track[],
     idle: 0,
@@ -115,7 +116,7 @@ function remember(f: Flight, d: Pepper, dt: number) {
     const room = f.rooms
     const lot = room?.cut?.lot as Lot | undefined
     if (lot && room) {
-      const nav = walkAt(lot)(room.level)
+      const nav = walkAt(lot, f.day)(room.level)
       const from = local(lot, last.x, last.y)
       // Backing out and turning around can leave Pepper off to one
       // side of the porch. The outdoor route sees a solid building.
@@ -148,7 +149,7 @@ function clearStep(f: Flight, d: Track, goal: Track) {
   const room = f.rooms
   const lot = room?.cut?.lot as Lot | undefined
   if (lot && room?.contains(d.x, d.y, d.z)) {
-    const nav = walkAt(lot)(room.level)
+    const nav = walkAt(lot, f.day)(room.level)
     const to = local(lot, goal.x, goal.y)
     return nav.clear(to) && nav.direct(local(lot, d.x, d.y), to)
   }
@@ -161,7 +162,7 @@ function followGap(f: Flight, d: Pepper, gap: number) {
   const p = f.pilot, lot = f.rooms?.cut?.lot as Lot | undefined
   if (!lot || f.rooms?.level || p.speed > .6 || f.carry) return gap
   const pilot = local(lot, p.x, p.y), dog = local(lot, d.x, d.y)
-  for (const door of walkAt(lot)(0).floor.doors) {
+  for (const door of walkAt(lot, f.day)(0).floor.doors) {
     if (!door.outside || door.width >= 1.5 || Math.abs(door.x - pilot.x) > door.width / 2 + .5) continue
     const depth = (door.y - pilot.y) * Math.sign(door.y)
     if (depth > 1 && Math.abs(door.x - dog.x) < door.width / 2 + .3 && Math.abs(door.y - dog.y) < 1.4)
@@ -228,7 +229,7 @@ function shareStairs(f: Flight, d: Pepper, dt: number) {
   const forward = Math.sign(p.vy)
   const ahead = (d.y - p.y) * forward
   if (ahead > 1.85 || ahead < -0.6) return false
-  const stair = walkAt(lot)(rooms.level).floor.stair
+  const stair = walkAt(lot, f.day)(rooms.level).floor.stair
   if (!stair) return false
   const q = local(lot, d.x, d.y)
   if (Math.abs(q.x - stair.x) > stair.w / 2 || Math.abs(q.y) > stair.d / 2 + 0.81) return false
@@ -670,7 +671,7 @@ function follow(f: Flight, d: Pepper, dt: number) {
     } else turnDog(d, 0, 4.9, dt)
     const rest = (d.idle > (mouth ? 0.21 : 0.87) || d.pet) && !p.tread?.(d.x, d.y)
     d.sit = Math.max(0, Math.min(1, d.sit + dt * (rest ? 2.23 : -2.6)))
-    const home = match && room === neighbours.pilot.lot
+    const home = match && room === homeLot(f.day)
     const nap = home && d.idle > 19 && !d.pet && !mouth
     d.nap = Math.max(0, Math.min(1, d.nap + (nap ? 0.65 : -2) * dt))
   }
@@ -769,7 +770,7 @@ export function canPetPepper(f: Flight) {
   if (lot && f.rooms)
     return (
       f.rooms.contains(d.x, d.y, d.z) &&
-      walkAt(lot)(f.rooms.level).direct(local(lot, p.x, p.y), local(lot, d.x, d.y))
+      walkAt(lot, f.day)(f.rooms.level).direct(local(lot, p.x, p.y), local(lot, d.x, d.y))
     )
   return openToDog(f, p, d)
 }
@@ -868,7 +869,7 @@ export function petPose(f: Flight, pose: BoardingPose) {
   const p = f.pilot
   const back =
     lot &&
-    !walkAt(lot)(f.rooms!.level).clear(local(lot, p.x - 0.61 * Math.cos(p.yaw), p.y - 0.61 * Math.sin(p.yaw)))
+    !walkAt(lot, f.day)(f.rooms!.level).clear(local(lot, p.x - 0.61 * Math.cos(p.yaw), p.y - 0.61 * Math.sin(p.yaw)))
       ? 0.406
       : 0.61
   const feet = pose.foot!

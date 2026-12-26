@@ -4,7 +4,8 @@ import { mechanic, serviceHint } from './maintenance.ts'
 import { atControls, controls, inMill, millClosed, millDoor } from './millStation.ts'
 import { roadManifest } from './dispatchHelp.ts'
 import { collection } from './consignments.ts'
-import { neighbours, riverside } from './district.ts'
+import { atTurnoff, homeLot, movedIn, tinSite, yard } from './home.ts'
+import { cabinClearing, cabinPad, riverside, turnoff } from './district.ts'
 import type { WorkingFlight } from './workingDay.ts'
 import type { Goal } from './goals.ts'
 import { arrivalHint, arrivalMark } from './arrivalGuide.ts'
@@ -17,6 +18,7 @@ type Guide = Spot & Pick<Goal, 'subject' | 'door' | 'vehicles'> & {
   label: string
   flyover?: boolean
   mapOnly?: boolean
+  favour?: boolean
   vehicle?: boolean
   height?: number
   radius?: number
@@ -56,8 +58,27 @@ export function shiftMark(f: WorkingFlight, extra = false): Guide | undefined {
     if (!extra && pilot.mode !== 'seated') return { x: f.x, y: f.y, z: f.z, pad: photo.site, label: 'Heli', vehicles: 'helicopter' }
     return { ...photo, label: photo.name, pad: photo.site, flyover: true, radius: 16 }
   }
+  if (!extra && day.dusk === null && shift.cabin?.stage === 'search') {
+    const guide = { pad: 'South muster', favour: true }
+    if (pilot.mode === 'seated') return { ...guide, ...cabinClearing, label: 'Clearing' }
+    if (pilot.mode === 'driving') return { ...guide, ...yard, label: 'Turnoff Cabin' }
+    if (f.rooms?.name && f.rooms.cut?.lot === turnoff) return { ...guide, ...tinSite, label: 'Photographs' }
+    return { ...guide, ...turnoff, door: turnoff, label: 'Turnoff Cabin' }
+  }
+  if (!extra && day.dusk === null && shift.cabin?.stage === 'photos') {
+    const ruth = f.staff.find(a => a.profile.id === 'ruth')
+    if (ruth) return { x: ruth.x, y: ruth.y, z: ruth.z, subject: ruth, label: 'Ruth', pad: 'Mill yard', favour: true }
+  }
+  if (day.finished != null && movedIn(day)) {
+    if (pilot.mode === 'seated' && !(f.grounded && atTurnoff(day, f))) {
+      if (f.parking.upgrades.helipad) return { ...cabinPad, label: 'Home', pad: 'South muster' }
+      return { x: 0, y: 0, z: 0, label: 'Base', pad: 'Riverside' }
+    }
+    const door = homeLot(day)
+    return { ...(pilot.mode === 'driving' ? yard : door), door, label: 'Home', pad: 'Riverside' }
+  }
   if (day.finished != null && !shift.off && !offDuty(day))
-    return { ...neighbours.pilot.lot, door: neighbours.pilot.lot, label: 'Home', pad: 'Riverside' }
+    return { ...homeLot(day), door: homeLot(day), label: 'Home', pad: 'Riverside' }
 }
 
 export function shiftHint(f: WorkingFlight, pad: boolean, extra = false) {
@@ -103,6 +124,17 @@ export function shiftHint(f: WorkingFlight, pad: boolean, extra = false) {
     if (f.engine.stage !== 'off') return f.pilot.mode === 'seated'
       ? 'Lower collective · Hold ' + (pad ? 'RB / R1' : 'I') + ' to shut down'
       : 'Return to the helicopter and shut down before bed'
+  }
+  if (!extra && day.dusk === null && shift.cabin?.stage === 'search') {
+    if (f.rooms?.cut?.lot === turnoff) return 'Before the Rain · Pick up the red tin on the kitchen table'
+    return f.pilot.mode === 'seated' ? 'Before the Rain · Land on the grass west of the cabin' :
+      'Before the Rain · Turn west at the red mailbox north of South muster'
+  }
+  if (!extra && day.dusk === null && shift.cabin?.stage === 'photos')
+    return 'Before the Rain · Take the photographs to Ruth Cole'
+  if (day.finished != null && movedIn(day) && !shift.off && f.rooms?.cut?.lot !== homeLot(day)) {
+    if (atTurnoff(day, f.pilot.mode === 'seated' ? f : f.pilot)) return 'Home · Turn in at the bedroom'
+    return 'Head home · Turn west at the red mailbox north of South muster'
   }
   if (shift.off && day.dusk === null) return 'Day off · ' + board + ' Extra work'
   if (day.finished !== null && day.dusk === null)

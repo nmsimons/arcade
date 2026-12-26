@@ -159,8 +159,8 @@ export const hospitalGarden = {
 }
 export const gardenGate = [hospitalGarden.gate, hospitalGarden.back + hospitalGarden.depth]
 
-function dwelling(household: Household,name:string,id:BuildingId,x:number,y:number,turn:number,metal:number) {
-  const lot: Lot={household,id,x,y,z:0,turn,metal}
+function dwelling(household: Household,name:string,id:BuildingId,x:number,y:number,turn:number,metal:number,z = 0) {
+  const lot: Lot={household,id,x,y,z,turn,metal}
   return {name,lot}
 }
 export const neighbours = {
@@ -169,12 +169,23 @@ export const neighbours = {
   hart: dwelling('hart','Hart House','cottage',299,159,Math.PI,palette.blue),
   fran: dwelling('mckay','McKay Cabin','cabin',297,137,Math.PI,palette.pine),
   pilot: dwelling('pilot',pilotCabin,'cabin',-27,23,Math.PI,palette.blue),
+  turnoff: dwelling('turnoff','Turnoff Cabin','cottage',-177,360,Math.PI,palette.iron,13),
   orchard: dwelling('vega','Vega Farm','farmhouse',-125,68,Math.PI,palette.pine),
   homestead: dwelling('rhodes','Rhodes Farm','farmhouse',50,128,Math.PI,palette.red),
   wharf: dwelling('solis','Solis Cottage','cottage',611,34,0,palette.blue),
 }
 const {width,depth,eaves}=buildings.cabin
 neighbours.pilot.lot.envelope={width,depth,eaves,use:'pilot'}
+export const turnoff = neighbours.turnoff.lot
+// A natural gap in the trees west of the driveway, outside the pad network.
+export const cabinClearing = { x: turnoff.x - 22, y: turnoff.y - 12, z: turnoff.z }
+export const cabinPad = { ...cabinClearing, name: 'Turnoff Cabin' }
+export const cabinMast = { x: cabinClearing.x + 8, y: cabinClearing.y + 8, w: .15, d: .15, h: turnoff.z + 5.6 }
+export const inCabinClearing = (p: { x: number; y: number }) =>
+  (p.x - cabinClearing.x) ** 2 + (p.y - cabinClearing.y) ** 2 < 16 ** 2
+export const pullUpBar = { x: turnoff.x + 8, y: turnoff.y - 6.8, z: turnoff.z, height: 2.32, half: 1.14 }
+export const dipBars = { ...pullUpBar, x: pullUpBar.x + 2.42, height: 1.32, half: .34 }
+export const mailbox = { x: 19.7, y: 390, w: .32, d: .19, h: 1.36 }
 export const homes = Object.values(neighbours).map(home=>home.lot)
 // The green between the crossing and the river stays clear in the middle.
 // The path follows its edge to a picnic spot, then down to the water.

@@ -2,18 +2,18 @@ import type { BoardingPose } from './crew.ts'
 import type { Flight } from './flight.ts'
 import type { Mesh } from './geometry.ts'
 import { sweep } from './cord.ts'
-import { nozzle, stowedLoop } from './hose.ts'
+import { hoseLoop, nozzle, pumpAt } from './hose.ts'
 import { nozzleGrip } from './hands.ts'
 
 const rubber = 0x1c292c, steel = 0xb9c6c3, yellow = 0xffb629
 
-export function drawHose(m: Mesh, f: Flight, pose?: BoardingPose) {
+export function drawHose(m: Mesh, f: Flight, pose?: BoardingPose, station = pumpAt(f)) {
   const p = f.pilot, h = f.hose
   const place = m.transform, material = m.material
   m.material = 8
   m.transform = (point) => point
-  const tip = nozzle(f)
-  const path = h.line.length ? h.line.map(({ point }) => point) : stowedLoop
+  const tip = nozzle(f, station)
+  const path = h.line.length ? h.line.map(({ point }) => point) : hoseLoop(station)
   sweep(m, { p: path, n: path.length - 1, straight: 0 }, 0.048, rubber)
   const c = Math.cos(tip.yaw), s = Math.sin(tip.yaw)
   m.transform = ([x, y, z]) => [tip.x + c * x - s * y, tip.y + s * x + c * y, tip.z + z]

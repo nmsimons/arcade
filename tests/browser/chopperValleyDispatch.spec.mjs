@@ -172,6 +172,34 @@ test('a call triggered by accepting a fare chimes once and stays on the radio af
   expect(await page.evaluate(() => window.dispatchNotes)).toEqual([])
 })
 
+test('switching in the air keeps a single wayfinder and labels both destinations on the chart', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  const task = await open(page, 3, s => {
+    const f = s.flight
+    f.time = 8
+    s.board('open')
+    s.board(1)
+    s.board(0)
+    Object.assign(f, { x: 65, y: 12, z: 60, yaw: .2, grounded: false, rpm: 1, lever: .55 })
+    Object.assign(f.pilot, { mode: 'seated', focus: 0 })
+    Object.assign(f.engine, { stage: 'running', turbine: 1 })
+    f.rooms.resume(f, 0)
+  })
+  await page.keyboard.press('p')
+  await advanceFlight(page, 300)
+  const focus = task.locator('.valley-objective[data-focus="true"]')
+  await expect(focus).toHaveAttribute('data-slot', 'A')
+  await capture(page, info, 'flight-a')
+  await page.keyboard.press('t')
+  await advanceFlight(page, 230)
+  await expect(focus).toHaveAttribute('data-slot', 'B')
+  await capture(page, info, 'flight-b')
+  await page.keyboard.down('c')
+  await advanceFlight(page, 220)
+  await capture(page, info, 'flight-chart')
+  await page.keyboard.up('c')
+})
+
 test('an airborne radio call leaves the passenger and route intact while the pilot checks it', async ({ page }, info) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   const task = await open(page, 2, s => {

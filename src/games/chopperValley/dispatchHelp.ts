@@ -1,5 +1,5 @@
 import type { WorkingFlight } from './workingDay.ts'
-import { activeCall, fuelBudget, focusJob, fuelBill, litrePrice, missionUpdate, money, notify, pending, recoveryFee, rent, resumeJob, food, serviceBase, takeHome } from './daybook.ts'
+import { activeCall, fuelBudget, focusJob, fuelBill, litrePrice, missionUpdate, money, notify, pending, recoveryFee, cabinRent, resumeJob, food, serviceBase, takeHome } from './daybook.ts'
 import { inCharge, limited } from './extraWork.ts'
 import { tabLimit } from './season.ts'
 import { reserveLitres, tankLitres } from './engine.ts'
@@ -60,7 +60,7 @@ export function helpBlock(f: WorkingFlight, kind: HelpAction['help']) {
     if (!workingForDispatch(f) && !(shift.returnFuel && !atRiverside(f, 'air')))
       return 'Accept an essential flight or a rescue first.'
     if (engine.fuel >= reserveLitres) return 'You still have reserve fuel.'
-    if (fuelBudget(day) >= reserveLitres * litrePrice && inReach(f) && !limited(day)) return 'Use the pump at Riverside.'
+    if (fuelBudget(day) >= reserveLitres * litrePrice && inReach(f) && !limited(day)) return 'Use the nearby fuel pump.'
   }
   if (kind === 'truck') {
     if (kit.place === 'truck' || kit.transfer || f.riders.some(r => !!r.truck) || f.pepper?.ride?.kind === 'truck') return 'Unload the SUV first.'
@@ -165,7 +165,7 @@ export function stepManifest(f: WorkingFlight, dt: number) {
   if (run.wait < 1.2) return
   run.wait = 0
   const final = run.stops + 1 === roadManifest.length
-  const earnedBefore = Math.max(0, takeHome(day) - day.morning.balance + rent + food + serviceBase - run.total)
+  const earnedBefore = Math.max(0, takeHome(day) - day.morning.balance + cabinRent(day) + food + serviceBase - run.total)
   const cents = 3600 + (final ? Math.max(0, 7200 - earnedBefore) : 0)
   day.earnings += cents
   run.total += cents

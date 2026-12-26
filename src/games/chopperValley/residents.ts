@@ -129,7 +129,7 @@ export const people = [
     ()=>shift(river.shearing,[-4.89,.14,west,'Sharpening the shears','repair',102],[3.79,-3.57,east,'Checking fleece weights','list']),'wool'),
   person('lucia','Lucia Solis',neighbours.wharf,'Camp host',river.wharf,'local',0x46a3bd,
     ()=>shift(river.wharf,[1.72,1.02,south,'Checking the visitor book','list',130],[2.94,-1.01,north,'Taking a radio call','radio'])),
-  person('kit','Kit Ward',river.bunkhouse,'Loadmaster',river.hangar,'crew',0xff7327,dispatch,'service'),
+  person('kit','Kit Ward',{name:'Evie Bell’s couch',lot:river.cottage.lot,room:'Lounge'},'Loadmaster',river.hangar,'crew',0xff7327,dispatch,'service'),
   person('bo','Bo Ward',river.bunkhouse,'Aircraft mechanic',river.hangar,'crew',0xffc82b,
     ()=>shift(river.hangar,[2,1.55,south,'Overhauling the fuel pump','repair',73],[2.87,-1.61,north,'Checking the spares','list']),'service','dispatchBoat'),
   person('leon','Leon Cole',neighbours.cole,'Sawyer',river.sawmill,'crew',0xda4b1f,

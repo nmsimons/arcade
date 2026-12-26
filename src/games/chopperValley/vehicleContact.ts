@@ -26,7 +26,7 @@ export function vehicleBlocker(f: Flight | null, x: number, y: number, z: number
   if (load && load.z < z + 1.85 && overCargo(load, x, y, 0.32)) return 'scenery'
   // Both height queries use zero for empty space, even below the bank.
   const sill = Math.max(0, z + .19)
-  if (obstruction(x, y, 0.32, null) > sill || (f && cattleHeight(f.wildlife, x, y, 0.36) > sill))
+  if (obstruction(x, y, 0.32, null, f?.parking.upgrades) > sill || (f && cattleHeight(f.wildlife, x, y, 0.36) > sill))
     return 'scenery'
   if (
     Math.abs(y - bridge.y) < bridge.length / 2 + 0.55 &&

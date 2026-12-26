@@ -20,6 +20,7 @@ import {
 } from './dogMotion.ts'
 import type { Pepper } from './pepper.ts'
 import { atRiverside } from './district.ts'
+import { atTurnoff } from './home.ts'
 import { deckHeight, walkingHeight } from './valley.ts'
 import { waterLevel } from './lake.ts'
 import { footing } from './traversal.ts'
@@ -545,7 +546,10 @@ export function rideAlong(f: Flight, d: Pepper, dt: number) {
     const leaving = road ? p.mode === 'dismounting' : p.mode === 'exiting' && f.grounded && !p.rappel
     // At every stop away from home she keeps her seat while the pilot
     // unloads cargo, meets a fare or walks off to a rescue.
-    if (leaving) r.waiting = road ? atRiverside(f.truck, 'road') : atRiverside(f, 'air')
+    if (leaving) {
+      const vehicle = road ? f.truck : f
+      r.waiting = atRiverside(vehicle, road ? 'road' : 'air') || atTurnoff(f.day, vehicle)
+    }
     if (road ? p.mode === 'driving' : p.mode === 'seated') r.waiting = false
     // When the bank blocks one door the pilot has to climb across.
     // Duck into the footwell, then take the vacant seat on re-entry.

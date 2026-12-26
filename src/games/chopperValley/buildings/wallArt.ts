@@ -53,6 +53,8 @@ export function wallArt(m: Mesh, f: Floor) {
   } else if (f.id === 'cabin' && f.props.some(p => p.item === 'charts')) {
     const kitchen = f.rooms.find(r => r.name === 'Kitchen')
     if (kitchen) at(m, kitchen.x - .12, kitchen.y - kitchen.d / 2 + .07, 1.69, Math.PI, () => print(m))
+  } else if (f.household === 'turnoff') {
+    at(m, 3.02, .22, 1.69, Math.PI, () => print(m))
   } else if (f.id === 'hotel') {
     const desk = f.rooms.find(r => r.name === 'Reception')
     if (desk) at(m, desk.x - 1.59, desk.y - desk.d / 2 + .07, 1.84, Math.PI, () => print(m))

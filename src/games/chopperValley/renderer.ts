@@ -360,7 +360,7 @@ uniform sampler2D grain,surface,brushes;
 #ifdef FULL_MOON
 uniform sampler2D lamps;
 uniform vec4 litRoom;
-uniform vec3 roomLights;
+uniform vec4 roomLights;
 uniform vec4 alarmLamp;
 // Direction for shading surfaces, and how much of a shadow is left at sunset.
 uniform vec3 evening;
@@ -926,7 +926,7 @@ void main(){
   const lamps = night ? gl.createTexture() : null
   const switches = night ? gl.getUniformLocation(valley.program, 'switches[0]') : null
   const occupied = new Int32Array(lightCapacity)
-  const roomLights = new Float32Array(3)
+  const roomLights = new Float32Array(4)
   const litRoom = night ? gl.getUniformLocation(valley.program, 'litRoom') : null
   const alarmLamp = night ? gl.getUniformLocation(valley.program, 'alarmLamp') : null
   const lightRig = movingLights()
@@ -1630,6 +1630,7 @@ void main(){
           roomLights[0] = occupied[circuit]
           roomLights[1] = occupied[circuit + 1]
           roomLights[2] = upstairsAt(room.lot)
+          roomLights[3] = room.lot.z
         }
       }
       const inspecting = v.firstPerson ? room?.inspect?.() : undefined
@@ -1863,7 +1864,7 @@ void main(){
           if (litRoom) {
             gl.uniform4fv(litRoom, roomLight(street ? undefined : room?.lot))
             gl.uniform1iv(switches, occupied)
-            gl.uniform3fv(pass.roomLights, roomLights)
+            gl.uniform4fv(pass.roomLights, roomLights)
           }
           if (alarmLamp) gl.uniform4fv(alarmLamp, bedsideLamp(f))
           const beams = roomOnly ? 0 : lightRig.update(f, v, dusk)
@@ -1938,7 +1939,7 @@ void main(){
             project(rooms)
             gl.uniform4fv(sources, inspecting.lights)
             gl.uniform1f(rooms.dusk, dusk)
-            gl.uniform3fv(rooms.roomLights, roomLights)
+            gl.uniform4fv(rooms.roomLights, roomLights)
             gl.uniform4fv(bedside, bedsideLamp(f))
             gl.drawArrays(gl.TRIANGLES, t.first ?? 0, t.count)
             gl.useProgram(pass.program)

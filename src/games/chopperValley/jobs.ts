@@ -19,7 +19,8 @@ import { pads } from './valley.ts'
 import { pitch, trailhead } from './northWoods.ts'
 import { dam } from './lake.ts'
 import { profileFor } from './residents.ts'
-import { mainStreet, neighbours, onForecourt, riverside } from './district.ts'
+import { atTurnoff, homeLot } from './home.ts'
+import { mainStreet, onForecourt, riverside } from './district.ts'
 import { begin, journeyFloor, pause, trail, type Motion } from './errands.ts'
 import { afterFlight } from './summerLife.ts'
 import { collection, filterBench } from './consignments.ts'
@@ -593,7 +594,9 @@ export function landingRange(f: WorkingFlight) {
 // out here, and any call still to come keeps the turbine ready.
 export function lastLanding(f: WorkingFlight) {
   const { day } = f
-  if (!f.grounded || !inRange(f, site('Riverside'), 14)) return false
+  if (!f.grounded) return false
+  if (day.finished != null && !f.rider && atTurnoff(day, f)) return true
+  if (!inRange(f, site('Riverside'), 14)) return false
   const endsHere = (job: Booking) => {
     const task = order(job)
     if (task.kind === 'freight') return f.kit.place === 'aboard' && f.kit.freight === task.parcel && task.to === 'Riverside'
@@ -873,7 +876,7 @@ export function waypoint(f: WorkingFlight, booking?: Booking): Waypoint | undefi
   if (f.mine.inside && (job?.rescue?.call !== 'mine' || job.rescue.admission || job.paid)) return wayOut(f)
   const mark = !booking && shiftMark(f)
   if (mark) return mark
-  if (offDuty(day)) return { ...neighbours.pilot.lot, label: 'Home' }
+  if (offDuty(day)) return { ...homeLot(day), label: 'Home' }
   if (day.finished != null) return { ...site('Riverside'), label: 'Base' }
   if (!job || job.offer) return
   if (searching(job)) return { x: f.x, y: f.y, z: f.z, vehicle: true, label: 'Heli' }

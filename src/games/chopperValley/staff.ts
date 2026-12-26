@@ -521,7 +521,8 @@ export function updateStaff(f: Flight, dt: number) {
     } else {
       if (a.profile.id === 'leon' && millShift(f, a, dt)) continue
       if(a.trip?.recall)reportForDuty(a,a.trip.recall)
-      else if (f.day && (a.trip?.period && a.trip.period !== period || a.trip?.motion === 'cot')) continueDay(f,a,period)
+      else if (f.day && (a.trip?.period && a.trip.period !== period || a.trip?.motion === 'cot' ||
+          (a.profile.id === 'kit' && a.trip?.period === 'evening' && a.trip.wait))) continueDay(f,a,period)
       if (a.trip?.beforeRide && f.day) leaveForPickup(f.day, a, a.trip)
       if (checkFuel && a.trip) fuelErrand(f, a, a.trip)
       if (a.trip) follow(f,a,a.trip,dt)

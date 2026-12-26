@@ -1,5 +1,6 @@
 import type { Flight, Point } from './flight.ts'
 import type { Mesh } from './geometry.ts'
+import { dogBed, dogBedCentre, movedIn } from './home.ts'
 import { ease } from './gait.ts'
 import { aussieScale, gait, limited, pawArc, type DogPose } from './dogMotion.ts'
 import { shepherd } from './shepherd.ts'
@@ -47,8 +48,12 @@ export function drawShepherd(m: Mesh, f: Flight, d: DogPose) {
   const c = Math.cos(d.yaw),
     s = Math.sin(d.yaw),
     size = aussieScale
+  // Let the cushion compress under her paws without changing the floor
+  // used by navigation or the trail she follows out through the bedroom.
+  const pad = d === f.pepper && movedIn(f.day) && d.z < .2
+    ? dogBed.cushion * ease((dogBed.radius - Math.hypot(d.x - dogBedCentre.x, (d.y - dogBedCentre.y) / dogBed.aspect)) / .28) : 0
   const place = (x: number, y: number, z: number): Point =>
-    parent([d.x + size * (c * x - s * y), d.y + size * (s * x + c * y), d.z + size * z])
+    parent([d.x + size * (c * x - s * y), d.y + size * (s * x + c * y), d.z + pad + size * z])
   const near = m.pixelsPerMetre >= 28
   const far = m.pixelsPerMetre < 13
   const time = f.time

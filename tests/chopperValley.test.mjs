@@ -1,3 +1,4 @@
+import { turnoffLane } from '../src/games/chopperValley/roadSurvey.ts'
 import { createTraffic } from './helpers/chopper-valley-traffic.mjs'
 import { tunnel } from '../src/games/chopperValley/blackwood.ts'
 import test from 'node:test'
@@ -615,8 +616,12 @@ test('stopping short of the ridge holds height at hover power and explains the c
 
 test('lanes stay clear of buildings and run on graded ground, landing elevations match the survey', () => {
   for (const lane of lanes)
-    for (const [x, y] of lane) {
-      assert.equal(terrainHeight(x, y), 0)
+    for (const [i, [x, y]] of lane.entries()) {
+      if (lane === turnoffLane && i) {
+        const [a, b] = lane[i - 1]
+        const rise = terrainHeight(x, y) - terrainHeight(a, b)
+        assert.ok(Math.abs(rise) <= .21 * Math.hypot(x - a, y - b))
+      } else assert.equal(terrainHeight(x, y), 0)
       for (const b of houses)
         assert.ok(Math.abs(x - b.x) >= b.w / 2 + 1.9 || Math.abs(y - b.y) >= b.d / 2 + 1.9, b.use)
     }

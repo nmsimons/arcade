@@ -24,6 +24,7 @@ export type Layout = {
 export type Floor = {
   use?: Envelope['use']
   household?: Household
+  vacant?: boolean
   rugs: (Rect & { color: number })[]
   id: BuildingId
   windows?: Envelope['windows']
@@ -105,7 +106,7 @@ const plans: Partial<Record<BuildingId, Suites[]>> = {
       ] as Suites,
   ),
 }
-export function floorPlan(id: BuildingId, level = 0, envelope?: Envelope, household?: Household): Floor {
+export function floorPlan(id: BuildingId, level = 0, envelope?: Envelope, household?: Household, vacant = false): Floor {
   // Lay out the rooms inside the surveyed shell. Doors, stairs, furniture
   // and the people walking past them always keep their real dimensions.
   const b = envelope ? { ...buildings[id], ...envelope } : buildings[id],
@@ -145,6 +146,7 @@ export function floorPlan(id: BuildingId, level = 0, envelope?: Envelope, househ
     id,
     use,
     household,
+    vacant,
     rugs: [],
     veranda: envelope?.veranda,
     windows: envelope?.windows ?? (envelope?.use ? outpostPanes(envelope) : undefined),

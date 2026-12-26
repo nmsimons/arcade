@@ -1,3 +1,5 @@
+import { cabinClearing, pullUpBar } from './district.ts'
+import { cabinTank } from './hose.ts'
 import { waterLevel } from './lake.ts'
 import { verge } from './roadSurface.ts'
 import { surfaceHeight, surfaceIndex, surfaceOrigin, surfaceWidth } from './surface.ts'
@@ -39,6 +41,11 @@ export function plantPlot(marks: Uint8Array, i: number, j: number) {
       if (z && (Math.abs(z - terrainHeight(px+.4, py)) > .107 ||
                 Math.abs(z - terrainHeight(px, py+.4)) > .107)) continue
       if (pads.some(p => (p.x-px)**2 + (p.y-py)**2 < 8**2)) continue
+      // Mown landing strip and exercise area. Keep stems out of the H,
+      // the pump apron and the rubber tiles after Bo installs them.
+      if ((px - cabinClearing.x) ** 2 + (py - cabinClearing.y) ** 2 < 8.1 ** 2 ||
+          (Math.abs(px - cabinTank.x) < 3 && Math.abs(py - cabinTank.y) < 1.9) ||
+          (Math.abs(px - pullUpBar.x - 1) < 2.8 && Math.abs(py - pullUpBar.y) < 1.7)) continue
       // Negative scale distinguishes soft ground cover from solid trees.
       const scale = height * (.52 + .57 * seeds())
       out.push(px, py, z, -scale, Math.max(0, Math.min(1, warmth + seeds() * .22)), bloom)

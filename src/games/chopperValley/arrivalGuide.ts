@@ -46,8 +46,8 @@ export function arrivalHint(f: WorkingFlight) {
   switch (f.day.arrival?.stage) {
     case 'road': return f.pilot.mode === 'driving' ? gap(f.truck, roadStops.Riverside) < 40 ? 'Park beside Dispatch and step out' : 'Drive to Riverside' : 'Take the SUV to Riverside'
     case 'greet': return 'Say hello to Kit'
-    case 'walk': return 'Follow Kit to your cabin'
-    case 'home': return 'Look around your cabin'
+    case 'walk': return 'Follow Kit to the blue-roofed cabin'
+    case 'home': return 'Look around Kit’s Cabin'
     case 'flight': return beside(f) || f.pilot.mode === 'seated' ? undefined : 'Meet Kit at the helicopter'
   }
 }

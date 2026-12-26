@@ -1,3 +1,4 @@
+import { returnCabinKey, ruthsFavour } from './home.ts'
 import { belowRidge, mineFloor, mineHeight } from './mine.ts'
 import { lines } from './access.ts'
 import { saveKey, savedMornings, type SavedGame } from './savedDay.ts'
@@ -13,7 +14,7 @@ import { startDay, stepDay, tomorrow, firstMorning, arrivalMorning, dayOne, bedt
 import { cargo, caseStop } from './dispatchBay.ts'
 import { checkIn, escortInside } from './admission.ts'
 import { bays, clinicCover, porch } from './valley.ts'
-import { clinicFront, forecourt, gardenGate, hospitalGarden, riverside } from './district.ts'
+import { clinicFront, forecourt, gardenGate, hospitalGarden, riverside, turnoff } from './district.ts'
 import { local, worldPoint } from './buildings/axes.ts'
 import { walkAt } from './buildings/walking.ts'
 import { apronX, sawStop } from './lumber.ts'
@@ -28,7 +29,7 @@ import { rehearseVisit } from './story/practice.ts'
 import { takeSeat } from './chairs.ts'
 import { routine } from './residents.ts'
 import { engine, tankLitres } from './engine.ts'
-import { activeCall, checkBoard, fines, flightRecord, notify, pending, updateRadio, type Booking, type Day, type Morning } from './daybook.ts'
+import { activeCall, checkBoard, fines, flightRecord, focusJob, notify, pending, updateRadio, type Booking, type Day, type Morning } from './daybook.ts'
 import { repeatDirections } from './landmarks.ts'
 import { closeBooking, followExtra, inCharge, limited, onHold, practise, retireOrder, startAtMill, startOrder, type Order, type Practice } from './extraWork.ts'
 import { seasonLength, settleSummer, type Settlement } from './season.ts'
@@ -43,7 +44,8 @@ type Store = Pick<Storage, 'getItem' | 'setItem'>
 type Person = Flight['staff'][number]
 // Unversioned saves predate Riverside. The third survey added the fence.
 const hospitalMove = 2, loadingBay = 4, hospitalSetback = 5
-const currentSurvey = hospitalSetback
+const hillCabin = 6
+const currentSurvey = hillCabin
 
 // Only the work stops need to survive. Rebuild the route and reattach
 // each floor to its real lot (several cottages share a floor plan).
@@ -257,6 +259,34 @@ function migrateHospital(state: ReturnType<typeof snapshot>, survey: number) {
   if (state.grounded) moveAircraft(state, survey)
 }
 
+// Keep local offsets for a player already at the old cabin, including
+// the parked vehicles. Leave through traffic and airborne flights alone.
+function moveFromOldCabin(p?: { x: number; y: number; z: number }) {
+  if (!p) return false
+  const x = p.x + 43, y = p.y - 553
+  if (!(x > -12 && x < 22 && y > -22 && y < 8) && Math.hypot(x + 22, y + 12) >= 16) return false
+  p.x = turnoff.x + x
+  p.y = turnoff.y + y
+  p.z += turnoff.z
+  return true
+}
+
+function migrateCabin(state: ReturnType<typeof snapshot>) {
+  state.survey = hillCabin
+  if (!state.day?.shift?.cabin) return
+  if (state.grounded) moveFromOldCabin(state)
+  moveFromOldCabin(state.truck)
+  const { pilot, pepper, ball } = state
+  if ((pilot.mode !== 'seated' || state.grounded) && moveFromOldCabin(pilot) && pilot.mode === 'walking') stand(pilot, true)
+  if (pepper && (!pepper.ride || pepper.ride.kind !== 'aircraft' || state.grounded)) {
+    moveFromOldCabin(pepper)
+    pepper.trail?.forEach(moveFromOldCabin)
+  }
+  if (ball?.place === 'ground') moveFromOldCabin(ball)
+  ball?.strays?.forEach(moveFromOldCabin)
+  if (state.kit.place === 'ground') moveFromOldCabin(state.kit)
+}
+
 // A wider rack can move a whole aisle without changing the number of
 // corners. Check the saved footing and the walk to the next turn.
 function blockedAtMill(a: Person, j: Journey) {
@@ -372,6 +402,7 @@ function restoreFlightRecord(day: Day) {
     total: town * fines.town.cents + road * fines.road.cents,
     homeTicks: record.homeTicks,
     landingContact: record.landingContact,
+    roadSince: record.roadSince,
     advisory: record.advisory?.endsWith(' m above homes') ? '' : record.advisory ?? '',
   }
   if (/^(Noise|Night) complaint · Fine /.test(day.notice)) {
@@ -390,7 +421,7 @@ function validMine({ mine, pilot }: ReturnType<typeof snapshot>) {
 function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper'] }) {
   if ((state.survey ?? 1) < hospitalSetback) migrateHospital(state, state.survey ?? 1)
   const { survey = 1, level, parking, staff, rider, riders, carry, truck, pilot, daisy, ...body } = state
-  if (survey < currentSurvey && movePickup(truck, survey)) {
+  if (survey < hospitalSetback && movePickup(truck, survey)) {
     Object.assign(truck, { speed: 0, spin: 0, slide: 0, steer: 0, curvature: 0, power: 0 })
     if (pilot.mode === 'driving') Object.assign(pilot, { x: truck.x, y: truck.y, z: truck.z, yaw: Math.PI / 2 })
   }
@@ -558,6 +589,7 @@ function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper']
     return { ...saved, person }
   })
   if (carry) f.carry = { ...carry, person: actor(carry.person) }
+  returnCabinKey(f)
   f.pilot = { ...pilot, parking: f.parking }
   if (f.mine.inside) f.pilot.floor = mineFloor
   recoverPickup(f)
@@ -574,7 +606,7 @@ function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper']
   return f
 }
 
-export type BoardAction = 'open' | 'report' | 'sunset' | 'release' | 'follow-extra' | 'landmarks' | 'directions' | 'safe-stops' | number | HelpAction |
+export type BoardAction = 'ruth' | 'open' | 'report' | 'sunset' | 'release' | 'follow-extra' | 'landmarks' | 'directions' | 'safe-stops' | number | HelpAction |
   { crane: 'practice' | 'paid'; acceptRisk: boolean } |
   { order: Order; acceptRisk: boolean } | { practice: Practice } | { decline: number }
 type Tick = { input: Controls; wind: number; repeat?: number } | { board: BoardAction }
@@ -588,7 +620,14 @@ function applyBoardAction(f: WorkingFlight, action: BoardAction) {
     if (!job || onHold(f, job) || (job.priority === 'outing' && limited(day) && job.offer)) return false
     return selectJob(f, action)
   } else if (!day.shift) return false
-  else if (action === 'safe-stops') {
+  else if (action === 'ruth') {
+    const step = ruthsFavour(day)
+    if (!step || activeCall(day) || inCharge(f)) return false
+    if (step === 'available') day.shift.cabin = { stage: 'search' }
+    focusJob(day, -1)
+    notify(day, time, step === 'photos' ? 'Take the tin to Ruth Cole.' :
+      'Ruth · Turn west at the red mailbox north of South muster. The door’s open.')
+  } else if (action === 'safe-stops') {
     if (day.shift.savedJobs === undefined) day.shift.savedJobs = 0
     else delete day.shift.savedJobs
   } else if (action === 'landmarks') {
@@ -891,7 +930,13 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
       throw Error('Newer survey')
     if (save.morning.memories) save.morning.memories = restoreMemories(save.morning.memories)
     if (survey < hospitalSetback) moveAircraft(save.morning.aircraft, survey)
-    if (survey < currentSurvey) movePickup(save.morning.pickup, survey)
+    if (survey < hospitalSetback) movePickup(save.morning.pickup, survey)
+    if (survey < hillCabin && save.morning.season?.cabin) {
+      moveFromOldCabin(save.morning.aircraft)
+      moveFromOldCabin(save.morning.pickup)
+    }
+    if (save.state?.survey === hospitalSetback) migrateCabin(save.state)
+    if (backup?.survey === hospitalSetback) migrateCabin(backup)
     const { morning } = save
     if (point === 'live') {
       if (save.state) return readShift(save, save.state, survey)
@@ -1173,6 +1218,7 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
       const operating = f.day.shift?.orders.mill?.operating
       const exposures = f.day.shift?.orders.prints.length
       const reported = f.day.shift?.reported
+      const cabin = f.day.shift?.cabin
       const fernView = f.day.shift?.fernView
       const assignment = f.day.jobs[f.day.selected]
       const visits = assignment?.visits
@@ -1193,6 +1239,7 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
         ((assignment?.terms?.line || assignment?.terms?.pass || assignment?.terms?.stopover) && assignment.visits !== visits) ||
         firstPier !== assignment?.firstPier ||
         reported !== f.day.shift?.reported ||
+        cabin !== f.day.shift?.cabin ||
         fernView !== f.day.shift?.fernView ||
         part !== f.day.shift?.service?.stage ||
         stack !== f.day.shift?.orders.mill?.placed ||

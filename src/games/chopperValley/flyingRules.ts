@@ -1,3 +1,5 @@
+import { neighbours } from './district.ts'
+import { movedIn } from './home.ts'
 import { tents } from './camp.ts'
 import { contactBreak, fines, money, notify, phaseOfDay, type Violation } from './daybook.ts'
 import { occupant } from './visitors.ts'
@@ -10,6 +12,7 @@ import type { WorkingFlight } from './workingDay.ts'
 // Residents remember sustained low passes over their own address,
 // including flats above shops and camp pitches. Only landings incur fines.
 const disturbanceTicks = 24
+export const roadGrace = 5
 const households = people.flatMap(({ id, home }) => {
   const place = home.lot ?? tents.find(t => t === home)
   return place ? [{ id, x: place.x, y: place.y, z: home.lot?.z ?? 0 }] : []
@@ -49,12 +52,25 @@ export function checkFlying(f: WorkingFlight, wasGrounded: boolean) {
     if (time - record.landingContact >= contactBreak) record.landingContact = undefined
     else if (f.grounded) record.landingContact = time
   }
-  if (wasGrounded && f.grounded) return
+  // Only continuous time on the pavement counts. A lift-off cancels
+  // the warning, while a charged landing still uses the bounce guard.
+  if (!f.grounded) record.roadSince = undefined
+  if (wasGrounded && f.grounded && record.roadSince === undefined) return
   const landing = landingRule(x, y)
   const exempt = emergency(f)
   if (f.grounded || exempt) {
     record.homeTicks = undefined
+    if (landing !== 'road') record.roadSince = undefined
     if (f.grounded && landing && record.landingContact === undefined) {
+      if (landing === 'road' && !exempt) {
+        record.roadSince ??= time
+        const left = roadGrace - (time - record.roadSince)
+        if (left > 1e-8) {
+          record.advisory = 'Clear the road · ' + Math.ceil(left) + ' s until fine'
+          return
+        }
+      }
+      record.roadSince = undefined
       record.landingContact = time
       if (exempt) notify(day, time, 'Emergency landing · Fine waived')
       else charge(f, landing)
@@ -65,7 +81,8 @@ export function checkFlying(f: WorkingFlight, wasGrounded: boolean) {
   const disturbanceHeight = phaseOfDay(day, time) === 'Night' ? 40 : 25
   for (const home of households) {
     const id = day.shift ? occupant(home.id, day.morning.number) : home.id
-    if (z - home.z >= disturbanceHeight || (x - home.x) ** 2 + (y - home.y) ** 2 >= 18 ** 2) {
+    const address = id === 'kit' && movedIn(day) ? neighbours.pilot.lot : home
+    if (z - address.z >= disturbanceHeight || (x - address.x) ** 2 + (y - address.y) ** 2 >= 18 ** 2) {
       if (record.homeTicks?.[id]) delete record.homeTicks[id]
       continue
     }

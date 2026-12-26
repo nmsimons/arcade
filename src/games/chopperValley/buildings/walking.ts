@@ -1,3 +1,5 @@
+import type { Day } from '../daybook.ts'
+import { movedIn } from '../home.ts'
 import { walkerRadius as radius, type Envelope, type Lot } from './inventory.ts'
 import { fixturePlan } from './fixtures.ts'
 import { floorPlan, type Floor, type Rect, type XY } from './interiors.ts'
@@ -133,12 +135,12 @@ export function landing(f: Floor, dir: number) {
   return { x: stair.x, y: dir * (stair.d / 2 + 0.6) }
 }
 export type Storey = ReturnType<typeof navigation>
-export function buildingWalk(id: Floor['id'], envelope?: Envelope, household?: Lot['household']) {
+export function buildingWalk(id: Floor['id'], envelope?: Envelope, household?: Lot['household'], vacant = false) {
   const floors = new Map<number, Storey>()
   return (index: number) => {
     let storey = floors.get(index)
     if (!storey) {
-      storey = navigation(floorPlan(id, index, envelope, household), envelope)
+      storey = navigation(floorPlan(id, index, envelope, household, vacant), envelope)
       floors.set(index, storey)
     }
     return storey
@@ -161,11 +163,15 @@ export type Walker = ReturnType<typeof walker>
 export type Site = ReturnType<typeof buildingWalk>
 // Visitors and the pilot share the same doors, obstacles and stair landings.
 const entrances = new WeakMap<Lot, Site>()
-export function walkAt(lot: Lot) {
-  let site = entrances.get(lot)
+// Keep the vacant cabin separate so a new summer cannot change another save's floor.
+const vacantHomes = new WeakMap<Lot, Site>()
+export function walkAt(lot: Lot, day?: Day) {
+  const vacant = lot.household === 'turnoff' && day !== undefined && !movedIn(day)
+  const sites = vacant ? vacantHomes : entrances
+  let site = sites.get(lot)
   if (!site) {
-    site = buildingWalk(lot.id, lot.envelope, lot.household)
-    entrances.set(lot, site)
+    site = buildingWalk(lot.id, lot.envelope, lot.household, vacant)
+    sites.set(lot, site)
   }
   return site
 }

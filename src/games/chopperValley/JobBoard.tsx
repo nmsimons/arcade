@@ -8,9 +8,12 @@ import { KeyboardDialog } from '../hardVacuum/KeyboardDialog'
 import { useControlHints } from '../hardVacuum/controlHints'
 import {
   activeCall, boardJobs, bonus, declineCost, fines, money, fuelBill, maintenance, pending, quote, repairCosts,
-  service, standbyMessage, takeHome, phaseOfDay, rent, food, litrePrice, serviceBase, servicePerMinute,
+  service, standbyMessage, takeHome, phaseOfDay, cabinRent, food, litrePrice, serviceBase, servicePerMinute,
   checkFlight, earnedToday, localRate, recoveryFee, workPay, type Booking, type Damage, type Day, type Violation,
 } from './daybook'
+import { favourTitle, movedIn, ruthsFavour } from './home'
+import { roadGrace } from './flyingRules'
+import { cabinNote } from './turnoff'
 import { caller, passengerNames, introduction, jobHint, jobRoute, order } from './jobs'
 import { forecasts } from './story/schema'
 import { callPremium } from './story/rates'
@@ -23,7 +26,7 @@ import { JobChart } from './JobChart'
 import './jobBoard.css'
 import { Choices, DispatchHelp, DispatchNote, EmergencyChoice, EveningPayment, KitsAdvice, ExtraOrders, OrderLog, OrderReview, SeasonEnd, SummerStatus } from './SeasonDesk'
 import { calendar, seasonLength, statement, type Settlement } from './season'
-import { canPractise, limited, onHold, orderBlock, type Order } from './extraWork'
+import { canPractise, inCharge, limited, onHold, orderBlock, type Order } from './extraWork'
 import { DialogPad } from './DialogPad'
 import { cycleFocus, cycleTab, openPanel, type MenuBindings } from './menuNavigation'
 import { remainingJob, trackedJobs } from './trackedJobs'
@@ -121,7 +124,7 @@ function Orders({ flight, jobs, track }: { flight: WorkingFlight; jobs: Booking[
       {day.finished !== null && !day.shift?.off && (
         <p className="valley-advice">
           <CircleCheck size={19} />
-          {!day.shift && day.dusk === null && 'Head back to Riverside before sunset. '}Your cabin is southwest of Dispatch.
+          {!day.shift && day.dusk === null && 'Head back to Riverside before sunset. '}{movedIn(day) ? 'Turn west at the red mailbox north of South muster.' : 'Kit’s Cabin is southwest of Dispatch.'}
         </p>
       )}
     </>
@@ -141,7 +144,7 @@ function FlightLog({ flight }: { flight: WorkingFlight }) {
       <div data-low={engine.fuel <= reserveLitres}>
         <span className="valley-label"><Fuel size={15} /> Fuel remaining</span>
         <b>{Math.floor(engine.fuel)} L <meter aria-label="Fuel remaining" max={tankLitres} value={engine.fuel} /></b>
-        <span>Riverside · {money(litrePrice, true)}/L</span>
+        <span>{flight.parking.upgrades.helipad ? 'Both pumps' : 'Riverside'} · {money(litrePrice, true)}/L</span>
       </div>
       {day.shift && <small>At 62% collective, fuel and service cost about {money(100 * Math.round((servicePerMinute + litrePrice * (3 + 13 * .62)) / 100))} per minute.</small>}
     </div>
@@ -215,7 +218,7 @@ function Accounts({ flight, recover, offer, report }: { flight: WorkingFlight; r
           )
         })}
         <dt>Cabin rent</dt>
-        <dd>−{money(rent, true)}</dd>
+        <dd>{cabinRent(day) ? '−' + money(cabinRent(day), true) : 'Rent-free'}</dd>
         <dt>Food</dt>
         <dd>−{money(food, true)}</dd>
         <dt>Maintenance</dt>
@@ -253,7 +256,7 @@ function FlyingRules() {
     <div className="valley-flight-rules">
       <div>
         <h3>Flying over Blackwood</h3>
-        <p>Don’t land on roads or you’ll be fined. Open fields and designated landing areas are best.</p>
+        <p>Blocking a road for {roadGrace} seconds incurs a fine. Open fields and designated landing areas are best.</p>
         <p>In town, stick to the green just north of Main Street. Look for the four white corners.</p>
         <p>Give the houses a wide berth, especially at night.</p>
       </div>
@@ -455,6 +458,8 @@ export function JobBoard({
       pad.y = ['Prints', openPanel('.summer-strip button')]
     }
   }
+  const cabin = day.shift && cabinNote(day)
+  const favour = ruthsFavour(day)
   const listings = (
     <div className="valley-orders" data-count={jobs.length}>
       {morning.number <= seasonLength && morning.season?.owned === morning.number - 1 &&
@@ -463,6 +468,15 @@ export function JobBoard({
       <Orders flight={flight} jobs={jobs} track={track} />
       {day.shift && <Choices flight={flight} decline={setDecline} />}
       {day.shift && <OrderLog day={day} />}
+      {cabin && !call && <div className="summer-note"><Wrench size={21} /><div>
+        <b>{favour ? favourTitle + ' · A favour for Ruth' : 'Turnoff Cabin'}</b>
+        <p>{cabin}</p>
+        {favour && <div className="summer-presets">
+          <button data-slot="button" disabled={inCharge(flight)} onClick={() => send('ruth')}>
+            {favour === 'available' ? 'Help Ruth' : favour === 'search' ? 'Find the cabin' : 'Find Ruth'}
+          </button>
+        </div>}
+      </div></div>}
       {day.shift && (day.shift.landmarks || !!morning.season?.worked) && !call &&
         <div className="summer-intro summer-navigation">
           <Navigation size={20} />

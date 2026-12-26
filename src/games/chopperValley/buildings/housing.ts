@@ -14,7 +14,9 @@ export function washroom(p: Layout, l: number, t: number, r: number, b: number, 
   const side = fromLeft ? 1 : -1
   const tub = b - t > 3.05 && r - l > 2.3
   put(tub ? 'bath' : 'shower', edge - side * (tub ? 0.61 : 0.66), t + (tub ? 1.04 : 0.66))
-  put('toilet', (fromLeft ? l : r) + side * 0.621, t + 0.555)
+  // At the turnoff the bedroom opens beside the tub. Keep both doorways clear.
+  if (p.f.household === 'turnoff') put('toilet', r - .555, b - .63, 1)
+  else put('toilet', (fromLeft ? l : r) + side * 0.621, t + 0.555)
   put('basin', edge - side * 0.416, b - 0.63, fromLeft ? 1 : 3)
 }
 
@@ -39,7 +41,7 @@ export function cabin(p: Layout, pilot: boolean) {
   put('windowSeat', 1.864, 3.504, 2, cloth)
   put('stove', -2.363, -0.441, 3)
   put('firewood', -2.538, 0.376, 3)
-  if (pilot) rug(-0.975, 0.185, 0.965, 1.47, teal)
+  if (pilot) rug(-0.975, 0.185, 0.965, 1.47, cloth)
   put(pilot || captain ? 'pegs' : 'books', -2.53, 1.774, 3, cloth)
   put('sofa', -1.765, 3.323, 2, captain ? blue : pine)
   put('lowTable', -1.574, 1.99, 0, cloth)
@@ -109,8 +111,8 @@ function sleepingRoom(p: Layout, a: number, t: number, b: number, cloth: number,
   put('nightstand', bed + (single ? 0.914 : 1.173), t + 0.46, 0, cloth)
   put('wardrobe', -1.254, t + 0.926, 1)
   if (single) put('luggage', -a + 1.18, b - 0.436, 2, cloth)
-  else put('lamp', -a + 0.511, t + 0.465)
-  p.rug(bed + (single ? 1.036 : 1.28), t + 1.954, 0.68, 1.95, sage)
+  else put(p.f.vacant ? 'carton' : 'lamp', -a + 0.511, t + 0.465)
+  if (!p.f.vacant) p.rug(bed + (single ? 1.036 : 1.28), t + 1.954, 0.68, 1.95, sage)
 }
 
 function bellHouse(p: Layout) {
@@ -148,27 +150,51 @@ export function cottage(layout: Layout, a: number, d: number) {
   if (home === 'bell') return bellHouse(layout)
   const p = home === 'dale' || home === 'hart' || home === 'birch' ? reflect(layout) : layout
   const { put, area, line, rug } = p
-  const study = home === 'ito' || home === 'hart'
+  const turnoff = home === 'turnoff'
+  const study = home === 'ito' || home === 'hart' || turnoff
   const rented = home === 'pine' || home === 'birch'
   const cloth = study ? blue : home === 'dale' || home === 'solis' ? teal : brick
   const split = -a + 2.46
   sleepingRoom(p, a, -d, -0.12, cloth, home === 'vale')
-  line(false, -0.12, -a, -0.78)
+  line(false, -0.12, -a, -0.78, turnoff ? [[split - .7, 1.02]] : [])
   line(true, split, -0.12, d, [[1.925, 1.02]])
   washroom(p, -a, -0.12, split, d, false)
 
   // Survey notes at the window, a place to pull off boots at the sawyer's
   // or to bring in market orders at the grocer's.
   area(study ? 'Study' : 'Boot room', split, -0.12, -0.37, d)
-  put('washer', split + 0.55, 0.414)
+  if (!p.f.vacant) put('washer', split + 0.55, 0.414)
   if (study) {
     put('desk', split + 0.998, d - 0.61, 2)
-    put('chair', split + 1.114, d - 1.371)
+    if (!p.f.vacant) put('chair', split + 1.114, d - 1.371)
   } else {
     put(rented ? 'linenBench' : 'shoeRack', split + 1.051, d - 0.502, 2, cloth)
     if (home === 'vale') put('tool', split + 1.742, 0.409)
   }
 
+  if (turnoff) {
+    // The kitchen and bedroom open opposite one another off the hall.
+    // Leave a straight run from the front porch through to the back door.
+    area('Kitchen', .78, -d, a, .15, 'tile')
+    line(true, .78, -d, .15, [[-1.26, 1.12]])
+    line(false, .15, .78, a)
+    kitchenRun(p, a - 3.98, -d)
+    put('charts', 3.02, -1.01)
+    put('chair', 3.02, -1.85)
+    if (!p.f.vacant) put('chair', 4.23, -1.01, 1)
+    area('Living room', .55, .15, a, d)
+    put('stove', 1.21, .84, 1)
+    put('firewood', 1.16, 1.74, 3)
+    put('sofa', 2.99, 3.1, 2, brick)
+    if (p.f.vacant) return
+    put('lowTable', 3.01, 1.89, 0, ochre)
+    put('armchair', 4.36, 1.29, 1, pine)
+    put('lamp', 4.45, 3.18)
+    put('plant', 1.29, 3.17)
+    rug(2.97, 2.01, 2.56, 2.11, 0x386e68)
+    rug(-.1, 1.34, .99, 3.16, ochre)
+    return
+  }
   area('Kitchen', 0.55, -d, a, -0.1, 'tile')
   kitchenRun(p, a - 3.98, -d)
   const table = home === 'ito' ? 'charts' : home === 'dale' || home === 'solis' ? 'dining' : 'breakfast'

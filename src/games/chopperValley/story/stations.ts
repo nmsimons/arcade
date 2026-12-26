@@ -151,7 +151,8 @@ export const stations = {
   bivouac:outside('Box Canyon · Trail by the bridge',997,4,-2.2,3.76),
   sink:outside('Box Canyon · Sink trail',1326,-9,east,12),
   // Members of one household use different sides of the table.
-  kitBed:inside('bunkhouse','West bunk',-2.06,-2.45,north),
+  kitBed:inside('cottage','Evie’s couch',-2.26,2.02,north),
+  kitCabin:inside('pilot','Bedside',-1,-2.55,west),
   boBed:inside('bunkhouse','East bunk',2.05,-2.52,north),
   rayBed:inside('bunkhouse','Mess table',-1.3,2.7,west),
   bellKitchen:inside('cottage','Kettle',-1.78,-2.18,north),

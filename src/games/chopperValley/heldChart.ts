@@ -1,3 +1,4 @@
+import { cabinPad, turnoff } from './district.ts'
 import { flightPath, passBearing, timberBends } from './timberRoute.ts'
 import { springPickup } from './timberTrips.ts'
 import { springMeadow, station, stationMeadow } from './lostTimber.ts'
@@ -149,8 +150,8 @@ export function drawHeldChart(c: CanvasRenderingContext2D, f: Flight, chart: Cha
   const alternate = route?.alternate
   const badgeFor = (i: number) => i === alternate ? 'or' : String(alternate !== undefined && i > alternate ? i : i + 1)
   const small = width < 340 || chart.h < 168
-  const rows = (routes ?? stops).length * 23 + 14
-  const showKey = (route || routes) && !small && chart.h >= width * .57 + rows
+  const rows = stops.length * 23 + 14
+  const showKey = route && !routes && !small && chart.h >= width * .57 + rows
   const height = Math.min(chart.h - (showKey ? rows : 0), width * (region ? 1 : .705))
   const fullHeight = height + (showKey ? rows : 0)
   // When an alert leaves only a strip, reserve the edges for a numbered
@@ -166,7 +167,9 @@ export function drawHeldChart(c: CanvasRenderingContext2D, f: Flight, chart: Cha
   const showHome = walking && Math.hypot(here.x - home.x, here.y - home.y) > 14
   const next = route && stops[route.index]
   const selected = target && target !== next
+  const cabin = f.day?.shift?.cabin
   const places: Place[] = [...sites]
+  if (cabin) places.push(f.parking.upgrades.helipad ? cabinPad : { ...turnoff, name: 'Turnoff Cabin' })
   if (!region) {
     places.push({ name: 'Tunnel', x: tunnel.x, y: tunnel.mouth })
     if (!sites.some(site => site.name === station.name)) places.push(station)
@@ -269,16 +272,9 @@ export function drawHeldChart(c: CanvasRenderingContext2D, f: Flight, chart: Cha
     course(stops[prev], turns, stops[i], color)
     if (route?.crossing) dot(point(route.crossing), 3, color)
   }
-  if (routes) {
-    // Shared legs (often the river gap) keep the focused colour on top.
-    const [a, b] = routes
-    for (const mission of a.focused ? [b, a] : routes) {
-      const { via, site, color, focused, held } = mission
-      const solid = focused && !held
-      bearing(site, via, color, solid)
-    }
-  }
-  if (target && !routes?.some(o => o.site.name === target.name)) {
+  const focused = routes?.find(o => o.focused && !o.held)
+  if (focused && !target) bearing(focused.site, focused.via, focused.color, true)
+  if (target) {
     const color = selected && !gate && !f.training ? gold : routeColor
     bearing(target, via, color)
   }
@@ -315,7 +311,7 @@ export function drawHeldChart(c: CanvasRenderingContext2D, f: Flight, chart: Cha
     if (important.has(site.name)) taken.push({ x: p.x - 6, y: p.y - 6, w: 12, h: 12 })
     else if (!region && landmarks.includes(site.name)) landmarkPins.push({ x: p.x - 3, y: p.y - 3, w: 6, h: 6 })
   }
-  const names = compactKey ? important : new Set([...important, ...(f.training ? ['GYM'] : []),
+  const names = compactKey ? important : new Set([...important, ...(cabin ? ['Turnoff Cabin'] : []), ...(f.training ? ['GYM'] : []),
     ...(region ? places.slice(0, small ? 6 : 9).map(p => p.name) : [...landmarks, ...(width > 450 ? secondary : [])])])
   const labels = []
   for (const name of names) {
@@ -384,20 +380,7 @@ export function drawHeldChart(c: CanvasRenderingContext2D, f: Flight, chart: Cha
 
   if (showKey) {
     line({ x: 0, y: height }, { x: width, y: height }, '#d0e9c748')
-    if (routes) routes.forEach(({ slot, site, focused, held, color, via, title }, i) => {
-      const y = height + 18 + 23 * i
-      dot({ x: 20, y }, 10, focused && !held ? color : ink, color)
-      font(12, 750)
-      text(slot, 20, y, focused && !held ? ink : color)
-      c.textAlign = 'left'
-      text(site.name, 36, y, color, false, width * .45)
-      c.textAlign = 'right'
-      font(12)
-      const label = held ? 'On hold' : via ? via.name : title
-      text(label, width - 12, y, '#d0ded4', false, width * .46 - 24)
-      c.textAlign = 'center'
-    })
-    else if (route) stops.forEach((site, i) => {
+    stops.forEach((site, i) => {
       const current = i === route.index
       // If June chooses the far bank, keep “or” after the chosen stop.
       const row = alternate !== undefined && alternate < route.index ?

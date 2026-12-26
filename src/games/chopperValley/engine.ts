@@ -1,3 +1,4 @@
+import { cabinPad } from './district.ts'
 import { tankLitres } from './aircraft.ts'
 import type { Flight } from './flight.ts'
 import { powerButton } from './buttons.ts'
@@ -100,9 +101,14 @@ export function updateFuel(f: Flight, dt: number) {
   if (!e.fuel) cutFuel(f)
 }
 
+export function fuelStop(f: Flight) {
+  const base = (f.region?.pads ?? pads)[0]
+  return f.parking.upgrades.helipad && Math.hypot(f.x - cabinPad.x, f.y - cabinPad.y) < Math.hypot(f.x - base.x, f.y - base.y)
+    ? cabinPad : base
+}
+
 export function fuelHint(f: Flight, controller: boolean, fill: boolean) {
   const e = f.engine
-  const base = (f.region?.pads ?? pads)[0]
   if (e.cutoffTime) return 'Fuel cut in ' + (cutoffSeconds - e.cutoffTime).toFixed(1) + ' s · Release to cancel'
   if (e.stage === 'flameout') {
     // Keyboard collective takes longer to travel from zero to full.
@@ -117,7 +123,7 @@ export function fuelHint(f: Flight, controller: boolean, fill: boolean) {
   if (!e.fuel && e.stage === 'off')
     return f.day ? 'Fuel empty · Arrange recovery at bedtime' : 'Fuel empty · Restart from Pause'
   if (fill || (e.fuelAlertUntil > f.time && e.stage === 'running'))
-    return (e.fuel <= criticalLitres ? 'Fuel critical' : e.fuel <= reserveLitres ? 'Low fuel' : 'Refuel') + ' · ' + base.name
+    return (e.fuel <= criticalLitres ? 'Fuel critical' : e.fuel <= reserveLitres ? 'Low fuel' : 'Refuel') + ' · ' + fuelStop(f).name
   return ''
 }
 

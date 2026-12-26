@@ -1,13 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { acknowledgement } from '../src/games/chopperValley/summerDispatch.ts'
-import { saveKey, summerSession } from '../src/games/chopperValley/autosave.ts'
+import { saveKey, summerSession, workingSession } from '../src/games/chopperValley/autosave.ts'
 import { firstMorning, startDay, stepDay, bedtimeBlocker, tomorrow, atDesk } from '../src/games/chopperValley/workingDay.ts'
 import { summerPlan } from '../src/games/chopperValley/summerSchedule.ts'
 import { shiftHint } from '../src/games/chopperValley/shiftGuide.ts'
 import { newSummer, statement, purchasePrice, workShare, seasonLength } from '../src/games/chopperValley/season.ts'
 import { activeCall, acceptOffer, balance, bonus, checkBoard, checkFlight, fines, fuelBill, phaseOfDay, settle, takeHome, updateRadio, wakeTime } from '../src/games/chopperValley/daybook.ts'
-import { order, selectJob } from '../src/games/chopperValley/jobs.ts'
+import { jobSites, order, selectJob } from '../src/games/chopperValley/jobs.ts'
 import { dt, neutral } from '../src/games/chopperValley/flight.ts'
 import { handToBo, mechanic } from '../src/games/chopperValley/maintenance.ts'
 import { groundPower, updateFuel } from '../src/games/chopperValley/engine.ts'
@@ -16,7 +16,7 @@ import { fuelCredit, helpAction, roadManifest, stepManifest, reconcileFuel } fro
 import { serviceFor, party } from '../src/games/chopperValley/story/schema.ts'
 import { closeBooking, startOrder, stepOrder } from '../src/games/chopperValley/extraWork.ts'
 import { missionRows, trackedJobs } from '../src/games/chopperValley/trackedJobs.ts'
-import { jobPointers, sharedPoint } from '../src/games/chopperValley/jobPointers.ts'
+import { instruments } from '../src/games/chopperValley/hud.ts'
 import { behind, framing, nextZoom } from '../src/games/chopperValley/view.ts'
 
 function morning(number, changes = {}, seed = 7) {
@@ -302,7 +302,47 @@ test('finishing the last scheduled booking leaves the side job visible across a 
   assert.equal(restored.day.shift.orders.active, 'rack')
 })
 
-test('Day 2 flight markers stay steady on similar bearings and track both pads through a flyover', () => {
+// Record the real HUD text, including the compass and wayfinder.
+function flightLabels(f, chart = false, pad = false) {
+  const labels = []
+  const canvas = new Proxy({
+    fillText(value) { labels.push(value) },
+    measureText(value) { return { width: value.length * 7 } },
+  }, { get: (target, key) => target[key] ?? (() => {}) })
+  const v = framing(f, nextZoom(f, 0, 5), 1280, 800, false, false, behind(f.yaw))
+  const survey = { chart() {}, boundary: 1500, pads: jobSites() }
+  instruments(canvas, f, v, 0, '', 0, chart, undefined, pad, survey, false, undefined, undefined,
+    undefined, undefined, trackedJobs(f))
+  return labels
+}
+
+test('the normal compass and wayfinder follow one job through turns and switches', () => {
+  const s = workingSession(storage({ ...firstMorning(), number: 3 }))
+  const f = s.flight
+  s.board('open')
+  s.board(0)
+  s.board(1)
+  Object.assign(f, { x: 600, y: 300, z: 60, grounded: false, vx: 12, yaw: .13 })
+  Object.assign(f.pilot, { mode: 'seated', focus: 0 })
+  f.rooms.resume(f, 0)
+  const routes = trackedJobs(f)
+  assert.deepEqual(routes.map(r => r.point.name), ['Town green', 'Mill yard'])
+  for (const leg of routes) {
+    assert.ok(s.board(leg.index))
+    for (const yaw of [0, .12, .13, .14, Math.PI, 3 * Math.PI / 2]) {
+      f.yaw = yaw
+      const labels = flightLabels(f)
+      assert.deepEqual(labels.filter(v => v === 'A' || v === 'B'), [leg.slot, leg.slot])
+      assert.ok(labels.includes(leg.point.name))
+      assert.ok(labels.some(v => /T switch/.test(v)))
+    }
+    const chart = flightLabels(f, true, true)
+    assert.ok(chart.includes('A') && chart.includes('B'))
+    assert.ok(chart.some(v => /D-pad → switch/.test(v)))
+  }
+})
+
+test('a rescue holds the other job without offering a switch or drawing a second bearing', () => {
   const s = summerSession(storage(morning(2)))
   const f = s.flight
   s.board('open')
@@ -310,46 +350,13 @@ test('Day 2 flight markers stay steady on similar bearings and track both pads t
   f.time += 60
   updateRadio(f.day, f.time)
   s.board(1)
-  Object.assign(f, { x: 0, y: 0, z: 60, grounded: false, vx: 30, yaw: .13 })
+  Object.assign(f, { x: 0, y: 0, z: 60, grounded: false, vx: 0 })
   Object.assign(f.pilot, { mode: 'seated', focus: 0 })
   f.rooms.resume(f, 0)
-  const routes = trackedJobs(f)
-  assert.deepEqual(routes.map(r => r.point.name), ['Town green', 'Canyon camp'])
-  const panel = { left: 18, right: 395, top: 60, bottom: 185 }
-  let marks, last = []
-  const canvas = new Proxy({
-    arc(x, y, radius) { marks.push({ x, y, radius }) },
-  }, { get: (target, key) => target[key] ?? (() => {}) })
-  const seen = new Set()
-  function frame(maxStep) {
-    f.time += 1 / 60
-    marks = []
-    const v = framing(f, nextZoom(f, 0, 5), 1280, 800, false, false, behind(f.yaw))
-    jobPointers(canvas, f, v, routes, 115, panel)
-    assert.equal(marks.length, 2)
-    marks.forEach(({ x, y, radius }, i) => {
-      if (radius === 11) seen.add(routes[i].slot)
-      if (!last[i]) return
-      const step = Math.hypot(x - last[i].x, y - last[i].y)
-      assert.ok(step < maxStep, routes[i].slot + ' jumped ' + step + 'px at ' + f.x + 'm')
-    })
-    last = marks
-  }
-  for (let i = 0; i < 180; i++) {
-    f.yaw = .13 + Math.sin(i * .12) * .012
-    frame(4)
-  }
-  f.yaw = .13
-  for (let i = 0; i < 1500; i++) {
-    f.x = i * .5
-    f.y = f.x * .13
-    frame(22)
-  }
-  assert.deepEqual([...seen], ['A', 'B'])
-  for (let i = 0; i < 600; i++) {
-    f.yaw += Math.PI / 300
-    frame(22)
-  }
+  const labels = flightLabels(f)
+  assert.deepEqual(labels.filter(v => v === 'A' || v === 'B'), ['B', 'B'])
+  assert.ok(labels.includes('Canyon camp'))
+  assert.ok(!labels.some(v => /switch/.test(v)))
 })
 
 test('two jobs at Town green share an airborne bearing and split at street level', () => {
@@ -358,10 +365,11 @@ test('two jobs at Town green share an airborne bearing and split at street level
   s.board(0)
   s.board(1)
   const f = s.flight
-  assert.ok(!sharedPoint(trackedJobs(f)))
+  const [left, right] = trackedJobs(f)
+  assert.notEqual(left.point.name, right.point.name)
   f.pilot.mode = 'seated'
   const pair = trackedJobs(f)
-  assert.ok(sharedPoint(pair))
+  assert.equal(flightLabels(f, true).filter(v => v === 'A+B').length, 1)
   assert.deepEqual(pair.map(l => l.point.name), ['Town green', 'Town green'])
   const [a, b] = missionRows(f, pair, false)
   assert.equal(a.range, b.range)

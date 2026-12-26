@@ -374,7 +374,7 @@ export function interiorMesh(f: Floor, cut = true, options: RoomOptions = {}) {
     })
   }
   if (!cut) {
-    wallArt(m, f)
+    if (!f.vacant) wallArt(m, f)
     if (!abandoned) pendants(m, f, inside?.emit)
   }
   if (inside) {
@@ -406,7 +406,7 @@ export function interiorMesh(f: Floor, cut = true, options: RoomOptions = {}) {
   for (const p of f.props) {
     if (abandoned && p.item === 'pegs') continue // stripped rail in timberInterior
     const start = m.data.length
-    furnish(m, p.item, p.x, p.y, p.turn, p.cloth, cut ? undefined : f.height)
+    furnish(m, p.item, p.x, p.y, p.turn, p.cloth, cut ? undefined : f.height, f.vacant)
     if (cut) m.part(start, p)
   }
   if (abandoned) ageFittings(m, fittings)

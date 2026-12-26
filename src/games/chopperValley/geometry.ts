@@ -20,7 +20,7 @@ import { centreDeck, crossingState, footbridge, suspension } from './footbridge.
 import { oldCrossings } from './oldCrossings.ts'
 import { buildings, door } from './buildings/inventory.ts'
 import { at } from './buildings/axes.ts'
-import { pump } from './hose.ts'
+import { cabinPump, pump, pumpHeight } from './hose.ts'
 import { drawHose } from './hoseModel.ts'
 import type { StaticVehicle } from './region.ts'
 import { drawDoors, takeGlass } from './doors.ts'
@@ -765,7 +765,7 @@ export function padInset({ surface, corners }: Site, dx: number, dy: number) {
   return padRadius(surface) - Math.hypot(dx, dy)
 }
 
-export function landingPad(m: Mesh, { x, y, z, surface, corners }: Site) {
+export function landingPad(m: Mesh, { x, y, z, surface, corners }: Site, paintLift = 0) {
   if (surface === 'grass' || surface === 'gravel') {
     if (!corners) return
     m.material = 0
@@ -777,7 +777,7 @@ export function landingPad(m: Mesh, { x, y, z, surface, corners }: Site) {
   m.material = 9
   // One plane with shared edges, including the painted circle. Stacking
   // solid discs here hid the soles and the skids under the paint.
-  const deck = z + padDeck, paint = z + padPaint
+  const deck = z + padDeck, paint = z + padPaint + paintLift
   const centre: Point = [x, y, deck]
   for (let i = 0; i < 48; i++) {
     const edge = (j: number, r: number): Point => [
@@ -1045,8 +1045,11 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
   const load = f.cargo ?? f.stagedCargo
   if (load) drawGenerator(m, f, load)
   debris(m, f)
-  if (v && f.hose.place === 'pump' && !f.hose.transfer && inFrame(v, pump.x, pump.y, 1, 2))
-    drawHose(m, f)
+  if (v && f.hose.place === 'pump' && !f.hose.transfer) {
+    if (inFrame(v, pump.x, pump.y, 1, 2)) drawHose(m, f, undefined, pump)
+    if (f.parking.upgrades.helipad && inFrame(v, cabinPump.x, cabinPump.y, pumpHeight(cabinPump) + 1, 2))
+      drawHose(m, f, undefined, cabinPump)
+  }
   m.aircraftStart = m.length
   const body = basis(f.yaw, f.pitch, f.roll)
   const place = ([a, b, c]: Point): Point => [f.x + a, f.y + b, f.z + 1.45 + c]

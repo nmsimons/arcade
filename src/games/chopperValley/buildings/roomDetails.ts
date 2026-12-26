@@ -72,7 +72,7 @@ flat in highp int material;
 uniform vec4 sources[${sourceLimit}];
 uniform sampler2D grain;
 uniform float dusk;
-uniform vec3 roomLights;
+uniform vec4 roomLights;
 uniform vec4 alarmLamp;
 out vec4 pixel;
 ${surfaceTools}
@@ -133,7 +133,7 @@ void main(){
     c=mix(c,dim,dusk);
   }
   if(alarmLamp.z>0.){
-    vec3 d=world-vec3(alarmLamp.xy,.87);
+    vec3 d=world-vec3(alarmLamp.xy,roomLights.w+.87);
     vec3 glow=exp(-.54*dot(d,d))*vec3(1.,.49,.16);
     vec3 dim=paint*vec3(.29,.421,.653)+vec3(.012,.029,.061);
     c=mix(c,dim+glow*(paint*.94+.21+.15*alarmLamp.w),alarmLamp.z);

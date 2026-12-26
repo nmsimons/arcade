@@ -1,7 +1,7 @@
 import { receivingLane, tunnel } from './blackwood.ts'
 import { creek } from './lake.ts'
 import { villageRoad } from './townPaving.ts'
-import { forecourt } from './district.ts'
+import { forecourt, mailbox, turnoff } from './district.ts'
 
 export const bridge = { x: 24, y: creek(24), width: 6, length: 34, height: 0.6 }
 
@@ -62,16 +62,27 @@ const routes = [
   // straight through the easternmost post of the front veranda.
   [-644, 59.4, -649, 58.72, -654, 58.72, -658, 60.4],
 ]
-export const lanes = routes.map(([x, y, a, b, c, d, u, v]) =>
-  Array.from({ length: 61 }, (_, i) => {
+function curve([x, y, a, b, c, d, u, v]: number[]) {
+  return Array.from({ length: 61 }, (_, i) => {
     const t = i / 60,
       s = 1 - t
     return [
       x * s ** 3 + 3 * a * t * s * s + 3 * c * s * t * t + u * t ** 3,
       y * s ** 3 + 3 * b * t * s * s + 3 * d * s * t * t + v * t ** 3,
     ]
-  }),
-)
+  })
+}
+export const lanes = routes.map(curve)
+// Through the gap between the hayfields, then back across the hillside.
+// Match the tangents where the bends join and straighten out in the yard.
+const junction = mailbox.y - 5
+export const turnoffLane = [
+  ...curve([track(junction), junction, -7, junction, -13, 338, -44, 338]),
+  ...curve([-44, 338, -75, 338, -74, 385, -106, 385]).slice(1),
+  ...curve([-106, 385, -138, 385, -133, 346, -158, 346]).slice(1),
+  ...curve([-158, 346, -164, 346, -170, 346, turnoff.x + 1, turnoff.y - 14]).slice(1),
+]
+lanes.push(turnoffLane)
 // The two sides of a short divider serve the pad and the ambulance bay.
 export const landingDrive = lanes[0]
 export const cabinLane = lanes[4].slice(0,46)

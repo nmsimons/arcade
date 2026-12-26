@@ -1,5 +1,6 @@
 import { pilotName } from './pilotName.ts'
-import { neighbours } from './district.ts'
+import { homeLot } from './home.ts'
+import type { Lot } from './buildings/inventory.ts'
 import { at, worldPoint } from './buildings/axes.ts'
 import { walkAt } from './buildings/walking.ts'
 import { sill } from './buildings/rooms.ts'
@@ -15,16 +16,15 @@ export function breakfastWaiting(day?: Day) {
     day.morning.number <= 60 && !!day.morning.season.keepsakes?.roll
 }
 
-function table() {
-  const lot = neighbours.pilot.lot
+function table(lot: Lot) {
   const p = walkAt(lot)(0).floor.props.find(p => p.item === 'charts')!
   // The parcel sits on the folded chart, clear of the enamel mug.
   return { ...worldPoint(lot, p.x, p.y - .19), z: lot.z + sill + .8 }
 }
 
-let parcel: Float32Array | undefined
-function paperBag(m: Mesh) {
-  const { x, y, z } = table()
+const parcels = new Map<Lot, Float32Array>()
+function paperBag(m: Mesh, lot: Lot) {
+  const { x, y, z } = table(lot)
   m.material = 8
   at(m, x, y, z, .2, () => {
     const paper = 0xe0a55e, fold = 0xb36a39
@@ -44,13 +44,20 @@ function paperBag(m: Mesh) {
 }
 
 export function kitchenTable(m: LiveMesh, f: Flight, Model: typeof Mesh) {
-  if (breakfastWaiting(f.day)) m.appendWorld(parcel ??= paperBag(new Model()))
+  const lot = homeLot(f.day)
+  if (f.rooms?.cut?.lot !== lot || !breakfastWaiting(f.day)) return
+  let parcel = parcels.get(lot)
+  if (!parcel) {
+    parcel = paperBag(new Model(), lot)
+    parcels.set(lot, parcel)
+  }
+  m.appendWorld(parcel)
 }
 
 export function readBag(c: CanvasRenderingContext2D, f: Flight, v: View) {
-  if (f.rooms?.cut?.lot !== neighbours.pilot.lot || !breakfastWaiting(f.day) ||
+  if (f.rooms?.cut?.lot !== homeLot(f.day) || !breakfastWaiting(f.day) ||
       f.conversation || f.pilot.mode !== 'walking' || f.pilot.travel.mode !== 'ground') return
-  const p = table()
+  const p = table(homeLot(f.day))
   const distance = Math.hypot(f.pilot.x - p.x, f.pilot.y - p.y)
   if (distance > 2.3) return
   const s = Math.min(1, (v.w - 32) / 268, (v.h - 130) / 185)

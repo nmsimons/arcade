@@ -23,6 +23,7 @@ import { ease } from './gait.ts'
 import type { LiveMesh, Mesh } from './geometry.ts'
 import { crossingTime, pilotId } from './pilot.ts'
 import { fallPose } from './fallPose.ts'
+import { dipBars, pullUpBar } from './district.ts'
 import { outdoorPose } from './traversalPose.ts'
 import { wakeTime } from './daybook.ts'
 import { petPose } from './pepper.ts'
@@ -766,6 +767,42 @@ function waking(f: Flight): BoardingPose {
   }
 }
 
+// Step under the bar, jump to the grips, then keep both hands planted
+// through the set. The boots land back at the original walking contacts.
+function workoutPose(f: Flight, { kind, start }: NonNullable<Flight['workout']>) {
+  const t = f.time - start
+  const weight = ease(t / .55) * ease((5 - t) / .55)
+  const jump = ease((t - .22) / .3) * ease((4.78 - t) / .3)
+  const phase = Math.min(1, Math.max(0, (t - .55) / 3.9))
+  const pull = Math.sin(phase * 3 * Math.PI) ** 2
+  const p = f.pilot
+  if (kind === 'dips') {
+    // Keep both palms planted while the elbows fold behind the torso.
+    const lift = (.48 - .31 * pull) * jump
+    const turn = Math.PI / 2 - p.yaw
+    const pose: BoardingPose = {
+      reach: 0, duck: .12 * pull, elbowOut: .28, elbowDown: .08, kneeOut: .06,
+      grip: () => ({ axis: [1, 0, 0], amount: weight }),
+      hand: side => [0, side * (.23 + (dipBars.half - .23) * weight), .87 + weight * (dipBars.height - .87) - lift],
+      foot: side => ({ x: -.26 * jump, y: .105 * side, yaw: 0, pitch: -.55 * jump, clearance: .19 * jump }),
+    }
+    return { pose, yaw: p.yaw + weight * Math.atan2(Math.sin(turn), Math.cos(turn)),
+      x: p.x + weight * (dipBars.x - p.x), y: p.y + weight * (dipBars.y - p.y), z: p.z + lift }
+  }
+  const lift = .22 * jump + .59 * pull
+  const yaw = Math.PI / 2
+  const turn = yaw - f.pilot.yaw
+  const pose: BoardingPose = {
+    reach: 0, duck: -.1 * jump, look: -.14 * weight, elbowOut: .76,
+    shrug: .054 * (jump - pull), kneeOut: .11 * jump,
+    grip: () => ({ axis: [0, 1, 0], amount: weight }),
+    hand: side => [.18 * weight, side * (.23 + .11 * weight), .87 + weight * (pullUpBar.height - .87) - lift],
+    foot: side => ({ x: -.18 * jump, y: .112 * side, yaw: .09 * side, pitch: -.4 * jump, clearance: .1 * jump }),
+  }
+  return { pose, yaw: p.yaw + weight * Math.atan2(Math.sin(turn), Math.cos(turn)),
+    x: p.x + weight * (pullUpBar.x - p.x), y: p.y + weight * (pullUpBar.y - .18 - p.y), z: p.z + lift }
+}
+
 export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, scene: 'room' | 'offscreen' | 'full' = 'full') {
   const roomsOnly = scene === 'room'
   const p = f.pilot
@@ -781,8 +818,9 @@ export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, sc
   const place = m.transform
   const away = p.mode === 'driving' || p.mode === 'mounting' || p.mode === 'dismounting'
   const fallen = f.fall && fallPose(f, f.fall)
+  const exercise = f.workout && !fallen ? workoutPose(f, f.workout) : undefined
   const pose = !inside && !crossing && !away ?
-    fallen?.pose ?? ((f.day || f.dreaming) && f.time < wakeTime ? waking(f)
+    fallen?.pose ?? exercise?.pose ?? ((f.day || f.dreaming) && f.time < wakeTime ? waking(f)
       : winch && p.travel.mode === 'hoist' ? suspendedPose(f, winch)
       : p.travel.mode === 'rappel' ? hanging(p) : outdoorPose(p)) : undefined
   const cargo = sliderOpen(f.kit)
@@ -828,7 +866,8 @@ export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, sc
       traveller(m, f, patient.position, patient.yaw, 0, patient.pose, f.carry.person)
     }
     m.bodyStart = m.length
-    traveller(m, f, [p.x, p.y, p.z], p.yaw, pilotId, pose, undefined, fallen?.frame)
+    const body = exercise ?? p
+    traveller(m, f, [body.x, body.y, body.z], body.yaw, pilotId, pose, undefined, fallen?.frame)
     m.pilotEnd = m.length
     m.aircraftStart = m.length
     if (roofBag && !roomsOnly) drawBag(m, bag, f, pose)

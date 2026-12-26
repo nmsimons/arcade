@@ -6,7 +6,8 @@ import { reflectivePaint } from './finishes.ts'
 import { pumps } from './fillingStation.ts'
 import { dam, poolEdge } from './lake.ts'
 import { circuitFor, lakeBuildings, lots } from './lakeBuildings.ts'
-import { neighbours, riverside } from './district.ts'
+import { riverside } from './district.ts'
+import { homeLot } from './home.ts'
 import type { Flight } from './flight.ts'
 import { surfaceWidth, surfaceHeight, surfaceOrigin } from './surface.ts'
 
@@ -17,19 +18,21 @@ import { indoorLight, lightCapacity, lightWindows } from './buildings/windowLigh
 type LightBounds = [number, number, number, number]
 const litRooms = new Map<object, LightBounds>()
 const dark: LightBounds = [0, 0, 0, 0]
-let lamp: { x: number; y: number } | undefined
+const lampsByBed = new Map<Lot, { x: number; y: number }>()
 
 // The bedside lamp comes on as Kit pages the radio. Leave the rest of
 // the cabin in moonlight long enough to read the time and look around.
 export function bedsideLamp(f: Flight): LightBounds {
   const alarm = f.day?.shift?.alarm
-  const lot = neighbours.pilot.lot
+  const lot = homeLot(f.day)
   if (!alarm || f.rooms?.showing?.lot !== lot) return dark
   const time = f.time - alarm.time
   if (time > 32) return dark
+  let lamp = lampsByBed.get(lot)
   if (!lamp) {
     const stand = walkAt(lot)(0).floor.props.find(p => p.item === 'nightstand')!
     lamp = worldPoint(lot, stand.x, stand.y)
+    lampsByBed.set(lot, lamp)
   }
   const pulse = Math.max(0, Math.cos(6.2 * time)) ** 6
   return [lamp.x, lamp.y, Math.min(1, (32 - time) / 7), time < 6 ? pulse : 0]
@@ -71,7 +74,7 @@ export const moonBuildings = {
 // departures. The pilot can look around without switching on a business.
 export function occupiedFloors(f: Flight, switches = new Int32Array(lightCapacity)) {
   switches.fill(0)
-  switches[circuitFor(neighbours.pilot.lot)] = 1
+  switches[circuitFor(homeLot(f.day))] = 1
   for (const { trip } of f.staff) {
     if (!trip?.inside) continue
     switches[circuitFor(trip.inside) + trip.level] = 1
@@ -192,7 +195,7 @@ export const moonShade = `
     vec3 lamplight=color*vec3(1.02,.83,.61)*(.57+.22*up+.21*lit);
     c=mix(c,lamplight,.84);
     if(alarmLamp.z>0.){
-      vec3 delta=world-vec3(alarmLamp.xy,.87);
+      vec3 delta=world-vec3(alarmLamp.xy,roomLights.w+.87);
       float glow=exp(-.54*dot(delta,delta));
       float sill=abs(fract((delta.x+.38*delta.y)*.79)-.5);
       float moon=.17*(1.-smoothstep(.29,.34,sill))*(1.-smoothstep(.2,3.,abs(delta.y+3.3)));

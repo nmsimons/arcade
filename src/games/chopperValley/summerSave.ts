@@ -1,5 +1,6 @@
 // The title only reads the opening balance. Validate the heavier parts of
 // a shift here, before live gameplay can dereference an incomplete save.
+import { validCabin } from './home.ts'
 import { briefs, subjects, type Exposure } from './aerial.ts'
 import { closing, orderPrice, orderQuote, rackNumber, rackPay } from './extraWork.ts'
 import { consignments, kinds, landings, places } from './story/schema.ts'
@@ -29,9 +30,14 @@ function print(p: Exposure) {
 }
 
 export function validSummerPlan(s: Summer) {
+  if (s.cabin && !validCabin(s.cabin)) delete s.cabin
   if (s.extras) {
-    const { scarf, helicopter, truck } = s.extras
-    s.extras = { ...(scarf === true && { scarf }), ...(helicopter === true && { helicopter }), ...(truck === true && { truck }) }
+    const { scarf, helicopter, truck, gym, helipad } = s.extras
+    const home = s.owned && s.cabin?.stage === 'home'
+    s.extras = {
+      ...(scarf === true && { scarf }), ...(helicopter === true && { helicopter }), ...(truck === true && { truck }),
+      ...(home && gym === true && { gym }), ...(home && helipad === true && { helipad }),
+    }
   }
   if (s.landmarks !== true) delete s.landmarks
   if (s.safeStops !== true) delete s.safeStops
@@ -115,6 +121,8 @@ export function validShift(day: Day) {
   if (!shift || !morning.season) return !shift && !morning.season
   if ('tents' in shift && shift.tents === true) shift.fernView = true
   if (!validArrival(day)) return false
+  if (shift.cabin && !validCabin(shift.cabin)) delete shift.cabin
+  if (!shift.cabin && morning.season.cabin) shift.cabin = { ...morning.season.cabin }
   if (shift.landmarks !== true) delete shift.landmarks
   const { orders: b, recovery, service, alarm, final } = shift
   const shot = shift.birthday

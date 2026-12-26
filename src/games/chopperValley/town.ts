@@ -1,3 +1,4 @@
+import { turnoffYard } from './turnoffModel.ts'
 import { glazedLeaf } from './buildings/glazing.ts'
 import { displayWindow, shopApron, shopSign, windowBox } from './shopWindows.ts'
 import { insetWindow, wallFace } from './buildings/windows.ts'
@@ -312,6 +313,7 @@ function cabinSteps(cell: Cell) {
 
 export function township(cell: Cell, includeBuildings = true) {
   cabinSteps(cell)
+  turnoffYard(cell)
   fillingStation(cell(island.x, island.y))
   const m = cell(341, 121)
   m.material = 3

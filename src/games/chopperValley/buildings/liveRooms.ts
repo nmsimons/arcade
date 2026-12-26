@@ -1,3 +1,5 @@
+import { movedIn } from '../home.ts'
+import { couchBedding, pepperBed, photographs, stoveFire } from '../turnoffModel.ts'
 import { drawPanel, movePanel, partitions, type Approach, type Panel } from './privacy.ts'
 import { drawLeaves, enterable, type Facade } from './entrances.ts'
 import { inFrame } from '../visibility.ts'
@@ -7,7 +9,7 @@ import { at } from './structure.ts'
 import { buildings, doorOpeningRate, outerWallThickness, walkerRadius, type Lot } from './inventory.ts'
 import { storeyLight } from './roomDetails.ts'
 import { interiorMesh, jambInset, maskStairwell, sill } from './rooms.ts'
-import { walkAt, inside, landing, roomAt } from './walking.ts'
+import { walkAt, inside, landing, roomAt, type Site } from './walking.ts'
 import { stairCount, type Floor, type XY } from './interiors.ts'
 import { activity } from '../crew.ts'
 import { loungeTable } from '../hotelPrint.ts'
@@ -29,9 +31,8 @@ const nearDoor = (floor: Floor, p: XY, range: number) =>
 
 // Keep the building survey intact for aircraft and anyone on the roof.
 // Only a walker coming through a pedestrian entrance changes floors.
-function prepare(lot: Lot, facade: Facade) {
-  const site = walkAt(lot),
-    base = site(0)
+function prepare(lot: Lot, facade: Facade, site: Site) {
+  const base = site(0)
   const floors = new Map<number, Mesh>()
   const leavesByFloor = new Map<number, Panel[]>()
   function panels(level: number) {
@@ -231,7 +232,7 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
           if (level >= floors || p.z < lot.z - .2 || p.z > lot.z + b.eaves) continue
           const q = local(lot, p.x, p.y)
           if (Math.abs(q.x) > b.width / 2 + 6 || Math.abs(q.y) > b.depth / 2 + 3) continue
-          const nav = walkAt(lot)(level)
+          const nav = walkAt(lot, f.day)(level)
           const { floor } = nav
           if (!inside(floor, q)) continue
           const { stair, height } = floor
@@ -253,7 +254,7 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
               stand(p)
             }
           }
-          current = staffed.get(lot) ?? prepare(lot, facade)
+          current = staffed.get(lot) ?? prepare(lot, facade, walkAt(lot, f.day))
           state.level = level
           state.cut = current.cutaway(current.model(level), level)
           break
@@ -419,8 +420,8 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
       for (const a of f.staff) {
         const lot = a.trip?.door
         if (!lot || staffed.has(lot) || Math.abs(a.z-lot.z)>0.28) continue
-        if (nearDoor(walkAt(lot)(0).floor, local(lot,a.x,a.y), 2.9))
-          staffed.set(lot,current?.lot === lot ? current : prepare(lot, facade))
+        if (nearDoor(walkAt(lot, f.day)(0).floor, local(lot,a.x,a.y), 2.9))
+          staffed.set(lot,current?.lot === lot ? current : prepare(lot, facade, walkAt(lot, f.day)))
       }
       if (!state.cut) {
         let best = Infinity,
@@ -440,7 +441,15 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
         }
         if (!p.focus || best > 5 ** 2) closest = undefined
         if (closest !== current?.lot) {
-          current = closest ? (staffed.get(closest) ?? prepare(closest, facade)) : undefined
+          current = closest ? (staffed.get(closest) ?? prepare(closest, facade, walkAt(closest, f.day))) : undefined
+        }
+      }
+      // Moving in happens at the bedside, while the cutaway is still open.
+      if (current?.lot.household === 'turnoff') {
+        const site = walkAt(current.lot, f.day)
+        if (site !== current.site) {
+          current = prepare(current.lot, facade, site)
+          if (staffed.has(current.lot)) staffed.set(current.lot, current)
         }
       }
       const q = current ? local(current.lot, p.x, p.y) : undefined
@@ -658,7 +667,23 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
             // last stair. Draw its occupants with the matching geometry.
             if (roomsOnly && !f.region) activity(m, f, 0, view, true, level)
             if (lot.id === 'hotel' && !level && !f.region) loungeTable(m, f)
-            if (lot.envelope?.use === 'pilot' && !level && !f.region) kitchenTable(m, f, Mesh)
+            if ((lot.envelope?.use === 'pilot' || lot.household === 'turnoff') && !level && !f.region) kitchenTable(m, f, Mesh)
+            if (lot.household === 'bell' && !level && !movedIn(f.day)) {
+              const sofa = site.base.floor.props.find(p => p.item === 'sofa')!
+              m.material = 8
+              at(m, lot.x, lot.y, lot.z + sill, lot.turn, () => couchBedding(m, sofa))
+            }
+            if (lot.household === 'turnoff' && f.day?.shift?.cabin?.stage === 'search') {
+              m.material = 8
+              at(m, lot.x, lot.y, lot.z + sill, lot.turn, () => photographs(m))
+            }
+            if (lot.household === 'turnoff' && f.day?.shift?.cabin?.stove === 'fixed') {
+              m.material = 8
+              at(m, lot.x, lot.y, lot.z + sill, lot.turn, () => {
+                stoveFire(m, f.time)
+                if (f.day?.shift?.cabin?.stage === 'home') pepperBed(m)
+              })
+            }
             const panels = site.panels(level)
             if (!panels.length) return
             m.material = 8

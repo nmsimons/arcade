@@ -6,8 +6,8 @@ import { ease } from './gait.ts'
 import { capturePose, transferPose } from './poseTransfer.ts'
 import {
   ballRadius,
-  ballTray,
-  spareBalls,
+  ballsAtHome,
+  riversideTray,
   delivery,
   freeHand,
   gripOffset,
@@ -47,7 +47,7 @@ export function looseBall(m: Mesh, b: Ball['strays'][number]) {
 
 // An open timber tray under the porch. Only the remaining balls are
 // stamped. A trip back to an empty tray looks like one.
-export function drawBallTray(m: Mesh, b: Ball) {
+export function drawBallTray(m: Mesh, b: Ball, { ballTray, spareBalls } = riversideTray) {
   const { x, y, z } = ballTray
   m.box(x - 0.258, y - 0.107, z, 0.516, 0.214, 0.035, 0x925736)
   for (const edge of [-0.258, 0.233]) m.box(x + edge, y - 0.107, z + 0.035, 0.025, 0.214, 0.129, 0xae7849)
@@ -181,7 +181,7 @@ export function ballPose(f: Flight, pose: BoardingPose) {
     at = touchTime(a)
   const down = ease(t / at) * ease((at + 0.38 - t) / 0.38)
   pose.ballFingers = 1 - ease(Math.abs(t - at) / 0.17)
-  const target = a.pick !== undefined && b.place !== 'hand' ? (b.strays[a.pick] ?? spareBalls[a.pick]) : b
+  const target = a.pick !== undefined && b.place !== 'hand' ? (b.strays[a.pick] ?? ballsAtHome(f).spareBalls[a.pick]) : b
   const goal: Point = take
     ? [0.479, -0.013, (f.pepper?.z ?? p.z) - p.z + 0.512]
     : [0.58 - gripOffset, -0.014, 0.081 + (a.put ?? target).z - ballRadius - p.z]

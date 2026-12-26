@@ -495,7 +495,7 @@ test('a night page is audible in the dark, wakes the same evening and requires e
   await advance(3620)
   await expect(hud).toHaveAttribute('data-day', '17')
   await expect(hud).toHaveAttribute('data-phase', 'Night')
-  await expect(hud).toHaveAttribute('data-room', 'Jason’s Cabin')
+  await expect(hud).toHaveAttribute('data-room', 'Kit’s Cabin')
   await expect(page.locator('.valley-radio')).toContainText('Joy Rhodes')
   expect((await read()).morning.season.receipt).toBeUndefined()
   await page.keyboard.press('j')

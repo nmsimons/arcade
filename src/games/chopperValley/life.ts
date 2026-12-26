@@ -1,3 +1,4 @@
+import { roofLoad } from './turnoffModel.ts'
 import { signalLamps } from './freightYard.ts'
 import { island } from './fillingStation.ts'
 import { pumpHoses } from './fillingStationModel.ts'
@@ -297,6 +298,7 @@ export function movement(m: LiveMesh, f: Flight, v: View, models: ReturnType<typ
       m.stamp(truck.interior)
       m.stamp(truck.closed)
     }
+    if (f.day?.shift?.cabin?.roof === 'loaded') roofLoad(m)
     if (d.headlights) lenses(m, d)
     m.truckEnd = m.length
     if (!driving) m.part(shell, d, m.length)

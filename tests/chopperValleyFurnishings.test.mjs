@@ -25,7 +25,7 @@ function floors(site) {
 const live = lots.flatMap((lot) => floors(walkAt(lot)))
 const catalogue = buildingIds.flatMap((id) => floors(buildingWalk(id)))
 
-test('a surveyed home has beds, a bath, a place to cook and a seat for everyone who lives there', () => {
+test('a surveyed home has sleeping space, a bath, a place to cook and a seat for everyone who lives there', () => {
   const addresses = new Set(lots.filter((lot) => lot.household || lot.id === 'chalet'))
   for (const { home } of people) if (home.lot) addresses.add(home.lot)
   for (const lot of addresses) {
@@ -36,7 +36,10 @@ test('a surveyed home has beds, a bath, a place to cook and a seat for everyone 
     // A baker cannot count the oven or the customer stools downstairs.
     const rooms = home.slice(lot === mainStreet.hardware.lot || lot === mainStreet.bakery.lot ? 1 : 0)
     const count = (item) => rooms.flatMap((nav) => nav.floor.props).filter((p) => p.item === item).length
-    assert.ok(count('bed') + 2 * (count('double') + count('bunk')) >= capacity, where)
+    // Kit has the Bells’ couch for the summer. The family still needs all three beds.
+    const couch = lot === riverside.cottage.lot && residents.some(p => p.id === 'kit')
+    if (couch) assert.equal(count('sofa'), 1)
+    assert.ok(count('bed') + 2 * (count('double') + count('bunk')) + Number(couch) >= capacity, where)
     assert.ok(count('chair') + 2 * count('bench') >= capacity, where)
     assert.ok(count('toilet') && count('basin') && (count('shower') || count('bath')), where)
     assert.ok(count('sink') && count('range') && (count('fridge') || count('icebox')), where)

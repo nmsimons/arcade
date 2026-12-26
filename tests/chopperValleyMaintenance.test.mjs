@@ -51,11 +51,13 @@ test('only damaging touchdowns add to service, including excess drift and tipped
   assert.ok(f.bouncing && !f.day)
 })
 
-test('a road fine and a repair stay visible together and leave cash alone until bedtime', () => {
+test('a road fine and a repair appear in order and leave cash alone until bedtime', () => {
   const session = ready()
   const f = approach(session, { x: 31, y: 70 })
   tick(session, 90)
-  assert.equal(currentNotice(f.day, f.time), 'Road blocked · $65 fine\nHard landing · Repairs needed · $20')
+  assert.equal(currentNotice(f.day, f.time), 'Hard landing · Repairs needed · $20')
+  tick(session, 260)
+  assert.equal(currentNotice(f.day, f.time), 'Road blocked · $65 fine')
   assert.equal(balance(f.day), 42000)
   assert.equal(takeHome(f.day), 35500 - 6000 - service(f.day) - 2000)
   assert.equal(currentNotice(f.day, f.day.repairs.until), f.day.notice)

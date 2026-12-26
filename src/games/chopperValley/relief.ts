@@ -1,3 +1,5 @@
+import { turnoff, cabinClearing } from './district.ts'
+import { turnoffLane } from './roadSurvey.ts'
 import { timberRange } from './timberRange.ts'
 import { springGrade, timberGrade } from './lostTimber.ts'
 import { lookoutTrail } from './lookout.ts'
@@ -144,9 +146,26 @@ function bench(x:number,y:number,z:number,paths:number[][][], shelf=7.5) {
   return z+(level-z)*(1-smooth(shelf,15,best))
 }
 
+// Cut a gentle grade into the spur, easing onto level ground at each end.
+function cabinHill(x: number, y: number, z: number) {
+  // A broad shoulder follows the lane. Taper back into the pasture
+  // before either fence, leaving the hayfields at their original level.
+  let distance = 48
+  for (const [u, v] of turnoffLane) distance = Math.min(distance, Math.hypot(x - u, y - v))
+  const shoulder = (1 - smooth(12, 48, distance)) * smooth(320, 336, y) * smooth(408, 392, y)
+  const road = z + (turnoff.z * smooth(-48, -160, x) - z) * shoulder
+  // Keep the porch, parking and grass landing area on the same level.
+  // Include the corners of the terrain triangles under the skids.
+  const yard = Math.hypot(Math.max(0, Math.abs(x - turnoff.x) - 12),
+    Math.max(0, Math.abs(y - turnoff.y + 7) - 14))
+  const grass = Math.hypot(x - cabinClearing.x, y - cabinClearing.y) - 14
+  return turnoff.z + (road - turnoff.z) * smooth(7, 31, Math.min(yard, grass))
+}
+
 const grid = Float32Array.from({ length: stride * rows }, (_, i) => {
   const x=(i%stride)*spacing+left,y=Math.floor(i/stride)*spacing-extent
   const z=survey(x,y)
+  if (x > -248 && x < -32 && y > 296 && y < 408) return cabinHill(x, y, z)
   if(x>-198 && x< -112 && y> -194 && y< -120) return bench(x,y,z,[lookoutTrail])
   if(x>=-1256 && x< -680 && y>=-292 && y<=298) {
     if(x>=-696 && y>=24)return z

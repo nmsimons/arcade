@@ -1,2 +1,2 @@
 export const pilotName = 'Jason'
-export const pilotCabin = pilotName + '’s Cabin'
+export const pilotCabin = 'Kit’s Cabin'

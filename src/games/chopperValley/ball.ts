@@ -1,3 +1,4 @@
+import { movedIn } from './home.ts'
 import type { Controls, Flight, Point } from './flight.ts'
 import type { capturePose } from './poseTransfer.ts'
 import { neighbours } from './district.ts'
@@ -66,17 +67,24 @@ type Chase = {
   lastGain?: number
 }
 const cabin = neighbours.pilot.lot
-export const ballTray = { ...worldPoint(cabin, -1.27, 4.61), z: cabin.z }
-export const spareBalls = [-0.151, 0, 0.151].map((offset, i) => ({
-  ...worldPoint(cabin, -1.27 - offset, 4.61),
-  z: cabin.z + 0.035 + ballRadius,
-  spin: i * 1.8 + 0.34,
-}))
+function tray(cabin: typeof neighbours.pilot.lot) {
+  const ballTray = { ...worldPoint(cabin, -1.27, 4.61), z: cabin.z }
+  const spareBalls = [-0.151, 0, 0.151].map((offset, i) => ({
+    ...worldPoint(cabin, -1.27 - offset, 4.61),
+    z: cabin.z + 0.035 + ballRadius,
+    spin: i * 1.8 + 0.34,
+  }))
+  return { ballTray, spareBalls }
+}
+export const riversideTray = tray(cabin)
+const turnoffTray = tray(neighbours.turnoff.lot)
+export const { ballTray, spareBalls } = riversideTray
+export const ballsAtHome = (f: Flight) => movedIn(f.day) ? turnoffTray : riversideTray
 
-export function tennisBall() {
+export function tennisBall(home = cabin) {
   return {
-    ...worldPoint(cabin, -0.62, 6.94),
-    z: cabin.z + ballRadius,
+    ...worldPoint(home, -0.62, 6.94),
+    z: home.z + ballRadius,
     strays: [] as (LooseBall | BallBody)[],
     place: 'ground' as BallBody['place'],
     supported: undefined as boolean | undefined,
@@ -150,7 +158,7 @@ function available(f: Flight, b: Ball): { kind: Play['kind']; pick?: number } | 
       (ball) => (!('place' in ball) || ball.place === 'ground') && withinReach(f, ball),
     )
     if (pick !== -1) return { kind: 'pick', pick }
-    const spare = spareBalls[b.strays.length]
+    const spare = ballsAtHome(f).spareBalls[b.strays.length]
     if (spare && withinReach(f, spare)) return { kind: 'pick', pick: b.strays.length }
   }
   if (pepperOffering(f)) return { kind: 'take' }
@@ -170,6 +178,7 @@ function pickupMark(f: Flight, target: Track, reach: number) {
 }
 
 function atTray(f: Flight) {
+  const { ballTray } = ballsAtHome(f)
   return distance(f.pilot, ballTray) < 1.65 && Math.abs(f.pilot.z - ballTray.z) < 0.28
 }
 
@@ -310,7 +319,7 @@ export function playBall(
       a.put = { x, y, z: z + ballRadius }
     }
     if (kind === 'pick') {
-      const target = a.pick === undefined ? b : (b.strays[a.pick] ?? spareBalls[a.pick])
+      const target = a.pick === undefined ? b : (b.strays[a.pick] ?? ballsAtHome(f).spareBalls[a.pick])
       a.mark = pickupMark(f, target, 0.58)
       if (!a.mark) return true
       b.chase = undefined
@@ -397,7 +406,7 @@ export function playBall(
         b.place = 'ground'
       } else if (a.kind !== 'put' && b.place !== 'hand') {
         if (a.pick !== undefined) {
-          const next = b.strays[a.pick] ?? spareBalls[a.pick]
+          const next = b.strays[a.pick] ?? ballsAtHome(f).spareBalls[a.pick]
           b.strays[a.pick] = leaveBall(b)
           b.x = next.x
           b.y = next.y

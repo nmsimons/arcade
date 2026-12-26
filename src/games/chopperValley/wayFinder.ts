@@ -12,7 +12,14 @@ export function finderPlace(w: number, h: number, flying: boolean) {
   return { x: w - 107, y: above ? h - Math.max(60, 90 * size) - 58 - half : h - (roomy ? 54 : 36), half }
 }
 
-export type Finding = { name: string; range?: string; angle: number; color: string }
+export type Finding = {
+  name: string
+  range?: string
+  angle: number
+  color: string
+  slot?: 'A' | 'B'
+  switchKey?: string
+}
 
 export function wayFinder(c: CanvasRenderingContext2D, w: number, h: number, flying: boolean, to: Finding) {
   const { x, y, half } = finderPlace(w, h, flying)
@@ -27,13 +34,24 @@ export function wayFinder(c: CanvasRenderingContext2D, w: number, h: number, fly
   c.lineWidth = 1
   c.stroke()
   c.textAlign = 'center'
+  const centre = to.slot ? 31 : 18
+  if (to.slot) {
+    c.fillStyle = to.color
+    c.beginPath()
+    c.roundRect(-54, -11, 22, 22, 5)
+    c.fill()
+    c.fillStyle = '#102321'
+    c.font = '800 14px system-ui, sans-serif'
+    c.fillText(to.slot, -43, 5)
+  }
   c.font = '600 13px system-ui, sans-serif'
   c.fillStyle = '#fff7df'
-  c.fillText(to.name, 18, to.range ? short ? -3 : -6 : 5, 144)
+  c.fillText(to.name, centre, to.range ? short ? -3 : -6 : 5, to.slot ? 118 : 144)
   if (to.range) {
     c.font = '600 11px system-ui, sans-serif'
     c.fillStyle = '#a9bdb5'
-    c.fillText(to.range, 18, short ? 13 : 15)
+    const detail = to.switchKey ? to.range + '  ·  ' + to.switchKey + ' switch' : to.range
+    c.fillText(detail, centre, short ? 13 : 15, 118)
   }
   c.translate(-73, 0)
   c.rotate(to.angle)

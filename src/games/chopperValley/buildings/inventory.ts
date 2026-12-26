@@ -576,7 +576,7 @@ export type Envelope = Pick<Building, 'width' | 'depth' | 'eaves'> & {
 }
 // A household can move without changing the footprint or facade of its home.
 export type Household = 'ito' | 'dale' | 'cole' | 'hart' | 'mckay' | 'solis' | 'bell' | 'vale' |
-  'vega' | 'rhodes' | 'pilot' | 'pine' | 'birch' | 'north'
+  'vega' | 'rhodes' | 'turnoff' | 'pilot' | 'pine' | 'birch' | 'north'
 export type Lot = {
   household?: Household
   id: BuildingId

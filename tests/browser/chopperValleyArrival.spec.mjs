@@ -28,7 +28,7 @@ test('a new summer drives out of the tunnel, keeps the evening on reload and can
   await expect(page.getByRole('button', { name: 'Restart day' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Skip to day 1' }).click()
   await advanceFlight(page, 3600)
-  await expect(hud).toHaveAttribute('data-room', 'Jason’s Cabin')
+  await expect(hud).toHaveAttribute('data-room', 'Kit’s Cabin')
   await expect(page.getByText('First evening')).toHaveCount(0)
   await expect(page.locator('.valley-task')).toHaveText('Check the job board · J')
 })

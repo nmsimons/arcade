@@ -1,3 +1,5 @@
+import { homeFuel, outdoorGym, turnoffRoof } from './turnoffModel.ts'
+import { cabinClearing, cabinMast, cabinPad, pullUpBar, turnoff } from './district.ts'
 import { belowRidge } from './mine.ts'
 import { partnerPose } from './rescueRope.ts'
 import { millFor, signalling } from './millStation.ts'
@@ -8,7 +10,7 @@ import { restingPose } from './carryPose.ts'
 import { flash } from './searchlight.ts'
 import { drawProp, eyepiece, propGrip, liftToMouth, workingPose, type HandProp } from './chores.ts'
 import { drawBallHand, drawBallTray, looseBall } from './ballPose.ts'
-import { ballTray } from './ball.ts'
+import { ballsAtHome } from './ball.ts'
 import { drawRipples } from './swim.ts'
 import { waterLevel } from './lake.ts'
 import type { Cord } from './cord.ts'
@@ -23,7 +25,7 @@ import { ladderFrame, rope, type Line } from './access.ts'
 // with the profile plane along the walk and the third axis across the body.
 import { limbOnBend, limbReach } from '../jumping/limbPose.ts'
 import type { Point, Flight } from './flight.ts'
-import { LiveMesh, Mesh, padInset, padPaint } from './geometry.ts'
+import { landingPad, LiveMesh, Mesh, padInset, padPaint } from './geometry.ts'
 import { lastSeen } from './rescue.ts'
 import { form, panels } from './forms.ts'
 import { mouthHeight } from './features.ts'
@@ -996,11 +998,34 @@ export function activity(
     m.pixelsPerMetre = density
   }
   if (roomsOnly) return
+  if (!f.region && exposedLot(f.rooms, view) !== turnoff && (!view || inFrame(view, turnoff.x, turnoff.y, turnoff.z + 3, 7))) {
+    const start = m instanceof LiveMesh ? m.length : 0
+    turnoffRoof(m, f.day?.shift?.cabin)
+    if (m instanceof LiveMesh) m.part(start, turnoff, m.length)
+  }
+  const { gym, helipad } = f.parking.upgrades
+  if (gym && (!view || inFrame(view, pullUpBar.x + 1, pullUpBar.y, pullUpBar.z + 1, 4))) {
+    if (!gymMesh) outdoorGym(gymMesh = new Mesh())
+    m.stamp(gymMesh)
+  }
+  if (helipad && (!view || inFrame(view, cabinClearing.x, cabinClearing.y, cabinClearing.z + 2, 16))) {
+    if (!homePadMesh) {
+      homePadMesh = new Mesh()
+      homeFuel(homePadMesh)
+      // The hilltop pad is in the moving mesh. Leave enough depth
+      // between it and the H for the oblique flight camera.
+      landingPad(homePadMesh, cabinPad, .012)
+    }
+    m.stamp(homePadMesh)
+    windsock(m, wind, f.time, cabinMast)
+  }
   const b=f.ball
   if (b && b.ripples.length && m instanceof LiveMesh) drawRipples(m,b.ripples,waterLevel(b.ripples[0].x, b.ripples[0].y))
   if (b && (b.place==='ground'||b.place==='flying') && (!view || inFrame(view,b.x,b.y,b.z,.17))) looseBall(m,b)
   if (b) {
-    if (!view || inFrame(view,ballTray.x,ballTray.y,ballTray.z,.35)) drawBallTray(m,b)
+    const tray = ballsAtHome(f)
+    const { x, y, z } = tray.ballTray
+    if (!view || inFrame(view, x, y, z, .35)) drawBallTray(m, b, tray)
     for (const ball of b.strays) if (!view || inFrame(view,ball.x,ball.y,ball.z,.17)) looseBall(m,ball)
   }
   if (f.dog && (!view || inFrame(view, f.dog.x, f.dog.y, f.dog.z + 0.43, 1.42))) {
@@ -1017,10 +1042,12 @@ export function activity(
   if (!view || inFrame(view, signalMast.x, signalMast.y, signalMast.h-1, 4)) windsock(m,wind,f.time)
 }
 
+let gymMesh: Mesh | undefined, homePadMesh: Mesh | undefined
+
 // Leave the mouth on its yoke. The first band folds over the lower
 // edge of the hoop and the unsupported cloth collapses as it hangs.
-export function windsock(m:Mesh,wind:number,time:number) {
-  const {x,y,h}=signalMast
+export function windsock(m:Mesh,wind:number,time:number, mast: Pick<typeof signalMast, 'x' | 'y' | 'h'> = signalMast) {
+  const {x,y,h}=mast
   const s=wind<0?-1:1
   const fill=Math.min(1,Math.abs(wind)/4)
   const mouth:Point=[x+s*.52,y,h-.28]

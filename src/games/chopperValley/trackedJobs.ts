@@ -60,7 +60,7 @@ export type MissionRow = Pick<Objective, 'slot' | 'index' | 'focused' | 'held' |
   rescue: boolean
 }
 
-// The list and the edge marker measure the same next point. In a
+// The list and the wayfinder measure the same next point. In a
 // search only the direction of the whistle is known.
 export function missionRange(leg: Objective, here: { x: number; y: number }) {
   if (leg.directionOnly) return 'Listen'

@@ -6,7 +6,7 @@ import {
 import { Controls } from './chopperValley/Controls'
 import { DevelopmentPanel } from './chopperValley/DevelopmentPanel'
 import { KeyboardDialog } from './hardVacuum/KeyboardDialog'
-import { fuelHint, powerHint } from './chopperValley/engine'
+import { fuelHint, fuelStop, powerHint } from './chopperValley/engine'
 import { actionButton, chartButton, developerKey, hoverButton, jumpButton, powerButton } from './chopperValley/buttons'
 import { accident, readyToWake } from './chopperValley/fall'
 import { hoverBlocker, initialFlight, dt, rimWarning, step } from './chopperValley/flight'
@@ -69,6 +69,7 @@ import { radioCall, speech } from './chopperValley/speech'
 import { createRumble, rumbleLevels, type RumbleLevel } from './chopperValley/rumble'
 import { practiceSession, saveKey, summerSession, type BoardAction, type Recovery, type SaveProblem } from './chopperValley/autosave'
 import type { Settlement } from './chopperValley/season'
+import { movedIn } from './chopperValley/home'
 import { shiftHint, shiftMark } from './chopperValley/shiftGuide'
 import { preview } from './chopperValley/story/book'
 import { visitAngle, visitCaption } from './chopperValley/story/practice'
@@ -1263,7 +1264,8 @@ function FlightSession({
       const target = refuel && !f.grounded ? 0 : destination
       const mark = !refuel && target < 0 ? lesson : undefined
       const via = session && followJob && !refuel ? jobVia(session.flight) : undefined
-      const bearing = session && followJob && !refuel && orders?.active ? shiftMark(session.flight) : undefined
+      const shiftTarget = session && followJob && !refuel ? shiftMark(session.flight) : undefined
+      const bearing = orders?.active || shiftTarget?.favour || (shiftTarget?.label === 'Home' && movedIn(f.day)) ? shiftTarget : undefined
       const line = session && followJob && !refuel && f.day ? lineSite(f, f.day.jobs[f.day.selected]) : undefined
       const kerb = session && followJob && !refuel ? drivingMark(session.flight) : undefined
       const routes = session && !incident && !mill && !camera && !lens && f.time >= wakeTime ? trackedJobs(session.flight, padHints) : undefined
@@ -1326,7 +1328,7 @@ function FlightSession({
           tip: bounds(tip.current), panel: bounds(missionPanel.current) } :
           session && !unmarked && !f.grounded && view.w > 540 && (view.w < 985 || view.h < 510)
             ? { top: header.current!.getBoundingClientRect().bottom / scale } : undefined,
-        bearing ? { ...bearing, name: bearing.label } : line ?? kerb, routes, followJob && !refuel)
+        refuel && !f.grounded ? fuelStop(f) : bearing ? { ...bearing, name: bearing.label } : line ?? kerb, routes, followJob && !refuel)
       if (line && !chart && !lens && !camera && !mill) lineGauge(c, overlay, f, padHints)
       if (!chart && !view.firstPerson && !mill && !incident && !f.stopped && session) {
         readPostcard(c, f, overlay)
@@ -1387,6 +1389,7 @@ function FlightSession({
         const task = (session.age < 7 && !session.problem && session.warning) || (visiting && !incident && visitCaption(session.flight,visiting.id)) || (incident ? '' :
           day.dream && !day.arrival && f.time < 5 ? 'Just a bad dream. It’s morning again.' :
           camera || lens || orders?.mill?.operating ? '' :
+          notice && day.record.roadSince !== undefined ? day.record.advisory + '\n' + notice :
           notice ? notice :
           day.record.advisory ? day.record.advisory :
           f.time < wakeTime || (atHome(f) && offDuty(day) && f.engine.stage === 'off') ? '' :
@@ -1395,8 +1398,8 @@ function FlightSession({
           rows.length ? '' :
           shiftHint(session.flight, padHints) ??
           landmark ??
-          (offDuty(day) ? 'Off duty · Sleep at your cabin southwest of Dispatch' :
-          day.finished != null ? 'Last job done · Head home to Riverside' :
+          (offDuty(day) ? movedIn(day) ? 'Off duty · Sleep at Turnoff Cabin' : 'Off duty · Sleep at Kit’s Cabin southwest of Dispatch' :
+          day.finished != null ? movedIn(day) ? 'Last job done · Head home to Turnoff Cabin' : 'Last job done · Head home to Riverside' :
           day.selected < 0 ? call ? '' : day.checkedIn !== undefined && day.jobs.every(j => j.paid || j.offer === 'standby')
             ? standbyMessage : 'Check the job board · ' + (padHints ? 'D-pad ↑' : 'J') :
           jobHint(session.flight, day.jobs[day.selected], padHints)))
@@ -1484,7 +1487,7 @@ function FlightSession({
         hud.dataset.descent = descent
         setDescent(descent)
       }
-      hud.dataset.motion = motion
+      hud.dataset.motion = f.workout?.kind ?? motion
       hud.dataset.pilotZ = f.pilot.z.toFixed(2)
       hud.dataset.pilotX = f.pilot.x.toFixed(2)
       hud.dataset.pilotY = f.pilot.y.toFixed(2)

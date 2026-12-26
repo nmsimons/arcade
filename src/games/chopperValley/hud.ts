@@ -1,3 +1,4 @@
+import { cabinPrompt } from './turnoff.ts'
 import { wreck } from './lostTimber.ts'
 import { onFinal, type SchoolMark } from './training.ts'
 import { drawBinoculars } from './binoculars.ts'
@@ -9,7 +10,6 @@ import { canLower } from './abseil.ts'
 import { readyToTravel, rightDoorsBusy } from './boarding.ts'
 import { jobSites, passengerNames, waypoint } from './jobs.ts'
 import { missionRange, pinColors, type Objectives } from './trackedJobs.ts'
-import { compassJobs, jobPointers } from './jobPointers.ts'
 import { deliverySurface } from './consignments.ts'
 import type { WorkingFlight } from './workingDay.ts'
 import { atHolds, tower } from './gym.ts'
@@ -33,16 +33,16 @@ import { atCargoDoors, bagAction, payload, parcels } from './supplies.ts'
 import { handToBo } from './maintenance.ts'
 import { canClipIn, nearLine, walkingAhead } from './traversal.ts'
 import { cockpitStep, pepperDoor, nearDoor } from './pilot.ts'
-import { basis, bounceRate, clamp, hardLandingRate, hoverLever, softLandingLimits } from './flight'
-import { criticalLitres, idleCollectiveRaised, reserveLitres, tankLitres } from './engine'
-import { filler, fromPump, hoseAction, inReach, interlock, pump, reach } from './hose.ts'
-import type { Flight } from './flight'
-import type { View } from './view'
+import { basis, bounceRate, clamp, hardLandingRate, hoverLever, softLandingLimits } from './flight.ts'
+import { criticalLitres, idleCollectiveRaised, reserveLitres, tankLitres } from './engine.ts'
+import { filler, fromPump, hoseAction, inReach, interlock, pumpAt, pumpHeight, reach } from './hose.ts'
+import type { Flight } from './flight.ts'
+import type { View } from './view.ts'
 import type { Site } from './region.ts'
-import { plungePool, sink } from './canyon'
-import { pads, townGreen } from './valley'
-import { onGreen } from './flyingRules'
-import { riversideChart } from './riversideChart'
+import { plungePool, sink } from './canyon.ts'
+import { pads, townGreen } from './valley.ts'
+import { onGreen } from './flyingRules.ts'
+import { riversideChart } from './riversideChart.ts'
 import { drawHeldChart } from './heldChart.ts'
 import { wakeTime } from './daybook.ts'
 
@@ -83,7 +83,7 @@ function hoseHint(f: Flight, key: string) {
     }
   }
   if (h.place !== 'hands') return ''
-  if (fromPump(f.pilot.x, f.pilot.y) > reach - 0.7) return 'Hose at full reach'
+  if (fromPump(f.pilot.x, f.pilot.y, pumpAt(f)) > reach - 0.7) return 'Hose at full reach'
   return h.returning || !inReach(f) ? 'Return the nozzle to the pump' : 'Take the nozzle behind the left door'
 }
 
@@ -250,7 +250,10 @@ export function instruments(
   follow = true,
 ): HudMessage | undefined {
   const sites = region?.pads ?? (f.day ? jobSites() : pads)
-  const goalColor = follow && f.day?.slot ? pinColors[f.day.slot] : lesson || f.day ? '#79f9db' : '#ffbb51'
+  const leg = follow ? routes?.find(r => r.focused) : undefined
+  const slot = follow ? leg?.slot ?? f.day?.slot : undefined
+  const switchKey = leg && routes?.some(r => !r.focused && !r.held) ? controller ? 'D-pad →' : 'T' : undefined
+  const goalColor = slot ? pinColors[slot] : lesson || f.day ? '#79f9db' : '#ffbb51'
   const { w, h, project } = v
   const door = controller ? 'Y / △' : 'E'
   const danger = dangerMessage(f, door)
@@ -284,11 +287,10 @@ export function instruments(
   function find(to: { x: number; y: number }, name: string, range?: string, color = goalColor) {
     // Bearing is measured on the map plane. Height must not turn the arrow.
     const { x, y } = v.groundVector(to.x - observed.x, to.y - observed.y)
-    wayFinder(c, w, h, f.pilot.mode === 'seated', { name, range, angle: Math.atan2(y, x), color })
+    wayFinder(c, w, h, f.pilot.mode === 'seated', { name, range, angle: Math.atan2(y, x), color, slot, switchKey })
   }
   // The mine has its own chart, and leaves its passages unmarked.
-  if (f.day && !overview && !f.stopped && !f.mine.inside) {
-    const leg = follow ? routes?.find(r => r.focused) : undefined
+  if (f.day && (!overview || (leg && w >= 870 && h >= 490)) && !f.stopped && !f.mine.inside) {
     if (leg && !leg.point.mapOnly) find(leg.point, leg.point.name, missionRange(leg, observed), leg.color)
     else if (!routes && observed !== f && (f.day.selected >= 0 || f.day.shift)) {
       const point = waypoint(f as WorkingFlight)
@@ -297,8 +299,6 @@ export function instruments(
     }
   }
   if (f.conversation && !overview && !danger) return
-  if (routes && !f.mine.inside && !overview && !danger && !v.firstPerson && f.hose.place === 'pump')
-    jobPointers(c, f, v, routes, chartSpace?.top ?? 130, chartSpace?.panel)
   if (f.pilot.mode !== 'seated' && !overview) {
     const player = f.pilot
     const action = controller ? actionButton.label : 'E'
@@ -374,8 +374,10 @@ export function instruments(
     const mine = mineHint(f, action, jump, controller ? chartButton(true).short : 'C')
     const transfer = winch && mine && motion === 'ground' && !f.region && rappelEdge(player)
     const interaction = rescue || mine
+    const repair = cabinPrompt(f)
     const message =
       danger ||
+      (repair && action + '  ' + repair) ||
       (handToBo(f) && action + '  Give Bo the ' + f.day!.shift!.service!.part) ||
       (rider?.booking && action + '  ' + rider.label + ' · ' + passengerNames(rider.booking, true)) ||
       hoseHint(f, action) ||
@@ -459,12 +461,12 @@ export function instruments(
       const hose = f.hose
       if (player.mode === 'walking' && motion === 'ground' && !hose.transfer && !task && f.kit.place !== 'hands' &&
           (hose.place === 'hands' || (hose.place === 'pump' && f.engine.fuel < tankLitres && inReach(f) &&
-            (player.clock < 8 || f.engine.fuel <= reserveLitres) && fromPump(player.x, player.y) < 19))) {
+            (player.clock < 8 || f.engine.fuel <= reserveLitres) && fromPump(player.x, player.y, pumpAt(f)) < 19))) {
         const toPort = hose.place === 'hands' && !hose.returning && inReach(f)
-        const goal = toPort ? filler(f) : pump
+        const goal = toPort ? filler(f) : pumpAt(f)
         const distance = Math.hypot(goal.x - player.x, goal.y - player.y)
         if (distance > 1.55) {
-          const mark = project(goal.x, goal.y, 2.35)
+          const mark = project(goal.x, goal.y, pumpHeight(pumpAt(f)) + 2.35)
           const x = clamp(mark.x, 48, w - 48), y = clamp(mark.y, 65, h - 32)
           c.fillStyle = '#0c201fbd'
           c.beginPath()
@@ -689,7 +691,7 @@ export function instruments(
   }
   c.restore()
   // The compass guides the next leg. The open chart shows the whole route.
-  const target = lesson?.site ?? (!overview && via ? via : bearing ?? sites[destination])
+  const target = lesson?.site ?? leg?.via ?? leg?.site ?? (!overview && via ? via : bearing ?? sites[destination])
   const landed = f.grounded && f.touchdown > 0
   const portrait = w < 540
   const bottom = h - 90 * size
@@ -791,8 +793,11 @@ export function instruments(
     const northAngle = Math.atan2(north.y - place(0, 0).y, north.x - place(0, 0).x)
     text('N', Math.cos(northAngle) * (radius - 11), Math.sin(northAngle) * (radius - 11) + 4, 11, '#d0ded4')
     const there = target ? place(target.x, target.y) : undefined
+    // The other job gets a letter at its actual stop, never a second
+    // bearing on the rim. Shared stops use the active marker.
+    const other = leg && routes?.find(r => !r.focused && r.site.name !== target?.name)
     for (const pad of sites) {
-      if (pad === target) continue
+      if (pad === target || pad.name === other?.site.name) continue
       const p = place(pad.x, pad.y)
       if (
         Math.hypot(p.x, p.y) > radius - 7 ||
@@ -807,8 +812,13 @@ export function instruments(
         c.fill()
       } else text('H', p.x, p.y + 4, 11)
     }
-    if (routes) compassJobs(c, routes, place, radius)
-    if (there && (!routes || !follow)) {
+    if (other) {
+      const p = place(other.site.x, other.site.y)
+      if (Math.hypot(p.x, p.y) < radius - 9 && Math.hypot(p.x - here.x, p.y - here.y) > 16 &&
+          (!there || Math.hypot(p.x - there.x, p.y - there.y) > 20))
+        text(other.slot, p.x, p.y + 4, 12, other.color)
+    }
+    if (there) {
       const dx = there.x - here.x,
         dy = there.y - here.y
       const distance = Math.hypot(dx, dy)
@@ -827,10 +837,11 @@ export function instruments(
         c.setLineDash([])
         c.beginPath()
         c.arc(x, y, 9, 0, 2 * Math.PI)
-        c.fillStyle = '#102321'
+        c.fillStyle = slot ? goalColor : '#102321'
         c.fill()
         c.stroke()
-        if (lesson?.gate) text(String(lesson.gate), x, y + 4, 11, goalColor)
+        if (slot) text(slot, x, y + 4, 12, '#102321')
+        else if (lesson?.gate) text(String(lesson.gate), x, y + 4, 11, goalColor)
         else if (target === via || target === bearing || target?.surface === 'grass' || target?.surface === 'gravel' || lesson && !sites.includes(lesson.site)) {
           c.beginPath()
           c.arc(x, y, 3, 0, Math.PI * 2)

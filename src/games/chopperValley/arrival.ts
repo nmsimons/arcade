@@ -80,8 +80,9 @@ const lines: Record<Arrival['stage'], Line[]> = {
   greet: [],
   walk: [[after(3.8), 'Come on, I’ll show you where you’re sleeping.', 4.6]],
   home: [
-    [after(.6), 'It’s small, but it’s yours for the summer. Bed’s over there. The job board’s on the desk.'],
-    [after(6.9), 'We’ve got an hour of light left. Want to see what you’ll be flying?', 5],
+    [after(.6), 'This is my place. It’s yours for the summer. Bed’s over there. The job board’s on the desk.'],
+    [after(6.9), 'The valley needed a pilot. My friend Evie’s putting me up on her couch till fall.'],
+    [after(13.2), 'We’ve got an hour of light left. Want to see what you’ll be flying?', 5],
   ],
   flight: [[(f) => f.pilot.mode === 'walking' && !f.rooms?.cut && gap(f.pilot, f) < 8,
     'She’s not much to look at, but she flies. Take me over town first.', 5],

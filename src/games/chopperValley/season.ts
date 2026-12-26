@@ -12,6 +12,8 @@ export const extras = {
   scarf: { name: 'Orange scarf for Pepper', price: 5000 },
   helicopter: { name: 'Helicopter restored in rescue orange', price: 180000 },
   truck: { name: 'SUV restored in matching orange', price: 60000 },
+  gym: { name: 'Outdoor gym · Pull-ups and parallel bars', price: 45000 },
+  helipad: { name: 'Home helipad · Fuel pump and windsock', price: 240000 },
 }
 export type Extra = keyof typeof extras
 
@@ -48,6 +50,7 @@ export type Receipt = {
 // The opening record is immutable throughout the day. The draft payment,
 // jobs, detours and after-hours call all belong to this attempt only.
 export type Summer = {
+  cabin?: import('./home.ts').Cabin
   version: 1
   seed: number
   owing: number
@@ -71,6 +74,7 @@ export type Summer = {
 }
 
 export type Shift = {
+  cabin?: import('./home.ts').Cabin
   landmarks?: true
   // Undefined is the original morning restart. Zero opts in for the
   // next safe stop. Higher counts belong to the last protected handoff.
@@ -165,7 +169,9 @@ export function statement(day: Day, choice: Settlement = {}) {
   // Apply one optional order after bills, tab and aircraft payment.
   // Never alter a payment or borrow against tomorrow to cover it.
   const spare = cash - payment - operatingReserve
-  const canBuy = (id: Extra) => !s.extras?.[id] && !invoices && !tab && spare >= extras[id].price
+  const cabinOrders = day.shift?.cabin?.stage === 'home' && owing === 0
+  const canBuy = (id: Extra) => (cabinOrders || (id !== 'gym' && id !== 'helipad')) &&
+    !s.extras?.[id] && !invoices && !tab && spare >= extras[id].price
   const id = choice.extra
   const extra = id && Object.hasOwn(extras, id) && canBuy(id) ? id : undefined
   const purchase = extra ? extras[extra].price : 0
@@ -201,6 +207,7 @@ export function settleSummer(day: Day, choice: Settlement): Summer {
     if (print.image && (!postcard || print.score > postcard.score)) postcard = { ...print, day: day.morning.number }
   return {
     version: 1, seed: s.seed, receipt, owing, tab, invoices,
+    ...(day.shift?.cabin && { cabin: { ...day.shift.cabin } }),
     keepsakes: collectKeepsakes(day),
     ...(s.extras || receipt.extra ? { extras: { ...s.extras, ...(receipt.extra && { [receipt.extra]: true }) } } : {}),
     ...(day.shift?.landmarks && { landmarks: true }),

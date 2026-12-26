@@ -1,3 +1,4 @@
+import { movedIn } from './home'
 import { useEffect, useState } from 'react'
 import { summerLetters } from './summerStories'
 import {
@@ -130,7 +131,7 @@ export function EveningPayment({ day, choice, change }: { day: Day; choice: Sett
   return <div className="summer-payment">
     <h3><Helicopter size={21} /> {s.owned ? 'Owner since day ' + s.owned : 'Your helicopter'}</h3>
     {roster(s.seed, day.morning.number + 1) === 'parts' &&
-      <p className="summer-title">Service tomorrow. Bo will bring both vehicles back to Riverside tonight. Take the SUV to Freight depot in the morning.</p>}
+      <p className="summer-title">Service tomorrow. {movedIn(day) ? 'Bo will leave the helicopter at Riverside and the SUV at your cabin.' : 'Bo will bring both vehicles back to Riverside tonight.'} Take the SUV to Freight depot in the morning.</p>}
     {!s.owned && <>
       <dl><dt>Owed this morning</dt><dd>{money(s.owing)}</dd>
         <dt>Share earned</dt><dd data-credit={!!share}>{share ? '−' + money(share) : '—'}</dd></dl>
@@ -194,7 +195,11 @@ export function EveningPayment({ day, choice, change }: { day: Day; choice: Sett
       <p>Optional · Ready tomorrow. Clear your tab and keep {money(operatingReserve)} for flying. Choose one or tap again to cancel.</p>
       {!(s.extras?.helicopter && s.extras.truck) && <p>You can charge more if your gear looks shiny and new.</p>}
       {!s.extras?.scarf && <p>Tourists tip for a smooth ride. They tip more when Pepper comes along, and she’d look good in a scarf.</p>}
+      {movedIn(day) && !(s.extras?.gym && s.extras.helipad) && <p>{owing
+        ? 'Pay off the helicopter to order a gym or a helipad for Turnoff Cabin.'
+        : 'Bo can fit out the yard at Turnoff Cabin. Fuel costs the same as at Riverside.'}</p>}
       {(Object.keys(extras) as Extra[]).map(id => {
+        if ((id === 'gym' || id === 'helipad') && (!movedIn(day) || owing)) return null
         const item = extras[id]
         if (s.extras?.[id]) return <p key={id}>✓ {item.name}</p>
         return <button key={id} className="summer-choice" data-slot="button" disabled={!canBuy(id)}

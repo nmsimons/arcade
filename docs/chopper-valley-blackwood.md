@@ -2,7 +2,7 @@
 
 Blackwood is a small community in the Cascades. You play Jason, the valley’s helicopter pilot. A good day can be as simple as dropping a case at the lake and bringing a camper home. A good rescue starts when you recognise a voice on the radio.
 
-Open [Blackwood Valley](/chopper-valley/blackwood) to start or resume a working day. Jason wakes in uniform in a small cabin southwest of Riverside Dispatch. The valley has 25 locals. Over the summer, 32 visitors take turns staying at the Switchback Hotel and Canyon camp. A passenger on the helicopter has left their place in town.
+Open [Blackwood Valley](/chopper-valley/blackwood) to start or resume a working day. Jason starts out renting a small cabin southwest of Riverside Dispatch. The valley has 25 locals. Over the summer, 32 visitors take turns staying at the Switchback Hotel and Canyon camp. A passenger on the helicopter has left their place in town.
 
 New games cover one [60-day summer](chopper-valley-season.md). Earn a share of the helicopter and buy out Dispatch by the last evening. To try a tricky approach without changing your save, open **Blackwood practice** from the pilot logbook at [Kestrel Field](/chopper-valley/training).
 
@@ -89,7 +89,7 @@ Use the [local story editor](/chopper-valley/story) to create a job, follow the 
 
 Your first goal each morning is to **check the job board**. Press **D-pad up** or **J** anywhere, or use **X / □** or **E** at the cabin charts or the board at Dispatch. Read the offers, compare routes and fares, then select **Accept job**. You can close the board without taking one.
 
-**Follow two jobs at once.** Accept a second job on the board. A in mint and B in amber mark their next steps. The filled badge and solid route are in focus. Press **T**, tap **D-pad right** or click the other row to switch. Hold **C** to compare the two routes. The letters stay put as you switch. A shared arrow carries both letters until your paths split. A receipt appears beside the letter that earned it.
+**Follow two jobs at once.** Accept a second job on the board. A in mint and B in amber mark their next steps. The wayfinder shows the active letter, destination and distance. Press **T**, tap **D-pad right** or click the button beside the other job to switch. Hold **C** to see both stops on the chart. A shared stop carries both letters. Only the active job draws a route. A receipt appears beside the letter that earned it.
 
 An extra order can take a slot too. Following a third job keeps the previous focus in view. Other accepted jobs stay on the board. Finishing one restores another route. If only new offers remain, check the board again.
 
@@ -132,7 +132,7 @@ Use **X / □** or **E** alongside the rear cabin to help a passenger or move a 
 ### Flying over Blackwood
 
 - **Town green** is the one routine town landing. Look for four white corners in the grass north of Main Street, east of Pike Hardware. Landing elsewhere in town costs $85.
-- **Outside town**, a $65 fine applies to landings on the highway, timber bridge, paved vehicle areas at Riverside and the truck stand at the freight depot. Use the Riverside H or the marked gravel pad at the depot. Bouncing on arrival counts once. After 1.5 seconds continuously airborne, a touchdown counts as a new arrival.
+- **Outside town**, a countdown starts when you touch down on the highway, timber bridge, paved vehicle areas at Riverside or the truck stand at the freight depot. Lift off within five seconds to avoid the $65 road fine. A longer stop costs $65 once, even if the helicopter bounces. After 1.5 seconds continuously airborne, a touchdown counts as a new arrival.
 - Give people room to step clear as you approach. If someone is still under the aircraft, **Person below · Move clear** warns you while the helicopter holds off the ground under power. Move sideways to a clear spot.
 - **Low passes** carry no fine and leave the clean-day bonus intact. Residents can still get grumpy if you linger low over their home for 0.4 seconds. They’re more sensitive at night. Rough turns, jolts and bouncy landings can also upset passengers. They’ll greet you coolly the next day and be back to normal the morning after. Their mood doesn’t affect fares, but a tourist who had a rough ride won’t tip.
 - **Emergency landings** are exempt from fines during a flameout or with a rescue patient riding in the helicopter. Having an open rescue on the board alone gives no exemption. Damage still costs money.
@@ -315,9 +315,9 @@ Shut down the turbine, return the hose and press **X / □** or **E** beside the
 
 Paying off early keeps the rest of the summer on the calendar. As an owner, you can ask Kit to hold a flight with Ray or Ken on the next available date. Day 60 is the last chance to pay. Check **Pay off** before confirming a shortfall. If you own the helicopter, **Keep flying** opens day 61 without a new purchase debt. Otherwise the report stays available until you choose to start a new summer.
 
-**The first evening.** You arrive through the tunnel in your own SUV with Pepper beside you. Drive to Riverside, meet Kit, see your cabin and take Kit up for a look at the valley as the sun goes down. Nothing is billed and nothing can go wrong for long. Go to bed to start day 1, or choose **Skip to day 1** from the pause menu.
+**The first evening.** You arrive through the tunnel in your own SUV with Pepper beside you. Drive to Riverside, meet Kit, see Kit’s Cabin and take Kit up for a look at the valley as the sun goes down. Nothing is billed and nothing can go wrong for long. Go to bed to start day 1, or choose **Skip to day 1** from the pause menu.
 
-The first morning starts with $420 and 180 L. The pump charges $1.80 per litre. Nightly costs are $42 rent, $18 food and $12 for routine maintenance plus $6 per engine minute.
+The first morning starts with $420 and 180 L. The pump charges $1.80 per litre. Nightly costs are $42 rent at Riverside, $18 food and $12 for routine maintenance plus $6 per engine minute.
 
 Open the job board with **D-pad up** or **J** and look under **Maintenance** for Bo’s repair estimate. Repairs leave the clean-day bonus intact.
 
@@ -335,7 +335,7 @@ New summers start with **safe stops** on. After a paid job, extra order or Dispa
 
 If steep terrain traps you on foot, open **Pause**. When the pilot has no clear way out, **Return to firm ground** moves you to nearby walkable ground and keeps the day’s work.
 
-Both vehicles stay where you park them, except when Bo brings them to the workshop for a service morning. If the helicopter is beyond hose reach with 60 L or less, Bo Ward can recover it to the Riverside pad overnight for $120. Leave the pad clear and select **Recover helicopter** at bedtime to add the charge. The tank stays exactly as you left it. You still work the pump yourself.
+Both vehicles stay where you park them, except when Bo brings them to the workshop for a service morning. If you live at Turnoff Cabin, Bo leaves the SUV in your yard and the helicopter at Riverside. If the helicopter is beyond hose reach with 60 L or less, Bo Ward can recover it to the Riverside pad overnight for $120. Leave the pad clear and select **Recover helicopter** at bedtime to add the charge. The tank stays exactly as you left it. You still work the pump yourself.
 
 The game [autosaves in this browser](../src/games/chopperValley/autosave.ts). It records your position on the pilot line, a fixed rope or a rappel, and replays inputs to restore other climbs. An airborne reload pauses for you to take over. If part of the save is damaged, the game tries the last intact checkpoint, then a safe stop from the same day, then the morning. It keeps a copy of the damaged save before replacing it.
 
@@ -344,6 +344,26 @@ If the browser cannot save, a warning stays on screen while the game retries at 
 A damaged save steps back one point at a time: the latest save, the last checkpoint before a climb, the last safe stop, then this morning. Each step can use the copy of the morning's accounts kept inside the shift. A save that opens and then crashes within two seconds takes the same steps without asking. After that **Flight interrupted** offers **Reload last save**, **Return to last safe stop** when there is one, and **Restart this morning**. The damaged bytes stay in a recovery slot. Seeded [damage](../tests/chopperValleySaveDamage.test.mjs) and [reload](../tests/chopperValleySaveReload.test.mjs) runs check this on every push.
 
 To start Blackwood over, choose **New game** from the main menu or pause menu, then **Start day 1**. This replaces your entire Blackwood save. A new summer opens the evening before, on the road in. Your flight school logbook and settings are kept.
+
+## Turnoff Cabin
+
+From day 6, open **Jobs** and choose **Help Ruth** under **Before the Rain**. Ruth wants her mother’s photographs out of the old house before the roof leaks again. This unpaid favour can wait across shifts.
+
+Heading south from Riverside, turn right at the red mailbox before South muster. Follow the gravel lane between the hayfields and up the hill. You can also land on the grass west of the driveway. Go to the kitchen table and use **X / □** or **E** to pick up the red tin.
+
+Give the tin to Ruth Cole. Try the drying kiln beside the sawmill at Mill yard in the morning. You can leave the key with her and come back. Once you take it, there are two errands you can do in either order.
+
+- Park the SUV outside the drying kiln. Get out and use **X / □** or **E** by the front door to load the roofing. Bring it to the cabin and patch the roof from the porch.
+- Pick up a grate outside Pike Hardware in town. Park back at the cabin and fit the grate at the wood stove in the living room.
+
+The SUV can carry both loads together. Once the roof is dry and the fire is going, park the SUV in the yard or shut down the helicopter in the clearing. Use **X / □** or **E** at the double bed to move in for the summer. Kit gets the cabin by the pad back and Evie gets her couch back. That’s when Jason makes the bed, uncovers the sofa, lays out his charts and sets Pepper’s bed beside his own. You can keep renting at Riverside for the short walk to work. Moving saves $42 starting that night. Food, fuel and maintenance still come out of your pay.
+
+You can land on the unmarked grass west of the driveway and leave the helicopter there overnight. Check fuel before you leave Riverside. The clearing starts without fuel.
+
+The charts are on the kitchen table opposite the bedroom. The bathroom has sliding doors from the bedroom and the study. Pepper sleeps in her own bed at the foot of Jason’s double bed. Once you live here and own the helicopter, Bo offers two upgrades at bedtime. Order one per evening, clear your tab and leave $420 for flying. Bo installs each order by the next morning.
+
+- **Outdoor gym · $450**. Step onto the mat east of the porch and press **X / □** or **E** under the high bar for pull-ups or between the parallel bars for dips. Walk away or press again to stop.
+- **Home helipad · $2,400**. The grass clearing gets a marked H, a working windsock and a fuel pump on the west side. Shut down and use the hose just as you would at Riverside. Fuel costs $1.80 per litre. Hold **F** in flight for directions to the nearer pump.
 
 ## Ideas for later
 

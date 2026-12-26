@@ -1,3 +1,4 @@
+import { movedIn } from './home.ts'
 import { commute, roundTurns, stationPoint } from './commute.ts'
 import { local } from './buildings/axes.ts'
 import { walkAt } from './buildings/walking.ts'
@@ -9,7 +10,7 @@ import type { Flight } from './flight.ts'
 import { stand } from './footwork.ts'
 import { story } from './story/book.ts'
 import { beforePickup, onWard } from './story/itinerary.ts'
-import { activitiesFor, beforeHandOff, runningPace } from './summerLife.ts'
+import { activitiesFor, beforeHandOff, kitHome, runningPace } from './summerLife.ts'
 import { draw } from './summerCalendar.ts'
 import type { Booking } from './daybook.ts'
 import { cabStops } from './serviceRoad.ts'
@@ -480,6 +481,12 @@ export function continueDay(f: Flight, a: Person, part: Period) {
     const doctor = f.staff.find((b) => b.profile.id === 'sal')?.trip
     if (doctor?.period === 'care') return
     bedsideActivity(f, a, part)
+    return
+  }
+  // Jason can hand back the key after Kit has already settled in at Evie’s.
+  if (j.period === 'evening' && a.profile.id === 'kit' && j.next === j.path.length && j.wait &&
+      j.inside === stations.kitBed.lot && j.path[j.next - 1].chair && movedIn(day)) {
+    walk(a, 'evening', [mark(j.path[j.next - 1], kitHome)])
     return
   }
   if (!j.period || j.period === part || !j.wait || a.speed > 0.01) return

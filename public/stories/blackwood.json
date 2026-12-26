@@ -66,7 +66,7 @@
               {
                 "at": "kitBed",
                 "motion": "letter",
-                "action": "Reading the mail"
+                "action": "Reading the mail on Evie’s couch"
               }
             ]
           }
@@ -3828,7 +3828,7 @@
               {
                 "at": "kitBed",
                 "motion": "rest",
-                "action": "Signing off"
+                "action": "Settling in on Evie’s couch"
               }
             ]
           }
@@ -4246,7 +4246,7 @@
       }
     },
     "kit": {
-      "note": "Keeps a straight face through bad arithmetic. When Ken calls, Kit hears what he is not asking for.",
+      "note": "Kit lent Jason the cabin by the pad so Blackwood could hire a pilot. Until Jason moves up the hill, Kit sleeps on Evie Bell’s couch. When Ken calls, Kit hears what he is not asking for.",
       "routine": {
         "afternoon": [
           {
@@ -4265,7 +4265,7 @@
           {
             "at": "kitBed",
             "motion": "letter",
-            "action": "Reading the mail"
+            "action": "Reading the mail on Evie’s couch"
           }
         ],
         "morning": [

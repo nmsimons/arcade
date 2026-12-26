@@ -2,9 +2,11 @@ import { woodPaths } from './northWoods.ts'
 import { caseStop } from './dispatchBay.ts'
 import { reservoirWalks } from './reservoir.ts'
 import { lookoutTrail, washPaths } from './lookout.ts'
-import { clinicFront, gardenGate, hospitalGarden, homePaths, riverWalk } from './district.ts'
+import { clinicFront, gardenGate, hospitalGarden, homePaths, riverWalk, turnoff } from './district.ts'
 import { campPaths } from './camp.ts'
 import { walks } from './lake.ts'
+
+const cabinPath = (...points: number[][]) => points.map(([x, y]) => [turnoff.x + x, turnoff.y + y])
 
 // Desire lines follow a porch, gate or actual destination. A back door often
 // shares a passage with its neighbour. Keep the centre of the plot green.
@@ -40,6 +42,7 @@ export const footpaths = [
   [[47,35.7],[47,33],[43,29],[42,24],[37,18]],
   [[110,22.1],[110,19],[108,16]], [[110,34],[110,36],[106,38],[101,38]],
   [[-653.25,41.1],[-653.25,39],[-649,38],[-644,41],[-644,49],[-646,52],[-649,52],[-653,57]],
+  cabinPath([0,-4],[0,-8],[1,-14]),
   // Muster, registration, the shared picnic tables and the freight clerk.
   [[46,516.2],[46,519],[52,519],[56,517],[59,516.4],[63,515],[63,509],[59,505]],
   [[46,505.6],[46,501]], [[637,69.3],[637,72],[633,73],[627,72],[626,68]],
@@ -55,6 +58,7 @@ export const footpaths = [
 
 // Lightly used paths out back, through the trees and along side walls.
 export const backPaths = [
+  cabinPath([0,4],[0,6.5],[-6.5,5],[-6.5,-6],[0,-7]),
   [[-1136,-285.5],[-1136,-288],[-1130,-287.5],[-1129,-284],[-1129,-278],[-1134,-273]],
   [[-1112,-297],[-1112,-300],[-1117,-299],[-1119,-294],[-1119,-282],[-1112,-278]],
   [[-1053,-283.6],[-1053,-286.2],[-1058,-286],[-1060,-282],[-1060,-270]],

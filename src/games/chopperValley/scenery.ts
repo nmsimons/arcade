@@ -3,7 +3,7 @@ import { windowedBox } from './buildings/windows.ts'
 import type { Pane } from './buildings/inventory.ts'
 import { highwayHalfWidth, highwayShoulder, sealEnd, streetLevel } from './townPaving.ts'
 import { appleBin, varieties } from './apples.ts'
-import { bridgeRoad, cabinLane, highway, highwaySections, trunk, hospitalDrive, landingDrive } from './roadSurvey.ts'
+import { bridgeRoad, cabinLane, highway, highwaySections, trunk, hospitalDrive, landingDrive, turnoffLane } from './roadSurvey.ts'
 import { pitchedRoof, awning, roofDrop } from './roofs.ts'
 import { apronEnd, roadHeight, turnEnd, turnStart } from './riversidePaving.ts'
 import { laneWear } from './roadSurface.ts'
@@ -18,6 +18,7 @@ import {
   pads,
   lanes,
   throughRoads,
+  terrainHeight,
   bridge,
   guides,
   randomStream,
@@ -129,6 +130,7 @@ function lane(cell: Cell, points: number[][], route=points) {
     const apron = pads.some((p) => !p.surface && !p.z && (x - p.x) ** 2 + (y - p.y) ** 2 < 14 ** 2)
     return (r: number, z: number): Point => {
       const px = x + ((v-b)*r)/len, py = y - ((u-a)*r)/len
+      if (route === turnoffLane) return [px, py, terrainHeight(px, py) + z]
       return [px, py, points === bridgeRoad ? roadHeight(px,py) : apron ? z * .2 : z]
     }
   })

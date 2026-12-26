@@ -1,3 +1,4 @@
+import { movedIn } from './home.ts'
 import type { Day } from './daybook.ts'
 import { story } from './story/book.ts'
 import { itinerary } from './story/itinerary.ts'
@@ -154,6 +155,8 @@ export function runningPace(day: Day, id: string) {
   if (job?.id === 'photo-finish') return id === 'sam' ? 3.85 : 3.92
 }
 
+export const kitHome: Activity = { at: 'kitCabin', motion: 'letter', action: 'Reading the mail back home' }
+
 // A passenger's onward plans belong to the journey, even when that
 // journey is drawn for a new date. Keep the authored opening intact.
 export function activitiesFor(day: Day, id: string, period: Period, authoredOnly = false): Activity[] | undefined {
@@ -167,7 +170,12 @@ export function activitiesFor(day: Day, id: string, period: Period, authoredOnly
   }
   if (isVisitor(id)) return guestDay(day, id, period)
   const page = shift.page
-  const repeat = (n: number) => itinerary(story, n, id, period, authoredOnly)
+  const repeat = (n: number) => {
+    const steps = itinerary(story, n, id, period, authoredOnly)
+    if (id === 'kit' && period === 'evening' && movedIn(day))
+      return steps?.map(step => step.at === 'kitBed' ? kitHome : step)
+    return steps
+  }
   if (morning.arriving) return repeat(0)
   if (id === 'ray' || id === 'jo' || id === 'june') {
     const breakfast = day.jobs.find(j => j.id === 'two-rolls')

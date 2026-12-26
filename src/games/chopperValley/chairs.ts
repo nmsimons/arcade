@@ -32,6 +32,16 @@ const tableSide: Partial<Record<StationId, 0 | 2>> = {
 const access = new Map<StationId, Point>()
 const sitting = new Set<Activity['motion']>(['eat', 'pour', 'talk', 'list', 'read', 'letter'])
 export function chairFor({ at, motion }: Activity, previous: Point) {
+  if (at === 'kitBed') {
+    // The walk ends in front of the couch. Step back onto the cushion,
+    // clear of the folded bedding on the other end.
+    const { lot, x, y, yaw } = stations.kitBed
+    const sofa = walkAt(lot!)(0).floor.props.find(p => p.item === 'sofa')!
+    const place = localPoint(lot!, 0, { x, y })
+    place.chair = worldPoint(lot!, x, sofa.y - .15)
+    place.face = yaw
+    return place
+  }
   if (!sitting.has(motion)) return
   if (at === 'here') return previous.chair ? previous : undefined
   const turn = tableSide[at]
@@ -74,9 +84,8 @@ export function seatedPose(pose: BoardingPose, j: Journey, stop: Point) {
   const lean = Math.sin(Math.PI * sit)
   const height = 0.55,
     down = (0.956 - height) * sit
-  const sideIn = Math.sign(
-    Math.cos(stop.face!) * (stop.chair!.y - stop.y) - Math.sin(stop.face!) * (stop.chair!.x - stop.x),
-  )
+  const sideways = Math.cos(stop.face!) * (stop.chair!.y - stop.y) - Math.sin(stop.face!) * (stop.chair!.x - stop.x)
+  const sideIn = Math.abs(sideways) < .01 ? 0 : Math.sign(sideways)
   const start = pose.foot!,
     hold = pose.hand
   pose.hips = (pose.gait?.height ?? 0.956) * (1 - sit) + height * sit

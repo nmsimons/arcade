@@ -16,7 +16,7 @@ import './dispatch.css'
 const ChopperValleyGame = lazy(() => import('../ChopperValleyGame'))
 
 const blackwoodNotes: Record<string, string> = {
-  Riverside: 'Dispatch and the hospital share this pad. The covered hospital entrance is across the lane to the south. Your blue-roofed cabin is southwest of Dispatch.',
+  Riverside: 'Dispatch and the hospital share this pad. The covered hospital entrance is across the lane to the south. Kit’s Cabin has the blue roof southwest of Dispatch.',
   'Mill yard': 'The haul road runs north from the log stacks to the camp.',
   'East field': 'Open pasture south of the river. Follow the road east to the Main Street shops and the volunteer fire hall.',
   'Fire lookout': 'The track from the tractor workshop climbs to the foot of the tower. Take the ladder up to the watch cabin.',

@@ -1,6 +1,6 @@
 import { attachTether } from './tether.ts'
 import { converse, startConversation } from './conversation.ts'
-import { fromPump, handleHose, reach } from './hose.ts'
+import { fromPump, handleHose, pumpAt, reach } from './hose.ts'
 import { helpHiker } from './rescue.ts'
 import { paceLimit } from './injury.ts'
 import { atControls, millFor, operatorSpot } from './millStation.ts'
@@ -387,7 +387,7 @@ function walk(f: Flight, move: FootInput, dt: number, speed = runSpeed) {
     leaveEdge()
     return
   }
-  if (zx !== undefined && (!carrying || zx >= 0) && (!hose || fromPump(x, p.y) <= reach) && free(x, p.y)) {
+  if (zx !== undefined && (!carrying || zx >= 0) && (!hose || fromPump(x, p.y, pumpAt(f)) <= reach) && free(x, p.y)) {
     p.x = x
     p.z = zx
   }
@@ -399,7 +399,7 @@ function walk(f: Flight, move: FootInput, dt: number, speed = runSpeed) {
     leaveEdge()
     return
   }
-  if (zy !== undefined && (!carrying || zy >= 0) && (!hose || fromPump(p.x, y) <= reach) && free(p.x, y)) {
+  if (zy !== undefined && (!carrying || zy >= 0) && (!hose || fromPump(p.x, y, pumpAt(f)) <= reach) && free(p.x, y)) {
     p.y = y
     p.z = zy
   }

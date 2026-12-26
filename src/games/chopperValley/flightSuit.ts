@@ -1,8 +1,9 @@
-import { form, panels } from './forms.ts'
+import { form, panels, type Section } from './forms.ts'
 import { hands } from './hands.ts'
 import { drawHead } from './portraits.ts'
 import { headset as earphones } from './headwear.ts'
 import type { Appearance } from './cast.ts'
+import type { Point } from './flight.ts'
 import type { Mesh } from './geometry.ts'
 
 const jacket = 0x84502e,
@@ -34,46 +35,43 @@ export function flightSuit(MeshType: new () => Mesh) {
     cuff = new MeshType(),
     thigh = new MeshType(),
     shin = new MeshType()
-  form(
-    vest,
-    [
-      [0, 0, -0.088, 0.128, 0.166],
-      [0, 0, 0.03, 0.146, 0.196],
-      [0, 0, 0.072, 0.146, 0.192],
-      [0, 0, 0.076, 0.156, 0.202],
-      [0, 0, 0.167, 0.148, 0.19],
-      [0.024, 0, 0.32, 0.176, 0.211],
-      [0.026, 0, 0.429, 0.172, 0.232],
-      [0.024, 0, 0.494, 0.148, 0.215],
-      [0, 0, 0.535, 0.092, 0.118],
-    ],
-    (band, face) => {
-      if (band === 0) return denim
-      if (band === 1) return knit
-      return band > 5 && (face === 0 || face === 11) ? tee : jacket
-    },
-    12,
-  )
+  const torso: Section[] = [
+    [0, 0, -0.088, 0.128, 0.166],
+    [0, 0, 0.03, 0.157, 0.208],
+    [0, 0, 0.072, 0.157, 0.206],
+    [0, 0, 0.076, 0.156, 0.202],
+    [0, 0, 0.167, 0.148, 0.19],
+    [0.024, 0, 0.32, 0.176, 0.211],
+    [0.026, 0, 0.429, 0.172, 0.232],
+    [0.024, 0, 0.494, 0.148, 0.215],
+    [0, 0, 0.535, 0.092, 0.118],
+  ]
+  form(vest, torso, band => [denim, knit][band] ?? jacket, 12)
   const fabricEnd = vest.data.length
+  form(vest, [[-0.012, 0, 0.518, 0.1, 0.112], [-0.016, 0, 0.562, 0.094, 0.1]], [skin], 8)
+  // A stand collar, open at the throat. Its rim is the top of the outfit, so
+  // the tee shows only in the V below it.
   form(
     vest,
     [
-      [-0.012, 0, 0.518, 0.106, 0.124],
-      [-0.016, 0, 0.562, 0.1, 0.107],
+      [-0.008, 0, 0.5, 0.131, 0.151],
+      [-0.012, 0, 0.526, 0.125, 0.14],
+      [-0.018, 0, 0.57, 0.115, 0.126],
     ],
-    [tee],
-    8,
-  )
-  // The collar stands open around the tee.
-  form(
-    vest,
-    [
-      [-0.008, 0, 0.5, 0.13, 0.15],
-      [-0.018, 0, 0.556, 0.114, 0.124],
-    ],
-    (_, face) => (face < 2 || face > 9 ? tee : knit),
+    (band, face) => (face === 0 || face === 11 ? [tee, skin][band] : knit),
     12,
   )
+  // The V lies on the two front panels, from the zip up to the collar.
+  const [, , , , , , chest, yoke, top] = torso
+  const rows: [Section, number][] = [
+    [[0.0252, 0, 0.375, 0.174, 0.2216], 0], [chest, 0.34], [yoke, 0.7], [top, 1],
+  ]
+  for (const side of [-1, 1]) {
+    const edge = ([[x, , z, w, d], out]: [Section, number], t: number): Point =>
+      [x + w * (1 - (1 - Math.cos(Math.PI / 6)) * out * t) + 0.003, side * d * 0.5 * out * t, z + 0.002]
+    for (let i = 1; i < rows.length; i++)
+      vest.quad(edge(rows[i - 1], 0), edge(rows[i - 1], 1), edge(rows[i], 1), edge(rows[i], 0), tee)
+  }
   drawHead(head, look, undefined, false, 'rest')
   earphones(headset)
   // The limb solver scales the long axis of each piece between its

@@ -1,10 +1,10 @@
 # Chopper Valley rendering performance
 
-Measured on 24 December 2026 against `71fcf254`. This covers the baseline, what changed, the results, the geometry budgets and what is left.
+The [full-turn follow-up](#full-camera-turns) covers the current benchmark, [terrain and reflections](#terrain-and-reflection-investigation) and the remaining gaps. The original 24 December 2026 measurements below used `71fcf254` as the baseline.
 
-## Summary
+## Original optimisation
 
-**The regression is fixed on geometry, with two views a little over target.** Across all 49 fixed scenes the renderer now submits 61% fewer triangles and makes 63% fewer draw calls. The scenes that had grown past a million triangles fell by 59 to 75%. Median GPU time per frame fell from 6.9 to 4.9 ms over the 37 standard scenes, and by 41 to 75% in the walking and driving views that had been over a million triangles.
+**The original sample showed large geometry savings.** Across all 49 fixed scenes the renderer now submits 61% fewer triangles and makes 63% fewer draw calls. The scenes that had grown past a million triangles fell by 59 to 75%. Median GPU time per frame fell from 6.9 to 4.9 ms over the 37 standard scenes, and by 41 to 75% in the walking and driving views that had been over a million triangles.
 
 - **Walking views:** all but two are under the 500,000 target. Load on foot is 515,738 and Cabin orbit is 524,435 typically with a 574,967 peak. Driving onto the bridge peaks at 508,576.
 - **Look:** pixel size, camera, view distance, fog, scenery and contacts are unchanged. Nearby trees are the same triangles as before. Distant trees are redrawn shapes, and side by side at four times size their crowns look slightly simpler.
@@ -180,37 +180,85 @@ Thirteen trips with keyboard and simulated pad, including driving, loading and t
 
 Repeat any of this with `node scripts/capture-chopper-valley.mjs --out DIR`, adding `--root` for another checkout.
 
+## Full camera turns
+
+The December 26 follow-up used the renderer at `cab898d4`. The 49-scene results above describe the earlier benchmark. The original 72 ticks cover about 180° at the cabin and only 83° in the canyon. The revised [scene list](../scripts/chopper-valley/scenes.mjs) keeps those views as “(first 72)” and adds complete turns at both daylight and low sun. All 49 original median and peak triangle counts, peak calls and tree counts were reproduced at the previous reference commit, `17b13e58`. The expanded fixture uses that same commit.
+
+| Scene | Frames | Peak frame | Peak triangles | Peak calls with multi-draw | Peak calls without |
+|---|---:|---:|---:|---:|---:|
+| Cabin orbit (first 72) | 72 | 24 | 576,617 | 93 | 453 |
+| Cabin orbit | 144 | 108 | 825,776 | 102 | 523 |
+| Cabin orbit at dusk | 144 | 70 | 870,079 | 107 | 556 |
+| Canyon turn at 5° (first 72) | 72 | 72 | 727,013 | 78 | 249 |
+| Canyon turn at 5° | 315 | 84 | 779,141 | 81 | 301 |
+| Canyon turn at 5° at dusk | 315 | 218 | 874,813 | 86 | 376 |
+
+These are deterministic Node counts. Each column has its own maximum. In Chromium the daylight cabin peak was 824,802 and the dusk peak was 869,105. Occlusion queries can change which objects are replayed. Both measurements exceed the 500,000 on-foot target. The relative regression check does not certify that absolute target.
+
 ## Geometry budgets
 
-[The budget file](../tests/fixtures/chopper-valley-geometry-budget.json) records 37 standard and 12 summer scenes: typical and peak triangles, draw calls, tree instances, triangles in each pass and buffer memory. [The test](../tests/chopperValleyBudget.test.mjs) runs with `npm test`. It counts the real renderer's calls without a GPU, so the numbers are the same on every machine. Timing stays out of it.
+[The recorded budgets](../tests/fixtures/chopper-valley-geometry-budget.json) cover 41 standard and 12 summer samples. [The test](../tests/chopperValleyBudget.test.mjs) runs the actual renderer twice on a counting context, once with grouped draws and once with the extension unavailable. It compares triangle summaries and pass peaks between paths and budgets their draw calls separately. Median and peak triangles, buffer memory, calls, tree instances and each pass's peak triangles are checked for growth over 25%. For small counts the test permits at least eight additional calls, 400 additional tree instances or 5,000 additional triangles per pass. Timings remain outside CI.
 
-More than 25% growth fails and names the scene, the metric, the budget and the count, for example:
+### Reproduce a peak
 
-```text
-Fire engine: peak triangles is 565,974, over its budget of 431,687 (baseline 345,350)
+```sh
+node scripts/chopper-valley-budget.mjs --json /tmp/geometry.json
+node scripts/benchmark-chopper-valley.mjs --1080p --pace --scenes 'Cabin orbit|Cabin orbit at dusk' --json /tmp/orbit.json
+node scripts/benchmark-chopper-valley.mjs --1080p --no-multi-draw --scenes 'Cabin orbit' --json /tmp/fallback.json
+node scripts/capture-chopper-valley.mjs --scenes 'Cabin orbit' --ticks 24,108,118 --out /tmp/cabin
 ```
+
+- `frames` is the count of measured simulation ticks. `peakFrame` is the one-based tick at the scene's largest triangle total. Capture ticks use the same numbering.
+- `passes` and `categories` explain the single frame at that peak. The browser table shows that simultaneous breakdown.
+- `passPeaks` records each pass's own highest triangle count and tick. Do not add these together. The cabin reflection peaks at 141,411 on tick 118. In Forest approach the 48 m shadow map reaches 8,855 on tick 69, compared with 1,899 at the overall peak.
+- `environment.multiDraw` reports the active browser path. The browser measures the path selected for that run. Use `--no-multi-draw` to exercise the fallback on supporting hardware. The Node JSON includes both `calls` and `fallbackCalls`.
+- The meter forgets the landscape buffer when the renderer deletes it. In Chromium, Dusk cruise now records the same 12,120 terrain triangles and 59,068 building triangles when run separately and after daylight.
 
 ### Changing a budget
 
-1. Run `node scripts/chopper-valley-budget.mjs` to see every scene against its baseline.
-2. Find which pass and kind grew with `node scripts/benchmark-chopper-valley.mjs --1080p --scenes 'Name' --json out.json`.
-3. Reduce it first. If the growth is worth it, compare the look and timing before and after.
-4. Record it with `node scripts/chopper-valley-budget.mjs --write --note 'What was added and why'`. The note stays in the file. Commit it with the change that needs it.
+1. Run the geometry command above and inspect the failures.
+2. Find the scene, pass and frame that grew. Compare the same shot at the same resolution and lighting.
+3. Reduce the cost first. If the growth is worth it, compare the look and timing before and after.
+4. Record accepted changes with `node scripts/chopper-valley-budget.mjs --write --note 'What was added and why'`. Inspect the fixture diff and commit it with the change that needs it. A full write refreshes every scene.
 
-Record a new baseline after an improvement too, or the saving can quietly be spent.
+## Terrain and reflection investigation
 
-## What is left
+The busiest daylight view at the cabin faces the river. Most of the increase over the earlier sample comes from the two fine terrain surveys. The [landscape builder](../src/games/chopperValley/geometry.ts) meshes the canyon at 2 m spacing and the springs at 1 m, compared with 8 m for the surrounding valley. These surveys are useful at ground level but still contribute at long range.
 
-- **Two walking views over 500,000.** Most of what remains in them is genuinely in view: about 117,000 to 131,000 triangles of nearby and middle-distance trees, 90,000 to 107,000 of reflections across open water and 189,000 of shadows around the airfield. Getting under would mean simpler trees at close range or a shorter shadow distance, and both show. I recommend accepting them.
-- **The canyon turn** peaks at 724,277 as it sweeps across the whole valley. Its typical frame is 324,985.
-- **Main-thread time** is now the larger share on a fast GPU, mostly testing trees, foreground obstructions and posing actors.
-- **Simplified meshes** account for the extra memory and most of the extra setup time.
-- **Integrated graphics, Windows and real displays** were not tested.
+| Terrain triangles only | Tick 24 | Tick 108 | Increase |
+|---|---:|---:|---:|
+| Colour | 44,736 | 153,510 | 108,774 |
+| Reflection | 31,750 | 88,306 | 56,556 |
+| All passes including shadows | 84,578 | 249,328 | 164,750 |
 
-### Next, in order
+That accounts for 66% of the increase in total triangles. Trees fall from 181,706 to 174,173. The reflection pass as a whole contributes 139,341 of the 825,776 triangles on tick 108. Removing every reflection would still leave over 686,000.
 
-1. Run the benchmark with `--1080p --pace` on an integrated-graphics laptop. This is the one target still open.
-2. Skip tree and obstruction tests for stands that are far off screen, to win back the main-thread time.
-3. Reuse the two widest shadow maps while the sun and scenery hold still. They are 26% of what is left.
-4. Prepare simplified meshes at build time to recover the setup cost.
-5. Give vehicles and people a simpler distant model. Actors are 14% of what is left.
+In a temporary instrumented build I classified submitted terrain by triangle centroid against the [survey bounds](../src/games/chopperValley/relief.ts). Tick 108 submits 82,376 canyon and 28,908 springs triangles in colour, plus 59,344 canyon triangles in reflection. All 170,628 of those submissions are over 600 m from the view centre. Of the reflected canyon triangles, 53,428 pass a conservative per-triangle window check and project to less than one pixel of area in the 360 × 203 mirror. That does not mean they are invisible. Even small triangles contribute to silhouettes and the sampled water colour.
+
+### Isolated experiments
+
+These experiments changed only temporary builds. The first table uses the same Node scene and frame 108. The number of ranges indicates the cost of submitting draws without the grouping extension.
+
+| Experiment | Total triangles | Reflection triangles | Ranges |
+|---|---:|---:|---:|
+| Current renderer | 825,776 | 139,341 | 489 |
+| Stop merging across gaps | 819,728 | 137,517 | 543 |
+| Reduce runs from 96 to 24 triangles | 799,709 | 132,941 | 638 |
+| Double survey spacing to 4 m and 2 m | 692,196 | 95,249 | 480 |
+| Suppress the reflection pass | 686,434 | 0 | 387 |
+
+For timing, I held the camera at the same angle for 72 ticks in Chromium on an M5 Pro, at 1920 × 1080 with a 960 × 540 world. I ran the five builds in order and again in reverse. The ranges below are the two median results in milliseconds. The fixed-angle test has different animation timing from the rotating benchmark.
+
+| Experiment | GPU draw | CPU draw | Batch per frame including readback |
+|---|---:|---:|---:|
+| Current renderer | 3.54–4.16 | 1.9 | 2.58–2.68 |
+| Stop merging across gaps | 3.76–4.23 | 1.9 | 2.57–2.65 |
+| Smaller runs | 2.86–3.57 | 2.3–2.4 | 2.95–2.97 |
+| Coarser surveys | 3.34–3.38 | 1.9–2.0 | 2.52–2.73 |
+| Suppress reflections | 4.86–5.54 | 1.4–1.7 | 2.13–2.33 |
+
+The coarser meshes saved 16.2% of geometry, with a lower GPU timer reading but overlapping batch times. Smaller runs increased CPU work. Disabling reflections saved submission time while GPU timer readings moved the other way. GPU clocks vary under light loads. These trials do not establish a reliable frame-rate improvement.
+
+I compared 48 matched 960 × 540 world captures for each visual experiment across daylight and dusk cabin rotations, loading and driving. Coarser surveys changed eight captures, including 7,653 pixels at tick 108. A separate experiment skipped reflected scenery cells entirely beyond 600 m from the view centre. It affected 38 captures. At tick 108 it visibly darkened the water under the bridge. A 200 m cutoff also affected 38 captures. A hard distance cutoff would harm the image.
+
+**Next experiment.** Try a separate distant terrain mesh in the mirror first. Preserve the full survey for simulation, nearby views and shoreline contact. Join boundaries and preserve ridge silhouettes, then check moving views from both banks and the canyon before considering the colour pass. Keep the current run size and reflection distance. Verify on modest integrated graphics before deciding whether to ship a change.

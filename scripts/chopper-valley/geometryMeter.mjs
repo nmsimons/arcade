@@ -114,6 +114,7 @@ export function meterGeometry(gl) {
   wrap('deleteBuffer', ([b]) => {
     if (!buffers.has(b)) return
     live.buffers--
+    if (buffers.get(b) === landscape) landscape = null
     live.bufferBytes -= buffers.get(b).size
     buffers.delete(b)
   })
@@ -185,11 +186,22 @@ const middle = list => list.toSorted((a, b) => a - b)[Math.floor(list.length / 2
 // worst frame of the whole move, with the breakdown of the worst one.
 export function summarise(frames) {
   const totals = frames.map(f => f.triangles), calls = frames.map(f => f.calls)
-  const peak = frames[totals.indexOf(Math.max(...totals))]
+  const index = totals.indexOf(Math.max(...totals))
+  const peak = frames[index]
+  // Budget each pass on its own worst frame. The simultaneous breakdown
+  // below remains additive and explains the total at the scene peak.
+  const passPeaks = {}
+  for (const [i, frame] of frames.entries()) {
+    for (const [name, pass] of Object.entries(frame.passes)) {
+      if (!passPeaks[name] || pass.triangles > passPeaks[name].triangles)
+        passPeaks[name] = { triangles: Math.round(pass.triangles), frame: i + 1 }
+    }
+  }
   const flat = {}
   for (const p of Object.values(peak.passes))
     for (const [c, n] of Object.entries(p.categories)) flat[c] = Math.round((flat[c] ?? 0) + n)
   return {
+    frames: frames.length, peakFrame: index + 1, passPeaks,
     triangles: { median: Math.round(middle(totals)), peak: Math.round(peak.triangles), final: Math.round(totals.at(-1)) },
     calls: { median: middle(calls), peak: Math.max(...calls), final: calls.at(-1) },
     ranges: { median: middle(frames.map(f => f.ranges)), peak: Math.max(...frames.map(f => f.ranges)) },

@@ -9,8 +9,9 @@ export function record({ results, resources }) {
     scenes: Object.fromEntries(Object.entries(results).map(([name, r]) => [name, {
       triangles: { median: r.triangles.median, peak: r.triangles.peak },
       calls: r.calls.peak,
+      fallbackCalls: r.fallbackCalls.peak,
       treeInstances: r.treeInstances.peak,
-      passes: Object.fromEntries(Object.entries(r.passes).map(([pass, p]) => [pass, p.triangles])),
+      passes: Object.fromEntries(Object.entries(r.passPeaks).map(([pass, p]) => [pass, p.triangles])),
     }])),
     resources: Object.fromEntries(Object.entries(resources).map(([key, r]) => [key, { bufferMB: Math.round(r.bufferBytes / 2 ** 20 * 10) / 10 }])),
   }
@@ -19,6 +20,10 @@ export function record({ results, resources }) {
 export function overBudget(baseline, now) {
   const failures = []
   function check(scene, metric, budget, actual, spare) {
+    if (!Number.isFinite(budget) || !Number.isFinite(actual)) {
+      failures.push({ scene, metric, message: `${scene}: missing ${metric} baseline or measurement` })
+      return
+    }
     const most = Math.max(budget * limit, budget + spare)
     if (actual > most) failures.push({ scene, metric, baseline: budget, budget: Math.floor(most), actual,
       message: `${scene}: ${metric} is ${actual.toLocaleString('en-US')}, over its budget of ${Math.floor(most).toLocaleString('en-US')} (baseline ${budget.toLocaleString('en-US')})` })
@@ -32,6 +37,7 @@ export function overBudget(baseline, now) {
     check(scene, 'median triangles', b.triangles.median, r.triangles.median, 0)
     check(scene, 'peak triangles', b.triangles.peak, r.triangles.peak, 0)
     check(scene, 'draw calls', b.calls, r.calls, slack.calls)
+    check(scene, 'fallback draw calls', b.fallbackCalls, r.fallbackCalls, slack.calls)
     check(scene, 'tree instances', b.treeInstances, r.treeInstances, slack.instances)
     // Name the pass as well, so a doubled shadow map cannot hide in the total.
     for (const [pass, triangles] of Object.entries(r.passes))

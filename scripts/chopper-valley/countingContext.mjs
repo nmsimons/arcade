@@ -3,7 +3,7 @@
 // report a visible subject, which keeps fades out of the measurement.
 const limits = { MAX_TEXTURE_SIZE: 16384, DEPTH_BITS: 24, STENCIL_BITS: 8 }
 
-export function countingContext(drawingBufferWidth, drawingBufferHeight) {
+export function countingContext(drawingBufferWidth, drawingBufferHeight, multiDraw = true) {
   const constants = new Map()
   let next = 1
   const context = { drawingBufferWidth, drawingBufferHeight, canvas: { width: drawingBufferWidth, height: drawingBufferHeight } }
@@ -18,7 +18,7 @@ export function countingContext(drawingBufferWidth, drawingBufferHeight) {
     getProgramParameter: () => true,
     getUniformLocation: object,
     // Submit as current browsers do.
-    getExtension: name => name === 'WEBGL_multi_draw' ? { multiDrawArraysWEBGL() {} } : null,
+    getExtension: name => multiDraw && name === 'WEBGL_multi_draw' ? { multiDrawArraysWEBGL() {} } : null,
     checkFramebufferStatus: () => gl.FRAMEBUFFER_COMPLETE,
     getQueryParameter: () => 1,
     getError: () => 0,

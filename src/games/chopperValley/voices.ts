@@ -88,7 +88,7 @@ export function voices(g: Greeting, person: string) {
         if (phase >= 1) { phase -= 1; turn = -turn }
         // Open and close the glottis at different speeds. Move the
         // resonances continuously so the sound bends between vowels.
-        const pulse = (turn > 0 ? 1 : 1 - .6 * gravel) * (phase < .44 ? .47 * Math.sin(Math.PI * phase / .44)
+        const pulse = (turn > 0 ? 1 : 1 - .3 * gravel) * (phase < .44 ? .47 * Math.sin(Math.PI * phase / .44)
           : phase < .65 ? -Math.sin(Math.PI * (phase - .44) / .21) : 0)
         const breath = airiness * (.29 * noise + .34 * wind)
         const air = breath * (.47 + 1.75 * (1 - open))
@@ -177,7 +177,7 @@ export function phraseSamples(person: string, phrase: Phrase, started: number) {
       wind += .21 * (noise - wind)
       phase += base * (lastPitch + (target - lastPitch) * u + (.155 + .5 * gravel) * flutter) / voiceRate
       if (phase >= 1) { phase -= 1; turn = -turn }
-      const pulse = (turn > 0 ? 1 : 1 - .6 * gravel) * (phase < .44 ? .47 * Math.sin(Math.PI * phase / .44) : phase < .65 ? -Math.sin(Math.PI * (phase - .44) / .21) : 0)
+      const pulse = (turn > 0 ? 1 : 1 - .3 * gravel) * (phase < .44 ? .47 * Math.sin(Math.PI * phase / .44) : phase < .65 ? -Math.sin(Math.PI * (phase - .44) / .21) : 0)
       const breath = airiness * (.29 * noise + .34 * wind), air = breath * (.47 + 1.75 * (1 - open))
       const voice = (.25 + .75 * open) * pulse + air
       const low = first(voice, lastF1 + (f1 - lastF1) * u + (f1End - f1) * v)

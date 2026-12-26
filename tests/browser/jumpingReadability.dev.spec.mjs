@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test'
 
+// One at a time: two software WebGL renderers side by side, as on CI's runners, can stall each other's readbacks.
+test.describe.configure({ mode: 'default', timeout: 90_000 })
+
 // What the player has to be able to read, checked in the pixels each renderer draws: the 3D renderer, today's WebGL
 // renderer and Canvas. Software WebGL is enough for a still frame.
 const RENDERERS = ['3d', 'webgl', 'canvas']
@@ -19,10 +22,10 @@ async function openFrames(page, renderer) {
       const c = document.body.appendChild(canvas()), probe = canvas().getContext('2d', { willReadFrequently: true })
       const world = new WorldRenderer(new LightingRenderer(), c, renderer === 'canvas' ? 'off' : 'software')
       if (renderer === '3d' ? !world.world3d : renderer === 'webgl' && !world.webgl) return null
-      return { run, frame(view) {
-        // Lamps fade in over a few frames.
+      // Lamps fade in over a few frames. A second look through the same view needs only one more.
+      return { run, frame(view, frames = 4) {
         let stats
-        for (let i = 0; i < 4; i++) stats = world.render(c.getContext('2d'), run, lightingForLevel(run.level), { ...view, width, height }, .5)
+        for (let i = 0; i < frames; i++) stats = world.render(c.getContext('2d'), run, lightingForLevel(run.level), { ...view, width, height }, .5)
         if (renderer === '3d' ? stats.renderer !== '3d' : renderer === 'webgl' ? stats.backend !== 'webgl' : world.webgl) throw Error('Drawn by another renderer')
         probe.drawImage(renderer === 'canvas' ? c : c.nextElementSibling, 0, 0)
         return probe.getImageData(0, 0, width, height)
@@ -61,36 +64,35 @@ for (const renderer of RENDERERS) test(`${renderer}: the power-down warning glow
   }
 })
 
-for (const renderer of RENDERERS) test(`${renderer}: door names in a night hub stand out from the wall at 3 to 1, lit or not`, async ({ page }) => {
+for (const renderer of RENDERERS) for (const lit of [true, false]) test(`${renderer}: door names in a night hub stand out from the wall at 3 to 1, ${lit ? 'lit' : 'unlit'}`, async ({ page }) => {
   await openFrames(page, renderer)
-  const result = await page.evaluate(async () => {
+  const result = await page.evaluate(async lit => {
     const source = await (await fetch('/levels/jumping/Freight.jump-level.json')).json()
-    const width = 900, height = 500, zoom = 2, out = []
-    for (const lights of [source.lighting.lights, []]) {
-      const scene = await window.frames({ ...source, lighting: { ...source.lighting, lights } }, width, height)
-      if (!scene) return null
-      const doors = [...source.courseDoors.map(door => ({ door, y: -98 })), ...source.bulkheads.map(door => ({ door, y: -105 }))]
-      const names = new Map(doors.map(({ door }) => [door.id, 'MMMMMM']))
-      for (const { door, y } of doors) {
-        // The same frame without its name gives the wall behind each of its strokes.
-        const view = { x: door.x - width / zoom / 2, y: door.y + y - height / zoom / 2, zoom }
-        scene.run.hub.signs = new Map(); const wall = scene.frame(view)
-        scene.run.hub.signs = names; const named = scene.frame(view)
-        const light = ({ data }, i) => [.2126, .7152, .0722].reduce((sum, k, c) => { const v = data[i + c] / 255; return sum + k * (v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4) }, .05)
-        const strokes = []
-        for (let py = height / 2 - 30; py < height / 2 + 30; py++) for (let px = width / 2 - 120; px < width / 2 + 120; px++) {
-          const i = (py * width + px) * 4, a = light(named, i), b = light(wall, i), ratio = Math.max(a, b) / Math.min(a, b)
-          if (ratio > 1.15) strokes.push(ratio)
-        }
-        strokes.sort((a, b) => b - a)
-        // Solid strokes: the edges of a letter are softened into the wall.
-        out.push({ door: door.id, lit: lights.length > 0, strokes: strokes.length, ratio: strokes[Math.floor(strokes.length * .3)] ?? 1 })
+    // A view just big enough for a name: the drawing is what takes the time.
+    const width = 300, height = 120, zoom = 2, out = []
+    const scene = await window.frames({ ...source, lighting: { ...source.lighting, lights: lit ? source.lighting.lights : [] } }, width, height)
+    if (!scene) return null
+    const doors = [...source.courseDoors.map(door => ({ door, y: -98 })), ...source.bulkheads.map(door => ({ door, y: -105 }))]
+    const names = new Map(doors.map(({ door }) => [door.id, 'MMMMMM']))
+    for (const { door, y } of doors) {
+      // The same frame without its name gives the wall behind each of its strokes.
+      const view = { x: door.x - width / zoom / 2, y: door.y + y - height / zoom / 2, zoom }
+      scene.run.hub.signs = new Map(); const wall = scene.frame(view)
+      scene.run.hub.signs = names; const named = scene.frame(view, 1)
+      const light = ({ data }, i) => [.2126, .7152, .0722].reduce((sum, k, c) => { const v = data[i + c] / 255; return sum + k * (v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4) }, .05)
+      const strokes = []
+      for (let py = height / 2 - 30; py < height / 2 + 30; py++) for (let px = width / 2 - 120; px < width / 2 + 120; px++) {
+        const i = (py * width + px) * 4, a = light(named, i), b = light(wall, i), ratio = Math.max(a, b) / Math.min(a, b)
+        if (ratio > 1.15) strokes.push(ratio)
       }
+      strokes.sort((a, b) => b - a)
+      // Solid strokes: the edges of a letter are softened into the wall.
+      out.push({ door: door.id, strokes: strokes.length, ratio: strokes[Math.floor(strokes.length * .3)] ?? 1 })
     }
     return out
-  })
+  }, lit)
   test.skip(!result, 'WebGL 2 unavailable')
-  expect(result.length).toBeGreaterThan(8)
+  expect(result.length).toBeGreaterThan(4)
   for (const name of result) {
     expect(name.strokes, JSON.stringify(name)).toBeGreaterThan(150)
     expect(name.ratio, JSON.stringify(name)).toBeGreaterThanOrEqual(3)

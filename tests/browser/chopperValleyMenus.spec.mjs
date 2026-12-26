@@ -108,8 +108,10 @@ test('the main menu offers a saved day and current lesson without exposing devel
 })
 
 test('New game on the title screen defaults to Cancel and replaces only Blackwood on confirmation', async ({ page }) => {
-  // The opening loads twice here, and is slow to draw without a graphics card.
-  test.setTimeout(120_000)
+  test.setTimeout(90_000)
+  // The opening looks out over the whole valley, and loads twice here. This is
+  // about the menus and the save, so leave the drawing to the arrival's own test.
+  await installFlightClock(page, { deferFirstDraw: true })
   await savedDay(page)
   await page.goto('/chopper-valley')
   await expect(page.getByRole('link', { name: 'Continue day 2' })).toBeFocused()

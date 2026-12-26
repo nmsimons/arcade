@@ -1,6 +1,6 @@
 import { beforeSlingMove, slingContact } from './powerContacts.ts'
 import { cord, feed, integrate, type Cord } from './cord.ts'
-import { notify } from './daybook.ts'
+import { activeCall, notify } from './daybook.ts'
 import type { Flight } from './flight.ts'
 import type { Mission } from './story/schema.ts'
 import { waterLevel } from './lake.ts'
@@ -26,7 +26,7 @@ export function generator(from: Spot, to: Spot, lift?: Mission['lift']) {
     grounded: true, lifted: false, delivered: false,
   }
 }
-export type Cargo = ReturnType<typeof generator>
+export type Cargo = ReturnType<typeof generator> & { crewLine?: Cord }
 export const cargoName = (q: Cargo) => q.lift === 'deck' ? 'Decking' : 'Generator'
 const cargoDescription = (q: Cargo) => q.lift === 'deck' ? 'blue-banded timber' :
   q.lift === 'return' ? 'red-tagged generator' : 'yellow generator'
@@ -137,6 +137,62 @@ function cargoFloor(f: Flight, q: Cargo) {
   return floor
 }
 
+// The survey crew can reach the tagged load at camp, never a load
+// dropped elsewhere. Keep the usual rappel available at the same hover.
+export function crewReady(f: Flight) {
+  const q = f.cargo
+  if (!q || q.lift !== 'return' || q.line || q.delivered || !q.grounded || f.crash ||
+      f.pilot.mode !== 'seated' || f.pilot.rappel || !f.day?.shift || f.day.morning.number !== 29 ||
+      !f.autoHover || !f.hoverAnchor || f.z - q.z < 7 || f.z - q.z > 10.5 ||
+      range(f.hoverAnchor, q) > 2 || range(f, q) > 2.5 || range(q, q.from) > .35 || activeCall(f.day)) return
+  return f.staff.find(a => a.profile.id === 'eddie')?.trip
+}
+
+export function callGroundCrew(f: Flight) {
+  const j = crewReady(f)
+  if (!j || !j.wait || f.cargo!.crewLine) return
+  f.cargo!.crewLine = newLine(f)
+  j.next = 1
+  j.wait = j.elapsed = 0
+  j.action = 'Walking in to hook up the generator'
+  notify(f.day!, f.time, 'Eddie · Hold it right there, Jay. Wait for my hand.')
+}
+
+function crewHook(f: Flight, q: Cargo, dt: number, wind: number) {
+  const j = crewReady(f)
+  const line = q.crewLine!
+  if (!j || line.age > 14) {
+    const trip = f.staff.find(a => a.profile.id === 'eddie')?.trip
+    if (trip && trip.next < 3) {
+      trip.next = 2
+      trip.wait = 0
+    }
+    delete q.crewLine
+    if (!f.crash && f.day && !activeCall(f.day)) notify(f.day, f.time, 'Eddie · Backing out. Give me another call when you’re steady.')
+    return
+  }
+  const top = f.z + hookHeight
+  const eye = q.z + eyeHeight
+  const distance = Math.hypot(range(f, q), top - eye)
+  const length = Math.min(distance, .2 + line.age * 3.6)
+  feed(line, [f.x, f.y, top], length)
+  // Eddie draws the loose hook to the eye, then walks out before
+  // signaling. Only then does the load pull on the aircraft.
+  const seated = j.next >= 2 && length >= distance
+  const age = line.age
+  integrate(line, seated ? { x: q.x, y: q.y, z: eye, length } : undefined, dt, undefined, wind)
+  if (seated) line.age = age + dt
+  if (j.next === 2 && seated && j.elapsed >= 1.3) j.wait = 0
+  if (j.next !== 3) return
+  j.motion = 'signal'
+  j.action = 'Signaling all clear'
+  q.line = line
+  delete q.crewLine
+  const day = f.day!
+  day.shift!.eddie = { ...day.shift!.eddie, rigged: true }
+  notify(day, f.time, 'Eddie · Hook’s on. I’m clear. Easy on the collective, just like old times.')
+}
+
 export function stepCargo(f: Flight, dt: number, wind: number) {
   const q = f.cargo
   if (!q || q.delivered) return
@@ -144,7 +200,8 @@ export function stepCargo(f: Flight, dt: number, wind: number) {
   // to rig a new line or complete a delivery during crash recovery.
   if (f.crash) q.line = null
   if (!q.line && q.grounded) {
-    if (!f.crash) lowerHook(f, q, dt, wind)
+    if (q.crewLine) crewHook(f, q, dt, wind)
+    else if (!f.crash) lowerHook(f, q, dt, wind)
     return
   }
   const before = !f.region && beforeSlingMove(q, f.day)
@@ -193,6 +250,10 @@ export function cargoHint(f: Flight, q: Cargo) {
     if (range(f, q) > 20) return 'Fly to the ' + cargoDescription(q) + ' at ' + (range(q, q.to) < 11 ? to : q.from.name ?? 'Mill yard')
     const reason = riggingBlocker(f, q)
     if (reason) return p.rappel ? 'Hoist back up · ' + reason : reason
+    if (q.crewLine) return 'Hold your hover · Wait for Eddie’s all clear'
+    if (crewReady(f)) return 'Eddie · Need a hand? I can take the hook.'
+    if (!p.rappel && q.lift === 'return' && f.day?.morning.number === 29 && range(q, q.from) <= .35)
+      return 'For Eddie’s help, center over the tag at 7–10 m or rappel down to rig it yourself'
     if (!p.rappel) return 'Rappel down beside the ' + load
     if (p.mode === 'entering' || p.mode === 'approaching') return 'Returning to the cabin'
     if (p.travel.mode === 'rappel') return 'Descend to the ground to rig the load'
@@ -203,5 +264,5 @@ export function cargoHint(f: Flight, q: Cargo) {
   if (q.grounded && f.autoHover) return 'Disengage auto-hover and raise collective slowly'
   if (q.grounded) return 'Take up slack · Lift the ' + load + ' clear'
   if (range(q, q.to) > 35) return 'Carry the ' + load + ' to ' + to + ' · Brake early'
-  return inDropZone(q) ? 'Lower the ' + load + ' until it touches down' : 'Centre the ' + load + ' in the marked circle'
+  return inDropZone(q) ? 'Lower the ' + load + ' until it touches down' : 'Center the ' + load + ' in the marked circle'
 }

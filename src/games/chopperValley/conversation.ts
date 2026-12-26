@@ -1,3 +1,5 @@
+import { talkToEddie } from './eddie.ts'
+import { talkToMina } from './mina.ts'
 import type { Controls, Flight } from './flight.ts'
 import type { JobId } from './jobs.ts'
 import type { ResidentId } from './residents.ts'
@@ -72,6 +74,8 @@ export function startConversation(f: Flight) {
     hello.rise = .14
   }
   f.conversation = { id, ...hello }
+  if (id === 'mina') talkToMina(f, person)
+  if (id === 'eddie') talkToEddie(f, person)
   return true
 }
 

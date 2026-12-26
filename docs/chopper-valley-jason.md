@@ -1,10 +1,12 @@
 # The turnoff
 
-*Story proposal for Chopper Valley’s [60-day summer](chopper-valley-season.md). The dates follow the current calendar. The relationships, cabin, new scenes and endings below are proposed.*
+*Story outline for Chopper Valley’s [60-day summer](chopper-valley-season.md). Ruth’s favor, the cabin, Kit’s radio calls, Mina’s breakfast and Eddie’s visit are playable. The winter choice is still proposed.*
 
 On the way into Blackwood, between the hayfields north of South muster, Jason drives by a gravel turnoff. An old mailbox leans toward the road. Most players will be doing forty by the time they see it.
 
 By the last evening, some of them will know exactly where to start braking.
+
+Use American English for dialogue and player-facing text. Use everyday terms like “parking lot,” “apartment” and “flashlight.”
 
 ## What Jason brought with him
 
@@ -18,13 +20,13 @@ Jason likes that life. He’s good at dropping into a crew, useful by lunchtime 
 
 Kit’s Cabin is the blue-roofed place by the pad. Blackwood needed a pilot, so Kit gave Jason the keys for the summer and took a friend up on the offer of a couch. Visit Bell Cottage in the evening and Kit will be there reading the mail on Evie’s couch. If Jason moves uphill, Kit gets to sleep at home again.
 
-Let the early flights be fun. Fly Jo and June up for breakfast. Learn which stack at the mill puts out steam. See how far Pepper will swim for a ball. On a quiet leg Kit asks where Jason and Pepper are headed after the season.
+Let the early flights be fun. Fly Jo and June up for breakfast. Learn which stack at the mill puts out steam. See how far Pepper will swim for a ball. On the morning of day 10, if the radio is quiet, Kit asks where Jason and Pepper are headed after the season.
 
-> **Jason**  North again, probably. Depends what I’m flying.
+> **Jason**  North again, probably. Eddie’s holding a spot on the survey crew.
 
 On the way to South muster, the player might spot a red mailbox. A winding gravel road climbs between the hayfields to a disused cabin built when the crews were cutting the road through the mountain for the dam. There’s a faded strip of paint on the porch where a swing used to hang. Pepper can get under the house. Getting the ball back out takes a while.
 
-On day 6, Ruth Cole leaves a favour on the job board. The roof leaks. Could Jason bring her the tin of photographs from the kitchen table? On top is a picture of Ruth on the missing porch swing. She grew up there. She owns it now, and every spring she and Leon have the same argument about whether it’s worth saving.
+On day 6, Ruth Cole leaves a favor on the job board. The roof leaks. Could Jason bring her the tin of photographs from the kitchen table? On top is a picture of Ruth on the missing porch swing. She grew up there. She owns it now, and every spring she and Leon have the same argument about whether it’s worth saving.
 
 > **Ruth**  He says it needs a new roof. I say it needs somebody there when it rains.
 
@@ -32,29 +34,41 @@ Ruth offers the key. Get the place dry, make the stove usable and keep an eye on
 
 ## Days 21–40 · People who knew him before
 
-**Mina Cho** is already booked into the Switchback for days 21–27. She and Robin have come to run the trails. I’d make Mina the woman Jason once lived with. Give her a reason to be here that would hold up if Jason had taken a different job.
+**Mina Cho** is booked into the Switchback for days 21–27. She and Robin have come to run the trails. She and Jason once shared an apartment.
 
-Outside the hotel, Pepper sees her first. Mina puts her bag down, braces herself and catches the dog. If Pepper’s at home, Mina’s first question is where she is. Let this meeting happen on the green even in summers when the runners don’t book the flight.
+On day 21, Kit mentions a runner who asked after Pepper. After checking in, Mina walks over to the picnic table on Town green. She’s there again on mornings 23–27. If Pepper’s along, she remembers which pocket Mina keeps the treats in. If Pepper’s at home, Mina’s first question is where she is.
 
 > **Mina**  How long have you got this time?
 >
 > **Jason**  End of summer.
 >
-> **Mina**  I meant before you have to be back at work. I was going to buy you breakfast.
+> **Mina**  I meant this morning. I was going to buy you breakfast.
 
-Go with her or take the next fare. Over breakfast she tells him about a race she’s organising. She still has the kitchen table they built together. He remembers sanding the top in the car park. She remembers taking it apart by herself to get it down three flights of stairs.
+Stay for breakfast or take the next fare. Jason can finish the conversation another morning. She still has the kitchen table they built together. He remembers sanding the top in the parking lot. She remembers taking it apart by herself to get it down three flights of stairs.
 
-When she leaves, she gives him the dates of next year’s race. She needs somebody at the last water station. He can put the card on his fridge.
+> **Jason**  I thought I’d be back to help.
+>
+> **Mina**  So did I.
 
-**Eddie Mercer**, a friend from Jason’s first survey crew, comes through with a ground crew on day 29. Let the player spend a couple of jobs finding out why Jason would happily go north with him again.
+She gives him a card for the trail race she’s organizing next June. She needs somebody at the last water stop. Jason can put the card on either fridge. It moves with him if he takes Ruth’s offer later.
 
-- On the return-motor run Eddie takes the ground end. Set him down at camp, watch him rig the load, follow his hand signals to lift it clear and sling it back to the mill. If the player passes on his help, keep the usual pickup.
-- On the day off, Eddie will help lift the long sheets onto Ruth’s roof. Without him, Ruth can arrange a hand from the mill. If the place is already dry, the two of them can try to hang the porch swing level.
-- After the storm, swap places. Eddie brings the truck around while Jason walks a survey line and calls out the markers. Eddie remembers a shortcut. It adds half a mile.
+For a local playtest, open `/chopper-valley/blackwood?practice=mina` on the development server. This starts day 23 at the table with Pepper in a separate practice session.
 
-Eddie has a firm offer. Good money, a heated room, the crew Jason likes, dogs welcome. Jason asked him to hold the spot back in May. Eddie needs an answer when the lookout closes.
+**Eddie Mercer**, a friend from Jason’s first survey crew, is at Logging camp on day 29. Ray has a red tag on the old generator. From a steady hover Jason can call Eddie in, watch him work and wait for the all-clear. He can still rappel down and hook it up himself.
 
-> **Eddie**  I got us the end rooms again. You can take her straight out into the yard.
+On day 30 Eddie brings coffee. If Jason has Ruth’s key by then, Eddie meets him at Turnoff Cabin. He’ll pick up the roofing if Jason hasn’t, help patch the roof and hang the swing where Ruth’s dad put it. Otherwise they meet out front at Riverside Dispatch. Eddie remembers whether they worked the lift together.
+
+He’s held a place on the survey crew since Jason called him in May. Same crew, a ten percent raise, more with his own helicopter. They’ve got the end rooms again, with a back door for Pepper. The heat works this year.
+
+> **Eddie**  Call me when the lookout closes. Either way.
+>
+> **Jason**  I used to know what I’d say.
+>
+> **Eddie**  Yeah. That’s why I drove down.
+
+Local practice links are `?practice=eddie` for the lift and `?practice=eddie-porch` for coffee at the cabin.
+
+*Proposed follow-up after the storm.* Swap places. Eddie brings the truck around while Jason walks a survey line and calls out the markers. Eddie remembers a shortcut. It adds half a mile.
 
 ## Days 41–59 · Show up
 
@@ -66,15 +80,15 @@ On day 42, after the flower delivery, Jason can park at Canyon camp, get out and
 
 Someone hands Jason a camera. Line up the group, take the picture. Then Val comes over, takes the camera out of his hands and points to the gap they’ve left for him. Give the player control of walking into that gap. The print turns up at the Switchback a few days later. It shows who was there.
 
-**After the last boat.** Keep Jo’s existing night call separate from the ceremony. The same boards where people stood for the picture are wet and empty now. Lucia’s on the radio. Find Jo by the flash of her torch and bring her to Sal. In the morning, June is trying to do two people’s work.
+**After the last boat.** Keep Jo’s existing night call separate from the ceremony. The same boards where people stood for the picture are wet and empty now. Lucia’s on the radio. Find Jo by the flash of her flashlight and bring her to Sal. In the morning, June is trying to do two people’s work.
 
-At the bakery, offer to take the bread round. Three stops by SUV, no fare. Load the trays, follow Jo’s pencilled list, bring the empties back. Do the whole round and June can go sit with Jo. Do one stop and catch June doing the others. Fly a paying job instead and the café opens late. Nobody sends a bill for having a life.
+At the bakery, offer to take the bread route. Three stops by SUV, no fare. Load the trays, follow Jo’s penciled list, bring the empties back. Do the whole route and June can go sit with Jo. Do one stop and catch June doing the others. Fly a paying job instead and the café opens late. Nobody sends a bill for having a life.
 
-Let Jason initiate smaller favours too. After Art’s injury on day 38, walk over to Joy and offer to run supplies out to South muster. After Willa’s search, offer to drive her back to the repaired fence when she’s ready. Show the destination and the lack of a fare before committing. Keep rescue pay and the daily work share intact. A favour costs fuel and time Jason could spend earning money. Its consequence should be visible in somebody else’s day.
+Let Jason initiate smaller favors too. After Art’s injury on day 38, walk over to Joy and offer to run supplies out to South muster. After Willa’s search, offer to drive her back to the repaired fence when she’s ready. Show the destination and the lack of a fare before committing. Keep rescue pay and the daily work share intact. A favor costs fuel and time Jason could spend earning money. Its consequence should be visible in somebody else’s day.
 
 **The last stretch.** Leave room around Tom’s ledge rescue on day 46, Willa’s search on day 50, the washed-out bridge on day 52 and the smoke at the mill on day 54. Let the work carry more weight because the player knows the ground and the people. If Jason repaired his roof with Ruth’s timber, he knows exactly whose yard is under that smoke.
 
-Keep day 51 free. On day 58, if Jo and June leave the extra roll, they put it wherever Jason actually lives. If he did the bread round, the bag has one more line in June’s handwriting. “I got to sit with her till she fell asleep.”
+Keep day 51 free. On day 58, if Jo and June leave the extra roll, they put it wherever Jason actually lives. If he did the bread route, the bag has one more line in June’s handwriting. “I got to sit with her till she fell asleep.”
 
 ## Living out by the turnoff
 
@@ -84,12 +98,12 @@ Make the cabin a place worth driving to. Leave enough room to turn the SUV aroun
 | --- | --- |
 | Pick up roofing at the mill and a replacement stove part in town | Rain stops coming through. Light the stove, move in and save the current $42 daily rent. Food, fuel and aircraft costs continue. |
 | Order the outdoor gym from Bo after paying off the helicopter | The yard gets a pull-up station and parallel bars for dips. |
-| Order the home helipad from Bo after paying off the helicopter | The grass clearing gets an H, a windsock and a fuel pump at the usual price per litre. |
+| Order the home helipad from Bo after paying off the helicopter | The grass clearing gets an H, a windsock and a fuel pump at the usual price per liter. |
 | Bring a second-hand radio from Dispatch | Hear the morning calls and read the board over breakfast. Keep night rescues reachable from either home from the day Jason moves. |
 | Repair the porch and hang the swing | Ruth comes out to try it. Sometimes someone’s there when Jason gets back. |
 | Put in a workbench, a wood shed or a dog door | Tools come out of the SUV. Split wood stays dry. Pepper acquires the ability to bring a muddy ball into the kitchen. |
 
-Let the player carry each improvement home. Give the cabin a few things money can’t buy, including the race card, the group photograph and whatever Jason chose to keep from the summer. Let him hang them at Riverside too. Keep the short walk to work a good reason to stay there. Check that rent savings still leave a real decision between a paid flight and a favour.
+Let the player carry each improvement home. Give the cabin a few things money can’t buy, including the race card, the group photograph and whatever Jason chose to keep from the summer. Let him hang them at Riverside too. Keep the short walk to work a good reason to stay there. Check that rent savings still leave a real decision between a paid flight and a favor.
 
 ## Day 60 · The last watch
 
@@ -107,7 +121,7 @@ Then Kit gets out a mostly blank winter roster.
 
 If Jason owns the helicopter, Dispatch offers him the winter contract. If he doesn’t, Kit offers him the flying shifts on theirs. Ruth will extend the arrangement if he wants the cabin. There’s a room at Riverside either way. Eddie’s number is on the desk. Both offers disclose the work, money and lodging. Either can wait while Jason takes one more walk.
 
-Give the player the choice in Jason’s words. **“Put me down for Tuesday.”** or **“I told Eddie I’d be there.”** No tally of favours. No requirement to have found the turnoff. Make the call to Eddie either way.
+Give the player the choice in Jason’s words. **“Put me down for Tuesday.”** or **“I told Eddie I’d be there.”** No tally of favors. No requirement to have found the turnoff. Make the call to Eddie either way.
 
 Let the player drive the last stretch. A player heading north can stop at the cabin to shut the place up for winter before going through the tunnel. A player staying can turn in at the mailbox or head back to Riverside. A wrong turn never decides the ending.
 

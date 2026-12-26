@@ -98,7 +98,7 @@ Take a bag from a room, set it down, carry it to a utility truck, drive, park, u
 
 Follow the bag with your eyes and feel when its weight passes from hand to vehicle. Follow a passenger the same way, including their approach, step, seat, ride and exit. Use one consistent interaction for the obvious nearby action, make its target clear and let the player change their mind before committing. Try every transition on keyboard and pad, including pause and reconnect.
 
-You should be able to pick out the pilot’s orange SUV across the car park. Only it has wide tyres and cream three-slot wheels, including the spare. Give each neighbour’s vehicle its own stance and put something in the tray or on the rack that tells you where they work or why they came here. Keep the silhouette, load and tyre contact when you pull back to flying height. Up close, look through both windows, check that boots meet the floor and follow a hand from the door to the wheel.
+You should be able to pick out the pilot’s orange SUV across the parking lot. Only it has wide tires and cream three-slot wheels, including the spare. Give each neighbor’s vehicle its own stance and put something in the truck bed or on the rack that tells you where they work or why they came here. Keep the silhouette, load and tire contact when you pull back to flying height. Up close, look through both windows, check that boots meet the floor and follow a hand from the door to the wheel.
 
 ### 4. Prove the working tools in free play
 

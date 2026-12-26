@@ -263,7 +263,7 @@ test('private rooms and each washroom cubicle have a sliding door, with no rug a
   for (const { floor } of [...live, ...catalogue]) {
     const panels = partitions(floor)
     for (const r of floor.rooms) {
-      if (!/^(Bathroom|Washroom|Guest room|Bedroom|Treatment|Studio flat)$/.test(r.name)) continue
+      if (!/^(Bathroom|Washroom|Guest room|Bedroom|Treatment|Studio apartment)$/.test(r.name)) continue
       const label = [floor.id, floor.level, r.name].join(' ')
       const opening = panels.filter(
         ({ door }) => Math.abs(door.x - r.x) <= r.w / 2 + 0.001 && Math.abs(door.y - r.y) <= r.d / 2 + 0.001,

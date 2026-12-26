@@ -10,12 +10,14 @@ type Repair = 'loaded' | 'fixed'
 export type Cabin = {
   stage: 'search' | 'photos' | 'found' | 'offered' | 'key' | 'home'
   homecoming?: true
+  swing?: true
   roof?: Repair
   stove?: Repair
 }
 
 export function validCabin(c: Cabin) {
   if (!c || !['search', 'photos', 'found', 'offered', 'key', 'home'].includes(c.stage)) return false
+  if (c.swing !== undefined && (c.swing !== true || c.roof !== 'fixed')) return false
   if (c.stage === 'home') return c.roof === 'fixed' && c.stove === 'fixed'
   return [c.roof, c.stove].every(r => r === undefined || (c.stage === 'key' && (r === 'loaded' || r === 'fixed')))
 }

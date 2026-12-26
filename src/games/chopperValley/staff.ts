@@ -45,22 +45,23 @@ function canCross(f: Flight) {
 // The same person moves from the room to the street and onto a ride.
 // Only the immutable route is shared between runs.
 export function createStaff(date = 0) {
-  return people.map(({ id }) => {
-    const profile = profileFor(occupant(id, date))
-    const index = directory.indexOf(profile)
-    const trip=begin(routine(profile))
-    const {x,y,z,face} = trip.path[0]
-    const person = {
-      ...footwork(), index, profile, trip: trip as Journey | undefined,
-      outfit:profile.outfit, jacket:profile.jacket, x,y,z, yaw:face ?? 0,
-      crossing:false, along:y-zebra.y, waiting:0, attention:0,
-      floor:(u:number,v:number)=>journeyFloor(trip,u,v),
-    }
-    locate(trip,x,y)
-    person.tread = (u,v)=>journeyTread(trip,u,v)
-    stand(person)
-    return person
-  })
+  return people.map(({ id }) => staffMember(profileFor(occupant(id, date))))
+}
+
+export function staffMember(profile: ReturnType<typeof profileFor>, path = routine(profile)) {
+  const index = directory.indexOf(profile)
+  const trip = begin(path)
+  const {x,y,z,face} = trip.path[0]
+  const person = {
+    ...footwork(), index, profile, trip: trip as Journey | undefined,
+    outfit:profile.outfit, jacket:profile.jacket, x,y,z, yaw:face ?? 0,
+    crossing:false, along:y-zebra.y, waiting:0, attention:0,
+    floor:(u:number,v:number)=>journeyFloor(trip,u,v),
+  }
+  locate(trip,x,y)
+  person.tread = (u,v)=>journeyTread(trip,u,v)
+  stand(person)
+  return person
 }
 
 export function staffAt(
@@ -520,6 +521,10 @@ export function updateStaff(f: Flight, dt: number) {
       stride(a,dt)
     } else {
       if (a.profile.id === 'leon' && millShift(f, a, dt)) continue
+      if (a.profile.id === 'eddie' && a.trip?.motion === 'signal' && (!f.cargo?.line || f.cargo.lifted)) {
+        a.trip.motion = 'list'
+        a.trip.action = 'Checking the lift plan'
+      }
       if(a.trip?.recall)reportForDuty(a,a.trip.recall)
       else if (f.day && (a.trip?.period && a.trip.period !== period || a.trip?.motion === 'cot' ||
           (a.profile.id === 'kit' && a.trip?.period === 'evening' && a.trip.wait))) continueDay(f,a,period)

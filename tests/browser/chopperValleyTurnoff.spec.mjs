@@ -15,11 +15,11 @@ import { porch } from '../../src/games/chopperValley/turnoff.ts'
 test.describe.configure({ timeout: 90_000 })
 
 const home = { stage: 'home', roof: 'fixed', stove: 'fixed' }
-async function visit(page, cabin, position, inside = false, extras) {
+async function visit(page, cabin, position, inside = false, extras, number = 10) {
   const season = { ...newSummer(7), cabin, ...(extras && { owned: 9, owing: 0, extras }) }
-  season.plan = summerPlan(season, 10)
+  season.plan = summerPlan(season, number)
   const store = {
-    data: JSON.stringify({ morning: { ...firstMorning(), number: 10, season, ...(extras && { balance: 500000 }) } }),
+    data: JSON.stringify({ morning: { ...firstMorning(), number, season, ...(extras && { balance: 500000 }) } }),
     getItem() { return this.data },
     setItem(_, value) { this.data = value },
   }
@@ -39,7 +39,7 @@ async function visit(page, cabin, position, inside = false, extras) {
   }, [saveKey, store.data])
   await page.goto('/chopper-valley/blackwood')
   const hud = page.locator('canvas[data-day]')
-  await expect(hud).toHaveAttribute('data-day', '10', { timeout: 15000 })
+  await expect(hud).toHaveAttribute('data-day', String(number), { timeout: 15000 })
   await pauseFlight(page)
   await advanceFlight(page, 900)
   return hud
@@ -217,4 +217,29 @@ test('Jason moves in by the bed, settles without rent and wakes at the turnoff',
   await expect(hud).toHaveAttribute('data-room', 'Bedroom')
   await expect(page.locator('body')).toContainText('glad to be back in my cabin')
   await page.screenshot({ path: info.outputPath('morning.png') })
+})
+
+test('Jason can stay for breakfast with Mina on a morning without a trail flight', async ({ page }, info) => {
+  await visit(page, undefined, { x: 387.67, y: 92.66, z: 0 }, false, undefined, 23)
+  for (const line of ['Four years', 'this morning', 'kitchen table', 'So did I', 'Eddie', 'In pencil']) {
+    await page.keyboard.press('e')
+    await advanceFlight(page, 2250)
+    await expect(page.locator('body')).toContainText(line)
+    if (line === 'this morning') await page.screenshot({ path: info.outputPath('breakfast.png') })
+    if (line === 'So did I') await page.screenshot({ path: info.outputPath('table.png') })
+  }
+})
+
+test('Jason can pin Mina’s invitation to the fridge after she leaves', async ({ page }, info) => {
+  await visit(page, home, f => {
+    f.day.shift.mina = 'race'
+    return worldPoint(turnoff, 1.32, -2.3)
+  }, true, undefined, 28)
+  await page.keyboard.press('e')
+  await advanceFlight(page, 400)
+  await page.screenshot({ path: info.outputPath('race.png') })
+  await page.keyboard.press('j')
+  await advanceFlight(page, 350)
+  await expect(page.getByText('Turnoff Cabin', { exact: true }).first()).toBeVisible()
+  await expect(page.getByText('Next June', { exact: true })).toHaveCount(0)
 })

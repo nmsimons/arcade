@@ -37,7 +37,7 @@ const lineDuties: Record<string, Mission> = {
   },
   'hot-connection': {
     ...hydro, line: 'connection', title: 'Hot Connection', plan: 'Checking the platform harness', arrival: 'Signing off the new clamp',
-    request: 'A thermal scan found a hot clamp. Ken has the circuit isolated. Collect him at Dam works. Centre Ken’s platform in the ring beside the pylon and hold steady for six seconds while he changes the clamp. Fly him back to the works.',
+    request: 'A thermal scan found a hot clamp. Ken has the circuit isolated. Collect him at Dam works. Center Ken’s platform in the ring beside the pylon and hold steady for six seconds while he changes the clamp. Fly him back to the works.',
   },
 }
 const views = [
@@ -55,7 +55,7 @@ function variations(s: Summer, date: number): Record<string, Mission> {
   return {
     'washout': {
       type: 'sling', title: 'The washout', client: 'ray', from: 'Mill yard', to: 'North bank', lift: 'deck',
-      request: 'Four metres of the footbridge went downriver. Ray has two strapped bundles of new decking at Mill yard. Sling them as one load to the marked clearing on North bank. The crew can fit them overnight.',
+      request: 'Four meters of the footbridge went downriver. Ray has two strapped bundles of new decking at Mill yard. Sling them as one load to the marked clearing on North bank. The crew can fit them overnight.',
     },
     'postcards': withRoute('tour', {
       title: s.prints >= 2 ? 'The postcard route' : 'A table by the window',

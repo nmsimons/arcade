@@ -1,6 +1,7 @@
 import type { Flight } from './flight.ts'
 import type { WorkingFlight } from './workingDay.ts'
-import { returnCabinKey, ruthsFavour, tinSite, type Cabin } from './home.ts'
+import { fridge } from './bakery.ts'
+import { homeLot, returnCabinKey, ruthsFavour, tinSite, type Cabin } from './home.ts'
 import { activeCall, currentNotice, money, rent, notify, wakeTime, type Day } from './daybook.ts'
 import { insideTruck } from './pickup.ts'
 import { inCabinClearing, mainStreet, dipBars, pullUpBar, riverside, turnoff } from './district.ts'
@@ -55,6 +56,13 @@ function tell(f: WorkingFlight, cabin: Cabin, text: string) {
   f.day.until = f.time + 7
 }
 
+const storyRadio: Record<number, string> = {
+  10: 'Where are you and Pepper headed after the summer?\nJason · North again, probably. Eddie’s holding a spot on the survey crew.',
+  21: 'A runner at the Switchback asked after Pepper. Says she’ll be by the picnic table on Town green most mornings.',
+  29: 'Jason, Eddie Mercer’s at Logging camp. Says you two go way back. He’s on the ground crew for Ray’s lift.',
+  30: 'Your friend Eddie left a note on the job board. Says to come get your coffee before it gets cold.',
+}
+
 const couchRadio: Record<number, string> = {
   4: 'Morning, Jason. Turns out I’m about six inches longer than Evie’s couch.',
   13: 'Found the loose change in Evie’s couch. Had a nickel stamped on my cheek till breakfast.',
@@ -68,11 +76,11 @@ export function morningFromKit(f: WorkingFlight) {
   const { day, time } = f
   const cabin = day.shift?.cabin
   const backHome = cabin?.stage === 'home'
-  const line = backHome
-    ? cabin.homecoming && 'Morning, Jason. I stretched out and both feet stayed on the bed. I’m so glad to be back in my cabin.'
+  const line = backHome && cabin.homecoming
+    ? 'Morning, Jason. I stretched out and both feet stayed on the bed. I’m so glad to be back in my cabin.'
     : day.morning.number === 6 && ruthsFavour(day) === 'available'
       ? 'Ruth Cole left you a note on the job board. Something she’d like saved before the rain.'
-      : couchRadio[day.morning.number]
+      : storyRadio[day.morning.number] ?? (!backHome && couchRadio[day.morning.number])
   if (!line || !day.shift || day.arrival || day.dream ||
       day.dusk !== null || day.shift.alarm || activeCall(day) || currentNotice(day, time) ||
       day.jobs.some(job => job.offer === 'radio')) return
@@ -82,6 +90,7 @@ export function morningFromKit(f: WorkingFlight) {
 }
 
 const prompts = {
+  pin: 'Pin Mina’s race card to the fridge',
   collect: 'Pick up Ruth’s photographs',
   returnTin: 'Give Ruth the photographs',
   'pull-ups': 'Do pull-ups',
@@ -118,8 +127,9 @@ function cabinAction(f: Flight): keyof typeof prompts | undefined {
     if (Math.abs(p.x - dipBars.x) < .58 && Math.abs(p.y - dipBars.y) < 1.74 &&
         !insideTruck(truck, dipBars.x, dipBars.y, .65)) return 'dips'
   }
-  if (!c || c.stage === 'home') return
   const lot = f.rooms?.cut?.lot
+  if (day.shift.mina === 'race' && lot === homeLot(day) && f.rooms?.name && near(p, fridge(lot), 1.4)) return 'pin'
+  if (!c || c.stage === 'home') return
   if (c.stage === 'search')
     return lot === turnoff && f.rooms?.name === 'Kitchen' && near(p, tinSite, 1.65) ? 'collect' : undefined
   if (c.stage === 'photos' || c.stage === 'found' || c.stage === 'offered') {
@@ -131,7 +141,7 @@ function cabinAction(f: Flight): keyof typeof prompts | undefined {
   if (outside && p.z < .5 && !c.roof && near(p, roofing, 3.8)) return 'roofing'
   if (outside && p.z < .5 && !c.stove && near(p, iron, 3.8)) return 'grate'
   if (Math.abs(p.z - turnoff.z) > .5) return
-  if (outside && c.roof === 'loaded' && near(p, porch, 2.4)) return 'patch'
+  if (outside && c.roof === 'loaded' && near(p, porch, 2.4) && nearbyPerson(f)?.profile.id !== 'eddie') return 'patch'
   if (lot !== turnoff || !f.rooms?.name) return
   if (c.stove === 'loaded' && f.rooms.name !== 'Kitchen' && near(p, stove, 1.7)) return 'light'
   if (c.stove === 'fixed' && c.roof === 'fixed' && f.rooms.name === 'Bedroom' && near(p, bed, 1.83))
@@ -143,6 +153,10 @@ export function handleCabinAction(f: WorkingFlight) {
   if (!action) return false
   if (action === 'pull-ups' || action === 'dips' || action === 'rest') {
     f.workout = action === 'rest' ? undefined : { kind: action, start: f.time }
+    return true
+  }
+  if (action === 'pin') {
+    f.day.shift!.mina = 'pinned'
     return true
   }
   const c = f.day.shift!.cabin!

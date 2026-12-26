@@ -13,6 +13,8 @@ import {
 } from './daybook'
 import { favourTitle, movedIn, ruthsFavour } from './home'
 import { roadGrace } from './flyingRules'
+import { eddieNote } from './eddie'
+import { minaNote } from './mina'
 import { cabinNote } from './turnoff'
 import { caller, passengerNames, introduction, jobHint, jobRoute, order } from './jobs'
 import { forecasts } from './story/schema'
@@ -458,6 +460,8 @@ export function JobBoard({
       pad.y = ['Prints', openPanel('.summer-strip button')]
     }
   }
+  const eddie = eddieNote(day)
+  const mina = minaNote(day)
   const cabin = day.shift && cabinNote(day)
   const favour = ruthsFavour(day)
   const listings = (
@@ -468,8 +472,16 @@ export function JobBoard({
       <Orders flight={flight} jobs={jobs} track={track} />
       {day.shift && <Choices flight={flight} decline={setDecline} />}
       {day.shift && <OrderLog day={day} />}
+      {eddie && !call && <div className="summer-note"><UserRound size={21} /><div>
+        <b>Day off · The old crew</b>
+        <p>{eddie}</p>
+      </div></div>}
+      {mina && !call && <div className="summer-note"><NotebookText size={21} /><div>
+        <b>{day.shift?.mina === 'race' ? 'Next June' : 'Breakfast on the green'}</b>
+        <p>{mina}</p>
+      </div></div>}
       {cabin && !call && <div className="summer-note"><Wrench size={21} /><div>
-        <b>{favour ? favourTitle + ' · A favour for Ruth' : 'Turnoff Cabin'}</b>
+        <b>{favour ? favourTitle + ' · A favor for Ruth' : 'Turnoff Cabin'}</b>
         <p>{cabin}</p>
         {favour && <div className="summer-presets">
           <button data-slot="button" disabled={inCharge(flight)} onClick={() => send('ruth')}>

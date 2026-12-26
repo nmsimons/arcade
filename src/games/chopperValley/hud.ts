@@ -1,3 +1,5 @@
+import { eddieExchange } from './eddie.ts'
+import { minaExchange } from './mina.ts'
 import { cabinPrompt } from './turnoff.ts'
 import { wreck } from './lostTimber.ts'
 import { onFinal, type SchoolMark } from './training.ts'
@@ -362,7 +364,7 @@ export function instruments(
       ? '    ' + door + '  Board' : ''
     const person = nearbyPerson(f)
     const speaker = available(f, person)
-    const greet = speaker && action + '  Greet ' + (neighbour(f, speaker) ?? speaker.profile.name)
+    const greet = speaker && action + '  ' + (eddieExchange(f, speaker)?.prompt ?? minaExchange(f, speaker)?.[0] ?? 'Greet ' + (neighbour(f, speaker) ?? speaker.profile.name))
     const rope = player.rappel
     const winch =
       player.mode === 'walking' && motion === 'rappel' && rope

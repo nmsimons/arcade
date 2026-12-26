@@ -12,7 +12,7 @@ const privateRooms = new Set([
   'Main bedroom',
   'Guest room',
   'Bunk room',
-  'Studio flat',
+  'Studio apartment',
   'Bathroom',
   'Washroom',
   'Bathing room',

@@ -178,6 +178,7 @@ const {width,depth,eaves}=buildings.cabin
 neighbours.pilot.lot.envelope={width,depth,eaves,use:'pilot'}
 export const turnoff = neighbours.turnoff.lot
 // A natural gap in the trees west of the driveway, outside the pad network.
+export const porchSwing = { x: turnoff.x - 3.22, y: turnoff.y - 4.79, w: .87, d: .37, h: turnoff.z + 1.09 }
 export const cabinClearing = { x: turnoff.x - 22, y: turnoff.y - 12, z: turnoff.z }
 export const cabinPad = { ...cabinClearing, name: 'Turnoff Cabin' }
 export const cabinMast = { x: cabinClearing.x + 8, y: cabinClearing.y + 8, w: .15, d: .15, h: turnoff.z + 5.6 }

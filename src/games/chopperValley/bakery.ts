@@ -43,9 +43,38 @@ function paperBag(m: Mesh, lot: Lot) {
   return new Float32Array(m.data)
 }
 
+export function fridge(lot: Lot) {
+  const p = walkAt(lot)(0).floor.props.find(p => p.item === 'fridge' || p.item === 'icebox')!
+  const small = p.item === 'icebox'
+  return { ...worldPoint(lot, p.x, p.y), z: lot.z + sill + (small ? .32 : 1.38),
+    turn: lot.turn + p.turn * Math.PI / 2, depth: (small ? p.w : p.d) / 2 }
+}
+
+const cards = new Map<Lot, Float32Array>()
+function raceCard(m: Mesh, lot: Lot) {
+  const { x, y, z, turn, depth } = fridge(lot)
+  m.material = 8
+  at(m, x, y, z, turn, () => {
+    m.box(-.17, depth, 0, .34, .012, .22, 0xffedc5)
+    m.box(-.17, depth + .012, .15, .34, .006, .07, 0x18726d)
+    m.box(-.13, depth + .012, .09, .18, .006, .027, 0xc65b31)
+    m.box(-.036, depth + .018, .18, .072, .025, .072, 0xfbbf49)
+  })
+  return new Float32Array(m.data)
+}
+
 export function kitchenTable(m: LiveMesh, f: Flight, Model: typeof Mesh) {
   const lot = homeLot(f.day)
-  if (f.rooms?.cut?.lot !== lot || !breakfastWaiting(f.day)) return
+  if (f.rooms?.cut?.lot !== lot) return
+  if (f.day?.shift?.mina === 'pinned') {
+    let card = cards.get(lot)
+    if (!card) {
+      card = raceCard(new Model(), lot)
+      cards.set(lot, card)
+    }
+    m.appendWorld(card)
+  }
+  if (!breakfastWaiting(f.day)) return
   let parcel = parcels.get(lot)
   if (!parcel) {
     parcel = paperBag(new Model(), lot)
@@ -54,16 +83,19 @@ export function kitchenTable(m: LiveMesh, f: Flight, Model: typeof Mesh) {
   m.appendWorld(parcel)
 }
 
-export function readBag(c: CanvasRenderingContext2D, f: Flight, v: View) {
-  if (f.rooms?.cut?.lot !== homeLot(f.day) || !breakfastWaiting(f.day) ||
-      f.conversation || f.pilot.mode !== 'walking' || f.pilot.travel.mode !== 'ground') return
-  const p = table(homeLot(f.day))
-  const distance = Math.hypot(f.pilot.x - p.x, f.pilot.y - p.y)
-  if (distance > 2.3) return
+export function readKitchenNote(c: CanvasRenderingContext2D, f: Flight, v: View) {
+  const lot = homeLot(f.day)
+  if (f.rooms?.cut?.lot !== lot || f.conversation || f.pilot.mode !== 'walking' || f.pilot.travel.mode !== 'ground') return
+  const distance = (p: { x: number; y: number }) => Math.hypot(f.pilot.x - p.x, f.pilot.y - p.y)
+  const card = f.day?.shift?.mina === 'pinned' && distance(fridge(lot)) < 1.65
+  if (!card && !breakfastWaiting(f.day)) return
+  const p = card ? fridge(lot) : table(lot)
+  const margin = (card ? 1.65 : 2.3) - distance(p)
+  if (margin <= 0) return
   const s = Math.min(1, (v.w - 32) / 268, (v.h - 130) / 185)
   if (s < .48) return
   const left = v.project(p.x, p.y, p.z).x > .51 * v.w
-  const fade = Math.min(1, (2.3 - distance) / .55)
+  const fade = Math.min(1, margin / (card ? .25 : .55))
   c.save()
   c.globalAlpha = fade
   c.translate(left ? 18 : v.w - 274*s, Math.min(v.h * .31, 143) + (1 - fade) * 10)
@@ -73,6 +105,23 @@ export function readBag(c: CanvasRenderingContext2D, f: Flight, v: View) {
   c.fillRect(3, 5, 252, 132)
   c.fillStyle = '#ffedc5'
   c.fillRect(0, 0, 252, 132)
+  if (card) {
+    c.fillStyle = '#17605c'
+    c.fillRect(0, 0, 252, 36)
+    c.fillStyle = '#fff5d7'
+    c.textAlign = 'left'
+    c.font = '800 14px system-ui, sans-serif'
+    c.fillText('JUNE 14   /   RIDGE TRAIL RUN', 15, 23)
+    c.fillStyle = '#ac4b28'
+    c.font = '800 12px system-ui, sans-serif'
+    c.fillText('LAST WATER STOP   ·   7 AM', 15, 57)
+    c.fillStyle = '#493727'
+    c.font = 'italic 17px Georgia, serif'
+    c.fillText('You’re in pencil. Pepper’s in ink.', 15, 87, 222)
+    c.fillText('Mina', 176, 113)
+    c.restore()
+    return
+  }
   c.fillStyle = '#ac4b28'
   c.textAlign = 'left'
   c.font = '800 13px system-ui, sans-serif'

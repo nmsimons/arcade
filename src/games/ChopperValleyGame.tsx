@@ -11,6 +11,7 @@ import { actionButton, chartButton, developerKey, hoverButton, jumpButton, power
 import { accident, readyToWake } from './chopperValley/fall'
 import { hoverBlocker, initialFlight, dt, rimWarning, step } from './chopperValley/flight'
 import { valleyName as blackwood } from './chopperValley/placeNames'
+import { crewReady } from './chopperValley/tether'
 import { chimneyTarget, lineLength, rig } from './chopperValley/rappel'
 import { firmGround, returnToFirmGround } from './chopperValley/traversal'
 import { pads as originalSites } from './chopperValley/valley'
@@ -45,7 +46,7 @@ import { surveying } from './chopperValley/fieldSurvey'
 import { earlySurvey, lineSite, searching } from './chopperValley/lineSurvey'
 import { surveyHint } from './chopperValley/lineWork'
 import { readPostcard } from './chopperValley/hotelPrint'
-import { readBag } from './chopperValley/bakery'
+import { readKitchenNote } from './chopperValley/bakery'
 import { latestPrint, millDesk } from './chopperValley/extraWork'
 import { inMill, millFor } from './chopperValley/millStation'
 import { missionRows, sameRows, trackedJobs, type MissionRow } from './chopperValley/trackedJobs'
@@ -738,7 +739,7 @@ function FlightSession({
         return
       }
       if (e.code === 'KeyE' || e.code === 'KeyQ') keys.add('held' + e.code)
-      if (e.code === 'KeyQ' && f.pilot.mode === 'seated' && f.cargo?.line) keys.add('releaseCargo')
+      if (e.code === 'KeyQ' && f.pilot.mode === 'seated' && (f.cargo?.line || crewReady(f))) keys.add('releaseCargo')
       if (e.code === 'KeyH') requestHover()
       if (e.code === 'KeyL') switchLamp()
       if (e.code === 'KeyF' && f.pilot.mode === 'seated') keys.add(e.code)
@@ -917,7 +918,7 @@ function FlightSession({
       const jump = !!pad.buttons[jumpButton.index]?.pressed
       if (!jump || f.pilot.mode !== 'walking') faceJump = false
       if (jump && !jumpHeld) {
-        if (f.pilot.mode === 'seated' && f.cargo?.line) keys.add('releaseCargo')
+        if (f.pilot.mode === 'seated' && (f.cargo?.line || crewReady(f))) keys.add('releaseCargo')
         else if (f.pilot.mode === 'seated' && f.day &&
           (f.day.shift?.orders.active || searching(f.day.jobs[f.day.selected]) || earlySurvey(f) || surveying(f))) keys.add('cameraPress')
         if (f.pilot.mode === 'walking') {
@@ -1250,6 +1251,8 @@ function FlightSession({
             ? fuelMessage || hoverHint || f.pilot.feedback || rimHint || deskHint
             : engineHint || (f.autoHover && f.pilot.mode === 'seated' && !refuel && !f.cargo?.line
                 ? !f.hoverAnchor ? 'Auto-hover · Settling'
+                  : f.cargo?.crewLine ? 'Hold steady · Eddie is rigging the load'
+                  : crewReady(f)?.wait ? (padHints ? 'A / ×' : 'Q') + '  Ask Eddie to rig    ' + (padHints ? 'Y / △' : 'E') + '  Rappel'
                   : releaseHover ? (padHints ? 'LB / L1' : 'H') + '  Release auto-hover'
                   : !rig(f) ? (padHints ? 'LB / L1' : 'H') + '  Release auto-hover'
                   : (interruption(f) ? 'Hold ' : '') + (padHints ? 'Y / △' : 'E') + '  Rappel · ' + lineLength + ' m line' + landing
@@ -1332,7 +1335,7 @@ function FlightSession({
       if (line && !chart && !lens && !camera && !mill) lineGauge(c, overlay, f, padHints)
       if (!chart && !view.firstPerson && !mill && !incident && !f.stopped && session) {
         readPostcard(c, f, overlay)
-        readBag(c, f, overlay)
+        readKitchenNote(c, f, overlay)
       }
       c.restore()
       if (school) {

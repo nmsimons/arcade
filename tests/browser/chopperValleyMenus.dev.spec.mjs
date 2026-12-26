@@ -83,3 +83,55 @@ test('rehearsing a day offers a restart but cannot replace the real game', async
   await expect(page.getByRole('button', { name: 'New game' })).toHaveCount(0)
   expect(await page.evaluate(key => localStorage.getItem(key), key)).toBe('real shift')
 })
+
+test('Mina practice brings Pepper along and leaves the real summer alone', async ({ page }, info) => {
+  const key = 'chopper-valley:blackwood:day:2'
+  const prior = JSON.stringify({ morning: { number: 3, balance: 1000, aircraft: { x: 0, y: 0, z: 0, yaw: 0, fuel: 241 } } })
+  await page.addInitScript(([key, data]) => localStorage.setItem(key, data), [key, prior])
+  await installFlightClock(page)
+  await page.goto('/chopper-valley/blackwood?practice=mina')
+  await expect(page.locator('canvas[data-day]')).toHaveAttribute('data-day', '23', { timeout: 15_000 })
+  await pauseFlight(page)
+  await advanceFlight(page, 1000)
+  await page.keyboard.press('e')
+  await advanceFlight(page, 2100)
+  await expect(page.locator('body')).toContainText('which pocket')
+  await page.screenshot({ path: info.outputPath('pepper.png') })
+  await page.keyboard.press('e')
+  await advanceFlight(page, 2100)
+  await expect(page.locator('body')).toContainText('this morning')
+  await page.screenshot({ path: info.outputPath('mina.png') })
+  await expect(page.evaluate(key => localStorage.getItem(key), key)).resolves.toBe(prior)
+})
+
+for (const porch of [false, true]) test('Eddie helps Jason ' + (porch ? 'hang the porch swing' : 'rig the motor from a hover'), async ({ page }, info) => {
+  const key = 'chopper-valley:blackwood:day:2'
+  await page.addInitScript(key => localStorage.setItem(key, 'real shift'), key)
+  await installFlightClock(page)
+  await page.goto('/chopper-valley/blackwood?practice=' + (porch ? 'eddie-porch' : 'eddie'))
+  await expect(page.locator('canvas[data-day]')).toHaveAttribute('data-day', porch ? '30' : '29', { timeout: 15000 })
+  await pauseFlight(page)
+  await advanceFlight(page, 700)
+  if (porch) {
+    for (const line of ['Black coffee', 'level in the truck', 'Straight out', 'May', 'Either way']) {
+      await page.keyboard.press('e')
+      await advanceFlight(page, 2200)
+      await expect(page.locator('body')).toContainText(line)
+      if (line === 'level in the truck') await page.screenshot({ path: info.outputPath('swing.png') })
+    }
+  } else {
+    await page.keyboard.press('p')
+    await advanceFlight(page, 500)
+    await page.keyboard.press('h')
+    await advanceFlight(page, 1400)
+    await page.screenshot({ path: info.outputPath('hover.png') })
+    await page.keyboard.press('q')
+    await advanceFlight(page, 3200)
+    await expect(page.locator('body')).toContainText('Wait for my hand')
+    await page.screenshot({ path: info.outputPath('hook.png') })
+    await advanceFlight(page, 4700)
+    await expect(page.locator('body')).toContainText('I’m clear')
+    await page.screenshot({ path: info.outputPath('lift.png') })
+  }
+  expect(await page.evaluate(key => localStorage.getItem(key), key)).toBe('real shift')
+})

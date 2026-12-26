@@ -12,6 +12,7 @@ const voiceCast: Record<ResidentId, Voice> = {
   kit: voice(204, 1.06, 1, 1.15, 1.05), // Warm and quick. The voice of the valley.
   bo: voice(144, .95, .9, 1.35, .95, .15), // An easy drawl with a smile in it.
   mel: voice(246, 1.1, 1.05, 1.5, 1.14), // Never stops talking.
+  eddie: voice(136, 1.04, 1.12, 1.18, 1.06, .41),
   ray: voice(130, .9, .8, .55, .89, .7), // Forty years of sawdust, few words.
   ken: voice(153, .93, 1.35, .6, .94), // Dry, quiet and exact.
   anita: voice(214, 1.02, .85, .95, 1.1), // Brisk and bright.

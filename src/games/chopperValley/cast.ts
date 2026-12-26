@@ -67,7 +67,7 @@ export function tint(color: number, f: number) {
 
 // Keep someone's appearance tied to their name across every journey.
 // Adding somebody to residents.ts requires dressing them here.
-export const cast: Record<Exclude<ResidentId, VisitorId>, Appearance> = {
+export const cast: Record<Exclude<ResidentId, VisitorId | 'eddie'>, Appearance> = {
   anita: {
     rest: 'hip',
     style: 'medic', hairStyle: 'crop', shape: 'heart', smile: 'beam', hurt: 'worried', lashes: true,
@@ -290,7 +290,14 @@ const guestRest: Partial<Record<VisitorId, Appearance['rest']>> = {
   iris: 'hip', abe: 'belt', ed: 'hip', ada: 'belt', lena: 'hip', gus: 'belt',
   zed: 'hip', vera: 'belt', beck: 'hip', pat: 'belt',
 }
-export const appearances: Record<string, Appearance> = { ...cast }
+export const appearances: Record<string, Appearance> = {
+  ...cast,
+  eddie: {
+    ...cast.leon, style: 'logger', hairStyle: 'crop', beard: true, hair: 0x542e1f,
+    skin: 0xac6a45, shirt: 0x1e4851, pants: 0x303c49, jacket: 0xe4962f,
+    shoulder: .223, spine: .486, lean: .029, rest: 'belt',
+  },
+}
 for (const id of Object.keys(guests) as VisitorId[]) {
   const { build, hairStyle, skin, hair, jacket } = guests[id]
   appearances[id] = {

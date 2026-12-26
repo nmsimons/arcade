@@ -1,3 +1,4 @@
+import { breakfastMorning } from './mina.ts'
 import { movedIn } from './home.ts'
 import type { Day } from './daybook.ts'
 import { story } from './story/book.ts'
@@ -46,9 +47,11 @@ function guestDay(day: Day, id: VisitorId, period: Period): Activity[] | undefin
   if (booking?.id === 'paddle-kit') return [{ at: 'eastJetty', motion: 'repair', action: 'Mending a split paddle' }]
   const hotel = lodging === 'sylvie' || lodging === 'robin'
   if (period === 'morning') {
+    const stop: Activity = id === 'mina' && breakfastMorning(day)
+      ? { at: 'green', action: 'Having breakfast on Town green', motion: 'eat' } : home
     if (hotel && occupant(lodging, date - 1) !== id)
-      return [{ at: lodging === 'sylvie' ? 'checkIn' : 'pictures', motion: 'look', action: 'Checking in' }, home]
-    return [home]
+      return [{ at: lodging === 'sylvie' ? 'checkIn' : 'pictures', motion: 'look', action: 'Checking in' }, stop]
+    return [stop]
   }
   // A passenger spending the night away must stay where they got out.
   // Do not attempt a cross-country walk from a remote landing to town.

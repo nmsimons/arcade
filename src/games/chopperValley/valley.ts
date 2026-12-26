@@ -1,7 +1,7 @@
 import { mineSign } from './mine.ts'
 import { inPowerClearing, powerFootings } from './powerGrid.ts'
 import { northWoods, ridge as foxRidge } from './northWoods.ts'
-import { blocks, houses, homes, inCabinClearing, cabinMast, dipBars, mailbox, pullUpBar, turnoff, shopFront, flues, ridge, overhang, riverside, hospitalGarden, gardenGate } from './district.ts'
+import { blocks, houses, homes, inCabinClearing, cabinMast, dipBars, mailbox, pullUpBar, porchSwing, turnoff, shopFront, flues, ridge, overhang, riverside, hospitalGarden, gardenGate } from './district.ts'
 import { freightPad, freightSolids, freightHeight, tunnel, underPortal } from './blackwood.ts'
 import { footpaths, backPaths, yardTracks } from './paths.ts'
 import { watch, towerHeight, washroom } from './lookout.ts'
@@ -524,6 +524,7 @@ const obstacles = [
     { upgrade: 'gym' as const, x: pullUpBar.x + s * pullUpBar.half, y: pullUpBar.y, w: .085, d: .085, h: pullUpBar.z + pullUpBar.height + .14 },
     { upgrade: 'gym' as const, x: dipBars.x + s * dipBars.half, y: dipBars.y, w: .045, d: .94, h: dipBars.z + dipBars.height + .04 },
   ]),
+  { ...porchSwing, upgrade: 'swing' as const },
   { ...cabinTank, upgrade: 'helipad' as const, use: 'bowser' },
   { ...cabinMast, upgrade: 'helipad' as const },
   ...flues,
@@ -625,7 +626,7 @@ export function nearbySolids(x: number, y: number, visit: SolidVisitor, parking:
   const local = bins.get(Math.floor(x / 24) * 512 + Math.floor(y / 24))
   if (local)
     for (const b of local) {
-      if (!!b.training !== parking.training || ('upgrade' in b && !parking.upgrades[b.upgrade])) continue
+      if (!!b.training !== parking.training || ('upgrade' in b && b.upgrade && !parking.upgrades[b.upgrade])) continue
       if ('canopy' in b || ('pillar' in b && b.pillar)) continue
       if ('use' in b && b.use === 'timber') {
         for (const row of logStock(b, parking)) visit(b.x, b.y, logHalfLength, row.d, row.h)
@@ -756,7 +757,7 @@ export function obstruction(x: number, y: number, margin = 0, parking?: Parking 
   let h = 0
   if (local)
     for (const b of local) {
-      if (!!b.training !== !!parking?.training || ('upgrade' in b && !upgrades?.[b.upgrade])) continue
+      if (!!b.training !== !!parking?.training || ('upgrade' in b && b.upgrade && !upgrades?.[b.upgrade])) continue
       // The low mooring caps constrain individual limbs. The jetty
       // deck already supplies the aircraft's broad contact surface.
       if ('walkOnly' in b && b.walkOnly) continue
@@ -842,7 +843,7 @@ export function deckHeight(
   let z = !ball && parking?.truck ? pickupDeck(parking.truck, x, y, margin) : 0
   if (local)
     for (const b of local) {
-      if (!!b.training !== !!parking?.training || ('upgrade' in b && !parking?.upgrades[b.upgrade])) continue
+      if (!!b.training !== !!parking?.training || ('upgrade' in b && b.upgrade && !parking?.upgrades[b.upgrade])) continue
       const a = x - b.x,
         lateral = y - b.y
       // A drop off a vehicle has to clear its deck. Even when that

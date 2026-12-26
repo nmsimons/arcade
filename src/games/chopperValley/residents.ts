@@ -165,12 +165,12 @@ export const people = [
   person('nate','Nate Hart',neighbours.hart,'Fire observer',watchHouse,'ranch',0x27ac98,
     ()=>shift(watchHouse,[-.79,-.86,west,'Calling in the weather','radio',86],[1.08,-.66,east,'Plotting the wind on the fire map','list'])),
   person('robin','Robin Lee',hotel(2),'Hiking',town.hardware,'hiker',0xff7132,dayWalk),
-  person('sylvie','Sylvie Marin',hotel(1),'Walking holiday',town.bakery,'hiker',0xb84646,breakfast,'guest'),
+  person('sylvie','Sylvie Marin',hotel(1),'Hiking vacation',town.bakery,'hiker',0xb84646,breakfast,'guest'),
   person('june','June Park',{...town.bakery,level:1,room:'Bedroom'},'Baker',town.bakery,'local',0x328d8b,
    ()=>shift(town.bakery,[2.8,1.4,west,'Serving breakfast','serve',114],[2.85,-3.89,north,'Checking the ovens','work'])),
 ]
 
-export type ResidentId = (typeof people)[number]['id'] | VisitorId
+export type ResidentId = (typeof people)[number]['id'] | VisitorId | 'eddie'
 type Resident = Profile & { id: ResidentId }
 
 // The story editor and free flight keep the original cast. Working days
@@ -181,4 +181,8 @@ for (const id of Object.keys(visitors) as VisitorId[]) {
   const host = people.find(p => p.id === lodging)!
   directory.push({ ...host, id, name, job, jacket })
 }
+// Eddie travels with the survey crew. He doesn't replace a hotel guest.
+directory.push(person('eddie', 'Eddie Mercer', { name: 'Survey crew trailer' }, 'Survey crew chief',
+  { name: 'Logging camp' }, 'crew', 0xe4962f,
+  () => [pause(street(-17, 11.6), 'Checking the survey map', Infinity, east, 'read')]))
 export const profileFor = (id: string) => directory.find(p => p.id === id)!

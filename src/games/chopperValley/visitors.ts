@@ -36,7 +36,7 @@ export const visitors = {
   nell: guest('lou', 'Nell Brooks', 'Fly fisher', 0x9a566d, 'sylvie', 'braid', 0xe2a37b, 0x865337),
   sam: guest('lou', 'Sam Webb', 'Trail runner', 0xbc442f, 'doug', 'quiff', 0x994827, 0x251d19),
   bea: guest('doug', 'Bea Long', 'Caver', 0x7379bc, 'robin', 'puff', 0x723620, 0x261519),
-  pat: guest('lou', 'Pat Reid', 'Bushwalker', 0xdfaa41, 'lou', 'receding', 0xcd9168, 0xb3a593),
+  pat: guest('lou', 'Pat Reid', 'Hiker', 0xdfaa41, 'lou', 'receding', 0xcd9168, 0xb3a593),
 }
 export type VisitorId = keyof typeof visitors
 export const isVisitor = (id: string): id is VisitorId => Object.hasOwn(visitors, id)

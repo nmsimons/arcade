@@ -2,8 +2,10 @@ import { atTurnoff, homeLot, movedIn, returnCabinKey, yard } from './home.ts'
 import { handleCabinAction, morningFromKit } from './turnoff.ts'
 import { passengerAction } from './passenger.ts'
 import { available } from './conversation.ts'
-import { nearbyPerson } from './staff.ts'
-import { stepCargo, releaseTether } from './tether.ts'
+import { profileFor } from './residents.ts'
+import { eddieRoute } from './eddie.ts'
+import { staffMember, nearbyPerson } from './staff.ts'
+import { stepCargo, releaseTether, callGroundCrew } from './tether.ts'
 import { dt, initialFlight, rotorRadius, step, type Controls, type Flight } from './flight.ts'
 import { reserveLitres } from './engine.ts'
 import { inReach } from './hose.ts'
@@ -102,6 +104,8 @@ export function startDay(
   const day = openDay(morning, slate ?? plan?.jobs ?? offers(morning.number), dream)
   if (plan && season) {
     day.shift = {
+      ...(season.keepsakes?.eddie && { eddie: season.keepsakes.eddie }),
+      ...(season.keepsakes?.mina && { mina: season.keepsakes.mina }),
       ...(season.cabin && { cabin: { ...season.cabin } }),
       page: plan.page, title: plan.title, note: plan.note, off: plan.off,
       ...(season.landmarks && { landmarks: true as const }),
@@ -118,6 +122,7 @@ export function startDay(
   }
   if (season) {
     if (movedIn(day) && season.owned && season.extras) f.parking.upgrades = season.extras
+    if (season.cabin?.swing) f.parking.upgrades = { ...f.parking.upgrades, swing: true }
     const restart = season.keepsakes?.power ? 4 : 10
     f.parking.campRows = morning.number < restart ? 2 : morning.number < restart + 4 ? 3 : 4
   }
@@ -144,6 +149,8 @@ export function startDay(
   f.pepper = pepper(cabin)
   f.ball = tennisBall(cabin)
   setUpJobs(f)
+  const visit = eddieRoute(f)
+  if (visit) f.staff.push(staffMember(profileFor('eddie'), visit))
   returnCabinKey(f)
   stageParts(f)
   if (morning.pickup) recoverPickup(f)
@@ -297,7 +304,10 @@ export function stepDay(f: WorkingFlight, input: Controls, ambient: number) {
   else {
     if (f.lineLens || input.camera) input = surveyControls(f, input)
     if (f.lineLens && book?.camera.open) pauseOrder(book)
-    if (input.releaseCargo) releaseTether(f)
+    if (input.releaseCargo) {
+      if (f.cargo?.line) releaseTether(f)
+      else callGroundCrew(f)
+    }
     const { pilot: p } = f
     const { x, y } = p
     const learning = p.mode === 'walking' && p.travel.mode === 'ground' ? day.firstSteps : undefined

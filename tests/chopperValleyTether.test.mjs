@@ -155,10 +155,11 @@ test('a loaded flight out of Mill yard needs clearance for the swinging tether o
   }
 })
 
-for (const [date, kind, from, to, fact] of [
+for (const [date, kind, from, to, fact, crew] of [
+  [29, 'return', 'Logging camp', 'Mill yard', 'motor', true],
   [29, 'return', 'Logging camp', 'Mill yard', 'motor'],
   [52, 'deck', 'Mill yard', 'North bank', 'bridge'],
-]) test('rig, reload and fly the ' + kind + ' load all the way to ' + to, () => {
+]) test('rig, reload and fly the ' + kind + ' load all the way to ' + to + (crew ? ' with Eddie' : ''), () => {
   const morning = summerMorning(1)
   morning.number = date
   morning.season.plan = summerPlan(morning.season, date)
@@ -176,13 +177,32 @@ for (const [date, kind, from, to, fact] of [
   Object.assign(f.pilot, { mode: 'seated', x: f.x, y: f.y, z: f.z, focus: 0 })
   f.rooms.update(f, 1 / 60)
   s.save()
-  rig(s)
+  if (crew) {
+    fly(s, 1, { toggleHover: true })
+    fly(s, 45)
+    fly(s, 1, { releaseCargo: true })
+    fly(s, 190)
+    assert.ok(f.cargo.crewLine)
+    assert.equal(f.cargo.line, null)
+    assert.equal(f.staff.find(a => a.profile.id === 'eddie').trip.motion, 'work')
+  } else rig(s)
   s.save()
   const next = summerSession(store)
   assert.equal(next.warning, '')
   const ship = next.flight, q = ship.cargo
   assert.equal(q.lift, kind)
-  climb(next)
+  if (crew) {
+    assert.ok(q.crewLine)
+    fly(next, 300)
+    assert.ok(q.line)
+    assert.equal(ship.pilot.mode, 'seated')
+    assert.equal(ship.staff.find(a => a.profile.id === 'eddie').trip.motion, 'signal')
+    assert.equal(ship.day.shift.eddie.rigged, true)
+    fly(next, 1, { toggleHover: true })
+    fly(next, 90, { collectiveTarget: .73 })
+    fly(next, 210, { collectiveTarget: .83 })
+    assert.ok(q.lifted)
+  } else climb(next)
   fly(next, 180, { collectiveTarget: .64 })
   assert.ok(cargoHint(ship, q).includes(to))
   assert.equal(settleSummer(ship.day, {}).keepsakes[fact], undefined)
@@ -225,4 +245,27 @@ test('fly a suspended generator to camp, set down and release once from the cock
   s.board('open')
   assert.ok(s.board(0))
   assert.equal(f.day.jobs[f.day.selected].id, 'tour')
+})
+
+test('Eddie waits for a request and backs out when the pilot breaks hover', () => {
+  const s = practiceSession('eddie')
+  const f = s.flight, q = f.cargo
+  fly(s, 1, { toggleHover: true })
+  fly(s, 90)
+  assert.equal(q.crewLine, undefined)
+  assert.match(cargoHint(f, q), /Eddie/)
+  fly(s, 1, { releaseCargo: true })
+  fly(s, 100)
+  assert.ok(q.crewLine)
+  fly(s, 1, { toggleHover: true })
+  assert.equal(q.crewLine, undefined)
+  assert.equal(q.line, null)
+  assert.equal(f.day.shift.eddie, undefined)
+  fly(s, 70, { collectiveTarget: .54 })
+  fly(s, 1, { toggleHover: true })
+  fly(s, 220)
+  fly(s, 1, { releaseCargo: true })
+  fly(s, 480)
+  assert.ok(q.line)
+  assert.equal(f.day.shift.eddie.rigged, true)
 })

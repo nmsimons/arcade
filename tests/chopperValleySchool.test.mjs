@@ -178,7 +178,7 @@ test('a late approach distinguishes braking, descent and a touchdown outside the
   assert.match(s.guidance(false).prompt, /Tap W/)
   assert.match(s.guidance(true).prompt, /Squeeze RT/)
   Object.assign(f, { vz: 0 })
-  assert.match(s.guidance(false).prompt, /centre of the ring/)
+  assert.match(s.guidance(false).prompt, /center of the ring/)
   Object.assign(f, { x: rooftop.x, vz: -1.2 })
   assert.match(s.guidance(true).prompt, /Squeeze RT/)
   Object.assign(f, { vz: -0.6, vx: 1.1 })

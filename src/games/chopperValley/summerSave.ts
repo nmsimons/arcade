@@ -1,5 +1,7 @@
+import { validEddie } from './eddie.ts'
 // The title only reads the opening balance. Validate the heavier parts of
 // a shift here, before live gameplay can dereference an incomplete save.
+import { validVisit } from './mina.ts'
 import { validCabin } from './home.ts'
 import { briefs, subjects, type Exposure } from './aerial.ts'
 import { closing, orderPrice, orderQuote, rackNumber, rackPay } from './extraWork.ts'
@@ -56,6 +58,8 @@ export function validSummerPlan(s: Summer) {
       // Earlier flights with Ines recorded the view under its old subject.
       if ('tents' in memories && memories.tents === true) memories.fernView = true
       if (memories.birthday && (!print(memories.birthday) || memories.birthday.id !== 'dam' || !memories.birthday.image)) delete memories.birthday
+      if (memories.eddie !== undefined && !validEddie(memories.eddie)) delete memories.eddie
+      if (!validVisit(memories.mina)) delete memories.mina
       if (!count(memories.breakfasts ?? 0)) delete memories.breakfasts
       if (memories.breakfastBank !== 'north' && memories.breakfastBank !== 'south') delete memories.breakfastBank
       if (memories.beach && !beach(memories.beach)) delete memories.beach
@@ -121,6 +125,10 @@ export function validShift(day: Day) {
   if (!shift || !morning.season) return !shift && !morning.season
   if ('tents' in shift && shift.tents === true) shift.fernView = true
   if (!validArrival(day)) return false
+  if (shift.eddie !== undefined && !validEddie(shift.eddie)) delete shift.eddie
+  if (!shift.eddie && morning.season.keepsakes?.eddie) shift.eddie = morning.season.keepsakes.eddie
+  if (!validVisit(shift.mina)) delete shift.mina
+  if (!shift.mina && morning.season.keepsakes?.mina) shift.mina = morning.season.keepsakes.mina
   if (shift.cabin && !validCabin(shift.cabin)) delete shift.cabin
   if (!shift.cabin && morning.season.cabin) shift.cabin = { ...morning.season.cabin }
   if (shift.landmarks !== true) delete shift.landmarks

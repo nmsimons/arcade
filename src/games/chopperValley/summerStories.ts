@@ -8,6 +8,8 @@ import type { Summer } from './season.ts'
 // shift stays immutable even when a pilot restarts halfway through a job.
 export type Beach = { x: number; y: number; z: number; fetches: number }
 export type Keepsakes = {
+  eddie?: import('./eddie.ts').EddieVisit
+  mina?: import('./mina.ts').MinaVisit
   relay?: boolean
   beach?: Beach
   breakfasts?: number
@@ -38,6 +40,8 @@ export function collectKeepsakes(day: Day): Keepsakes {
   // arrangement after the return so a later climb starts afresh.
   if (date === 4 || date === 23 || date === 56) delete keepsakes.walkIn
   if (date === 53) delete keepsakes.roadLift
+  if (day.shift?.eddie) keepsakes.eddie = day.shift.eddie
+  if (day.shift?.mina) keepsakes.mina = day.shift.mina
   if (day.shift?.beach) keepsakes.beach = day.shift.beach
   for (const j of day.jobs) {
     if (j.closed === 'declined' || j.closed === 'cancelled') {
@@ -81,6 +85,7 @@ export function summerLetters(final: Summer) {
   if (!m) return []
   const letters: { from: string; text: string }[] = []
   if (m.birthday?.image) letters.push({ from: 'Sylvie', text: 'Dad put our picture up in the shed. He points out the bit he poured to everyone who comes in.' })
+  if (m.mina === 'race' || m.mina === 'pinned') letters.push({ from: 'Mina', text: 'Robin painted a sign for your water stop. We left a space for your name. Pepper’s is dry already.' })
   if (m.bridge) letters.push({ from: 'Nell', text: 'Took a cup of tea across your new boards this morning. Didn’t spill a drop.' })
   if (m.fernView) letters.push({ from: 'Ines', text: 'Pressed the fern between pages 14 and 15. I drew the view from my window in the margin.' })
   if (m.roll) letters.push({ from: 'June', text: 'Jo still gets three rolls out every morning. Come by before the butter melts.' })
@@ -127,6 +132,10 @@ function breakfast(t: Mission, count: number, date: number) {
 // itineraries intact. Apply route changes before quoting the fare.
 export function summerStory(s: Summer, date: number, id: string, t: Mission) {
   const past = s.keepsakes
+  if ((id === 'footing' || id === 'switchbacks') && date === 22)
+    t.request += past?.mina
+      ? ' Mina’s packed an extra roll for Pepper this time.'
+      : ' Mina left a note for Jason. “Look for me at the picnic table on Town green tomorrow morning. I owe you breakfast.”'
   if (id === 'relay' && date === 12 && past?.relay)
     t.request = 'Ken says the valves haven’t missed a beat since your first run. Take a spare yellow case from the Dispatch bench to the Hydro porch.'
   if (id === 'return' && past?.walkIn === date - 2) {
@@ -195,6 +204,8 @@ export function summerStory(s: Summer, date: number, id: string, t: Mission) {
     t.request = (date === 29 && past?.power ? 'The spare you brought is humming along. ' : '') +
       'Ray’s drained the old generator. Look for the red tag at the east edge of Logging camp. Sling it back to the marked circle at Mill yard.'
   }
+  if (date === 29 && id === 'generator')
+    t.request += ' Eddie can hook it up from the ground. Set auto-hover 7–10 m above the tag or rappel down yourself.'
   if (date === 34 && id === 'missing-marker' && past?.reported !== undefined) {
     t.request = 'You found the gap on span ' + (1 + Math.floor(past.reported / 3)) +
       '. Ken has the spare ready at Dam works. Collect him, line his platform up with the gap, then bring him home.'

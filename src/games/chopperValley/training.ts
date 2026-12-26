@@ -350,7 +350,7 @@ export function schoolSession(region: Survey, start: number, storage?: StorageAc
     const card = (prompt: string, heading = prefix, progress = 0) => ({ heading, prompt, progress })
     if (f.fall || f.crash) return
     if (edge > fieldLimit - (here === f ? 12 : 2))
-      return card('You can’t leave the training area. Turn back towards the runway.', 'Field boundary')
+      return card('You can’t leave the training area. Turn back toward the runway.', 'Field boundary')
     if (f.dreaming && f.time < 5)
       return card(
         'Just a bad dream. Your progress is safe. ' +
@@ -481,7 +481,7 @@ export function schoolSession(region: Survey, start: number, storage?: StorageAc
     const speed = Math.hypot(f.vx, f.vy)
     if (f.grounded) {
       if (mark.landing && range > radius && range < 15)
-        return card('Just outside the ring. Lift off and settle closer to the centre.')
+        return card('Just outside the ring. Lift off and settle closer to the center.')
       return card(
         lift +
           (id === 'circuit'
@@ -505,7 +505,7 @@ export function schoolSession(region: Survey, start: number, storage?: StorageAc
       if (f.y < -26) return card('Return to the stripe halfway to Bravo. Cross below 7 m at less than 8 m/s.')
       return card(move + ' · Tap forward along the stripe. Keep below 7 m and 8 m/s.')
     }
-    if (id === 'turn' && !leg) return card(move + ' · Slide towards Charlie. Brake to less than 3 m/s.')
+    if (id === 'turn' && !leg) return card(move + ' · Slide toward Charlie. Brake to less than 3 m/s.')
     if (id === 'turn' && leg === 1) {
       const right = Math.sin(f.yaw) < 0
       return card(
@@ -541,10 +541,10 @@ export function schoolSession(region: Survey, start: number, storage?: StorageAc
       return card(raise + ' to slow the descent. Aim for less than 1 m/s.')
     if (speed >= softLandingLimits.speed)
       return card(move + ' · Tilt against the drift. Brake to a hover before descending.')
-    if (range > radius) return card('Move into the centre of the ring before lowering collective.')
+    if (range > radius) return card('Move into the center of the ring before lowering collective.')
     if (Math.hypot(f.pitch, f.roll) >= softLandingLimits.tilt)
       return card(
-        controller ? 'Centre the left stick to level the skids.' : 'Release the arrows to level the skids.',
+        controller ? 'Center the left stick to level the skids.' : 'Release the arrows to level the skids.',
       )
     if (f.vz < -0.25) return card('Hold steady. Keep the skids level until touchdown.')
     return card(lower + ' gently to settle the skids. Keep descent under 1 m/s.')

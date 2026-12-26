@@ -1,3 +1,4 @@
+import { at } from './buildings/axes.ts'
 import { pitch, trailhead } from './northWoods.ts'
 import type { Point } from './flight.ts'
 import type { Cell, Mesh } from './geometry.ts'
@@ -97,4 +98,22 @@ export function camp(cell:Cell) {
   }
   m.box(table.x-.48,table.y-.26,.791,.59,.41,.012,0xede5be)
   for(const s of [-1,1]) m.cone(table.x+.53,table.y+s*.24,.791,.077,.083,.14,s>0?0xa44328:0x26525d,7)
+}
+
+export function setBreakfast(m: Mesh) {
+  const saved = m.material
+  m.material = 8
+  const { x, y, h } = picnicSites[0]
+  at(m, x, y, h + .008, 0, () => {
+    m.sheet(-.25, -.16, 0, .46, .32, 0xffedc3)
+    for (const side of [-1, 1]) {
+      const a = side * .41, b = side * .15
+      m.cone(a, b, 0, .071, .09, .197, 0xfffaf0, 10)
+      m.cone(a, b, .05, .08, .087, .097, side === 1 ? 0x297f9c : 0xad4928, 10)
+      m.cone(a, b, .197, .077, .077, .005, 0x482615, 10)
+      m.cone(side * .11, 0, .003, .1, .093, .08, 0xc46a2b, 9)
+      m.cone(side * .11, 0, .083, .093, .05, .053, 0xf4aa48, 9)
+    }
+  })
+  m.material = saved
 }

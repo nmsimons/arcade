@@ -16,7 +16,7 @@ const ridge = 'Fox ridge', hollow = 'Spruce hollow', cove = 'South cove', box = 
 // Excursions can be turned down. A promised ride home, an injured guest
 // or a parcel already waiting for a visitor stays on the duty list.
 export const excursions: Record<string, Mission> = {
-  watercolours: ride('iris', 'The colour of the lake', { from: town, via: ['Dam works', lake], to: town, with: ['cal'] },
+  watercolours: ride('iris', 'The color of the lake', { from: town, via: ['Dam works', lake], to: town, with: ['cal'] },
     'Sorting paint swatches', 'Mixing two shades of green',
     'Iris has painted the lake three times. Cal says it’s still the wrong green. Take them up together so they can settle it.'),
   reflections: ride('iris', 'The blue roof', { from: town, via: [cove, 'Fire lookout'], to: town, with: ['cal'] },
@@ -50,7 +50,7 @@ export const excursions: Record<string, Mission> = {
     'Checking the course', 'Starting the stopwatch',
     'Sam and Bea have a bet on who can get back to camp first. Show them the turn at the ridge, then drop them by the orange tents.'),
   'cave-mouth': ride('bea', 'A hole in the river', { from: camp, via: [box], to: 'North bank', with: ['sam'] },
-    'Checking a head torch', 'Looking for the cave entrance',
+    'Checking a headlamp', 'Looking for the cave entrance',
     'Bea can hear the river under the rocks. She wants a look at the sink from above before she and Sam walk in from the north.'),
   'stone-lines': ride('ada', 'A seam of white', { from: town, via: ['Granite crown', box], to: town },
     'Unfolding a geological map', 'Tracing a seam on the map',

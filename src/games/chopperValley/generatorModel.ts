@@ -27,7 +27,7 @@ export function drawGenerator(m: LiveMesh, f: Flight, q: Cargo) {
   m.material = 5
   m.transform = (p) => p
   const iron = 0x263337, steel = 0x8c9995, old = q.lift === 'return'
-  const line = q.line ?? f.pilot.rappel?.tether
+  const line = q.line ?? q.crewLine ?? f.pilot.rappel?.tether
   if (line) {
     m.tube([f.x, f.y, f.z + 0.94], [f.x, f.y, f.z + hookHeight], 0.11, iron)
     sweep(m, line, Math.max(0.033, Math.min(0.14, 0.94 / m.pixelsPerMetre)), 0xff7026)

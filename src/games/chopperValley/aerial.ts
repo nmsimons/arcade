@@ -106,7 +106,7 @@ export function composition(f: Flight, id: Subject, camera?: Camera) {
     else if (forward < 0 && Math.hypot(x, y) > height * .14 || Math.abs(u) > .175)
       advice = across > 0 ? 'Pan right' : 'Pan left'
     else advice = v > 0 ? 'Tilt down' : 'Tilt up'
-  } else if (offset > 1) advice = 'Centre the subject'
+  } else if (offset > 1) advice = 'Center the subject'
   else if ((camera?.slew ?? 0) > 1) advice = 'Steady the lens'
   else if (quiet > 1) advice = 'Steady the aircraft'
   else {

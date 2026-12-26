@@ -1,3 +1,5 @@
+import { setBreakfast } from './camp.ts'
+import { atBreakfast, picnic } from './mina.ts'
 import { homeFuel, outdoorGym, turnoffRoof } from './turnoffModel.ts'
 import { cabinClearing, cabinMast, cabinPad, pullUpBar, turnoff } from './district.ts'
 import { belowRidge } from './mine.ts'
@@ -998,6 +1000,7 @@ export function activity(
     m.pixelsPerMetre = density
   }
   if (roomsOnly) return
+  if (f.day?.shift && !f.region && (!view || inFrame(view, picnic.x, picnic.y, picnic.h, 2)) && f.staff.some(atBreakfast)) setBreakfast(m)
   if (!f.region && exposedLot(f.rooms, view) !== turnoff && (!view || inFrame(view, turnoff.x, turnoff.y, turnoff.z + 3, 7))) {
     const start = m instanceof LiveMesh ? m.length : 0
     turnoffRoof(m, f.day?.shift?.cabin)

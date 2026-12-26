@@ -276,7 +276,7 @@ export function shopFlat(p: Layout, l: number, r: number, d: number) {
 
 function flat(p: Layout, l: number, t: number, r: number, b: number, cloth: number) {
   const { put, area, rug } = p
-  area('Studio flat', l, t, r, b)
+  area('Studio apartment', l, t, r, b)
   put('bed', l + 3.341, t + 0.84, 3, cloth)
   put('sink', r - 0.51, t + 0.845, 1)
   put('range', r - 0.525, t + 1.775, 1)

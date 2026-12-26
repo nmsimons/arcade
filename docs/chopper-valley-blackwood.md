@@ -6,7 +6,7 @@ Open [Blackwood Valley](/chopper-valley/blackwood) to start or resume a working 
 
 New games cover one [60-day summer](chopper-valley-season.md). Earn a share of the helicopter and buy out Dispatch by the last evening. To try a tricky approach without changing your save, open **Blackwood practice** from the pilot logbook at [Kestrel Field](/chopper-valley/training).
 
-In [Free flight](/chopper-valley/blackwood?chart), choose **Day** or **Night** and a starting site to practise without changing your saved day. Night flights have a full moon.
+In [Free flight](/chopper-valley/blackwood?chart), choose **Day** or **Night** and a starting site to practice without changing your saved day. Night flights have a full moon.
 
 ## Getting oriented
 
@@ -63,7 +63,7 @@ Pepper gets the window in your SUV. The first two passengers sit in the back. Wh
 
 In the utility helicopter, Pepper sits beside you. Three people fit on the bench behind you. Pepper stays aboard while you rappel and waits for a safe step down after landing. Sleeping or waking from a bad dream brings her home.
 
-## Following a neighbour
+## Following a neighbor
 
 Try [Doug’s first morning](/chopper-valley/story#timeline/1/doug/morning) in the local story editor. Choose **Visit Doug** and follow him from the window to the climbing gear inside Pike Hardware. Stop to talk on the way. Martin will wait at the till.
 
@@ -111,7 +111,7 @@ The alert gives the location. Press **D-pad up** or **J** to read the message. S
 
 When you're tracking a job, a dashed circle shows where to land. Four short bars mark a flyover. Your passengers tell you where to look and which way to turn. A sight out of their own window, or straight below, takes half as long to see. On foot, look for a pulsing outline around the door, then around the person, parcel or piece of furniture you need. The outline fades as a person responds and leaves a parcel when you lift it. A thin rectangle shows where the delivery fits. You can choose how to get there without an arrow pointing back to your SUV or helicopter. To resume guidance after cycling through pads, track the job again on the board.
 
-Collect freight from the actual bench, crate or counter. Carry it to the rear doors of the SUV or the helicopter’s rear slider. Leave the parcel at the marked spot. The far side of the reservoir, the lookout and the canyon favour flight.
+Collect freight from the actual bench, crate or counter. Carry it to the rear doors of the SUV or the helicopter’s rear slider. Leave the parcel at the marked spot. The far side of the reservoir, the lookout and the canyon favor flight.
 
 For a passenger, land within 20 m on level ground. Lower collective and tap **RB / R1** or **I** for idle. Step out with **Y / △** or **E**. Invite the guest with **X / □** or **E** wherever you meet them. If you have to fetch a vehicle first, the invitation stays open.
 
@@ -127,7 +127,7 @@ For a road trip or a lift to the aircraft, park the **SUV** within 45 m and leav
 
 For a transfer, park within about 15 m of the helicopter and get out. Your passengers walk to the slider and wait for you. If the path is blocked, clear it and invite them again. There’s no countdown. A charter starts at the aircraft.
 
-Use **X / □** or **E** alongside the rear cabin to help a passenger or move a parcel. The pilot takes the last few steps to the handle. Use **Y / △** to board yourself, or move forward towards the nose and press **E**.
+Use **X / □** or **E** alongside the rear cabin to help a passenger or move a parcel. The pilot takes the last few steps to the handle. Use **Y / △** to board yourself, or move forward toward the nose and press **E**.
 
 ### Flying over Blackwood
 
@@ -197,9 +197,9 @@ The line stays where you landed and the loose end sways in the wind. To return a
 
 ### Power for the camp
 
-Select the generator job on day 3. The solar panels at Logging camp can keep the radio running while the camp generator is out. Ray needs the yellow spare for the saw. In a local development build, [practise above Mill yard](/chopper-valley/blackwood?practice=tether) with an isolated save. Resume the flight to begin.
+Select the generator job on day 3. The solar panels at Logging camp can keep the radio running while the camp generator is out. Ray needs the yellow spare for the saw. In a local development build, [practice above Mill yard](/chopper-valley/blackwood?practice=tether) with an isolated save. Resume the flight to begin.
 
-1. Settle 5–10 m above the yellow generator, within 4 m of its centre. Engage auto-hover with **LB / L1** or **H**.
+1. Settle 5–10 m above the yellow generator, within 4 m of its center. Engage auto-hover with **LB / L1** or **H**.
 2. Press **Y / △** or **E** to deploy the pilot line and the belly hook. Pull down or hold **S** to rappel. Stand beside the generator and press **X / □** or **E** to attach the tether.
 3. Return to the pilot line, clip in with **Y / △** or **E** and push up or hold **W** to hoist yourself back aboard. Disengage auto-hover and raise collective slowly. The 10 m tether takes the weight at about 12 m above level ground.
 4. Fly north to Logging camp. Keep the load above the trees and brake early to let the swing settle. The hollow ring shows where the generator is over the ground. Lower it onto the pulsing rectangle and press **A / ×** or **Q** in the cockpit to release.
@@ -240,9 +240,9 @@ Meet Joy on the east side of the South muster landing site. Her left arm is in a
 
 ### Above the bridge
 
-For a direct pickup, hover above the first ledge and [use the hoist](#hoisting-a-patient). To approach on foot, land on the north bank or walk over the suspension bridge. Jump to the centre crack and climb 12 m to the first ledge. Approach Robin and press **X / □** or **E** to rig two lines. Pull down to descend, release to brake and push up to regain height. Wait until both people have their boots on the ground before leading Robin back.
+For a direct pickup, hover above the first ledge and [use the hoist](#hoisting-a-patient). To approach on foot, land on the north bank or walk over the suspension bridge. Jump to the center crack and climb 12 m to the first ledge. Approach Robin and press **X / □** or **E** to rig two lines. Pull down to descend, release to brake and push up to regain height. Wait until both people have their boots on the ground before leading Robin back.
 
-Robin favours a wrapped right ankle and can’t keep up with a running pilot. Walk at Robin’s pace or stop to let Robin catch up, especially on the bridge. Back at the helicopter, open a rear door and stand clear of the step. A patient you’re already leading can board as soon as they catch up at that door. You can also invite Robin from the path and open the indicated door while Robin walks over.
+Robin favors a wrapped right ankle and can’t keep up with a running pilot. Walk at Robin’s pace or stop to let Robin catch up, especially on the bridge. Back at the helicopter, open a rear door and stand clear of the step. A patient you’re already leading can board as soon as they catch up at that door. You can also invite Robin from the path and open the indicated door while Robin walks over.
 
 ### The survey peg and The last step
 
@@ -250,9 +250,9 @@ After Lou gets back to Canyon camp, listen for a call from Granite crown. On day
 
 ### A quiet ride
 
-Land at South cove and follow the path southeast to the cabin. Look for Sylvie in a red jacket, one hand at her head. She won’t wave. Press **X / □** or **E** beside her to start the walk back. She takes short, slow steps. If you get more than four metres ahead, wait for her to catch up.
+Land at South cove and follow the path southeast to the cabin. Look for Sylvie in a red jacket, one hand at her head. She won’t wave. Press **X / □** or **E** beside her to start the walk back. She takes short, slow steps. If you get more than four meters ahead, wait for her to catch up.
 
-On the way back, follow the lake to the dam. Flying over its centre takes you through a gap in the ridge. The compass switches to Riverside as you reach the dam.
+On the way back, follow the lake to the dam. Flying over its center takes you through a gap in the ridge. The compass switches to Riverside as you reach the dam.
 
 ### Carrying an injured patient
 
@@ -283,7 +283,7 @@ If your patient can walk, lead them to an open rear door or invite them aboard o
 
 After the handoff, Sal checks Lucia’s or Joy’s arm, Robin’s or Doug’s ankle or Sylvie’s vision. Once the examination is over, you can greet the patient from the aisle. Lou’s check takes place outside by the pad.
 
-On a local Vite server, practise at [Canyon camp](/chopper-valley/blackwood?practice=arm), [the forest clearing](/chopper-valley/blackwood?practice=forest), [the north bank](/chopper-valley/blackwood?practice=cliff), [Granite crown](/chopper-valley/blackwood?practice=ankle) or [South cove](/chopper-valley/blackwood?practice=head). These shortcuts use isolated in-memory saves.
+On a local Vite server, practice at [Canyon camp](/chopper-valley/blackwood?practice=arm), [the forest clearing](/chopper-valley/blackwood?practice=forest), [the north bank](/chopper-valley/blackwood?practice=cliff), [Granite crown](/chopper-valley/blackwood?practice=ankle) or [South cove](/chopper-valley/blackwood?practice=head). These shortcuts use isolated in-memory saves.
 
 ### Extra work
 
@@ -291,7 +291,7 @@ Check in with **J** or **D-pad up**, then choose **Extra work**. Four minutes of
 
 **Evie’s postcards.** Open **Extra work** from anywhere, even in flight. On a controller, press **D-pad up**, **RB / R1**, then **Y / △** to highlight the order. Check the subjects, locations and heights in order. If your route already takes you near the first subject, wait until you’re close to choose **Accept photo job**. Only the time from acceptance to the second shot counts against the order clock. Finish any passenger or cargo handoff first.
 
-Press **Space** or **A / ×** in flight to look through the camera. With auto-hover engaged (**H** or **LB / L1**), use the arrows or left stick to frame the shot. Hold a clear, steady composition until the shutter fires. Tap the camera control again to leave the viewfinder. Open a print on the board to see the photograph. The pair pays $180, $228 for a lake crossing or $276 for Lost Timber. You can accept the optional $36 angle from the air. Look for Evie’s favourite in the hotel after settlement.
+Press **Space** or **A / ×** in flight to look through the camera. With auto-hover engaged (**H** or **LB / L1**), use the arrows or left stick to frame the shot. Hold a clear, steady composition until the shutter fires. Tap the camera control again to leave the viewfinder. Open a print on the board to see the photograph. The pair pays $180, $228 for a lake crossing or $276 for Lost Timber. You can accept the optional $36 angle from the air. Look for Evie’s favorite in the hotel after settlement.
 
 **Leon’s crane.** Drive or fly to Mill yard. Walk through the south door under the Cole Timber sign. The yellow console is on your right, beside the safety stripe. Press **E** or **X / □** at the levers. If you booked a rack on the job board, the crane and its clock start immediately. Otherwise choose **Start rack** for paid work or **Crane practice** to try it off the clock. In daytime free flight the controls start practice directly. After dark you can still walk into Cole Timber, but the crane and order desk are closed. Lights follow the staff schedule, so walking into an empty workplace leaves it dark.
 
@@ -317,7 +317,7 @@ Paying off early keeps the rest of the summer on the calendar. As an owner, you 
 
 **The first evening.** You arrive through the tunnel in your own SUV with Pepper beside you. Drive to Riverside, meet Kit, see Kit’s Cabin and take Kit up for a look at the valley as the sun goes down. Nothing is billed and nothing can go wrong for long. Go to bed to start day 1, or choose **Skip to day 1** from the pause menu.
 
-The first morning starts with $420 and 180 L. The pump charges $1.80 per litre. Nightly costs are $42 rent at Riverside, $18 food and $12 for routine maintenance plus $6 per engine minute.
+The first morning starts with $420 and 180 L. The pump charges $1.80 per liter. Nightly costs are $42 rent at Riverside, $18 food and $12 for routine maintenance plus $6 per engine minute.
 
 Open the job board with **D-pad up** or **J** and look under **Maintenance** for Bo’s repair estimate. Repairs leave the clean-day bonus intact.
 
@@ -347,7 +347,7 @@ To start Blackwood over, choose **New game** from the main menu or pause menu, t
 
 ## Turnoff Cabin
 
-From day 6, open **Jobs** and choose **Help Ruth** under **Before the Rain**. Ruth wants her mother’s photographs out of the old house before the roof leaks again. This unpaid favour can wait across shifts.
+From day 6, open **Jobs** and choose **Help Ruth** under **Before the Rain**. Ruth wants her mother’s photographs out of the old house before the roof leaks again. This unpaid favor can wait across shifts.
 
 Heading south from Riverside, turn right at the red mailbox before South muster. Follow the gravel lane between the hayfields and up the hill. You can also land on the grass west of the driveway. Go to the kitchen table and use **X / □** or **E** to pick up the red tin.
 
@@ -363,7 +363,19 @@ You can land on the unmarked grass west of the driveway and leave the helicopter
 The charts are on the kitchen table opposite the bedroom. The bathroom has sliding doors from the bedroom and the study. Pepper sleeps in her own bed at the foot of Jason’s double bed. Once you live here and own the helicopter, Bo offers two upgrades at bedtime. Order one per evening, clear your tab and leave $420 for flying. Bo installs each order by the next morning.
 
 - **Outdoor gym · $450**. Step onto the mat east of the porch and press **X / □** or **E** under the high bar for pull-ups or between the parallel bars for dips. Walk away or press again to stop.
-- **Home helipad · $2,400**. The grass clearing gets a marked H, a working windsock and a fuel pump on the west side. Shut down and use the hose just as you would at Riverside. Fuel costs $1.80 per litre. Hold **F** in flight for directions to the nearer pump.
+- **Home helipad · $2,400**. The grass clearing gets a marked H, a working windsock and a fuel pump on the west side. Shut down and use the hose just as you would at Riverside. Fuel costs $1.80 per liter. Hold **F** in flight for directions to the nearer pump.
+
+## Breakfast on the green
+
+Mina Cho is staying at the Switchback on days 21–27. Look for her at the picnic table on the east side of Town green after she checks in on day 21 or on mornings 23–27. On day 22 she and Robin have a flight booked. You can skip the flight and still meet her.
+
+Walk up to Mina and use **X / □** or **E** for each exchange. Bring Pepper along to see how Mina greets her. You can leave to take a job and continue over breakfast another morning. If Mina gives you a race card, use the same button at the fridge in either cabin to pin it up. Step close to read it again.
+
+## Eddie Mercer
+
+On day 29, take **The empty hook**. Eddie is with the ground crew at Logging camp. Center the helicopter over the red tag at 7–10 m and use **H** or **LB / L1** for auto-hover. Press **Q** or **A / ×** to call Eddie in. Watch for his raised hand before releasing auto-hover and lifting the generator. If you break hover early, let him walk clear and try again. You can also rappel down and rig it yourself. Either way, take the generator to the marked circle at Mill yard.
+
+On day 30, check **Jobs** for a note from Eddie even if you skipped the lift. If you started the day with Ruth’s key, meet him by the porch at Turnoff Cabin. Otherwise, look for him outside Riverside Dispatch. Use **E** or **X / □** to catch up. At the cabin you can patch the roof together and hang the porch swing from Ruth’s photo. You can still decide later whether to move in.
 
 ## Ideas for later
 

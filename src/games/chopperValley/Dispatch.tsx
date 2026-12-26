@@ -22,7 +22,7 @@ const blackwoodNotes: Record<string, string> = {
   'Fire lookout': 'The track from the tractor workshop climbs to the foot of the tower. Take the ladder up to the watch cabin.',
   Stockyard: 'Head north for Riverside or fly south over the pastures to South Muster.',
   'Town green': 'Pike Hardware is just west of the green. Main Street’s to the south.',
-  'Dam works': 'Fly west over the spillway to reach the lake, or follow the river east towards the mill.',
+  'Dam works': 'Fly west over the spillway to reach the lake, or follow the river east toward the mill.',
   'South cove': 'Follow the path from the landing to the cabin and cottage.',
   'Lake shore': 'Start by the cottages on the north shore. Follow the path down to the docks or fly east through the pass to the dam.',
   'Spruce hollow': 'There’s an orange tent just down the path west of the clearing.',

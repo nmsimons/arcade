@@ -88,6 +88,8 @@ export type Shift = {
   late?: boolean
   alarm?: { time: number; clock: string }
   birthday?: import('./passengerView.ts').WindowPrint
+  eddie?: Keepsakes['eddie']
+  mina?: Keepsakes['mina']
   beach?: Keepsakes['beach']
   fernView?: true
   reported?: number

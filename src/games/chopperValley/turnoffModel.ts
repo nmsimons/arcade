@@ -84,6 +84,25 @@ export function turnoffRoof(m: Mesh, cabin?: Cabin) {
   m.material = roofing
   const fixed = cabin?.roof === 'fixed'
   at(m, turnoff.x, turnoff.y, turnoff.z, turnoff.turn, () => {
+    if (cabin?.swing) {
+      // Ruth's photograph puts the hangers above the old marks in the boards.
+      m.material = 8
+      for (const u of [2.54, 3.9]) {
+        m.box(u - .05, 4.46, .37, .1, .69, .087, 0x784326)
+        m.box(u - .04, 4.47, .46, .08, .075, .54, 0x874528)
+        m.box(u - .04, 5.01, .46, .08, .075, .25, 0x874528)
+        m.box(u - .059, 4.44, .7, .118, .68, .065, 0xe29a53)
+        m.tube([u, 4.79, 2.64], [u, 4.79, 1.19], .022, 0x3b4543, 6)
+        for (const y of [4.51, 5.05]) m.tube([u, 4.79, 1.19], [u, y, .425], .018, 0x474d48, 6)
+      }
+      for (let i = 0; i < 4; i++) {
+        const wood = i % 2 ? 0xb96733 : 0xc77b43
+        m.box(2.43, 4.47 + i * .166, .451, 1.58, .151, .056, wood)
+        m.box(2.43, 4.42, .524 + i * .127, 1.58, .059, .114, wood)
+      }
+      m.box(2.409, 4.409, 1.023, 1.622, .102, .069, 0xe29a53)
+      m.material = roofing
+    }
     if (fixed) {
       m.quad([-4.88, 3.75, 2.78], [4.88, 3.75, 2.78], [4.88, 5.93, 2.46], [-4.88, 5.93, 2.46], 0x477765)
       m.box(-4.88, 5.92, 2.26, 9.76, .04, .21, 0x325846)

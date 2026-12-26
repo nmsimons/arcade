@@ -33,7 +33,7 @@ function detail(job: Booking, name: string, index: number, current: boolean) {
     const addresses: Record<string, string> = index ? handoffs : collectionPoints
     return addresses[name]?.split(' · ')[1] ?? (index ? 'Deliver' : 'Collect')
   }
-  if (task.call) return index ? 'Medical centre' : 'Search area'
+  if (task.call) return index ? 'Medical center' : 'Search area'
   if (job.terms?.line) {
     if (name === task.from) return index || job.aboard ? 'Return' : 'Pick up Ken'
     return searching(job) ? 'Check three positions' : job.terms.line === 'patrol' ? 'Inspect' : 'Hold position'

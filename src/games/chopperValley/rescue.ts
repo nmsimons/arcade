@@ -333,7 +333,7 @@ export function rescueTask(f: Flight, r: Rescue, a: Person, clue?: string, picku
       return clue + ' · Land on North bank below the rock face'
     if (p.mode !== 'walking' || distance(p, shelf) > 45)
       return 'Land below the north face, across the river from Box Canyon'
-    if (p.z < shelf.z - 0.25) return (detail || 'Follow the path · ') + 'Climb the centre crack to ' + first + ', 12 m up'
+    if (p.z < shelf.z - 0.25) return (detail || 'Follow the path · ') + 'Climb the center crack to ' + first + ', 12 m up'
     return 'Go over to ' + first + ' and rig both ropes'
   }
   if ((r.stage === 'guide' || r.stage === 'escort') && distance(p, a) > waitDistance(a))

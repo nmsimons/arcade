@@ -10,7 +10,8 @@ import { takeWalk, walkBetween } from './dailyLife.ts'
 import { fuelPath } from './fuelStop.ts'
 import { recoverFooting, support } from './traversal.ts'
 import { recoverPickup } from './pickup.ts'
-import { startDay, stepDay, tomorrow, firstMorning, arrivalMorning, dayOne, bedtimeBlocker, wakeForCall, type WorkingFlight } from './workingDay.ts'
+import { stations } from './story/stations.ts'
+import { startDay, stepDay, tomorrow, firstMorning, summerMorning, arrivalMorning, dayOne, bedtimeBlocker, wakeForCall, type WorkingFlight } from './workingDay.ts'
 import { cargo, caseStop } from './dispatchBay.ts'
 import { checkIn, escortInside } from './admission.ts'
 import { bays, clinicCover, porch } from './valley.ts'
@@ -474,7 +475,7 @@ function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper']
   }
   for (const cord of t.cords) cord.line = fixedLine(cord.line) ?? cord.line
   if (t.descent && t.lifeline) t.lifeline.rope = t.descent.rope
-  for (const line of [f.cargo?.line, hoist?.tail, hoist?.tether, t.descent?.rope, ...t.cords]) {
+  for (const line of [f.cargo?.line, f.cargo?.crewLine, hoist?.tail, hoist?.tether, t.descent?.rope, ...t.cords]) {
     if (!line) continue
     line.at = Float64Array.from(Object.values(line.at))
     if (!Number.isInteger(line.n) || line.n < 1 || line.n >= line.at.length ||
@@ -578,6 +579,10 @@ function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper']
     return a
   }
   f.staff = staff.map(actor)
+  // An in-progress summer from before the visit has no saved crew chief.
+  const eddie = residents.get('eddie')
+  if (eddie && !f.staff.includes(eddie)) f.staff.push(eddie)
+  if (f.day.shift?.cabin?.swing) f.parking.upgrades = { ...f.parking.upgrades, swing: true }
   // On foot a passenger shares their resident object with the walking
   // simulation. Aboard, the seat is the sole owner of that same person.
   // The old pickup only had a front passenger door. Keep anyone
@@ -827,6 +832,42 @@ export function practiceSession(name: string | null) {
       if(rehearseVisit(isolated.flight,preview.resident.id,preview.resident.part))return isolated
     }
     return rehearsal(JSON.stringify({ morning }))
+  }
+  if (name === 'eddie' || name === 'eddie-porch') {
+    const morning = summerMorning(7)
+    const porch = name === 'eddie-porch'
+    morning.number = porch ? 30 : 29
+    if (porch) morning.season!.cabin = { stage: 'home', roof: 'fixed', stove: 'fixed' }
+    morning.season!.plan = summerPlan(morning.season!, morning.number)
+    const f = startDay(morning)
+    f.time = 20
+    if (porch) {
+      const guest = f.staff.find(a => a.profile.id === 'eddie')!
+      Object.assign(f.pilot, { x: guest.x + 1.45, y: guest.y - 1.3, z: guest.z, yaw: Math.PI / 2 })
+    } else {
+      checkBoard(f.day, f.time)
+      selectJob(f, f.day.jobs.findIndex(job => job.terms?.lift === 'return'))
+      const { x, y, z } = f.cargo!.from
+      Object.assign(f, { x, y, z: z + 9, grounded: false, rpm: 1, lever: .54, cushion: 0, steadyTime: 1 })
+      f.engine = { ...engine(false), fuel: morning.aircraft.fuel }
+      Object.assign(f.pilot, { mode: 'seated', x, y, z: f.z, focus: 0 })
+    }
+    stand(f.pilot)
+    f.rooms!.resume?.(f, 0)
+    return rehearsal(newGameSave(f))
+  }
+  if (name === 'mina') {
+    const morning = summerMorning(7)
+    morning.number = 23
+    morning.season!.plan = summerPlan(morning.season!, morning.number)
+    const f = startDay(morning)
+    const { x, y } = stations.greenPath
+    f.time = 20
+    Object.assign(f.pilot, { x, y, z: 0, yaw: Math.PI / 2 })
+    stand(f.pilot)
+    f.rooms!.resume?.(f, 0)
+    Object.assign(f.pepper!, { x, y: y + 1, z: 0, nap: 0, awake: true })
+    return rehearsal(newGameSave(f))
   }
   const ready = name && approach(name)
   if (ready) return rehearsal(newGameSave(ready))
@@ -1219,6 +1260,8 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
       const exposures = f.day.shift?.orders.prints.length
       const reported = f.day.shift?.reported
       const cabin = f.day.shift?.cabin
+      const eddie = f.day.shift?.eddie
+      const mina = f.day.shift?.mina
       const fernView = f.day.shift?.fernView
       const assignment = f.day.jobs[f.day.selected]
       const visits = assignment?.visits
@@ -1240,6 +1283,8 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
         firstPier !== assignment?.firstPier ||
         reported !== f.day.shift?.reported ||
         cabin !== f.day.shift?.cabin ||
+        eddie !== f.day.shift?.eddie ||
+        mina !== f.day.shift?.mina ||
         fernView !== f.day.shift?.fernView ||
         part !== f.day.shift?.service?.stage ||
         stack !== f.day.shift?.orders.mill?.placed ||

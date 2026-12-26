@@ -104,8 +104,8 @@ function ballCap(m: Mesh, far: boolean) {
     (band, face) => (band < 3 && !far && (face < 2 || face >= 10) ? ivory : orange),
     far ? 6 : 12,
   )
-  // Short enough to stay clear of someone carried in the pilot's arms.
-  const bill = 0.055
+  // The pilot lifts his chin to keep this clear of someone in his arms.
+  const bill = 0.11
   const n = far ? 2 : 6
   const edge = (i: number, out: number, lift: number): Point => {
     const u = (2 * i) / n - 1

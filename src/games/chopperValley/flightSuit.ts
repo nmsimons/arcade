@@ -5,25 +5,25 @@ import { headset as earphones } from './headwear.ts'
 import type { Appearance } from './cast.ts'
 import type { Mesh } from './geometry.ts'
 
-const shirt = 0x1c83a0,
+const jacket = 0x84502e,
+  knit = 0x563322,
+  tee = 0xfff0cc,
   denim = 0x36506f,
-  leather = 0x6b4028,
-  brass = 0xffb832,
   skin = 0xdb9464
 
 // Only the face, hair and cap come from here. The body keeps the exact
 // proportions that the climbing, carrying and boarding poses rely on.
 const look: Appearance = {
   style: 'pilot', hairStyle: 'crop', shape: 'square', smile: 'friendly', hurt: 'grit',
-  skin, hair: 0x4a3024, shirt, pants: denim, boots: 0x674330, jacket: shirt,
+  skin, hair: 0x4a3024, shirt: tee, pants: denim, boots: 0x674330, jacket,
   shoulder: .222, chest: .211, waist: .183, hip: .201, depth: .159, sleeve: .092,
   leg: 1, spine: .481, arm: 1, lean: 0, collar: .08,
   shift: 0, elbow: 0, tilt: 0, chin: 0, swing: 1,
 }
 
-// A ball cap, a plain long-sleeved shirt, jeans and boots. The orange
-// cap and blue back keep the pilot easy to pick out from the ground crew
-// from behind, where most of the walking is seen.
+// A ball cap, a brown leather flight jacket over a white tee, jeans
+// and boots. The orange cap keeps the pilot easy to pick out from the ground
+// crew from behind, where most of the walking is seen.
 export function flightSuit(MeshType: new () => Mesh) {
   const head = new MeshType(),
     headset = new MeshType(),
@@ -47,14 +47,13 @@ export function flightSuit(MeshType: new () => Mesh) {
       [0.024, 0, 0.494, 0.148, 0.215],
       [0, 0, 0.535, 0.092, 0.118],
     ],
-    band => {
+    (band, face) => {
       if (band === 0) return denim
-      if (band === 1) return leather
-      return shirt
+      if (band === 1) return knit
+      return band > 5 && (face === 0 || face === 11) ? tee : jacket
     },
     12,
   )
-  vest.box(0.137, -0.031, 0.034, 0.018, 0.062, 0.034, brass)
   const fabricEnd = vest.data.length
   form(
     vest,
@@ -62,8 +61,18 @@ export function flightSuit(MeshType: new () => Mesh) {
       [-0.012, 0, 0.518, 0.106, 0.124],
       [-0.016, 0, 0.562, 0.1, 0.107],
     ],
-    [shirt],
+    [tee],
     8,
+  )
+  // The collar stands open around the tee.
+  form(
+    vest,
+    [
+      [-0.008, 0, 0.5, 0.13, 0.15],
+      [-0.018, 0, 0.556, 0.114, 0.124],
+    ],
+    (_, face) => (face < 2 || face > 9 ? tee : knit),
+    12,
   )
   drawHead(head, look, undefined, false, 'rest')
   earphones(headset)
@@ -79,7 +88,7 @@ export function flightSuit(MeshType: new () => Mesh) {
       [0, 0, 1.0, 0.073, 0.072],
       [0, 0, 1.09, 0.045, 0.045],
     ],
-    [shirt],
+    [jacket],
     8,
   )
   form(
@@ -91,7 +100,7 @@ export function flightSuit(MeshType: new () => Mesh) {
       [0, 0, 0.811, 0.056, 0.058],
       [0, 0, 1.028, 0.047, 0.048],
     ],
-    [shirt],
+    [jacket, jacket, jacket, knit],
     8,
   )
   form(

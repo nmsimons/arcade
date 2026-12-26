@@ -157,7 +157,8 @@ export function carryPose(f: Flight, pilot: BoardingPose, seated: (side: number)
   pilot.shift = sway
   pilot.duck += (fromSeat ? .62 : floor ? .48 : door ? .72 : .682) * bend - .102 * u
   pilot.hipX = (pilot.hipX ?? 0) + (floor ? -.04 : door ? .326 : .105) * bend + .71 * extra + stepIn
-  pilot.look = (floor ? -.36 : .08) * bend - .12 * u
+  // Look up and away, so the bill of the cap clears the patient.
+  pilot.look = (floor ? -.36 : .08) * bend + .24 * u
   pilot.glance = -.36 * grip
   pilot.elbowDown = 1
   pilot.elbowOut = .22

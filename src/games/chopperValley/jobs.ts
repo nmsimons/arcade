@@ -566,6 +566,32 @@ export function destination(f: WorkingFlight, job: Booking) {
   return task.sights?.[job.visits] ?? landingFor(f, task)
 }
 
+// The heights that suit the view a passenger has asked for, once it's close.
+export function viewBand(f: WorkingFlight) {
+  const job = f.day.jobs[f.day.selected]
+  if (!job || job.offer || !job.aboard || !pending(job) || stationStop(job) || fieldFor(job)) return
+  const task = order(job)
+  const sight = task.kind === 'passenger' && task.sights?.[job.visits]
+  if (!sight) return
+  const stop = site(sight)
+  if (distance(f, stop) > sightRadius(sight)) return
+  return { low: stop.z + viewFloor(job, sight), high: stop.z + 100 }
+}
+
+// Coming in to a place where this leg of the job ends on the ground.
+export function landingAhead(f: WorkingFlight) {
+  const job = f.day.jobs[f.day.selected]
+  const active = !!job && !job.offer && pending(job)
+  if (active) {
+    const task = order(job)
+    if (searching(job) || job.terms?.line || (task.kind === 'passenger' && job.aboard && !stationStop(job) && task.sights?.[job.visits])) return false
+  }
+  const goal = jobSites()[jobSite(f)]
+  if (!goal) return false
+  const dx = goal.x - f.x, dy = goal.y - f.y
+  return Math.hypot(dx, dy) < 130 && dx * f.vx + dy * f.vy > -20
+}
+
 export function jobSite(f: WorkingFlight) {
   const mark = shiftMark(f)
   if (mark) return jobSites().findIndex(p => p.name === mark.pad)

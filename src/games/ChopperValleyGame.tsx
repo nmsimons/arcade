@@ -1231,7 +1231,7 @@ function FlightSession({
             : engineHint || (f.autoHover && f.pilot.mode === 'seated' && !refuel && !f.cargo?.line
                 ? !f.hoverAnchor ? 'Auto-hover · Settling'
                   : releaseHover ? (padHints ? 'LB / L1' : 'H') + '  Release auto-hover'
-                  : !rig(f) ? 'Auto-hover · Move over a clear spot to rappel'
+                  : !rig(f) ? (padHints ? 'LB / L1' : 'H') + '  Release auto-hover'
                   : (interruption(f) ? 'Hold ' : '') + (padHints ? 'Y / △' : 'E') + '  Rappel · ' + lineLength + ' m line' + landing
                 : waiting)
       const pickup = !f.autoHover && waiting && pad ? collectivePosition(pad.buttons[7]?.value ?? 0) : undefined

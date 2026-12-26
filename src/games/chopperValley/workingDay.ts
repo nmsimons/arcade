@@ -28,6 +28,7 @@ import { noteDirections } from './landmarks.ts'
 import { shiftMark } from './shiftGuide.ts'
 import { checkRide } from './sentiment.ts'
 import { overnight } from './story/runtime.ts'
+import { approaching, controlLessons } from './flightHints.ts'
 import { offers, setUpJobs, checkJobs, routeWind } from './jobs.ts'
 import { stepPlatform, surveyControls } from './lineWork.ts'
 import { crossingState } from './footbridge.ts'
@@ -282,7 +283,9 @@ export function stepDay(f: WorkingFlight, input: Controls, ambient: number) {
     step(f, input, wind)
     // Record demonstrated actions in the day so restoring a save or replaying
     // its inputs doesn't repeat a lesson. Pushing against a wall doesn't count.
-    if (day.firstSteps && p.mode === 'seated' && !f.grounded && !f.autoHover && !f.crash)
+    // The landing lessons wait for the first approach.
+    if (day.firstSteps && p.mode === 'seated' && !f.grounded && !f.autoHover && !f.crash &&
+        ((day.firstSteps.airborne ?? 0) < controlLessons || approaching(f)))
       day.firstSteps.airborne = Math.min(30, (day.firstSteps.airborne ?? 0) + dt)
     const walk = input.walk
     if (learning && walk && p.mode === 'walking' && !input.inspecting) {

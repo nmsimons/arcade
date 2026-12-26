@@ -20,6 +20,7 @@ import { mineHint } from './mine.ts'
 import { liftHint, rescueHint } from './rescue.ts'
 import { passengerAction } from './passenger.ts'
 import { interruption } from './holdActions.ts'
+import { flightLesson, heightHint } from './flightHints.ts'
 import { instrumentScale } from './instrumentScale.ts'
 import { wayFinder } from './wayFinder.ts'
 import { neighbour, nearbyPerson } from './staff.ts'
@@ -32,7 +33,7 @@ import { atCargoDoors, bagAction, payload, parcels } from './supplies.ts'
 import { handToBo } from './maintenance.ts'
 import { canClipIn, nearLine, walkingAhead } from './traversal.ts'
 import { cockpitStep, pepperDoor, nearDoor } from './pilot.ts'
-import { basis, bounceRate, clamp, clearance, hardLandingRate, hoverLever, softLandingLimits } from './flight'
+import { basis, bounceRate, clamp, hardLandingRate, hoverLever, softLandingLimits } from './flight'
 import { criticalLitres, idleCollectiveRaised, reserveLitres, tankLitres } from './engine'
 import { filler, fromPump, hoseAction, inReach, interlock, pump, reach } from './hose.ts'
 import type { Flight } from './flight'
@@ -47,21 +48,8 @@ import { wakeTime } from './daybook.ts'
 
 export function firstStepHint(f: WorkingFlight, controller: boolean) {
   const p = f.pilot, steps = f.day.firstSteps
-  if (steps && p.mode === 'seated' && !f.grounded && !f.crash && !f.autoHover && !f.bouncing &&
-      !f.lineLens && !f.day.shift?.orders.camera.open && f.engine.stage === 'running') {
-    const seconds = steps.airborne ?? 0
-    const speed = Math.hypot(f.vx, f.vy)
-    if (f.vz < -.25 && clearance(f) < 10 && speed < 8)
-      return { action: 'Soft landing', keys: 'Level out · Descent and drift below 1 m/s' }
-    if (speed > 4 && f.vz < -1)
-      return { action: 'Losing height', keys: controller ? 'Ease the stick or squeeze RT / R2' : 'Ease tilt or add power with W' }
-    if (seconds < 4) return { action: 'Collective', keys: controller ? 'Ease RT / R2 to the white hover mark' : 'Release W to hold power · S lowers it' }
-    if (seconds < 10) return { action: 'Tilt to fly', keys: controller ? 'Left stick · Add power as you tilt' : 'Arrows · Shift + arrows for half tilt' }
-    if (seconds < 15) return { action: 'Turn', keys: controller ? 'Right stick left or right' : 'A or D · Add power as you tilt' }
-    if (seconds < 21) return { action: 'Auto-hover', keys: 'Slow and level out · ' + (controller ? 'LB / L1' : 'H') + ' to hold' }
-    if (seconds < 27) return { action: 'Approach', keys: 'Tilt back to brake · Level out before landing' }
-    return
-  }
+  if (p.mode === 'seated') return f.lineLens || f.day.shift?.orders.camera.open ? undefined :
+    flightLesson(f, controller) ?? heightHint(f, controller)
   // The first thing anyone does in the valley is drive into it.
   if (f.day.arrival?.stage === 'road' && p.mode === 'driving') {
     if (f.time < wakeTime) return
@@ -890,7 +878,8 @@ export function instruments(
   return {
     text: (pad?.name ?? 'Off field') + '  ·  ' + (f.softLanding ? 'Soft landing' : 'Landed') +
       '  ' + f.landingRate.toFixed(1) + ' m/s',
-    detail: !f.softLanding && f.landingRate >= softLandingLimits.descent
+    // On a working day the reading is enough, unless the landing cost a repair.
+    detail: f.day && !(f.day.repairs?.lastKind === 'Hard landing' && f.day.repairs.until > f.time) ? undefined : !f.softLanding && f.landingRate >= softLandingLimits.descent
       ? 'Soft landing · Descend below ' + softLandingLimits.descent + ' m/s'
       : !f.softLanding && f.landingSpeed >= softLandingLimits.speed
         ? 'Soft landing · Drift below ' + softLandingLimits.speed + ' m/s'

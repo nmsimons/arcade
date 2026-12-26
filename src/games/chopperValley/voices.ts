@@ -1,5 +1,6 @@
 import type { Flight } from './flight.ts'
 import type { Greeting } from './greeting.ts'
+import type { Phrase, Spoken } from './speech.ts'
 import { ease } from './gait.ts'
 
 // A soft glottal pulse through three moving vocal resonances. Keep
@@ -20,8 +21,9 @@ function resonance(width: number) {
   }
 }
 
-export function voices(g: Greeting, person: string) {
-  const data = new Float32Array(Math.ceil(g.end * voiceRate))
+type Manner = Pick<Greeting, 'mood' | 'pitch' | 'rise' | 'repeated' | 'started'>
+
+function throat(data: Float32Array, g: Manner, person: string) {
   // Stable pitch and mouth size per person. Vary the rhythm on each visit.
   let identity = 17
   for (const c of person) identity = Math.imul(identity ^ c.charCodeAt(0), 16777619) >>> 0
@@ -31,7 +33,7 @@ export function voices(g: Greeting, person: string) {
     return seed / 4294967296
   }
 
-  function murmur(start: number, length: number, pilot: boolean) {
+  return (start: number, length: number, pilot: boolean, said?: Phrase) => {
     // The pilot has a familiar register. The second voice, pace and
     // inflection belong to the resident and the current situation.
     const register = pilot ? 144 : 129 + identity % 105
@@ -40,7 +42,7 @@ export function voices(g: Greeting, person: string) {
     const brisk = g.mood === 'anxious'
     const quiet = g.mood === 'grumpy' || g.mood === 'awkward'
     const units = pilot || quiet ? 1 : brisk ? 3 : 2
-    const count = Math.max(1, units + Number(rand() > .32) - Number(g.repeated))
+    const count = said?.syllables ?? Math.max(1, units + Number(rand() > .32) - Number(g.repeated))
     const first = resonance(126), second = resonance(162), third = resonance(224)
     const offset = Math.round(start * voiceRate)
     let phase = 0, flutter = 0, wind = 0
@@ -52,7 +54,7 @@ export function voices(g: Greeting, person: string) {
       const stop = Math.floor(length * voiceRate * (last ? 1 : (i + .64 + rand() * .53) / count))
       const width = stop - cursor
       const stress = i === 0 || (last && !pilot && g.mood === 'awkward') ? 1 : .72 + .24 * rand()
-      const bend = last ? (pilot ? .02 + .24 * rand() : g.rise) : .51 * rand() - .27
+      const bend = last ? (pilot ? .02 + .24 * rand() : said?.rise ?? g.rise) : .51 * rand() - .27
       const pitch = .89 + .14 * stress + (rand() - .5) * .2
       const f1 = (pilot ? 380 + 260 * rand() : 395 + 325 * rand()) * size
       const f2 = (pilot ? 1050 + 740 * rand() : 980 + 1220 * rand()) * size
@@ -97,7 +99,11 @@ export function voices(g: Greeting, person: string) {
     const gain = (pilot ? .078 : g.mood === 'cool' ? .084 : .102) / Math.max(.01, peak)
     for (let i = 0; i < cursor; i++) data[offset + i] *= gain
   }
+}
 
+export function voices(g: Greeting, person: string) {
+  const data = new Float32Array(Math.ceil(g.end * voiceRate))
+  const murmur = throat(data, g, person)
   murmur(.12, g.hello, true)
   murmur(g.reply, g.end - g.reply, false)
   return data
@@ -128,5 +134,108 @@ export function greetingSounds(ctx: BaseAudioContext, output: AudioNode) {
     stop = undefined
     if (current && f.time < current.started + current.end)
       stop = playGreeting(ctx, output, current, current.id, now, Math.max(0, f.time - current.started))
+  }
+}
+
+export function phraseSamples(person: string, phrase: Phrase, started: number) {
+  const data = new Float32Array(Math.ceil((phrase.length + .02) * voiceRate))
+  throat(data, { mood: 'cool', pitch: 1, rise: phrase.rise, repeated: false, started: started + phrase.at }, person)(0, phrase.length, false, phrase)
+  return data
+}
+
+// The key going down or coming up, and the breath of static behind it.
+export function radioClick(opening: boolean) {
+  const data = new Float32Array(Math.ceil((opening ? .075 : .12) * voiceRate))
+  let seed = opening ? 71 : 193, rough = 0
+  for (let i = 0; i < data.length; i++) {
+    const t = i / voiceRate
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
+    rough += .55 * (seed / 2147483648 - 1 - rough)
+    // The end has a tail of static first, then the click.
+    const snap = opening ? t : t - .078
+    const tick = snap < 0 ? 0 : Math.exp(-snap * 420) * Math.sin(tau * 1750 * snap) + .6 * Math.exp(-snap * 190) * Math.sin(tau * 640 * snap)
+    const static_ = opening ? Math.exp(-t * 32) * ease(t / .004) : ease(t / .012) * ease((.088 - t) / .01)
+    data[i] = .065 * tick + .045 * rough * static_
+  }
+  return data
+}
+
+// Says one line at a time. Each phrase is made a frame ahead of the last, so
+// a long sentence never holds up the picture.
+export function speaking(ctx: BaseAudioContext, output: AudioNode) {
+  let line: { spoken: Spoken; at: number; next: number; gain: GainNode; into: AudioNode; sources: AudioBufferSourceNode[] } | undefined
+  let hiss: AudioBuffer | undefined
+  const clicks = new Map<boolean, AudioBuffer>()
+  const buffer = (data: Float32Array<ArrayBuffer>) => {
+    const b = ctx.createBuffer(1, data.length, voiceRate)
+    b.copyToChannel(data, 0)
+    return b
+  }
+  function play(b: AudioBuffer, into: AudioNode, when: number, stop?: number) {
+    const source = ctx.createBufferSource()
+    source.buffer = b
+    source.loop = stop !== undefined
+    source.connect(into)
+    source.start(when)
+    if (stop !== undefined) source.stop(stop)
+    line!.sources.push(source)
+  }
+  // A small speaker: no lows, no highs, and a little overdriven.
+  function speaker(to: AudioNode) {
+    const low = ctx.createBiquadFilter(), high = ctx.createBiquadFilter()
+    const drive = ctx.createWaveShaper(), level = ctx.createGain()
+    low.type = 'highpass'
+    low.frequency.value = 520
+    high.type = 'lowpass'
+    high.frequency.value = 2450
+    high.Q.value = 2
+    drive.curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i / 128 - 1) * 22) * .075)
+    level.gain.value = 1
+    low.connect(high).connect(drive).connect(level).connect(to)
+    return low
+  }
+  function stop(now: number) {
+    if (!line) return
+    line.gain.gain.setTargetAtTime(0, now, .012)
+    for (const source of line.sources) source.stop(now + .07)
+    line = undefined
+  }
+  return {
+    say(spoken: Spoken, now = ctx.currentTime, loud = 1) {
+      stop(now)
+      const gain = ctx.createGain()
+      gain.gain.value = loud
+      gain.connect(output)
+      line = { spoken, at: now + .01, next: 0, gain, into: spoken.radio ? speaker(gain) : gain, sources: [] }
+      if (spoken.radio) {
+        for (const opening of [true, false]) if (!clicks.has(opening)) clicks.set(opening, buffer(radioClick(opening)))
+        const open = line.at + spoken.phrases[0].at - .12, close = line.at + spoken.duration + .05
+        play(clicks.get(true)!, gain, open)
+        play(clicks.get(false)!, gain, close)
+        if (!hiss) {
+          const noise = new Float32Array(voiceRate)
+          let seed = 5
+          for (let i = 0; i < noise.length; i++) {
+            seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
+            noise[i] = .0045 * (seed / 2147483648 - 1)
+          }
+          hiss = buffer(noise)
+        }
+        play(hiss, line.into, open + .02, close + .08)
+      }
+      this.update(now)
+    },
+    update(now = ctx.currentTime) {
+      if (!line) return
+      const { spoken, at } = line
+      const phrase = spoken.phrases[line.next]
+      if (phrase) {
+        play(buffer(phraseSamples(spoken.id, phrase, at)), line.into, Math.max(now, at + phrase.at))
+        line.next++
+      } else if (now > at + spoken.duration + .3) line = undefined
+    },
+    stop,
+    get id() { return line?.spoken.id },
+    get pending() { return !!line && line.next < line.spoken.phrases.length },
   }
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react'
 import {
-  ArrowLeft, BookOpen, Camera, ChevronRight, ClipboardList, Gamepad2, Grid2X2,
+  ArrowLeft, BookOpen, Camera, ChevronRight, CircleHelp, ClipboardList, Gamepad2, Grid2X2,
   House, MapPin, Pause, Play, Radio, RotateCcw, Settings, Sunrise, Volume2,
 } from 'lucide-react'
 import { Controls } from './chopperValley/Controls'
@@ -40,7 +40,7 @@ import { FLIGHT_PIXEL_SIZES, flightCanvasSizer, storedPixelSize, storePixelSize 
 import { AdaptiveLighting } from './jumping/adaptiveLighting'
 import { firstStepHint, hudScale, hudView, instruments, instrumentScale, type HudMessage } from './chopperValley/hud'
 import { printPhoto, viewfinder } from './chopperValley/viewfinder'
-import { fieldScope, lineGauge, spanScope } from './chopperValley/lineInstruments'
+import { fieldPrompt, fieldScope, lineGauge, spanPrompt, spanScope } from './chopperValley/lineInstruments'
 import { surveying } from './chopperValley/fieldSurvey'
 import { earlySurvey, lineSite, searching } from './chopperValley/lineSurvey'
 import { surveyHint } from './chopperValley/lineWork'
@@ -65,6 +65,7 @@ import {
   truckThrottle,
 } from './chopperValley/input'
 import { rotorSound } from './chopperValley/audio'
+import { radioCall, speech } from './chopperValley/speech'
 import { createRumble, rumbleLevels, type RumbleLevel } from './chopperValley/rumble'
 import { practiceSession, saveKey, summerSession, type BoardAction, type Recovery, type SaveProblem } from './chopperValley/autosave'
 import type { Settlement } from './chopperValley/season'
@@ -76,7 +77,7 @@ import { rescueAction } from './chopperValley/rescue'
 import { startFreeNight } from './chopperValley/dailyLife'
 import { freeFlightGuest } from './chopperValley/passenger'
 import { holdToConfirm, interruption } from './chopperValley/holdActions'
-import { drivingMark, incomingMessage, jobGoal, jobHint, jobSite, jobSites, jobVia, routeWind } from './chopperValley/jobs'
+import { drivingMark, incomingMessage, jobGoal, jobHint, jobSite, jobSites, jobVia, leavingHere, routeWind } from './chopperValley/jobs'
 import { balance, currentNotice, isNight, notify, offDuty, phaseOfDay, standbyMessage, wakeTime } from './chopperValley/daybook'
 import { JobBoard, type Desk } from './chopperValley/JobBoard'
 import { MillOrders } from './chopperValley/SeasonDesk'
@@ -90,12 +91,13 @@ const preferencesKey = 'chopper-valley:preferences'
 function initialSettings() {
   const settings = {
     wind: 0, passengers: 0, follow: true, steep: false,
-    wide: false, sound: true, rumble: 'Low' as RumbleLevel, pixelSize: storedPixelSize(),
+    wide: false, sound: true, help: true, rumble: 'Low' as RumbleLevel, pixelSize: storedPixelSize(),
   }
   try {
     const saved = JSON.parse(localStorage.getItem(preferencesKey) ?? 'null')
     if (typeof saved?.wide === 'boolean') settings.wide = saved.wide
     if (typeof saved?.sound === 'boolean') settings.sound = saved.sound
+    if (typeof saved?.help === 'boolean') settings.help = saved.help
     if (rumbleLevels.includes(saved?.rumble)) settings.rumble = saved.rumble
   } catch {
     // Play with the defaults when browser storage is unavailable.
@@ -242,6 +244,7 @@ function FlightSession({
     newGame: () => string | undefined
     skipEvening: () => void
     toggleHover: () => void
+    say: (name: string, words: string) => void
     fly: (reset: boolean) => void
   }>({
     pause: () => {},
@@ -253,15 +256,16 @@ function FlightSession({
     newGame: () => undefined,
     skipEvening: () => {},
     toggleHover: () => {},
+    say: () => {},
     fly: () => {},
   })
   const change = useCallback((next: Partial<typeof settings>) => {
     options.current = { ...options.current, ...next }
     setSettings(options.current)
-    if (next.sound !== undefined || next.wide !== undefined || next.rumble !== undefined) {
-      const { sound, wide, rumble } = options.current
+    if (next.sound !== undefined || next.wide !== undefined || next.rumble !== undefined || next.help !== undefined) {
+      const { sound, wide, rumble, help } = options.current
       try {
-        localStorage.setItem(preferencesKey, JSON.stringify({ sound, wide, rumble }))
+        localStorage.setItem(preferencesKey, JSON.stringify({ sound, wide, rumble, help }))
       } catch {
         // The change still applies to this flight.
       }
@@ -278,11 +282,13 @@ function FlightSession({
     const index = rumbleLevels.indexOf(options.current.rumble)
     change({ rumble: rumbleLevels[(index + step + rumbleLevels.length) % rumbleLevels.length] })
   }
+  const sayOver = useCallback((name: string, words: string) => actions.current.say(name, words), [])
   function adjustSetting(step: number, current: Element | null) {
     if (!(current instanceof HTMLElement)) return false
     switch (current.dataset.menuId) {
       case 'sound': change({ sound: !settings.sound }); break
       case 'camera': change({ wide: !settings.wide }); break
+      case 'help': change({ help: !settings.help }); break
       case 'pixels': cyclePixels(step); break
       case 'rumble': cycleRumble(step); break
       default: return false
@@ -392,6 +398,8 @@ function FlightSession({
     let restingTrigger: number | undefined
     let rimHintUntil = 0
     let rimMessage = ''
+    let exitHintUntil = 0
+    const talk = speech()
     let displayed: HudMessage | undefined
     let lastStep: ReturnType<typeof firstStepHint>
     let lastWindowPrint: object | undefined
@@ -444,6 +452,7 @@ function FlightSession({
       if (next === 'Paused') setTrapped(!!firmGround(f))
       if (next === 'Paused' || next === 'Save conflict' || next === 'New game') setPauseDay(practice ? undefined : session?.flight.day.morning.number)
       f.conversation = undefined
+      audio?.hush()
       if (session && mode === 'Flying' && next !== 'Flying' && next !== 'Sleeping' && next !== 'Book') session.save()
       resolution.suspend()
       hidePixels()
@@ -571,7 +580,12 @@ function FlightSession({
       session?.save()
       fly(false)
     }
-    actions.current = { pause, fly, retry, recoverWalker, back, show: screen, newGame, skipEvening: () => endFirstEvening(true), resolveSave, toggleHover: requestHover }
+    actions.current = { pause, fly, retry, recoverWalker, back, show: screen, newGame, skipEvening: () => endFirstEvening(true), say: callOver, resolveSave, toggleHover: requestHover }
+    function callOver(name: string, words: string) {
+      if (!options.current.sound || mode !== 'Book') return
+      sound()
+      audio?.say(radioCall(name, words))
+    }
     function openLog() {
       if (!school || accident(f) || (mode !== 'Flying' && mode !== 'Paused')) return
       setPauseAction(mode === 'Paused' ? 'Pilot logbook' : undefined)
@@ -1055,6 +1069,8 @@ function FlightSession({
           const pressed = early === 'use' ? interact || action : early === 'door' ? interact || vehicle : releaseCargo
           const heldDown = early === 'use' ? holding || keys.has('heldKeyE') : early === 'door'
             ? keys.has('heldKeyE') || (usePad && vehicleHeld) : keys.has('heldKeyQ') || (usePad && jumpHeld)
+          // A tap on its own explains what to do instead.
+          if (early === 'door' && f.grounded && pressed) exitHintUntil = f.time + 2
           const confirmed = confirm.step(early, pressed, heldDown, dt)
           if (early === 'use') {
             interact = false
@@ -1193,7 +1209,7 @@ function FlightSession({
         !(school && stage === 'running' && school.id !== 'free') &&
         !(showIntro && (stage === 'off' || stage === 'running')) &&
         (!f.touchdown || f.time - f.touchdown > 2.5 || (stage !== 'running' && stage !== 'stopping'))
-          ? powerHint(f, padHints)
+          ? stage === 'running' && session && !leavingHere(session.flight) ? '' : powerHint(f, padHints)
           : ''
       const desk = session && atDesk(f, waking)
       // Reading the job board doesn't make it bedtime. Step outside first.
@@ -1221,11 +1237,14 @@ function FlightSession({
         rimMessage = rim
         rimHintUntil = f.time + 1
       }
-      const rimHint = f.time < rimHintUntil && !f.grounded && !f.crash && f.pilot.mode === 'seated'
+      const rimHint = options.current.help && f.time < rimHintUntil && !f.grounded && !f.crash && f.pilot.mode === 'seated'
         ? rimMessage : ''
+      const exitHint = f.time < exitHintUntil && f.grounded && f.pilot.mode === 'seated'
+        ? 'Hold ' + (padHints ? 'Y / △' : 'E') + ' to exit' : ''
       const hint =
         mode !== 'Flying'
           ? ''
+          : exitHint ? exitHint
           : fuelMessage || hoverHint || f.pilot.feedback || rimHint || deskHint
             ? fuelMessage || hoverHint || f.pilot.feedback || rimHint || deskHint
             : engineHint || (f.autoHover && f.pilot.mode === 'seated' && !refuel && !f.cargo?.line
@@ -1381,7 +1400,21 @@ function FlightSession({
           day.selected < 0 ? call ? '' : day.checkedIn !== undefined && day.jobs.every(j => j.paid || j.offer === 'standby')
             ? standbyMessage : 'Check the job board · ' + (padHints ? 'D-pad ↑' : 'J') :
           jobHint(session.flight, day.jobs[day.selected], padHints)))
-        const lesson = mode === 'Flying' && !practice && !chart && !mill && !view.firstPerson && !session.problem &&
+        // Whoever is talking gets a voice, and time to finish the sentence.
+        const scope = lens ? lens.field ? fieldPrompt(f, lens) : spanPrompt(f, lens) : ''
+        const heard = talk(f, [
+          { slot: 'task', text: task || '', row: task !== notice, until: day.until },
+          ...updates.map(n => ({ slot: 'update' + n.slot, text: n.message, until: n.until })),
+          { slot: 'scope', text: scope, row: true },
+          { slot: 'call', text: incoming, call: true },
+          ...rows.map(r => ({ slot: 'job' + r.slot, text: r.held ? '' : r.hint, row: true })),
+        ])
+        const caption = heard.shown[0]
+        rows.forEach((r, i) => { if (!r.held) r.hint = heard.shown[heard.shown.length - rows.length + i] })
+        if (heard.cut) audio?.hush()
+        if (heard.next && enabled) audio?.say(heard.next, f)
+        if (import.meta.env.DEV && heard.next) hud.dataset.speech = heard.next.id + (heard.next.radio ? ' · radio · ' : ' · ') + heard.next.words
+        const lesson = options.current.help && mode === 'Flying' && !practice && !chart && !mill && !view.firstPerson && !session.problem &&
           !incoming && !notice && !day.record.advisory && !next?.tone && !pixelTimer
           ? firstStepHint(session.flight, padHints) : undefined
         if (lesson?.action !== lastStep?.action || lesson?.keys !== lastStep?.keys) setFirstStep(lastStep = lesson)
@@ -1389,7 +1422,7 @@ function FlightSession({
           setAccount(lastAccount = account)
           setFirstEvening(!!day.arrival)
         }
-        if (task !== lastTask) setTask(lastTask = task)
+        if (caption !== lastTask) setTask(lastTask = caption)
         if (!sameRows(lastRows, rows)) setRows(lastRows = rows)
         if (updates.length !== lastUpdates.length || updates.some((n, i) => n !== lastUpdates[i])) setUpdates(lastUpdates = updates)
         if (incoming !== lastRadio) setRadio(lastRadio = incoming)
@@ -1603,7 +1636,7 @@ function FlightSession({
           </output>
         )}
       </header>
-      {menu === 'Flying' && (message || showPixels || (intro && !onFootMode && !coach)) && (
+      {menu === 'Flying' && (message || showPixels || (intro && !onFootMode && !coach && (settings.help || engineOff))) && (
         <div ref={tip} className="chopper-valley-tip" data-tone={message?.tone}>
           {message ? (
             <>
@@ -1619,7 +1652,7 @@ function FlightSession({
               <div className="chopper-valley-prompt">
                 {message.text.split(/ {4,}/).map((part, index) => <span key={index}>{part}</span>)}
               </div>
-              {message.detail && <span data-soft={message.softLanding}>{message.detail}</span>}
+              {message.detail && settings.help && <span data-soft={message.softLanding}>{message.detail}</span>}
             </>
           ) : !showPixels && (
             <div className="chopper-valley-intro">
@@ -1650,7 +1683,7 @@ function FlightSession({
       {menu === 'Exercises' && <Approaches current={drill} close={() => actions.current.show(training ? 'Logbook' : 'Paused')} />}
       {menu === 'Book' && book?.millOrders && <MillOrders flight={book.flight} warning={book.warning}
         close={() => actions.current.back()} send={action => deskActions.current.send(action)} />}
-      {menu === 'Book' && book && !book.millOrders && <JobBoard {...book} close={() => actions.current.back()} fromPause={!!pauseAction}
+      {menu === 'Book' && book && !book.millOrders && <JobBoard {...book} close={() => actions.current.back()} say={sayOver} fromPause={!!pauseAction}
         startOver={() => actions.current.show('New game')}
         leave={onMainMenu} keep={() => deskActions.current.keep()} send={(action, stay) => deskActions.current.send(action, stay)}
         track={i => deskActions.current.track(i)}
@@ -1700,6 +1733,10 @@ function FlightSession({
                 <button data-slot="option" data-menu-id="sound" data-initial-focus aria-pressed={settings.sound}
                   onClick={() => change({ sound: !settings.sound })}>
                   <Volume2 /> Sound <span>{settings.sound ? 'On' : 'Off'}</span>
+                </button>
+                <button data-slot="option" data-menu-id="help" aria-pressed={settings.help}
+                  onClick={() => change({ help: !settings.help })}>
+                  <CircleHelp /> Help tips <span>{settings.help ? 'On' : 'Off'}</span>
                 </button>
                 <button data-slot="option" data-menu-id="camera" onClick={() => change({ wide: !settings.wide })}>
                   <Camera /> Camera distance <span>{settings.wide ? 'Wide' : 'Close'}</span>

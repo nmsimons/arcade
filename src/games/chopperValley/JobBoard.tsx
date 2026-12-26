@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   ArrowRight, Binoculars, BookOpen, Cable, Check, ChevronLeft, CircleCheck, Clock3,
   Cross, Fuel, Helicopter, Moon, Navigation, NotebookText, Package, Radio, RotateCcw,
@@ -277,6 +277,7 @@ export function JobBoard({
   rehearsal,
   desk,
   close,
+  say,
   fromPause,
   track,
   confirm,
@@ -290,6 +291,7 @@ export function JobBoard({
   desk: Desk
   rehearsal?: boolean
   close: () => void
+  say?: (name: string, words: string) => void
   fromPause: boolean
   track: (index: number) => void
   confirm: (recover: boolean, choice?: Settlement, restart?: boolean) => void
@@ -305,6 +307,10 @@ export function JobBoard({
   const jobs = boardJobs(day)
   const incoming = jobs.filter(job => job.offer === 'radio')
   const bedtime = desk === 'Turn in'
+  // Kit reads out the call that's waiting.
+  const waiting = bedtime ? undefined : incoming.find(job => job.id === day.transmission)
+  const request = waiting && requestFor(story, morning.number, waiting.id, flight.memories, waiting.terms)
+  useEffect(() => { if (request) say?.('Kit', request) }, [request, say])
   const completed = jobs.filter(job => job.paid).length
   const unfinished = day.finished === null
   const available = jobs.filter(job => job.offer === 'board' && pending(job)).length
@@ -514,7 +520,7 @@ export function JobBoard({
                 {desk === 'Job board' ? listings : (
                   <div className="valley-orders">
                     {bedtime && <DailyResult day={day} recover={recover} />}
-                    {day.shift && !blocked && <KitsAdvice flight={flight} send={send} />}
+                    {day.shift && !blocked && <KitsAdvice flight={flight} send={send} say={say} />}
                     {day.shift && !blocked && <EveningPayment day={day} choice={draft} change={setChoice} />}
                     <WorkLog jobs={jobs} />
                     {day.shift && <OrderLog day={day} />}

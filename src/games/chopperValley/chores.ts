@@ -316,6 +316,7 @@ function taskPose(a:Actor, clock:number): BoardingPose {
     case 'watch': {
       const up=ease(1.44*Math.cos(phase*.62)+.32)
       pose.prop='glasses'
+      pose.toEyes=up*strength
       pose.duck=.02*strength
       pose.glance=.034*weight*strength
       pose.look=-.055*strength
@@ -365,6 +366,7 @@ export function workingPose(a:Actor, clock:number, greeting?: Greeting): Boardin
   pose.look = mix(pose.look,.079-.158*nod+.023*Math.sin(phase*1.33))
   if (a.trip?.motion === 'cot') return pose
   if (pose.toMouth) pose.toMouth *= 1 - focus
+  if (pose.toEyes) pose.toEyes *= 1 - focus
   pose.duck = mix(pose.duck,.024+.069*nod)
   if (!a.injury) pose.shift = mix(pose.shift,.028*Math.sin(phase*.6)-.018*lift)
   pose.twist = mix(pose.twist,.04*Math.cos(phase*.6)-.129*lift + (mood === 'grumpy' ? .19*glance : 0))
@@ -393,6 +395,10 @@ export function liftToMouth(hand: Point, mouth: Point, side: number, lift: numbe
   hand[2] += (mouth[2] + z - hand[2]) * lift
   return tip
 }
+
+// Where the left glove sits on raised binoculars, in the head's own frame,
+// so the eyepieces meet the eyes. The right glove mirrors it.
+export const eyepiece = { x: .214, y: .1065, z: .112 }
 
 // Close just the fingers carrying the prop, leaving the other hand free.
 export function propGrip(prop: HandProp, amount: number, tilt: number): Grip | undefined {

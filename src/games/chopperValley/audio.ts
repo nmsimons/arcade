@@ -1,5 +1,6 @@
 import { shutterSample } from './cameraSound.ts'
-import { greetingSounds } from './voices.ts'
+import type { Spoken } from './speech.ts'
+import { greetingSounds, speaking } from './voices.ts'
 import { pilotSounds } from './pilotAudio.ts'
 import { idleCollectiveRaised } from './engine.ts'
 import { tankLitres } from './aircraft.ts'
@@ -345,7 +346,7 @@ export function flightMix(ctx: BaseAudioContext, blades = 4) {
   let lastHit: Flight['impact'] = null
   let contact = 0,
     live = false
-  return function update(f: Flight, active: boolean, t = ctx.currentTime) {
+  return function update(f: Flight, active: boolean, t = ctx.currentTime, talking?: string) {
     const p = f.pilot
     const operating = !!millFor(f)?.operating
     if (active && f === previous && operating !== switchedOn) {
@@ -369,7 +370,8 @@ export function flightMix(ctx: BaseAudioContext, blades = 4) {
       sounding = warning
     }
     pilot(f, active, t)
-    greet(f, active, t)
+    // What they say in text replaces the short reply.
+    greet(f, active && f.conversation?.id !== talking, t)
     const dog = f.pepper
     const call = !!dog?.ride?.call || f.time - (dog?.calledAt ?? -Infinity) < .4
     if (call && !callingPepper && live && active && f === previous) {
@@ -640,5 +642,18 @@ export function rotorSound(ctx = new AudioContext(), blades = 4) {
     sound.connect(ctx.destination)
     sound.start()
   }
-  return { update: flightMix(ctx, blades), signal, radio, shutter, resume: () => void ctx.resume(), dispose: () => void ctx.close() }
+  const mix = flightMix(ctx, blades)
+  const talk = speaking(ctx, ctx.destination)
+  function update(f: Flight, active: boolean) {
+    mix(f, active, undefined, talk.id)
+    if (active) talk.update()
+  }
+  // Raise a voice just enough to follow it over the rotor.
+  function say(spoken: Spoken, f?: Flight) {
+    const inside = f?.pilot.mode === 'seated' ? 1.5 * f.rpm : f?.pilot.mode === 'driving' ? .35 : 0
+    talk.say(spoken, ctx.currentTime, .9 + inside)
+    // With a menu open nothing else asks for the next phrase.
+    if (!f) while (talk.pending) talk.update()
+  }
+  return { update, say, hush: () => talk.stop(ctx.currentTime), signal, radio, shutter, resume: () => void ctx.resume(), dispose: () => void ctx.close() }
 }

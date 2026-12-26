@@ -224,9 +224,9 @@ The way finder stays in the bottom right for the whole job, on foot, at the whee
 
 An SUV passenger gets out as soon as you stop at their kerb. You can stay at the wheel. Patients still need you to step out and help.
 
-In the air, tips come up when they help with what you're doing. The controls are taught once on your first take-off, and landing on your first approach. After that, height only comes up when a passenger has asked for a view and you're about to leave the range they want. A landing explains itself only if it cost a repair.
+In the air, tips come up when they help with what you're doing. The controls are taught once on your first take-off, and landing on your first approach: braking only if you're coming in too fast, and lowering power once you're over the pad. After that, height only comes up when a passenger has asked for a view and you're about to leave the range they want. A landing explains itself only if it cost a repair. **Help tips** in Settings turns all of this off. Jobs, passengers and the keys for doors and equipment still show.
 
-A press does whatever the job is waiting for. Anything that would interrupt it takes a hold: letting someone out before their stop, calling off a pickup, going down the line with a fare aboard, or dropping a load outside the clearing. The prompt says **Hold** and fills as you do.
+A press does whatever the job is waiting for. Anything that would interrupt it takes a hold: letting someone out before their stop, calling off a pickup, going down the line with a fare aboard, dropping a load outside the clearing, or leaving the helicopter with the rotor at full speed. The prompt says **Hold** and fills as you do.
 
 ### Two whistles
 

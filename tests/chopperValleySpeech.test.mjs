@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { phrasing, radioCall, speech, spokenWords, syllables } from '../src/games/chopperValley/speech.ts'
+import { phraseSamples, radioClick, voiceRate } from '../src/games/chopperValley/voices.ts'
+import { practiceSession } from '../src/games/chopperValley/autosave.ts'
+import { arrive } from '../src/games/chopperValley/arrival.ts'
+
+const rms = data => Math.hypot(...data) / Math.sqrt(data.length)
+
+function valley() {
+  const { flight: f } = practiceSession('arm')
+  const kit = f.staff.find(a => a.profile.id === 'kit')
+  Object.assign(f.pilot, { mode: 'walking', x: kit.x + 3, y: kit.y })
+  return { f, kit, talk: speech() }
+}
+
+test('a line is said in time with its words', () => {
+  assert.deepEqual(['town', 'Riverside', 'little', 'the', 'slowed', 'wanted', '12000'].map(syllables), [1, 3, 2, 1, 1, 2, 3])
+  const { duration, phrases } = phrasing('You made it! I’m Kit. Want to see her?')
+  assert.deepEqual(phrases.map(p => p.syllables), [3, 2, 4])
+  assert.ok(phrases[2].rise > 0 && phrases[1].rise < 0)
+  assert.ok(phrases.every((p, i) => !i || p.at > phrases[i - 1].at + phrases[i - 1].length))
+  // Long lines hurry up so the text never goes before the voice.
+  assert.ok(phrasing('one two three four five six seven eight nine ten eleven twelve.', 1.9).duration <= 1.9)
+  assert.ok(duration > 1.5 && duration < 3)
+})
+
+test('numbers, keys and labels are read, not said', () => {
+  assert.equal(spokenWords('Kit · Slow down, I want a proper look · Under 21 m/s').words, 'Slow down, I want a proper look')
+  assert.equal(spokenWords('Kit · There it is! · 45%').words, 'There it is!')
+  assert.equal(spokenWords('Fly Kit to Riverside'), undefined)
+  const { f, talk } = valley()
+  // A place isn't a person.
+  assert.equal(talk(f, [{ slot: 'task', text: 'Riverside · Soft landing', until: f.time + 5 }]).next, undefined)
+})
+
+test('somebody close by just talks, and somebody far away is on the radio', () => {
+  const { f, talk } = valley()
+  const near = talk(f, [{ slot: 'task', text: 'Kit · Nice landing.', until: f.time + 5 }]).next
+  assert.equal(near.id, 'kit')
+  assert.equal(near.radio, false)
+  f.time += 6
+  f.pilot.x += 300
+  assert.equal(talk(f, [{ slot: 'task', text: 'Kit · Come on home.', until: f.time + 5 }]).next.radio, true)
+  // A new call is always over the radio, and is only read out once.
+  f.time += 6
+  const call = [{ slot: 'call', text: 'Late request at Town green · Kit', call: true }]
+  const { next } = talk(f, call)
+  assert.ok(next.radio && next.phrases[0].at > .5)
+  f.time += 60
+  assert.equal(talk(f, call).next, undefined)
+  assert.ok(radioCall('Kit', 'Rescue at the falls.').radio)
+})
+
+test('a passenger finishes the sentence before the text moves on, and does not repeat it', () => {
+  const { f, talk } = valley()
+  const row = text => talk(f, [{ slot: 'task', text, row: true }])
+  const first = row('Kit · Town green is out to the right.')
+  assert.ok(first.next)
+  f.time += .3
+  const early = row('Kit · Town green is straight ahead.')
+  assert.equal(early.shown[0], 'Kit · Town green is out to the right.')
+  assert.equal(early.next, undefined)
+  f.time += first.next.duration + .2
+  const after = row('Kit · Town green is straight ahead.')
+  assert.equal(after.shown[0], 'Kit · Town green is straight ahead.')
+  assert.ok(after.next)
+  // Counting up doesn't start the line again.
+  f.time += 5
+  assert.ok(row('Kit · There it is! · 3%').next)
+  f.time += .1
+  const counting = row('Kit · There it is! · 9%')
+  assert.equal(counting.shown[0], 'Kit · There it is! · 9%')
+  assert.equal(counting.next, undefined)
+  f.time += 5
+  assert.equal(row('Kit · Town green is straight ahead.').next, undefined)
+  // Real news cuts in, and a line that goes away takes its voice with it.
+  f.time += 25
+  assert.ok(row('Kit · Town green is behind us.').next)
+  f.time += .2
+  const news = talk(f, [{ slot: 'task', text: 'Kit · That’s town.', until: f.time + 5 }])
+  assert.ok(news.next && news.cut)
+  f.time += .2
+  assert.equal(talk(f, [{ slot: 'task', text: '' }]).cut, true)
+})
+
+test('each person has their own voice, and radio calls start and end with a click', () => {
+  const phrase = { at: 0, length: .8, syllables: 4, rise: -.2 }
+  const kit = phraseSamples('kit', phrase, 3), ken = phraseSamples('ken', phrase, 3)
+  assert.equal(kit.length, Math.ceil(.82 * voiceRate))
+  assert.ok(rms(kit) > .01 && kit.every(Number.isFinite))
+  assert.notDeepEqual(kit.slice(0, 4000), ken.slice(0, 4000))
+  for (const opening of [true, false]) {
+    const click = radioClick(opening)
+    assert.ok(click.every(v => Math.abs(v) < .2) && Math.max(...click) > .02)
+    assert.ok(Math.abs(click.at(-1)) < .005)
+  }
+})
+
+test('the SUV starts the summer with its headlights off', () => {
+  const { f } = valley()
+  arrive(f, 'road')
+  assert.equal(!!f.truck.headlights, false)
+})

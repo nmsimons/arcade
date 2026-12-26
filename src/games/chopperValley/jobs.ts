@@ -578,18 +578,23 @@ export function viewBand(f: WorkingFlight) {
   return { low: stop.z + viewFloor(job, sight), high: stop.z + 100 }
 }
 
-// Coming in to a place where this leg of the job ends on the ground.
-export function landingAhead(f: WorkingFlight) {
+// How far to the place where this leg of the job ends on the ground.
+export function landingRange(f: WorkingFlight) {
   const job = f.day.jobs[f.day.selected]
   const active = !!job && !job.offer && pending(job)
   if (active) {
     const task = order(job)
-    if (searching(job) || job.terms?.line || (task.kind === 'passenger' && job.aboard && !stationStop(job) && task.sights?.[job.visits])) return false
+    if (searching(job) || job.terms?.line || (task.kind === 'passenger' && job.aboard && !stationStop(job) && task.sights?.[job.visits])) return
   }
   const goal = jobSites()[jobSite(f)]
-  if (!goal) return false
-  const dx = goal.x - f.x, dy = goal.y - f.y
-  return Math.hypot(dx, dy) < 130 && dx * f.vx + dy * f.vy > -20
+  return goal && distance(f, goal)
+}
+// Getting out here is part of the job, or there's no job to interrupt.
+export function leavingHere(f: WorkingFlight) {
+  const job = f.day.jobs[f.day.selected]
+  if (!job || job.offer || !pending(job)) return true
+  const range = landingRange(f)
+  return range !== undefined && range < 24
 }
 
 export function jobSite(f: WorkingFlight) {
@@ -834,7 +839,7 @@ export function jobHint(f: WorkingFlight, job: Booking, pad = false): string {
       return passengerCue(f, client(job).name.split(' ')[0], task.party, site(sight), state, floor, job.dwell / seconds, sightRadius(sight) < 85)
     return state
   }
-  if (!job.aboard || !inRange(f, site(landingFor(f, task)), 14))
+  if (!job.aboard || !inRange(f, site(landingFor(f, task)), 14) || (p.mode === 'seated' && !f.grounded))
     return ridgeAhead(f, site(landingFor(f, task))) ? overRidge(task.to) :
       task.eitherBank ? 'Land at North bank or in Box Canyon' : 'Fly ' + first + ' to ' + task.to
   if (park) return 'Select ground idle before letting ' + first + ' off'

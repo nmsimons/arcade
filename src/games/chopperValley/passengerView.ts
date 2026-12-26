@@ -87,7 +87,7 @@ export function outTheWindow(f: Flight, party: string[], spot: { x: number; y: n
 
 // The passenger talks the pilot in. Keep the numbers a new pilot needs
 // after the words, and describe the view from where the aircraft is now.
-export function passengerCue(f: Flight, who: string, party: string[], spot: { x: number; y: number; name: string },
+export function passengerCue(f: Flight, who: string, party: string[], spot: { x: number; y: number; z: number; name: string },
   state: string, floor: number, progress: number, close = false) {
   const { name } = spot
   const range = Math.hypot(spot.x - f.x, spot.y - f.y)
@@ -95,18 +95,21 @@ export function passengerCue(f: Flight, who: string, party: string[], spot: { x:
   if (state === 'lower') return who + ' · I can’t make it out from up here · Below 100 m above ' + name
   if (state === 'slower') return who + ' · Slow down, I want a proper look · Under 21 m/s'
   if (state === 'approach') {
+    // Only mention the height on the way in, and only if it needs to change.
+    const height = f.z - spot.z
+    const fits = range > 350 || (height >= floor && height <= 100)
     const angle = Math.atan2(spot.y - f.y, spot.x - f.x) - f.yaw
     const turn = Math.atan2(Math.sin(angle), Math.cos(angle))
     const side = turn > 0 ? 'right' : 'left'
     const where = Math.abs(turn) < .4 ? 'straight ahead' : Math.abs(turn) < 1.2 ? 'off to the ' + side :
       Math.abs(turn) < 2.3 ? 'out to the ' + side : 'behind us'
     return who + ' · ' + (range < 260 ? 'There’s ' + name + ', ' + where + '!' : name + ' is ' + where + '.') +
-      ' · Pass ' + floor + '–100 m above it'
+      (fits ? '' : ' · Pass ' + floor + '–100 m above it')
   }
   const seen = ' · ' + Math.floor(100 * progress) + '%'
   if (range <= 14) return who + ' · It’s right underneath us!' + seen
   const turn = windowTurn(f, party, spot)
-  if (!close && Math.abs(turn) >= 1.05) return who + ' · Turn ' + (turn > 0 ? 'right' : 'left') + ' so I can see it' + seen
+  if (!close && Math.abs(turn) >= 1.05) return who + ' · There it is!' + seen
   return who + (close ? ' · There it is! Nice and steady' : ' · There it is, right out my window!') + seen
 }
 

@@ -26,6 +26,11 @@ function label(c: Paint, text: string, x: number, y: number, size: number, color
 
 // All three positions are identical on the instrument. The only orange
 // in the search area comes from the actual marker geometry in WebGL.
+type Rejected = { rejected?: number }
+const spanRejected = (f: Flight, lens: Rejected) => lens.rejected !== undefined && f.time - lens.rejected < 2.4
+export const spanPrompt = (f: Flight, lens: Rejected) =>
+  spanRejected(f, lens) ? 'Ken · That one’s still there. Check again.' : 'Three orange balls per span · Report only a gap'
+
 export function spanScope(c: Paint, v: View, f: Flight, lens: SpanLens, pad: boolean) {
   const { w, h } = v, mid = w / 2
   const { span, slot } = lens
@@ -54,13 +59,24 @@ export function spanScope(c: Paint, v: View, f: Flight, lens: SpanLens, pad: boo
   c.strokeStyle = mint
   c.lineWidth = 2.4
   c.stroke()
-  const wrong = lens.rejected !== undefined && f.time - lens.rejected < 2.4
+  const wrong = spanRejected(f, lens)
   panel(c, mid - width / 2, bottom, width, 60)
-  label(c, wrong ? 'Ken · That one’s still there. Check again.' : 'Three orange balls per span · Report only a gap',
+  label(c, spanPrompt(f, lens),
     mid, bottom + 18, compact ? 14 : 16, wrong ? gold : cream, width - 24)
   label(c, pad ? 'Left stick  Select     A / ×  Report     D-pad ←  Back' : '←  →  Select        Space  Report        B  Back',
     mid, bottom + 42, 13, mint, width - 22)
   c.restore()
+}
+
+const fieldRejected = (f: Flight, lens: FieldLens) => lens.rejected !== undefined && f.time - lens.rejected < 2.3
+export function fieldPrompt(f: Flight, lens: FieldLens) {
+  const job = f.day?.jobs[f.day.selected]
+  const wrong = fieldRejected(f, lens)
+  if (lens.field === 'smoke') return job?.terms?.client === 'nate'
+    ? wrong ? 'Nate · Follow the orange smoke down to the ground' : 'Nate · Mark the base of the orange plume'
+    : wrong ? 'Fran · Follow the darker plume down to the ground' : 'Fran · Where’s the dark smoke coming from?'
+  return wrong ? lens.same ? 'Owen · Mark the other one too' : 'Owen · Look for two matching blocks of pale stone'
+    : job?.firstPier ? 'Owen · That’s one pier. Find its twin.' : 'Owen · Mark each of the two stone piers'
 }
 
 export function fieldScope(c: Paint, v: View, f: Flight, lens: FieldLens, pad: boolean) {
@@ -99,13 +115,8 @@ export function fieldScope(c: Paint, v: View, f: Flight, lens: FieldLens, pad: b
   c.stroke()
   c.fillStyle = cream
   c.fillRect(x - 1.5, y - 1.5, 3, 3)
-  const wrong = lens.rejected !== undefined && f.time - lens.rejected < 2.3
-  const prompt = smoke
-    ? f.day?.jobs[f.day.selected]?.terms?.client === 'nate'
-      ? wrong ? 'Nate · Follow the orange smoke down to the ground' : 'Nate · Mark the base of the orange plume'
-      : wrong ? 'Fran · Follow the darker plume down to the ground' : 'Fran · Where’s the dark smoke coming from?'
-    : wrong ? lens.same ? 'Owen · Mark the other one too' : 'Owen · Look for two matching blocks of pale stone'
-    : first ? 'Owen · That’s one pier. Find its twin.' : 'Owen · Mark each of the two stone piers'
+  const wrong = fieldRejected(f, lens)
+  const prompt = fieldPrompt(f, lens)
   panel(c, mid - width / 2, bottom, width, 60)
   label(c, prompt, mid, bottom + 18, compact ? 14 : 16, wrong ? gold : cream, width - 24)
   label(c, pad ? 'Left stick  Aim      A / ×  Mark      D-pad ←  Back' : 'Arrow keys  Aim        Space  Mark        B  Back',

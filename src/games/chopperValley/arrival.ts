@@ -26,7 +26,7 @@ export function arrive(f: WorkingFlight, from: NonNullable<Morning['arriving']>)
   const { pilot: p, truck: d } = f
   f.day.arrival = { stage: from, since: 0, line: 0 }
   if (from === 'road') {
-    Object.assign(d, { ...start, z: streetGround(start.x, start.y), c: 0, s: -1, blend: 1, ready: true, headlights: true })
+    Object.assign(d, { ...start, z: streetGround(start.x, start.y), c: 0, s: -1, blend: 1, ready: true })
     Object.assign(p, { mode: 'driving', ...start, z: d.z, yaw: -Math.PI / 2 })
     f.rooms = cottageRooms()
     if (f.pepper) rideInTruck(f, f.pepper)

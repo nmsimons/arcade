@@ -112,7 +112,7 @@ export function fuelHint(f: Flight, controller: boolean, fill: boolean) {
   }
   if (fill && !f.grounded) return ''
   if (fill && f.grounded && e.stage !== 'off') return 'Shut down and wait for rotor stop'
-  if (e.stage === 'off' && e.fuel < tankLitres && inReach(f))
+  if (e.stage === 'off' && e.fuel < tankLitres / 2 && inReach(f))
     return (controller ? 'Y / △' : 'E') + '  Exit to refuel' + (e.fuel ? ' · Hold ' + (controller ? powerButton.label : 'I') + ' to start' : '')
   if (!e.fuel && e.stage === 'off')
     return f.day ? 'Fuel empty · Arrange recovery at bedtime' : 'Fuel empty · Restart from Pause'
@@ -215,14 +215,14 @@ export function powerHint(f: Flight, controller: boolean) {
   const e = f.engine
   switch (e.stage) {
     case 'flameout': return ''
-    case 'off': return 'Hold ' + key + ' to start turbine'
+    case 'off': return (controller ? 'Y / △' : 'E') + '  Exit    Hold ' + key + ' to start turbine'
     case 'starting': return 'Keep holding ' + key + ' · Starter ' + Math.floor(e.turbine / 0.45 * 100) + '%'
     case 'ignition': return 'Turbine lit · Blades turning'
     case 'idle':
       if (e.idlePress) return 'Hold to cut fuel · ' + Math.floor(e.idlePress / 0.85 * 100) + '%'
       if (idleCollectiveRaised(f)) return 'Low rotor RPM · Lower collective'
       if (e.held) return 'Idle · Release ' + key
-      return key + ' · Tap to fly, hold to shut down'
+      return (controller ? 'Y / △' : 'E') + '  Exit    ' + key + ' · Tap to fly, hold to shut down'
     case 'spooling': return 'Building flight RPM'
     case 'cooling': return 'Reducing to idle · Hold to shut down'
     case 'stopping': return 'Fuel off · Rotor coasting'

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { controlLessons, flightLesson, heightHint } from '../src/games/chopperValley/flightHints.ts'
-import { jobSites, landingAhead, order, selectJob, viewBand } from '../src/games/chopperValley/jobs.ts'
+import { controlLessons, flightLesson, heightHint, lessonsDone } from '../src/games/chopperValley/flightHints.ts'
+import { interruption } from '../src/games/chopperValley/holdActions.ts'
+import { jobHint, jobSites, landingRange, leavingHere, order, selectJob, viewBand } from '../src/games/chopperValley/jobs.ts'
 import { startDay } from '../src/games/chopperValley/workingDay.ts'
 
 const pad = name => jobSites().find(p => p.name === name)
@@ -13,6 +14,10 @@ function tour() {
   const [job] = f.day.jobs
   delete job.offer
   job.aboard = true
+  order(job).party.forEach((id, i) => {
+    const [person] = f.staff.splice(f.staff.findIndex(a => a.profile.id === id), 1)
+    f.riders.push({ person, mode: 'riding', path: [], side: 1, seat: 1, clock: 0, ground: 0, wait: i })
+  })
   const sight = pad(order(job).sights[job.visits])
   Object.assign(f, { x: sight.x + 20, y: sight.y, z: sight.z + 50, grounded: false, autoHover: false, vx: 12, vy: 0, vz: 0 })
   f.engine.stage = 'running'
@@ -42,23 +47,58 @@ test('height only comes up over a view a passenger asked for, on the way out of 
   assert.equal(heightHint(f, false), undefined)
 })
 
-test('landing is taught once, on the way in to land', () => {
+test('landing is taught once, on the way in, and only says what is needed', () => {
   const { f, job } = tour()
   f.day.firstSteps = { walked: 0, outdoors: 0, ran: false, jumped: false, airborne: controlLessons }
-  Object.assign(f, { vz: -3 })
   // Low and sinking over a view isn't a landing.
-  assert.equal(landingAhead(f), false)
+  f.vz = -3
+  assert.equal(landingRange(f), undefined)
   assert.equal(flightLesson(f, false), undefined)
   job.visits = order(job).sights.length
   const home = pad(order(job).to)
-  Object.assign(f, { x: home.x - 400, y: home.y, z: home.z + 40 })
+  const come = (away, speed, height = 30, vz = 0) => Object.assign(f, { x: home.x - away, y: home.y, z: home.z + height, vx: speed, vz })
+  come(400, 34)
   assert.equal(flightLesson(f, false), undefined)
-  f.x = home.x - 80
-  assert.equal(flightLesson(f, false).action, 'Approach')
-  // Flying away again drops it.
-  f.vx = -12
+  come(80, 30)
+  assert.equal(flightLesson(f, false).action, 'Slow down')
+  // Already slow enough to stop, so there's nothing to add.
+  come(80, 12)
   assert.equal(flightLesson(f, false), undefined)
-  f.vx = 12
-  f.day.firstSteps.airborne = 30
+  come(5, 1)
+  assert.equal(flightLesson(f, false).action, 'Land')
+  come(5, 1, 10, -1.5)
   assert.equal(flightLesson(f, false), undefined)
+  f.day.firstSteps.airborne = lessonsDone
+  come(80, 30)
+  assert.equal(flightLesson(f, false), undefined)
+})
+
+test('a passenger mentions the height only on the way in, and only when it needs to change', () => {
+  const { f, job, sight } = tour()
+  const ask = (away, height) => {
+    Object.assign(f, { x: sight.x + away, z: sight.z + height })
+    return jobHint(f, job)
+  }
+  assert.doesNotMatch(ask(700, 5), /above it/)
+  assert.match(ask(200, 5), /Pass \d+–100 m above it/)
+  assert.doesNotMatch(ask(200, 50), /above it/)
+  assert.match(ask(200, 130), /above it/)
+  // Coming in to land, the pilot isn't told to step out until the skids are down.
+  job.visits = order(job).sights.length
+  const home = pad(order(job).to)
+  Object.assign(f, { x: home.x, y: home.y, z: home.z + 9 })
+  assert.match(jobHint(f, job), /^Fly /)
+})
+
+test('leaving the rotor at full speed takes a hold, and at idle a press', () => {
+  const { f, job } = tour()
+  Object.assign(f, { grounded: true, vx: 0 })
+  for (const [stage, hold] of [['running', 'door'], ['spooling', 'door'], ['idle', undefined], ['cooling', undefined], ['off', undefined]]) {
+    f.engine.stage = stage
+    assert.equal(interruption(f), hold, stage)
+  }
+  // The way out is only suggested where the job has somebody leaving.
+  assert.equal(leavingHere(f), false)
+  job.paid = true
+  assert.equal(leavingHere(f), true)
 })

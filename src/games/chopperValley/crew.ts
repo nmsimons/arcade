@@ -6,7 +6,7 @@ import { drawDog } from './dogs.ts'
 import { surprise } from './pepperCompany.ts'
 import { restingPose } from './carryPose.ts'
 import { flash } from './searchlight.ts'
-import { drawProp, propGrip, liftToMouth, workingPose, type HandProp } from './chores.ts'
+import { drawProp, eyepiece, propGrip, liftToMouth, workingPose, type HandProp } from './chores.ts'
 import { drawBallHand, drawBallTray, looseBall } from './ballPose.ts'
 import { ballTray } from './ball.ts'
 import { drawRipples } from './swim.ts'
@@ -85,6 +85,7 @@ export type BoardingPose = {
   ballFingers?: number
   propSide?: number
   toMouth?: number
+  toEyes?: number
   gait?: ReturnType<typeof patrol> | ReturnType<typeof pilotPose>['gait']
   foot?: (side: number) => NonNullable<Parameters<typeof plant>[4]>
   action?: ReturnType<typeof pilotPose>['action']
@@ -597,6 +598,12 @@ function worker(
         const mouth = headPoint(0.157, 0, fit.beard || fit.stache ? 0.093 : 0.101, true)
         tip = liftToMouth(goal, mouth, side, pose.toMouth, pose.prop === 'mug')
       }
+      // Both hands follow the eyes, wherever the head has turned.
+      const eyes = !sling && !temple && fit ? pose.toEyes ?? 0 : 0
+      if (eyes) {
+        const lens = headPoint(eyepiece.x, side * eyepiece.y, eyepiece.z, true)
+        for (let k = 0; k < 3; k++) goal[k] += (lens[k] - goal[k]) * eyes
+      }
       const greeting =
         wave && fit && hello && side > 0 && !pose.prop && pose.hips === undefined && pose.hand
           ? ease(reply / 0.25) * ease((hello.end - hello.reply - reply) / 0.28)
@@ -733,7 +740,12 @@ function worker(
         if (pose.prop === 'ball') drawBallHand(m, hand, bent, place, true, weight)
         else if (pose.ballFingers) drawBallHand(m, hand, bent, place, false, weight, pose.ballFingers)
         else if (pose.prop) {
-          if (contact > 0.43) drawProp(m, pose.prop, hand, place, side, tip)
+          // Raised lenses turn and tilt with the head, not the wrist.
+          const raised = !eyes ? place : (x: number, y: number, z: number) => {
+            const p = headPoint(eyepiece.x + x - hand[0], -eyepiece.y + y - hand[1], eyepiece.z + z - hand[2], true)
+            return place(x + (p[0] - x) * eyes, y + (p[1] - y) * eyes, z + (p[2] - z) * eyes)
+          }
+          if (contact > 0.43) drawProp(m, pose.prop, hand, raised, side, tip)
           grip = propGrip(pose.prop, ease(contact / 0.8), tip)
         }
       }

@@ -1,5 +1,5 @@
 import { clearance, type Flight } from './flight.ts'
-import { landingAhead, viewBand } from './jobs.ts'
+import { landingRange, viewBand } from './jobs.ts'
 import type { WorkingFlight } from './workingDay.ts'
 
 type Tip = { action: string; keys: string }
@@ -28,10 +28,9 @@ export function heightHint(f: WorkingFlight, controller: boolean): Tip | undefin
 }
 
 // Each control is taught once. The first three follow the first take-off.
-// Landing waits until there is somewhere to land.
+// Landing waits for the first approach, and only says what's needed next.
 export const controlLessons = 15
-export const flightLessons = 27
-export const approaching = (f: WorkingFlight) => landingAhead(f) && clearance(f) > 2
+export const lessonsDone = 30
 
 export function flightLesson(f: WorkingFlight, controller: boolean): Tip | undefined {
   const steps = f.day.firstSteps
@@ -40,7 +39,11 @@ export function flightLesson(f: WorkingFlight, controller: boolean): Tip | undef
   if (seconds < 4) return { action: 'Collective', keys: controller ? 'Ease RT / R2 to the white hover mark' : 'Release W to hold power · S lowers it' }
   if (seconds < 10) return { action: 'Tilt to fly', keys: controller ? 'Left stick · Add power as you tilt' : 'Arrows · Shift + arrows for half tilt' }
   if (seconds < controlLessons) return { action: 'Turn', keys: controller ? 'Right stick left or right' : 'A or D' }
-  if (seconds >= flightLessons || !approaching(f)) return
-  if (seconds < 21) return { action: 'Approach', keys: 'Tilt back to brake · Level out before landing' }
-  return { action: 'Auto-hover', keys: 'Slow and level out · ' + (controller ? 'LB / L1' : 'H') + ' to hold' }
+  const range = seconds < lessonsDone ? landingRange(f) : undefined
+  if (range === undefined) return
+  const speed = Math.hypot(f.vx, f.vy)
+  // Too fast to stop at the pad, and not braking yet.
+  if (range < 130 && speed > 5 + range / 6 && f.pitch > -.06) return { action: 'Slow down', keys: controller ? 'Pull the left stick back' : 'Tilt back with ↓' }
+  if (range < 20 && speed < 5 && f.vz > -.5 && clearance(f) > 2)
+    return { action: 'Land', keys: controller ? 'Ease off RT / R2' : 'Lower power with S' }
 }

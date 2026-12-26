@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { summerLetters } from './summerStories'
 import {
   ArrowRight, Camera, Check, ChevronLeft, Clock3, Fuel, HandCoins, Helicopter, Images, Info,
@@ -93,12 +93,15 @@ export function DispatchNote({ day }: { day: Day }) {
 
 // Kit gives a straight answer at the end of the shift. The route tip is
 // for a new pilot's first week and goes away once they've tried it.
-export function KitsAdvice({ flight, send }: { flight: WorkingFlight; send: Dispatch }) {
+export function KitsAdvice({ flight, send, say }: { flight: WorkingFlight; send: Dispatch; say?: (name: string, words: string) => void }) {
   const { day } = flight
   const advice = kitsAdvice(flight)
   // Keep the offer in place once it's taken, so it can be undone here.
   const [learning] = useState(!day.shift?.landmarks && regularWork(day) && day.morning.number <= 7)
   const chosen = !!day.shift?.landmarks
+  const words = advice ? advice.title + '. ' + advice.text : learning ?
+    `You’re getting to know the valley. Fly a whole job by landmarks and the customer adds ${100 * localRate}%.` : ''
+  useEffect(() => { if (words) say?.('Kit', words) }, [words, say])
   if (!advice && !learning) return null
   return <>
     {advice && <div className="summer-note" data-advice={advice.tone} data-alert={advice.tone === 'behind' || undefined}>

@@ -18,8 +18,10 @@ export function interruption(f: Flight): Interruption | undefined {
   const p = f.pilot
   if (p.mode === 'seated') {
     if (f.cargo?.line) return f.cargo.grounded || inDropZone(f.cargo) ? undefined : 'release'
+    // Leaving the rotor at full speed with nobody at the controls.
+    if (f.grounded) return f.engine.stage === 'running' || f.engine.stage === 'spooling' ? 'door' : undefined
     // Down the line with a fare still in the back.
-    return !f.grounded && f.riders.some(r => !r.truck && r.mode === 'riding' && !r.assisted && booked(f, r.person.profile.id))
+    return f.riders.some(r => !r.truck && r.mode === 'riding' && !r.assisted && booked(f, r.person.profile.id))
       ? 'door' : undefined
   }
   if (p.mode !== 'walking' || f.conversation || f.sliders.handle || handToBo(f)) return

@@ -24,6 +24,12 @@ The low and high revs were resampled along the original pitch sweep. The higher 
 
 The pilot gives a short greeting, the other person answers and the pilot nods. [Gesture timing](../src/games/chopperValley/greeting.ts) also drives [the two synthetic voices](../src/games/chopperValley/voices.ts). Pitch, rhythm and mouth resonances distinguish people without recorded dialogue or text. A return visit the same day is shorter. The reply follows the person’s current condition and recent experiences. Listen for the pause before a tourist answers and the clipped downward turn after a rough ride.
 
+## Speech
+
+Anyone who talks to the pilot in text is heard too, in the same wordless voice they greet with. [The speech code](../src/games/chopperValley/speech.ts) reads every `Name · What they say` line on screen, counts its syllables and pauses at its punctuation. Numbers and key hints after the words aren't said. Passengers finish a sentence before their text changes, and don't repeat a line within 20 seconds.
+
+People within 22 m, or aboard with the pilot, just talk. Everyone else is on the radio: a narrow, slightly overdriven speaker with a faint hiss, and a click at the start and end. New calls follow the two tones of the pager. Write anything a person says in that form so it gets a voice, and don't use a first name that way for a label.
+
 ## Pilot
 
 The mono recording bank is [pilot.mp3](../src/games/chopperValley/pilot.mp3). Its [cue table](../src/games/chopperValley/foley.ts) gives the start time, spacing between takes in milliseconds and take count. Change both files together when replacing a recording. [The pilot sound code](../src/games/chopperValley/pilotAudio.ts) selects the take, pitch and level when the animation or physics reaches a contact.

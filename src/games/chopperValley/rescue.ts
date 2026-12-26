@@ -422,7 +422,7 @@ export function helpHiker(f: Flight, input: Controls, dt: number, use: boolean, 
   else {
     r.stage = 'guide'
     const pace = a.injury?.kind === 'head' ? 'Walk slowly and stay close' : 'Walk back together'
-    notify(f.day!, f.time, a.profile.name.split(' ')[0] + (r.call === 'medevac' ? ' · ' : ' found · ') + pace)
+    notify(f.day!, f.time, a.profile.name.split(' ')[0] + (r.call === 'medevac' ? ' is ready · ' : ' found · ') + pace)
   }
   return true
 }

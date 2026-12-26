@@ -242,14 +242,14 @@ test('Kit asks for extra work only when the season is falling behind', () => {
   assert.equal(kitsAdvice(owner.f), undefined)
 })
 
-test('passengers say which way to turn, and a sight out their own window is seen in half the time', () => {
+test('a sight counts from either side, and out a passenger’s own window it is seen in half the time', () => {
   const { f, job } = tour(false)
   const sight = site(order(job).sights[0])
   const from = { x: sight.x - 50, y: sight.y, z: sight.z + 50 }
   // Nose at the sight, with everyone sitting on the right.
   hover(f, from, 0)
   const ask = jobHint(f, job)
-  assert.match(ask, /^\w+ · Turn left so I can see it/)
+  assert.match(ask, /^\w+ · There it is!/)
   for (let i = 0; i < 60; i++) checkJobs(f)
   const slow = job.dwell
   job.dwell = 0

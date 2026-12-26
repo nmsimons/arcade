@@ -28,8 +28,8 @@ import { noteDirections } from './landmarks.ts'
 import { shiftMark } from './shiftGuide.ts'
 import { checkRide } from './sentiment.ts'
 import { overnight } from './story/runtime.ts'
-import { approaching, controlLessons } from './flightHints.ts'
-import { offers, setUpJobs, checkJobs, routeWind } from './jobs.ts'
+import { controlLessons, lessonsDone } from './flightHints.ts'
+import { landingRange, offers, setUpJobs, checkJobs, routeWind } from './jobs.ts'
 import { stepPlatform, surveyControls } from './lineWork.ts'
 import { crossingState } from './footbridge.ts'
 import { ground } from './valley.ts'
@@ -283,10 +283,13 @@ export function stepDay(f: WorkingFlight, input: Controls, ambient: number) {
     step(f, input, wind)
     // Record demonstrated actions in the day so restoring a save or replaying
     // its inputs doesn't repeat a lesson. Pushing against a wall doesn't count.
-    // The landing lessons wait for the first approach.
-    if (day.firstSteps && p.mode === 'seated' && !f.grounded && !f.autoHover && !f.crash &&
-        ((day.firstSteps.airborne ?? 0) < controlLessons || approaching(f)))
-      day.firstSteps.airborne = Math.min(30, (day.firstSteps.airborne ?? 0) + dt)
+    const lessons = day.firstSteps, flown = lessons?.airborne ?? 0
+    if (lessons && p.mode === 'seated' && !f.crash) {
+      if (flown < controlLessons) {
+        if (!f.grounded && !f.autoHover) lessons.airborne = Math.min(controlLessons, flown + dt)
+      // One landing where the job wanted it, and that's learned too.
+      } else if (flown < lessonsDone && f.grounded && (landingRange(f) ?? 99) < 24) lessons.airborne = lessonsDone
+    }
     const walk = input.walk
     if (learning && walk && p.mode === 'walking' && !input.inspecting) {
       if (walk.jump && (p.travel.mode === 'air' || p.travel.mode === 'vault')) learning.jumped = true

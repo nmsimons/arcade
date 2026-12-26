@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { directory } from '../src/games/chopperValley/residents.ts'
+import { voiceOf } from '../src/games/chopperValley/voiceCast.ts'
 import { cadence, syllables } from '../src/games/chopperValley/cadence.ts'
 import { radioCall, speech, spokenWords } from '../src/games/chopperValley/speech.ts'
 import { phraseSamples, radioClick, voiceRate } from '../src/games/chopperValley/voices.ts'
@@ -124,6 +126,21 @@ test('each person has their own voice, and radio calls start and end with a clic
     assert.ok(click.every(v => Math.abs(v) < .2) && Math.max(...click) > .02)
     assert.ok(Math.abs(click.at(-1)) < .005)
   }
+})
+
+test('nobody in the valley sounds like anybody else', () => {
+  const voices = directory.map(p => [p.id, voiceOf(p.id)])
+  const semitones = (a, b) => 12 * Math.log2(a / b)
+  for (const [i, [a, v]] of voices.entries()) {
+    assert.ok(v.pitch >= 90 && v.pitch <= 255 && v.mouth > .8 && v.mouth < 1.2, a)
+    for (const [b, w] of voices.slice(i + 1)) {
+      const apart = Math.hypot(semitones(v.pitch, w.pitch) / 1.5, (v.mouth - w.mouth) / .05, (v.breath - w.breath) / .4,
+        (v.lilt - w.lilt) / .35, (v.pace - w.pace) / .08, (v.gravel - w.gravel) / .3)
+      assert.ok(apart > 1.2, a + ' and ' + b + ' ' + apart)
+    }
+  }
+  // Quick talkers take less time over the same words.
+  assert.ok(radioCall('Mel', 'Back to Town green.').duration < radioCall('Ray', 'Back to Town green.').duration * .85)
 })
 
 test('the SUV starts the summer with its headlights off', () => {

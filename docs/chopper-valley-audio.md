@@ -30,6 +30,8 @@ Anyone who talks to the pilot in text is heard too, in the same wordless voice t
 
 People within 22 m, or aboard with the pilot, just talk. Everyone else is on the radio: a narrow, slightly overdriven speaker with a faint hiss, and a click at the start and end. New calls follow the two tones of the pager. Write anything a person says in that form so it gets a voice, and don't use a first name that way for a label.
 
+[The voice cast](../src/games/chopperValley/voiceCast.ts) gives everyone their own pitch, mouth size, breathiness, lilt, pace and gravel, chosen to suit their age, build, work and manner. Greetings use the same voice, and the pilot keeps a fixed one. Anybody new needs a line there. A test fails if two people sound too much alike.
+
 ## Pilot
 
 The mono recording bank is [pilot.mp3](../src/games/chopperValley/pilot.mp3). Its [cue table](../src/games/chopperValley/foley.ts) gives the start time, spacing between takes in milliseconds and take count. Change both files together when replacing a recording. [The pilot sound code](../src/games/chopperValley/pilotAudio.ts) selects the take, pitch and level when the animation or physics reaches a contact.

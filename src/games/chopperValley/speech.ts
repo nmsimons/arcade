@@ -1,6 +1,7 @@
 import { cadence, type Phrase } from './cadence.ts'
 import { cast } from './cast.ts'
 import type { Flight } from './flight.ts'
+import { voiceOf } from './voiceCast.ts'
 
 // Everyone who speaks in text is shown as 'Name · What they say'. Give each
 // of those lines a voice, in time with its words.
@@ -19,8 +20,9 @@ export function spokenWords(text: string) {
 
 // Someone on the radio while the job board is open.
 export function radioCall(name: string, words: string): Spoken {
-  const { duration, phrases } = cadence(words)
-  return { id: name.toLowerCase(), words, radio: true, duration: click + duration, phrases: phrases.map(p => ({ ...p, at: p.at + click })) }
+  const id = name.toLowerCase()
+  const { duration, phrases } = cadence(words, Infinity, voiceOf(id).pace)
+  return { id, words, radio: true, duration: click + duration, phrases: phrases.map(p => ({ ...p, at: p.at + click })) }
 }
 
 const firstName = (name: string) => name.split(' ')[0]
@@ -70,7 +72,7 @@ export function speech() {
       const radio = t.call || who.radio
       // A call follows the two tones of the pager.
       const lead = (t.call ? .5 : 0) + (radio ? click : 0)
-      const { duration, phrases } = cadence(spoken.words, t.until === undefined ? Infinity : t.until - now - lead - .3)
+      const { duration, phrases } = cadence(spoken.words, t.until === undefined ? Infinity : t.until - now - lead - .3, voiceOf(who.id).pace)
       if (!phrases.length) return t.text
       next = { id: who.id, words: spoken.words, radio, duration: lead + duration,
         phrases: phrases.map(p => ({ ...p, at: p.at + lead })) }

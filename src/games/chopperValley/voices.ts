@@ -3,6 +3,7 @@ import type { Greeting } from './greeting.ts'
 import type { Phrase } from './cadence.ts'
 import type { Spoken } from './speech.ts'
 import { ease } from './gait.ts'
+import { voiceOf } from './voiceCast.ts'
 
 // A soft glottal pulse through three moving vocal resonances. Keep
 // the onsets breathy and the mouth partly closed so no words form.
@@ -30,7 +31,8 @@ function resonance(width: number, tolerance = 0) {
 
 export function voices(g: Greeting, person: string) {
   const data = new Float32Array(Math.ceil(g.end * voiceRate))
-  // Stable pitch and mouth size per person. Vary the rhythm on each visit.
+  // The same voice every time. Vary the rhythm on each visit.
+  const cast = voiceOf(person)
   let identity = 17
   for (const c of person) identity = Math.imul(identity ^ c.charCodeAt(0), 16777619) >>> 0
   let seed = identity ^ Math.round(g.started * 60)
@@ -42,16 +44,17 @@ export function voices(g: Greeting, person: string) {
   function murmur(start: number, length: number, pilot: boolean) {
     // The pilot has a familiar register. The second voice, pace and
     // inflection belong to the resident and the current situation.
-    const register = pilot ? 144 : 129 + identity % 105
+    const register = pilot ? 144 : cast.pitch
     const base = register * (pilot ? 1 : g.pitch) * (.905 + .18 * rand())
-    const size = pilot ? .93 : .86 + ((identity >>> 9) % 31) / 100
+    const size = pilot ? .93 : cast.mouth
+    const lilt = pilot ? 1 : cast.lilt, breathy = pilot ? 1 : cast.breath, gravel = pilot ? 0 : cast.gravel
     const brisk = g.mood === 'anxious'
     const quiet = g.mood === 'grumpy' || g.mood === 'awkward'
     const units = pilot || quiet ? 1 : brisk ? 3 : 2
     const count = Math.max(1, units + Number(rand() > .32) - Number(g.repeated))
     const first = resonance(126), second = resonance(162), third = resonance(224)
     const offset = Math.round(start * voiceRate)
-    let phase = 0, flutter = 0, wind = 0
+    let phase = 0, turn = 1, flutter = 0, wind = 0
     let lastPitch = .94, lastF1 = 290, lastF2 = 1230
     let cursor = 0, peak = 0
     for (let i = 0; i < count; i++) {
@@ -60,11 +63,11 @@ export function voices(g: Greeting, person: string) {
       const stop = Math.floor(length * voiceRate * (last ? 1 : (i + .64 + rand() * .53) / count))
       const width = stop - cursor
       const stress = i === 0 || (last && !pilot && g.mood === 'awkward') ? 1 : .72 + .24 * rand()
-      const bend = last ? (pilot ? .02 + .24 * rand() : g.rise) : .51 * rand() - .27
+      const bend = lilt * (last ? (pilot ? .02 + .24 * rand() : g.rise) : .51 * rand() - .27)
       const pitch = .89 + .14 * stress + (rand() - .5) * .2
       const f1 = (pilot ? 380 + 260 * rand() : 395 + 325 * rand()) * size
       const f2 = (pilot ? 1050 + 740 * rand() : 980 + 1220 * rand()) * size
-      const airiness = .32 + .43 * rand()
+      const airiness = (.32 + .43 * rand()) * breathy
       const pickup = rand() > .47 ? .05 : .15
       const attack = Math.max(.06, .24 * rand())
       const hold = .27 + rand() * .24
@@ -76,16 +79,17 @@ export function voices(g: Greeting, person: string) {
         const t = n / width
         const u = ease((t - pickup) * 4)
         const open = u * ease((1 - t) / hold)
-        const target = pitch + arch * Math.sin(t * Math.PI) + bend * ease(t)
+        const target = pitch + lilt * arch * Math.sin(t * Math.PI) + bend * ease(t)
         const noise = rand() * 2 - 1
         flutter += .025 * (noise - flutter)
         wind += .21 * (noise - wind)
-        phase += base * (lastPitch + (target - lastPitch) * u + .155 * flutter) / voiceRate
-        phase -= Math.floor(phase)
+        phase += base * (lastPitch + (target - lastPitch) * u + (.155 + .5 * gravel) * flutter) / voiceRate
+        // A rough voice catches on every other pulse.
+        if (phase >= 1) { phase -= 1; turn = -turn }
         // Open and close the glottis at different speeds. Move the
         // resonances continuously so the sound bends between vowels.
-        const pulse = phase < .44 ? .47 * Math.sin(Math.PI * phase / .44)
-          : phase < .65 ? -Math.sin(Math.PI * (phase - .44) / .21) : 0
+        const pulse = (turn > 0 ? 1 : 1 - .6 * gravel) * (phase < .44 ? .47 * Math.sin(Math.PI * phase / .44)
+          : phase < .65 ? -Math.sin(Math.PI * (phase - .44) / .21) : 0)
         const breath = airiness * (.29 * noise + .34 * wind)
         const air = breath * (.47 + 1.75 * (1 - open))
         const voice = (.25 + .75 * u) * pulse + air
@@ -145,21 +149,21 @@ export function phraseSamples(person: string, phrase: Phrase, started: number) {
   for (const c of person) identity = Math.imul(identity ^ c.charCodeAt(0), 16777619) >>> 0
   let seed = identity ^ Math.round(started * 60)
   const rand = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
-  const base = 129 + identity % 105, size = .86 + ((identity >>> 9) % 31) / 100
+  const { pitch: base, mouth: size, breath: breathy, lilt, gravel } = voiceOf(person)
   const first = resonance(126, 3), second = resonance(162, 6), third = resonance(224, 9)
   const data = new Float32Array(Math.ceil((phrase.length + .03) * voiceRate))
-  let phase = 0, flutter = 0, wind = 0, lastPitch = 1.02, lastF1 = 290, lastF2 = 1230, peak = 0
+  let phase = 0, turn = 1, flutter = 0, wind = 0, lastPitch = 1.02, lastF1 = 290, lastF2 = 1230, peak = 0
   phrase.beats.forEach((beat, n) => {
     const from = Math.round(beat.at * voiceRate), width = Math.round((beat.at + beat.length) * voiceRate) - from
     const next = phrase.beats[n + 1], last = !next, weight = Math.min(1.5, beat.stress)
     // The voice drifts down through a phrase and lifts where it leans.
     const along = beat.at / phrase.length
-    const pitch = 1.03 - .15 * along + .17 * weight + (rand() - .5) * .05
-    const bend = last ? phrase.rise : -.05 * weight
+    const pitch = 1.08 + lilt * (.17 * weight - .15 * along - .05) + (rand() - .5) * .05
+    const bend = lilt * (last ? phrase.rise : -.05 * weight)
     const reach = .45 + .55 * Math.min(1, weight)
     const f1 = (520 + (rand() - .5) * 330 * reach) * size, f2 = (1540 + (rand() - .5) * 1220 * reach) * size
     const f1End = last ? 305 * size : f1 * (.73 + .34 * rand()), f2End = f2 + (rand() - .45) * 660 * reach
-    const airiness = .32 + .43 * rand(), arch = .03 + .07 * weight
+    const airiness = (.32 + .43 * rand()) * breathy, arch = lilt * (.03 + .07 * weight)
     const attack = beat.joined ? .16 : .1, tail = next?.joined ? .2 : .26
     // Syllables of one word run together. Words part a little.
     const start = beat.joined ? .42 : .06, end = next?.joined ? .42 : .06
@@ -171,9 +175,9 @@ export function phraseSamples(person: string, phrase: Phrase, started: number) {
       const noise = rand() * 2 - 1
       flutter += .025 * (noise - flutter)
       wind += .21 * (noise - wind)
-      phase += base * (lastPitch + (target - lastPitch) * u + .155 * flutter) / voiceRate
-      phase -= Math.floor(phase)
-      const pulse = phase < .44 ? .47 * Math.sin(Math.PI * phase / .44) : phase < .65 ? -Math.sin(Math.PI * (phase - .44) / .21) : 0
+      phase += base * (lastPitch + (target - lastPitch) * u + (.155 + .5 * gravel) * flutter) / voiceRate
+      if (phase >= 1) { phase -= 1; turn = -turn }
+      const pulse = (turn > 0 ? 1 : 1 - .6 * gravel) * (phase < .44 ? .47 * Math.sin(Math.PI * phase / .44) : phase < .65 ? -Math.sin(Math.PI * (phase - .44) / .21) : 0)
       const breath = airiness * (.29 * noise + .34 * wind), air = breath * (.47 + 1.75 * (1 - open))
       const voice = (.25 + .75 * open) * pulse + air
       const low = first(voice, lastF1 + (f1 - lastF1) * u + (f1End - f1) * v)
@@ -189,7 +193,9 @@ export function phraseSamples(person: string, phrase: Phrase, started: number) {
     lastF1 = f1End
     lastF2 = f2End
   })
-  return data.map(v => v * .09 / Math.max(.01, peak))
+  // Small speakers lose the bottom of a deep voice, so give it a little more.
+  const level = .09 * (200 / Math.min(200, base)) ** .35
+  return data.map(v => v * level / Math.max(.01, peak))
 }
 
 // The key going down or coming up, and the breath of static behind it.

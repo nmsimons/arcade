@@ -36,7 +36,8 @@ function emphasis(word: string, count: number, i: number) {
   return i === main ? 1 : Math.abs(i - main) === 2 ? .5 : .12
 }
 
-export function cadence(words: string, limit = Infinity) {
+// A quick talker has a pace above 1. The limit is how long the words are up.
+export function cadence(words: string, limit = Infinity, talker = 1) {
   const phrases: Phrase[] = []
   let at = 0, said: { stress: number; length: number; joined: boolean }[] = []
   function close(mark: string) {
@@ -70,7 +71,7 @@ export function cadence(words: string, limit = Infinity) {
   close('.')
   const last = phrases.at(-1)
   const duration = last ? last.at + last.length : 0
-  const pace = Math.max(.62, Math.min(1, limit / duration))
+  const pace = Math.max(.62, Math.min(1 / talker, limit / duration))
   return { duration: duration * pace, phrases: phrases.map(p => ({ ...p, at: p.at * pace, length: p.length * pace,
     beats: p.beats.map(b => ({ ...b, at: b.at * pace, length: b.length * pace })) })) }
 }

@@ -72,7 +72,7 @@ function whereabouts(f: Flight, name: string) {
 }
 
 export function speech() {
-  let line: { slot: string; name: string; words: string; text: string; until: number } | undefined
+  let line: { slot: string; name: string; words: string; text: string; until: number; radio: boolean } | undefined
   let clock = 0
   const said = new Map<string, number>()
   return (f: Flight, texts: Shown[]) => {
@@ -88,8 +88,12 @@ export function speech() {
       const spoken = t.call ? spokenWords(t.text) ?? { name: 'Kit', words: t.text } : spokenWords(t.text)
       const same = !!talking && spoken?.name === talking.name && spoken.words === talking.words
       if (same) return t.text
-      // Let people finish what they're saying before the row moves on.
-      if (talking && !cut && t.row && t.slot === talking.slot && !(notice && notice !== t)) return talking.text
+      if (talking && !cut && t.row && t.slot === talking.slot && !(notice && notice !== t)) {
+        // Let a passenger finish before saying the next thing. Directions on
+        // the radio, and anything that isn't speech, can't wait.
+        if (!talking.radio && spoken?.name === talking.name) return talking.text
+        cut = true
+      }
       if (!spoken || next) return t.text
       if (talking && !cut && (t !== notice || (talking.slot === t.slot && t.row))) return t.text
       if (notice && t !== notice) return t.text
@@ -107,7 +111,7 @@ export function speech() {
       next = { id: who.id, words: spoken.words, radio, duration: lead + duration,
         phrases: phrases.map(p => ({ ...p, at: p.at + lead })) }
       said.set(key, now)
-      line = { slot: t.slot, name: spoken.name, words: spoken.words, text: t.text, until: now + next.duration + .35 }
+      line = { slot: t.slot, name: spoken.name, words: spoken.words, text: t.text, until: now + next.duration + .35, radio }
       return t.text
     })
     if (next) cut = !!talking

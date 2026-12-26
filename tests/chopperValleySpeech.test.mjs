@@ -84,6 +84,23 @@ test('a passenger finishes the sentence before the text moves on, and does not r
   assert.equal(talk(f, [{ slot: 'task', text: '' }]).cut, true)
 })
 
+test('what the pilot has to do next never waits for somebody to finish talking', () => {
+  const { f, talk } = valley()
+  const row = text => talk(f, [{ slot: 'task', text, row: true }])
+  assert.ok(row('Kit · Look for the row of cottages on the north shore. · Hold C for chart').next)
+  f.time += .2
+  const task = row('Fly to Lake shore')
+  assert.deepEqual([task.shown[0], task.cut], ['Fly to Lake shore', true])
+  // On the radio, news goes straight up.
+  f.time += 30
+  f.pilot.x += 300
+  assert.ok(row('Kit · Sweep the searchlight along the ridge.').next.radio)
+  f.time += .2
+  const found = row('Kit · Two flashes. Jo at the trail.')
+  assert.equal(found.shown[0], 'Kit · Two flashes. Jo at the trail.')
+  assert.ok(found.next && found.cut)
+})
+
 test('each person has their own voice, and radio calls start and end with a click', () => {
   const phrase = { at: 0, length: .8, syllables: 4, rise: -.2 }
   const kit = phraseSamples('kit', phrase, 3), ken = phraseSamples('ken', phrase, 3)

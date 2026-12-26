@@ -1,6 +1,6 @@
 # The turnoff
 
-*Story outline for Chopper Valley’s [60-day summer](chopper-valley-season.md). Ruth’s favor, the cabin, Kit’s radio calls, Mina’s breakfast and Eddie’s visit are playable. The winter choice is still proposed.*
+*Story outline for Chopper Valley’s [60-day summer](chopper-valley-season.md). Ruth’s favor, the cabin, Kit’s radio calls, Mina’s breakfast, Eddie’s visit and Fran and Nate’s wedding are playable. Jason’s decision on the last evening opens either a quieter week in Blackwood or a drive out through the tunnel.*
 
 On the way into Blackwood, between the hayfields north of South muster, Jason drives by a gravel turnoff. An old mailbox leans toward the road. Most players will be doing forty by the time they see it.
 
@@ -72,19 +72,19 @@ Local practice links are `?practice=eddie` for the lift and `?practice=eddie-por
 
 ## Days 41–59 · Show up
 
-**The wedding.** I’d try Fran McKay and Nate Hart as the couple. On day 6, flying up to the lookout, Nate asks if you can see the pier at Canyon camp from the tower. Later that day Fran asks for a slow pass over the mill. On the way back she asks if you can see the tower from the pier. By day 19 everyone at the bakery knows. On day 37 Nate hands Jason an invitation folded inside a lunch tin. If they miss each other, Mel leaves it at Dispatch.
+**The wedding.** On day 6, Nate asks about seeing Canyon camp pier from the lookout. On the way back from the mill, Fran asks about the view the other way. By day 19 everybody at the bakery knows. On day 37, Nate leaves Jason’s invitation in a lunch tin. It stays on the job board through day 42, even if Jason misses the ride down from the tower.
 
-Keep Lena and Gus Costa as visiting guests. Their flight past the tower, Ken’s lighting job, Val’s borrowed chairs and the trip to South cove already give the wedding a few days of life. Arrange relief at the lookout for the ceremony.
+On day 41 Lena and Gus fly past the tower with the rings. Ken wires the lights, then covers the lookout on day 42. Fran McKay and Nate Hart get married under a cedar arch at the foot of the pier. The vows explain why the view mattered. Jason can walk in before or after the flower delivery, stop to talk, or skip the whole thing. The reception at South cove goes ahead either way.
 
-On day 42, after the flower delivery, Jason can park at Canyon camp, get out and walk down to the pier. He can sit through the vows, talk to people, throw a ball for Pepper or slip away. Give the player time to get there even if they do all the day’s work. If they turn in early, the wedding goes ahead.
+Val asks Jason to take a picture for the Switchback. Jason pulls out his camera. Then Val walks around the chairs to take one with his own camera. That gap beside Nate was for Jason all along. The player has to walk him into it. Whichever picture they leave with goes on the table in the hotel lounge on day 45. If Jason steps into the picture, try talking to Nate afterward.
 
-Someone hands Jason a camera. Line up the group, take the picture. Then Val comes over, takes the camera out of his hands and points to the gap they’ve left for him. Give the player control of walking into that gap. The print turns up at the Switchback a few days later. It shows who was there.
+Open `?practice=wedding` on the development server to start at the end of the aisle.
 
 **After the last boat.** Keep Jo’s existing night call separate from the ceremony. The same boards where people stood for the picture are wet and empty now. Lucia’s on the radio. Find Jo by the flash of her flashlight and bring her to Sal. In the morning, June is trying to do two people’s work.
 
-At the bakery, offer to take the bread route. Three stops by SUV, no fare. Load the trays, follow Jo’s penciled list, bring the empties back. Do the whole route and June can go sit with Jo. Do one stop and catch June doing the others. Fly a paying job instead and the café opens late. Nobody sends a bill for having a life.
+On day 43, open **Jobs** and choose **I can take the bread**. Take the SUV to Town green. Stop at Stockyard, Riverside and Mill yard, then return the empty trays to June. The stops take a little over a second each. A paid job can interrupt the route. Completing it sends June from the bakery to sit with Jo at Riverside. There’s no fare or share for this one.
 
-Let Jason initiate smaller favors too. After Art’s injury on day 38, walk over to Joy and offer to run supplies out to South muster. After Willa’s search, offer to drive her back to the repaired fence when she’s ready. Show the destination and the lack of a fare before committing. Keep rescue pay and the daily work share intact. A favor costs fuel and time Jason could spend earning money. Its consequence should be visible in somebody else’s day.
+Try `?practice=bread` to start that morning and `?practice=breakfast-bag` to read June’s note later.
 
 **The last stretch.** Leave room around Tom’s ledge rescue on day 46, Willa’s search on day 50, the washed-out bridge on day 52 and the smoke at the mill on day 54. Let the work carry more weight because the player knows the ground and the people. If Jason repaired his roof with Ruth’s timber, he knows exactly whose yard is under that smoke.
 
@@ -92,24 +92,22 @@ Keep day 51 free. On day 58, if Jo and June leave the extra roll, they put it wh
 
 ## Living out by the turnoff
 
-Make the cabin a place worth driving to. Leave enough room to turn the SUV around, a dry spot to stack wood, a patch of grass long enough for a proper throw and a view of the road through the trees. Leave the helicopter at Riverside or land in the clearing west of the driveway. On the first morning after moving, let the player discover how early the valley is awake on the drive in.
+The cabin should be worth driving to. Leave enough room to turn the SUV around, a dry spot to stack wood, a patch of grass long enough for a proper throw and a view of the road through the trees. Leave the helicopter at Riverside or land in the clearing west of the driveway. On the first morning after moving, let the player discover how early the valley is awake on the drive in.
 
 | Work | What changes |
 | --- | --- |
 | Pick up roofing at the mill and a replacement stove part in town | Rain stops coming through. Light the stove, move in and save the current $42 daily rent. Food, fuel and aircraft costs continue. |
 | Order the outdoor gym from Bo after paying off the helicopter | The yard gets a pull-up station and parallel bars for dips. |
 | Order the home helipad from Bo after paying off the helicopter | The grass clearing gets an H, a windsock and a fuel pump at the usual price per liter. |
-| Bring a second-hand radio from Dispatch | Hear the morning calls and read the board over breakfast. Keep night rescues reachable from either home from the day Jason moves. |
-| Repair the porch and hang the swing | Ruth comes out to try it. Sometimes someone’s there when Jason gets back. |
-| Put in a workbench, a wood shed or a dog door | Tools come out of the SUV. Split wood stays dry. Pepper acquires the ability to bring a muddy ball into the kitchen. |
+| Help Eddie hang the swing | The swing from Ruth’s photograph is back on the porch. |
 
-Let the player carry each improvement home. Give the cabin a few things money can’t buy, including the race card, the group photograph and whatever Jason chose to keep from the summer. Let him hang them at Riverside too. Keep the short walk to work a good reason to stay there. Check that rent savings still leave a real decision between a paid flight and a favor.
+Mina’s race card moves with Jason. Read it again after he decides where he’s spending the winter.
 
 ## Day 60 · The last watch
 
-Bring Nate down with the log and both lunch tins. The first snow is on the high ground. Fran is waiting. Give them a moment to walk away together.
+Bring Nate down with the log and both lunch tins. The first snow is on the ridge. Fran is waiting, and there’s a place for Jason at dinner on Thursday if he’s still around.
 
-Settle with Dispatch before asking about winter. If Jason paid off the machine, Kit gives him the spare key. Otherwise, he returns his. Let the player look at the books, the letters and the photographs. Retire the loss screen.
+Settle with Dispatch before talking about winter. Jason keeps the title if he’s paid for the helicopter. Otherwise he returns the key and the purchase agreement ends. Take a look at the books, the letters and the photographs.
 
 Then Kit gets out a mostly blank winter roster.
 
@@ -119,14 +117,23 @@ Then Kit gets out a mostly blank winter roster.
 >
 > **Kit**  It is. I’d still like to put your name on it.
 
-If Jason owns the helicopter, Dispatch offers him the winter contract. If he doesn’t, Kit offers him the flying shifts on theirs. Ruth will extend the arrangement if he wants the cabin. There’s a room at Riverside either way. Eddie’s number is on the desk. Both offers disclose the work, money and lodging. Either can wait while Jason takes one more walk.
+If Jason owns the helicopter, Dispatch offers him the winter contract. Otherwise Kit offers him the shifts on theirs. He keeps his current address. Eddie has a room for him up north and a better rate if he brings his own aircraft.
 
-Give the player the choice in Jason’s words. **“Put me down for Tuesday.”** or **“I told Eddie I’d be there.”** No tally of favors. No requirement to have found the turnoff. Make the call to Eddie either way.
+Select **“Put me down for Tuesday.”** or **“I told Eddie I’d be there.”** Jason can change his mind until he calls Eddie. The call saves the decision. The number of favors he’s done and whether he found the turnoff have no bearing on either offer.
 
-Let the player drive the last stretch. A player heading north can stop at the cabin to shut the place up for winter before going through the tunnel. A player staying can turn in at the mailbox or head back to Riverside. A wrong turn never decides the ending.
+The optional drive starts on Main Street with Pepper riding shotgun. Turn north for Riverside or south for the red mailbox and the tunnel. **J** or **D-pad up** goes back to the call. A reload during the drive does the same. If Jason leaves, the report stays available until the player confirms a new summer.
 
-If Jason stays, give him one playable morning with very little on the board. Let owners keep their existing continuation and give hired pilots the same access to flying on Dispatch terms. A full winter calendar can come later. If he leaves, keep the end-of-summer save available. His machine, if he owns it, goes north on a separate ferry flight.
+If Jason stays, Tuesday morning starts with Evie’s mail. On Thursday, follow the marker to Hart House and talk to Fran and Nate. Look for the difference if Jason stepped into the wedding picture. The first week has four days off, plus any compatible charter the player reserved. Regular rotating weeks resume on day 68.
 
-One detail for the cabin ending. On the first evening the SUV is packed to the windows. On the last morning, open the tailgate. There’s a ball rolling around in the back.
+Try `?practice=winter` with the helicopter, Turnoff Cabin and Mina’s card or `?practice=winter-hired` with the Dispatch helicopter at Riverside. Each uses a temporary save.
+
+When Jason drives home, he opens the tailgate. A tennis ball rolls up against his boot.
 
 Everything else is in the house.
+
+## Ideas for later
+
+- Let Jason offer Joy a supply run after Art’s injury or take Willa back to the repaired fence. Show the destination and time commitment before he volunteers.
+- If Jason only has time for part of the bread route, let him see June finishing the stops.
+- Give Ruth a visit on the swing, put a second radio in the cabin and let Jason hang the wedding print. A workbench, wood shed or dog door could give the house more signs of daily life.
+- Let a departing Jason stop at the cabin and close it up for winter on the way to the tunnel.

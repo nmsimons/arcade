@@ -1,3 +1,5 @@
+import { breadStops } from './summerStories.ts'
+import { lastLine, type WeddingPhoto } from './wedding.ts'
 import { validEddie } from './eddie.ts'
 // The title only reads the opening balance. Validate the heavier parts of
 // a shift here, before live gameplay can dereference an incomplete save.
@@ -24,10 +26,20 @@ function beach(b: Beach) {
 
 function print(p: Exposure) {
   if (!p || !Object.hasOwn(subjects, p.id) || !count(p.score, 100) || !Number.isFinite(p.at)) return false
+  checkImage(p)
+  return true
+}
+
+function checkImage(p: { image?: string }) {
   // A lost thumbnail needn't cost someone a paid day. Only our little
   // local camera JPEGs may become the source of an image on the board.
   if (p.image != null && (typeof p.image !== 'string' || p.image.length > 150000 ||
       !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(p.image))) delete p.image
+}
+
+function validPortrait(p: WeddingPhoto) {
+  if (!p || typeof p.withJason !== 'boolean' || !Number.isFinite(p.at)) return false
+  checkImage(p)
   return true
 }
 
@@ -41,6 +53,7 @@ export function validSummerPlan(s: Summer) {
       ...(home && gym === true && { gym }), ...(home && helipad === true && { helipad }),
     }
   }
+  if (s.winterWeek !== true) delete s.winterWeek
   if (s.landmarks !== true) delete s.landmarks
   if (s.safeStops !== true) delete s.safeStops
   if (s.charter) {
@@ -57,6 +70,7 @@ export function validSummerPlan(s: Summer) {
     else {
       // Earlier flights with Ines recorded the view under its old subject.
       if ('tents' in memories && memories.tents === true) memories.fernView = true
+      if (memories.portrait && (!validPortrait(memories.portrait) || !memories.portrait.image)) delete memories.portrait
       if (memories.birthday && (!print(memories.birthday) || memories.birthday.id !== 'dam' || !memories.birthday.image)) delete memories.birthday
       if (memories.eddie !== undefined && !validEddie(memories.eddie)) delete memories.eddie
       if (!validVisit(memories.mina)) delete memories.mina
@@ -66,7 +80,7 @@ export function validSummerPlan(s: Summer) {
       if (memories.reported !== markerIndex(s.seed)) delete memories.reported
       if (memories.walkIn !== 2 && memories.walkIn !== 21 && memories.walkIn !== 52) delete memories.walkIn
       if (memories.roadLift !== true) delete memories.roadLift
-      for (const key of ['relay', 'power', 'motor', 'timber', 'glasses', 'mapCorrection', 'marker', 'bridge', 'wedding', 'lookout', 'roll', 'fernView', 'shears'] as const)
+      for (const key of ['relay', 'power', 'motor', 'timber', 'glasses', 'mapCorrection', 'marker', 'bridge', 'wedding', 'lookout', 'roll', 'bread', 'fernView', 'shears'] as const)
         if (memories[key] !== true) delete memories[key]
       if (memories.survey !== 'crossing' && memories.survey !== 'channel') delete memories.survey
     }
@@ -125,6 +139,15 @@ export function validShift(day: Day) {
   if (!shift || !morning.season) return !shift && !morning.season
   if ('tents' in shift && shift.tents === true) shift.fernView = true
   if (!validArrival(day)) return false
+  const bread = shift.bread
+  if (bread !== undefined && (!bread || morning.number !== 43 || !count(bread.stop, breadStops.length) ||
+      !Number.isFinite(bread.wait) || bread.wait < 0 || bread.wait > 1.2 ||
+      (bread.paused !== undefined && bread.paused !== true))) delete shift.bread
+  const wedding = shift.ceremony
+  if (wedding && (morning.number !== 42 || !count(wedding.line, lastLine))) delete shift.ceremony
+  if (wedding && (wedding.line !== lastLine || !Number.isFinite(wedding.cameraAt))) delete wedding.cameraAt
+  if (wedding?.photo && (wedding.line !== lastLine || !validPortrait(wedding.photo))) delete wedding.photo
+  if (wedding && (!wedding.photo || wedding.mingling !== true)) delete wedding.mingling
   if (shift.eddie !== undefined && !validEddie(shift.eddie)) delete shift.eddie
   if (!shift.eddie && morning.season.keepsakes?.eddie) shift.eddie = morning.season.keepsakes.eddie
   if (!validVisit(shift.mina)) delete shift.mina
@@ -175,6 +198,9 @@ export function validShift(day: Day) {
   if (service && (!['collect', 'return', 'fitting', 'ready'].includes(service.stage) ||
       (service.stage === 'fitting' && !Number.isFinite(service.since)))) return false
   if (alarm && (!Number.isFinite(alarm.time) || typeof alarm.clock !== 'string')) return false
+  const winter = shift.winter
+  if (winter !== undefined && (!winter || !final || !['stay', 'north'].includes(winter.choice) ||
+      (winter.arrived !== undefined && winter.arrived !== true))) delete shift.winter
   if (final && (morning.number !== seasonLength || !validSeason(final, seasonLength + Number(!!final.owned)) ||
       final.receipt?.day !== seasonLength || !validSummerPlan(final))) return false
   const earned = day.jobs.reduce((sum, j) => sum + (j.paid ? j.received ?? 0 : 0), 0)

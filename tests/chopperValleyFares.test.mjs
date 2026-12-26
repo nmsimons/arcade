@@ -206,6 +206,7 @@ test('a single press invites Bo immediately and mid-walk, including around the f
     f.pilot.mode = 'driving'
     assert.match(jobHint(f, f.day.jobs[1]), /Drive Bo to Riverside/)
     assert.equal(waypoint(f).label, 'Riverside')
+    assert.deepEqual(jobGoal(f, stop(standard.to)).site, waypoint(f))
   }
 })
 

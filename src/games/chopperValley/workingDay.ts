@@ -1,3 +1,5 @@
+import { breadStop, stepBread } from './bread.ts'
+import { clearWedding, gather, stepWedding, weddingAction } from './wedding.ts'
 import { atTurnoff, homeLot, movedIn, returnCabinKey, yard } from './home.ts'
 import { handleCabinAction, morningFromKit } from './turnoff.ts'
 import { passengerAction } from './passenger.ts'
@@ -104,6 +106,7 @@ export function startDay(
   const day = openDay(morning, slate ?? plan?.jobs ?? offers(morning.number), dream)
   if (plan && season) {
     day.shift = {
+      ...(morning.number === 42 && { ceremony: { line: 0 } }),
       ...(season.keepsakes?.eddie && { eddie: season.keepsakes.eddie }),
       ...(season.keepsakes?.mina && { mina: season.keepsakes.mina }),
       ...(season.cabin && { cabin: { ...season.cabin } }),
@@ -149,6 +152,7 @@ export function startDay(
   f.pepper = pepper(cabin)
   f.ball = tennisBall(cabin)
   setUpJobs(f)
+  if (day.shift?.ceremony) gather(f)
   const visit = eddieRoute(f)
   if (visit) f.staff.push(staffMember(profileFor('eddie'), visit))
   returnCabinKey(f)
@@ -240,7 +244,7 @@ export function bedtimeBlocker(f: Flight) {
 
 export function recoveryStatus(f: WorkingFlight) {
   const { number, season } = f.day.morning
-  if (season && roster(season.seed, number + 1) === 'parts') return
+  if (season && roster(season.seed, number + 1, season.winterWeek) === 'parts') return
   if (!f.grounded || f.crash || f.engine.stage !== 'off' || f.engine.fuel > reserveLitres || inReach(f)) return
   if (f.rider || f.hose.place !== 'pump') return
   return insideTruck(f.truck, homePad.x, homePad.y, rotorRadius) ? 'blocked' : 'available'
@@ -253,7 +257,11 @@ export function tomorrow(f: WorkingFlight, requestRecovery = false, choice: Sett
   const recover = requestRecovery && recoveryStatus(f) === 'available'
   const result = f.day.morning.season && (f.day.shift?.final ?? settleSummer(f.day, { ...choice, recover }))
   const number = f.day.morning.number + 1
-  const season = result && { ...result, plan: summerPlan(result, number) }
+  // Returning the keys closes the purchase agreement. Preserve the summer
+  // receipt, but never carry a purchase balance or title into a hired shift.
+  const next = result && f.day.shift?.winter?.choice === 'stay'
+    ? { ...result, winterWeek: true as const, ...(!result.owned && { hired: true as const, owing: 0 }) } : result
+  const season = next && { ...next, plan: summerPlan(next, number) }
   // Bo brings both vehicles to the workshop overnight for a booked
   // service. The helicopter comes back with exactly the fuel left in it.
   const pad = recover || season?.plan.part ? homePad : { x: f.x, y: f.y, z: f.z, yaw: f.yaw }
@@ -263,7 +271,7 @@ export function tomorrow(f: WorkingFlight, requestRecovery = false, choice: Sett
     ...(season && { season }),
     ...(f.memories && { memories: overnight(f.memories, f.day.morning.number) }),
     aircraft: { ...pad, fuel: Math.max(0, f.engine.fuel - (f.day.shift?.suppliedLeft ?? 0)) },
-    ...(!season?.plan.part && { pickup: { x, y, z, c, s, slope, grade } }),
+    ...(!season?.plan.part && !f.day.shift?.winter?.arrived && { pickup: { x, y, z, c, s, slope, grade } }),
   }
 }
 
@@ -277,6 +285,7 @@ export function wakeForCall(f: WorkingFlight, choice: Settlement) {
   day.selected = -1
   day.dusk = time - summerDusk - 1
   day.shift.alarm = { time, clock: day.morning.season!.plan?.clock ?? '02:16' }
+  if (day.shift.ceremony) clearWedding(f)
   day.shift.draft = choice
   day.notice = ''
   day.dream = false
@@ -299,7 +308,7 @@ export function stepDay(f: WorkingFlight, input: Controls, ambient: number) {
   if (f.workout && (f.time - f.workout.start >= 5 || activeCall(day) || f.fall || f.crash ||
       input.vehicle || input.walk?.jump || input.walk?.drop || (input.walk && Math.hypot(input.walk.x, input.walk.y) > .1)))
     f.workout = undefined
-  const cabinAction = !night && !handoff && !operating && (input.action || input.interact) && handleCabinAction(f)
+  const cabinAction = !night && !handoff && !operating && (input.action || input.interact) && (weddingAction(f) || handleCabinAction(f))
   if (f.time < wakeTime || night || handoff || operating || cabinAction || f.workout) step(f, { lever: 0, forward: 0, right: 0, pedal: 0, ...rollingIn(f) }, wind)
   else {
     if (f.lineLens || input.camera) input = surveyControls(f, input)
@@ -333,6 +342,7 @@ export function stepDay(f: WorkingFlight, input: Controls, ambient: number) {
     }
   }
   if (f.fall) return
+  if (day.shift?.ceremony) stepWedding(f)
   if (f.cargo) stepCargo(f, dt, wind)
   if (f.crash) return
   if (day.arrival) stepArrival(f)
@@ -354,6 +364,7 @@ export function stepDay(f: WorkingFlight, input: Controls, ambient: number) {
     }
     reconcileFuel(f)
     stepManifest(f, dt)
+    stepBread(f, dt)
     stepService(f, handoff)
     stepOrder(f, input, dt)
     if (activeCall(day) || day.dusk !== null) return
@@ -371,6 +382,7 @@ export function stepDay(f: WorkingFlight, input: Controls, ambient: number) {
         ? f.grounded && (atRiverside(f, 'air') || atTurnoff(day, f))
         : (p.mode === 'driving' || (p.mode === 'walking' && p.travel.mode === 'ground')) &&
           (atRiverside(p, 'road') || atTurnoff(day, p))
+    if (arrived && day.shift && breadStop(f)) return
     if (arrived && day.shift) {
       day.shift.homeAt ??= f.time
       if (!day.shift.orders.active && f.time >= Math.max(minimumDay + wakeTime, day.shift.homeAt + eveningBreak)) day.dusk = f.time

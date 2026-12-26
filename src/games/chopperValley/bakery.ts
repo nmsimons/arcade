@@ -1,3 +1,4 @@
+import { seasonLength } from './summerCalendar.ts'
 import { pilotName } from './pilotName.ts'
 import { homeLot } from './home.ts'
 import type { Lot } from './buildings/inventory.ts'
@@ -117,7 +118,7 @@ export function readKitchenNote(c: CanvasRenderingContext2D, f: Flight, v: View)
     c.fillText('LAST WATER STOP   ·   7 AM', 15, 57)
     c.fillStyle = '#493727'
     c.font = 'italic 17px Georgia, serif'
-    c.fillText('You’re in pencil. Pepper’s in ink.', 15, 87, 222)
+    c.fillText(f.day!.morning.number > seasonLength ? 'Both of you in ink.' : 'You’re in pencil. Pepper’s in ink.', 15, 87, 222)
     c.fillText('Mina', 176, 113)
     c.restore()
     return
@@ -128,8 +129,14 @@ export function readKitchenNote(c: CanvasRenderingContext2D, f: Flight, v: View)
   c.fillText('FOR ' + pilotName.toUpperCase(), 18, 27)
   c.fillStyle = '#493727'
   c.font = 'italic 18px Georgia, serif'
-  c.fillText('We saved you the end one.', 18, 56, 216)
-  c.fillText('It has the most butter.', 18, 79, 216)
-  c.fillText('Jo & June', 145, 112)
+  if (f.day?.morning.season?.keepsakes?.bread) {
+    c.fillText('I got to sit with her', 18, 56, 216)
+    c.fillText('till she fell asleep.', 18, 79, 216)
+    c.fillText('June', 178, 112)
+  } else {
+    c.fillText('We saved you the end one.', 18, 56, 216)
+    c.fillText('It has the most butter.', 18, 79, 216)
+    c.fillText('Jo & June', 145, 112)
+  }
   c.restore()
 }

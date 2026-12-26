@@ -993,7 +993,7 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
     activity(m, f, wind, v)
     m.pilotStart = m.bodyStart = m.pilotEnd = m.length
     drawCabin(m, airframe(f), f, v?.zoom ?? Infinity, 'room')
-    finishWithoutAircraft(m)
+    finishWithoutAircraft(m, cue)
     return m.buffer.subarray(0, m.length)
   }
   if (roomsOnly) {

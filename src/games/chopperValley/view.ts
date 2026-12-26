@@ -728,7 +728,7 @@ export function nextZoom(f: Flight, current: number, seconds: number) {
 }
 // During a doorway dissolve the same camera sees two sets of doors and
 // occupants. Only the second view exposes the occupied floor.
-export type View = ReturnType<typeof projection> & { cutaway?: boolean; mill?: boolean; survey?: boolean }
+export type View = ReturnType<typeof projection> & { cutaway?: boolean; mill?: boolean; survey?: boolean; photographer?: 'jason' | 'val' }
 
 export function footCamera(rotation: number) {
   return {

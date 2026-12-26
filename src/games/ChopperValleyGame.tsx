@@ -45,6 +45,7 @@ import { fieldPrompt, fieldScope, lineGauge, spanPrompt, spanScope } from './cho
 import { surveying } from './chopperValley/fieldSurvey'
 import { earlySurvey, lineSite, searching } from './chopperValley/lineSurvey'
 import { surveyHint } from './chopperValley/lineWork'
+import { weddingGoal, weddingHint, weddingCamera } from './chopperValley/wedding'
 import { readPostcard } from './chopperValley/hotelPrint'
 import { readKitchenNote } from './chopperValley/bakery'
 import { latestPrint, millDesk } from './chopperValley/extraWork'
@@ -69,7 +70,7 @@ import { rotorSound } from './chopperValley/audio'
 import { radioCall, speech } from './chopperValley/speech'
 import { createRumble, rumbleLevels, type RumbleLevel } from './chopperValley/rumble'
 import { practiceSession, saveKey, summerSession, type BoardAction, type Recovery, type SaveProblem } from './chopperValley/autosave'
-import type { Settlement } from './chopperValley/season'
+import type { Settlement, WinterAction } from './chopperValley/season'
 import { movedIn } from './chopperValley/home'
 import { shiftHint, shiftMark } from './chopperValley/shiftGuide'
 import { preview } from './chopperValley/story/book'
@@ -232,7 +233,7 @@ function FlightSession({
     track: (index: number) => void
     confirm: (desk: Desk, recover: boolean, choice?: Settlement, restart?: boolean) => void
     send: (action: BoardAction, stay?: boolean) => void
-    keep: () => void
+    keep: (action: WinterAction) => void
   }>({ open() {}, track() {}, confirm() {}, send() {}, keep() {} })
   const pixelLabel = settings.pixelSize ? `${settings.pixelSize}×` : autoPixelSize ? `Auto (${autoPixelSize}×)` : 'Auto'
   const options = useRef(settings)
@@ -529,9 +530,9 @@ function FlightSession({
           if (curtain.current) curtain.current.style.opacity = f.time < wakeTime || wakingAtNight(session.flight.day, f.time) ? '1' : '0'
         }
       }
-      if (session?.flight.day.shift?.final) {
+      if (session?.flight.day.shift?.final && !session.onLastDrive) {
         screen('Book')
-        setBook({ desk: 'Turn in', flight: session.flight, warning: session.warning })
+        setBook({ desk: 'Turn in', flight: session.flight, warning: session.warning, rehearsal: !!practice })
         return
       }
       if (stayPaused) return screen('Paused')
@@ -615,6 +616,10 @@ function FlightSession({
     function openBook(desk: Desk, millOrders = false) {
       if (!session || accident(f) || (mode !== 'Flying' && mode !== 'Paused')) return
       if (session.problem?.kind === 'conflict') return screen('Save conflict')
+      if (session.onLastDrive) {
+        session.endDrive()
+        return fly(true)
+      }
       const { day } = session.flight
       if (day.arrival) {
         if (desk === 'Turn in') {
@@ -666,18 +671,18 @@ function FlightSession({
         syncSaving()
         if (session.problem?.kind === 'conflict') return
         if (session.flight === f) {
-          setBook({ desk, flight: session.flight, warning: session.warning })
+          setBook({ desk, flight: session.flight, warning: session.warning, rehearsal: !!practice })
           return
         }
         wakeUp()
       },
-      keep() {
+      keep(action) {
         if (!session) return
-        const result = session.keepFlying()
+        const result = session.winter(action)
         syncSaving()
         if (session.problem?.kind === 'conflict') return
         if (result !== f) wakeUp()
-        else setBook({ desk: 'Turn in', flight: result, warning: session.warning })
+        else setBook({ desk: 'Turn in', flight: result, warning: session.warning, rehearsal: !!practice })
       },
     }
     function switchJob() {
@@ -935,9 +940,9 @@ function FlightSession({
         const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, stencil: true })
         if (!gl || gl.isContextLost()) throw Error('WebGL 2 is needed to fly.')
         renderer = createRenderer(gl, region, working ? 'cycle' : fullMoon)
-        if (session?.flight.day.shift?.final && mode === 'Flying') {
+        if (session?.flight.day.shift?.final && !session.onLastDrive && mode === 'Flying') {
           screen('Book')
-          setBook({ desk: 'Turn in', flight: session.flight, warning: session.warning })
+          setBook({ desk: 'Turn in', flight: session.flight, warning: session.warning, rehearsal: !!practice })
         }
         if (session && session.resumed && !f.grounded && mode === 'Flying') screen('Paused')
         if (mode === 'Graphics unavailable') {
@@ -1110,6 +1115,10 @@ function FlightSession({
             }
             session.tick(controls, ambient)
             syncSaving()
+            if (session.flight !== f) {
+              fly(true)
+              break
+            }
             if (session.problem?.kind === 'conflict') break
             signalDispatch(before)
             if (readyToWake(f)) {
@@ -1277,12 +1286,14 @@ function FlightSession({
         !chart && !lens && !camera && !mill && !incident && !f.stopped ? landmarkHint(session.flight, padHints) : undefined
       // By landmarks, the area around a view stays off the ground and the map edge.
       const unmarked = !!landmark || (!!session && followJob && !refuel && !routes && findingView(session.flight))
+      const ceremonyGoal = weddingGoal(f)
       const goal: Goal | undefined = chart || lens || mill || view.firstPerson || refuel || f.conversation || incident || f.stopped || focused?.held || unmarked ? undefined :
+        ceremonyGoal ? ceremonyGoal :
         session && followJob ? boardGoal(session.flight) ?? jobGoal(session.flight, landingSites[target], via) :
         school && f.pilot.mode === 'walking' && (mark || f.rooms?.name === 'Ready room' || f.dreaming)
           ? exitGoal(f, mark?.onFoot ? mark.site : f) ?? (mark?.onFoot ? mark : { site: f, radius: 0, vehicles: 'helicopter' })
           : mark?.onFoot || f.pilot.mode === 'seated' ? mark : freeFlightGuest(f)
-      if (goal && session && followJob) goal.slot = focused?.slot ?? session.flight.day.slot
+      if (goal && !ceremonyGoal && session && followJob) goal.slot = focused?.slot ?? session.flight.day.slot
       // Expose Sylvie’s window once, then draw the pilot's normal view
       // before presenting this frame. No change of controls or HUD.
       const birthday = f.day?.shift?.birthday
@@ -1292,6 +1303,17 @@ function FlightSession({
         renderer.draw(f, frame, wind, resolution.reduced)
         printPhoto(canvas, frame, birthday)
         if (birthday.image) {
+          if (enabled) audio?.shutter()
+          session?.save()
+        }
+      }
+      const portrait = f.day?.shift?.ceremony?.photo
+      if (portrait && !portrait.image && !flightRendering?.paused && !incident) {
+        const frame = photoView(f, w, h, weddingCamera)
+        frame.photographer = portrait.withJason ? 'val' : 'jason'
+        renderer.draw(f, frame, wind, resolution.reduced)
+        printPhoto(canvas, frame, portrait)
+        if (portrait.image) {
           if (enabled) audio?.shutter()
           session?.save()
         }
@@ -1389,10 +1411,12 @@ function FlightSession({
         const incoming = call && !incident && !chart ? (call.overnight && alarm ? alarm.clock + ' · ' : '') + incomingMessage(call) : ''
         const account = (practice?'Practice · ':'')+(day.arrival ? 'First evening' : 'Day ' + day.morning.number + ' · ' + phase)
           + (wind >= 0.5 ? ' · W ' + Math.round(wind) + ' m/s' : '')
+        const wedding = weddingHint(f)
         const task = (session.age < 7 && !session.problem && session.warning) || (visiting && !incident && visitCaption(session.flight,visiting.id)) || (incident ? '' :
           day.dream && !day.arrival && f.time < 5 ? 'Just a bad dream. It’s morning again.' :
           camera || lens || orders?.mill?.operating ? '' :
           notice && day.record.roadSince !== undefined ? day.record.advisory + '\n' + notice :
+          wedding ? wedding :
           notice ? notice :
           day.record.advisory ? day.record.advisory :
           f.time < wakeTime || (atHome(f) && offDuty(day) && f.engine.stage === 'off') ? '' :
@@ -1409,7 +1433,7 @@ function FlightSession({
         // Whoever is talking gets a voice, and time to finish the sentence.
         const scope = lens ? lens.field ? fieldPrompt(f, lens) : spanPrompt(f, lens) : ''
         const heard = talk(f, [
-          { slot: 'task', text: task || '', row: task !== notice, until: day.until },
+          { slot: 'task', text: task || '', row: task !== notice && task !== wedding, until: task === wedding ? undefined : day.until },
           ...updates.map(n => ({ slot: 'update' + n.slot, text: n.message, until: n.until })),
           { slot: 'scope', text: scope, row: true },
           { slot: 'call', text: incoming, call: true },
@@ -1691,7 +1715,7 @@ function FlightSession({
         close={() => actions.current.back()} send={action => deskActions.current.send(action)} />}
       {menu === 'Book' && book && !book.millOrders && <JobBoard {...book} close={() => actions.current.back()} say={sayOver} fromPause={!!pauseAction}
         startOver={() => actions.current.show('New game')}
-        leave={onMainMenu} keep={() => deskActions.current.keep()} send={(action, stay) => deskActions.current.send(action, stay)}
+        leave={onMainMenu} keep={action => deskActions.current.keep(action)} send={(action, stay) => deskActions.current.send(action, stay)}
         track={i => deskActions.current.track(i)}
         confirm={(recover, choice, restart) => deskActions.current.confirm(book.desk, recover, choice, restart)} />}
       {menu !== 'Flying' && menu !== 'Book' && menu !== 'Logbook' && menu !== 'Exercises' && menu !== 'Sleeping' && (

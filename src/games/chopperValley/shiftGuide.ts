@@ -1,3 +1,6 @@
+import { supperDay } from './summerCalendar.ts'
+import { breadStop } from './bread.ts'
+import { lastStop } from './lastRoad.ts'
 import { activeCall, fuelBudget, offDuty, wakeTime } from './daybook.ts'
 import { currentPhoto, inCharge, orderClock, serviceDue } from './extraWork.ts'
 import { mechanic, serviceHint } from './maintenance.ts'
@@ -6,6 +9,8 @@ import { roadManifest } from './dispatchHelp.ts'
 import { collection } from './consignments.ts'
 import { atTurnoff, homeLot, movedIn, tinSite, yard } from './home.ts'
 import { cabinClearing, cabinPad, riverside, turnoff } from './district.ts'
+import { local, worldPoint } from './buildings/axes.ts'
+import { walkAt } from './buildings/walking.ts'
 import type { WorkingFlight } from './workingDay.ts'
 import type { Goal } from './goals.ts'
 import { arrivalHint, arrivalMark } from './arrivalGuide.ts'
@@ -24,10 +29,28 @@ type Guide = Spot & Pick<Goal, 'subject' | 'door' | 'vehicles'> & {
   radius?: number
 }
 
+function visit(f: WorkingFlight, person: WorkingFlight['staff'][number], pad: string, label: string, house = label): Guide {
+  const door = person.trip?.inside
+  if (door && f.rooms?.showing?.lot !== door) {
+    const { entry } = walkAt(door)(0).floor
+    return { ...worldPoint(door, entry.x, entry.y), z: door.z, door, pad, label: house, favour: true }
+  }
+  return { x: person.x, y: person.y, z: person.z, subject: person, pad, label, favour: true }
+}
+
+function dinnerHost(f: WorkingFlight) {
+  const { morning } = f.day
+  if (!morning.season?.winterWeek || morning.number !== supperDay ||
+      f.memories?.nate?.met === supperDay || f.memories?.fran?.met === supperDay) return
+  return f.staff.find(a => a.profile.id === 'nate')
+}
+
 export function shiftMark(f: WorkingFlight, extra = false): Guide | undefined {
   const { day, kit, truck, pilot } = f
   const shift = day.shift
   if (!shift || (!extra && activeCall(day))) return
+  const end = lastStop(f)
+  if (end) return { ...end, favour: true, radius: 5 }
   if (day.arrival && day.arrival.stage !== 'bed') return arrivalMark(f)
   const { orders, recovery } = shift
   if (serviceDue(day)) {
@@ -37,6 +60,8 @@ export function shiftMark(f: WorkingFlight, extra = false): Guide | undefined {
         return { ...receive.entrance, vehicles: Math.hypot(pilot.x - kit.x, pilot.y - kit.y) > 65 ? 'truck' : undefined, pad: 'Freight depot', label: 'Receiving' }
       return { x: kit.x, y: kit.y, z: kit.z, subject: kit, pad: 'Freight depot', label: 'Parts' }
     }
+    if (kit.place === 'truck' && pilot.mode === 'walking' && Math.hypot(truck.x, truck.y) < 48)
+      return { x: truck.x - 2.9 * truck.c, y: truck.y - 2.9 * truck.s, z: truck.z, pad: 'Riverside', label: 'Parts', subject: kit }
     if (kit.place === 'truck' && pilot.mode !== 'driving' ||
         kit.place === 'hands' && Math.hypot(pilot.x, pilot.y) > 48)
       return { x: truck.x - 2.9 * truck.c, y: truck.y - 2.9 * truck.s, z: truck.z, pad: 'Riverside', label: 'SUV', vehicles: 'truck' }
@@ -58,17 +83,23 @@ export function shiftMark(f: WorkingFlight, extra = false): Guide | undefined {
     if (!extra && pilot.mode !== 'seated') return { x: f.x, y: f.y, z: f.z, pad: photo.site, label: 'Heli', vehicles: 'helicopter' }
     return { ...photo, label: photo.name, pad: photo.site, flyover: true, radius: 16 }
   }
+  const bread = !extra && breadStop(f)
+  if (bread) return { ...bread, label: bread.pad, favour: true, radius: 6, vehicles: 'truck' }
   if (!extra && day.dusk === null && shift.cabin?.stage === 'search') {
     const guide = { pad: 'South muster', favour: true }
-    if (pilot.mode === 'seated') return { ...guide, ...cabinClearing, label: 'Clearing' }
-    if (pilot.mode === 'driving') return { ...guide, ...yard, label: 'Turnoff Cabin' }
-    if (f.rooms?.name && f.rooms.cut?.lot === turnoff) return { ...guide, ...tinSite, label: 'Photographs' }
-    return { ...guide, ...turnoff, door: turnoff, label: 'Turnoff Cabin' }
+    if (pilot.mode === 'seated') return { ...guide, ...cabinClearing, radius: 6, label: 'Clearing' }
+    if (pilot.mode === 'driving') return { ...guide, ...yard, door: turnoff, label: 'Turnoff Cabin' }
+    if (f.rooms?.name && f.rooms.cut?.lot === turnoff) return { ...guide, ...tinSite, subject: tinSite, label: 'Photographs' }
+    const front = local(turnoff, pilot.x, pilot.y).y >= 0
+    const entrance = walkAt(turnoff, day)(0).floor.doors.find(d => d.outside && (d.y > 0) === front)!
+    return { ...guide, ...worldPoint(turnoff, entrance.x, entrance.y), z: turnoff.z, door: turnoff, label: 'Turnoff Cabin' }
   }
   if (!extra && day.dusk === null && shift.cabin?.stage === 'photos') {
     const ruth = f.staff.find(a => a.profile.id === 'ruth')
-    if (ruth) return { x: ruth.x, y: ruth.y, z: ruth.z, subject: ruth, label: 'Ruth', pad: 'Mill yard', favour: true }
+    if (ruth) return visit(f, ruth, 'Mill yard', 'Ruth')
   }
+  const host = !extra && dinnerHost(f)
+  if (host) return visit(f, host, 'Town green', 'Nate', 'Hart House')
   if (day.finished != null && movedIn(day)) {
     if (pilot.mode === 'seated' && !(f.grounded && atTurnoff(day, f))) {
       if (f.parking.upgrades.helipad) return { ...cabinPad, label: 'Home', pad: 'South muster' }
@@ -88,6 +119,8 @@ export function shiftHint(f: WorkingFlight, pad: boolean, extra = false) {
   if (day.arrival && day.arrival.stage !== 'bed') return arrivalHint(f)
   const action = pad ? 'X / □' : 'E'
   const board = pad ? 'D-pad ↑' : 'J'
+  const end = lastStop(f)
+  if (end) return end.hint + ' · ' + board + ' Return to the call'
   const { orders, recovery } = shift
   if (f.hose.place === 'connected' && !f.engine.refuelling && !fuelBudget(day))
     return 'Pump stopped · ' + board + ' for Dispatch help'
@@ -114,10 +147,14 @@ export function shiftHint(f: WorkingFlight, pad: boolean, extra = false) {
       (f.pilot.mode === 'seated' && !f.grounded ? ' · ' + (pad ? 'A / ×' : 'Space') + ' for camera' : '') +
       (orders.practice ? ' · Practice' : ' · Orders ' + orderClock(orders))
   }
+  const bread = !extra && breadStop(f)
+  if (bread) return bread.task + ' · Park the SUV at ' + bread.pad
   if (day.finished !== null && f.pilot.mode === 'seated') {
     const via = jobVia(f)
     if (via && passBearing(via)) return passHint(via, f.z)
   }
+  if (!extra && shift.ceremony && !shift.alarm && !shift.ceremony.photo && day.finished !== null && day.dusk === null)
+    return 'Fran & Nate · Wedding at Canyon camp · Walk past the tents to the pier'
   if (day.finished !== null || offDuty(day)) {
     if (f.rider) return 'See your passenger off before bed'
     if (!f.grounded) return 'Land and shut down before bed'
@@ -126,12 +163,15 @@ export function shiftHint(f: WorkingFlight, pad: boolean, extra = false) {
       : 'Return to the helicopter and shut down before bed'
   }
   if (!extra && day.dusk === null && shift.cabin?.stage === 'search') {
-    if (f.rooms?.cut?.lot === turnoff) return 'Before the Rain · Pick up the red tin on the kitchen table'
-    return f.pilot.mode === 'seated' ? 'Before the Rain · Land on the grass west of the cabin' :
-      'Before the Rain · Turn west at the red mailbox north of South muster'
+    if (f.pilot.mode === 'seated') return 'Before the Rain · Land on the grass west of the cabin'
+    if (f.rooms?.name && f.rooms.cut?.lot === turnoff) return 'Before the Rain · Pick up the red tin on the kitchen table'
+    if (Math.hypot(f.pilot.x - turnoff.x, f.pilot.y - turnoff.y) < 30)
+      return 'Before the Rain · Go inside and look for the red tin on the kitchen table'
+    return 'Before the Rain · Turn west at the red mailbox north of South muster'
   }
   if (!extra && day.dusk === null && shift.cabin?.stage === 'photos')
     return 'Before the Rain · Take the photographs to Ruth Cole'
+  if (!extra && dinnerHost(f)) return 'Dinner at Hart House · Say hi to Fran or Nate'
   if (day.finished != null && movedIn(day) && !shift.off && f.rooms?.cut?.lot !== homeLot(day)) {
     if (atTurnoff(day, f.pilot.mode === 'seated' ? f : f.pilot)) return 'Home · Turn in at the bedroom'
     return 'Head home · Turn west at the red mailbox north of South muster'

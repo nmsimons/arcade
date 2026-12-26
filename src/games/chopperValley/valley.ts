@@ -1,7 +1,7 @@
 import { mineSign } from './mine.ts'
 import { inPowerClearing, powerFootings } from './powerGrid.ts'
 import { northWoods, ridge as foxRidge } from './northWoods.ts'
-import { blocks, houses, homes, inCabinClearing, cabinMast, dipBars, mailbox, pullUpBar, porchSwing, turnoff, shopFront, flues, ridge, overhang, riverside, hospitalGarden, gardenGate } from './district.ts'
+import { blocks, houses, homes, inCabinClearing, cabinMast, dipBars, mailbox, pullUpBar, porchSwing, weddingArch, weddingChairs, turnoff, shopFront, flues, ridge, overhang, riverside, hospitalGarden, gardenGate } from './district.ts'
 import { freightPad, freightSolids, freightHeight, tunnel, underPortal } from './blackwood.ts'
 import { footpaths, backPaths, yardTracks } from './paths.ts'
 import { watch, towerHeight, washroom } from './lookout.ts'
@@ -524,6 +524,8 @@ const obstacles = [
     { upgrade: 'gym' as const, x: pullUpBar.x + s * pullUpBar.half, y: pullUpBar.y, w: .085, d: .085, h: pullUpBar.z + pullUpBar.height + .14 },
     { upgrade: 'gym' as const, x: dipBars.x + s * dipBars.half, y: dipBars.y, w: .045, d: .94, h: dipBars.z + dipBars.height + .04 },
   ]),
+  ...[-1, 1].map(side => ({ upgrade: 'ceremony' as const, x: weddingArch.x + side * weddingArch.half, y: weddingArch.y, w: .1, d: .1, h: 3.1 })),
+  ...weddingChairs.map(chair => ({ upgrade: 'ceremony' as const, ...chair, w: .28, d: .26, h: .91 })),
   { ...porchSwing, upgrade: 'swing' as const },
   { ...cabinTank, upgrade: 'helipad' as const, use: 'bowser' },
   { ...cabinMast, upgrade: 'helipad' as const },

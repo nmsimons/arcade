@@ -1,3 +1,4 @@
+import { camera as weddingSpot, weddingAction, lastLine } from '../../src/games/chopperValley/wedding.ts'
 import { test, expect } from './helpers/test.mjs'
 import { advanceFlight, expectFocusRing, installFlightClock, installFlightPad, menuStick, pauseFlight, presentFlight, simulateFlight, startOnDayOne } from './helpers/chopperValley.mjs'
 import { hold, tap } from './helpers/controller.mjs'
@@ -569,28 +570,68 @@ test('a one-cent shortfall can be corrected at the final report and ownership co
   await page.locator('.summer-charter button').first().click()
   await button('Finish summer').click()
   await advance(1300)
-  await expect(button('Keep flying')).toBeFocused()
+  await expect(button('Kit’s winter roster')).toBeFocused()
   await expect(page.getByRole('dialog')).toContainText('The helicopter is yours')
   await expect(page.locator('.valley-title-slip')).toContainText('Paid in full on day 60')
   const letters = page.getByRole('complementary', { name: 'Notes left at Dispatch' })
   await expect(letters).toContainText('Nell')
   await expect(letters).toContainText('June')
   await page.screenshot({ path: info.outputPath('letters.png') })
-  await button('Keep flying').click()
+  await button('Kit’s winter roster').click()
+  await expect(button('Call Eddie')).toBeDisabled()
+  await button(/Put me down/).click()
+  await page.screenshot({ path: info.outputPath('roster.png') })
+  await button('Call Eddie · Stay').click()
+  await advance(1300)
+  await expect(page.getByRole('dialog')).toContainText('I know what you meant')
+  await button('Wake up Tuesday').click()
   await advance(3200)
   await expect(hud).toHaveAttribute('data-day', '61')
   expect((await read()).morning.season).toMatchObject({ owing: 0, owned: 60, charter: { id: 'hot-connection', booked: 60 } })
 })
 
-test('a lost season keeps the result until a new summer is confirmed', async ({ page }) => {
+test('a hired pilot keeps flying without receiving title', async ({ page }) => {
   const { hud, advance, button, read } = await load(page, shift(60, evening))
   await page.keyboard.press('e')
   await advance(120)
   await button('End season…').click()
   await button('End season without ownership').click()
   await advance(1200)
-  await expect(page.getByRole('dialog')).toContainText('still owing')
-  await expect(button('Keep flying')).toHaveCount(0)
+  await button('Kit’s winter roster').click()
+  await button(/Put me down/).click()
+  await button('Call Eddie · Stay').click()
+  await advance(1200)
+  await button('Wake up Tuesday').click()
+  await advance(3200)
+  await expect(hud).toHaveAttribute('data-day', '61')
+  const { season } = (await read()).morning
+  expect(season).toMatchObject({ hired: true, owing: 0, plan: { title: 'Tuesday mail' } })
+  expect(season.owned).toBeUndefined()
+  await page.keyboard.press('j')
+  await advance(120)
+  await expect(page.getByRole('dialog')).toContainText('Flying for Dispatch')
+})
+
+test('heading north keeps the result until a new summer is confirmed', async ({ page }, info) => {
+  const { hud, advance, button, read } = await load(page, shift(60, evening))
+  await page.keyboard.press('e')
+  await advance(120)
+  await button('End season…').click()
+  await button('End season without ownership').click()
+  await advance(1200)
+  await expect(page.getByRole('dialog')).toContainText('Dispatch keeps the helicopter')
+  await button('Kit’s winter roster').click()
+  await button(/I told Eddie/).click()
+  await button('Call Eddie · Go north').click()
+  await advance(1200)
+  expect((await read()).state.day.shift.winter.choice).toBe('north')
+  await button('Drive to the tunnel').click()
+  await advance(2300)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.screenshot({ path: info.outputPath('last-drive.png') })
+  await page.keyboard.press('j')
+  await advance(120)
+  await expect(page.getByRole('dialog')).toContainText('Leave June open')
   await button('New summer').click()
   await expect(button('Cancel')).toBeFocused()
   await page.keyboard.press('Escape')
@@ -1082,7 +1123,7 @@ async function watchNotes(page) {
   await page.addInitScript(() => {
     const draw = CanvasRenderingContext2D.prototype.fillText
     CanvasRenderingContext2D.prototype.fillText = function (...args) {
-      if (['For Dad', 'FOR JASON'].includes(args[0])) window.printCaption = args[0]
+      if (['For Dad', 'FOR JASON', 'Fran & Nate'].includes(args[0])) window.printCaption = args[0]
       return draw.apply(this, args)
     }
   })
@@ -1103,6 +1144,30 @@ test('the extra rolls come with a handwritten note at the pilot’s kitchen tabl
   await advance(650)
   expect(await page.evaluate(() => window.printCaption)).toBe('FOR JASON')
   await page.screenshot({ path: info.outputPath('rolls.png') })
+})
+
+test('Jason’s wedding print goes up in the Switchback lounge on day 45', async ({ page }, info) => {
+  await watchNotes(page)
+  const wedding = shift(42, f => {
+    Object.assign(f.pilot, weddingSpot, { z: 0, yaw: -Math.PI / 2 })
+    stand(f.pilot)
+    f.rooms.resume(f, 0)
+    for (let i = 0; i < lastLine; i++) expect(weddingAction(f)).toBe(true)
+  })
+  const { hud, read, advance } = await load(page, wedding)
+  await page.keyboard.press('e')
+  await advance(260)
+  await page.clock.runFor(50)
+  const portrait = (await read()).state.day.shift.ceremony.photo
+  expect(portrait.image).toMatch(/^data:image\/jpeg;base64,/)
+  expect(portrait.withJason).toBe(false)
+
+  const later = shift(45, f => atTable(f, 'Lounge', 319.634, 135.368, -.63), { keepsakes: { portrait } })
+  await page.addInitScript(([key, data]) => localStorage.setItem(key, data), [saveKey, later])
+  await reopen(page, hud, 45)
+  await page.clock.runFor(60)
+  expect(await page.evaluate(() => window.printCaption)).toBe('Fran & Nate')
+  await page.screenshot({ path: info.outputPath('wedding-lounge.png') })
 })
 
 test('Sylvie takes a real print from the occupied side window and the pilot stays at the controls', async ({ page }, info) => {

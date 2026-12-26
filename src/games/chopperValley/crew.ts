@@ -1,3 +1,4 @@
+import { dressPier } from './weddingModel.ts'
 import { setBreakfast } from './camp.ts'
 import { atBreakfast, picnic } from './mina.ts'
 import { homeFuel, outdoorGym, turnoffRoof } from './turnoffModel.ts'
@@ -74,12 +75,18 @@ function dressing(kind: 'leg' | 'arm') {
 }
 
 // Limb meshes run from 0 to 1. Only the local frames change on a step.
-function uniform(jacket: number, i: number, far: boolean, id?: ResidentId) {
+function uniform(jacket: number, i: number, far: boolean, id?: ResidentId, wedding = false) {
   class Clothing extends Mesh {
     override material = 26
   }
   if (isPilot(i)) return flightSuit(Clothing)
-  return clothing(Clothing, id, id ? appearances[id] : passerby(i), jacket, far)
+  const fit = id ? appearances[id] : passerby(i)
+  if (wedding) return clothing(Clothing, id, {
+    ...fit, style: id === 'fran' ? 'blouse' : 'waistcoat', smile: 'beam',
+    jacket: id === 'fran' ? 0xfff3d9 : 0x21504b, shirt: 0xfff8e8,
+    pants: id === 'fran' ? 0xeadbbc : 0x24373d,
+  }, jacket, far)
+  return clothing(Clothing, id, fit, jacket, far)
 }
 
 // A traveller uses the ordinary walk until the last footprint at the door.
@@ -211,10 +218,11 @@ function worker(
   const reply = hello ? f.time - hello.started - hello.reply : -1
   const feeling = expressionFor(injury, hello, reply)
   const wave = feeling === 'happy' || feeling === 'wink' || feeling === 'laugh'
-  const key = i * 2 + Number(far)
+  const wedding = !!f.day?.shift?.ceremony && !f.day.shift.alarm && (id === 'fran' || id === 'nate')
+  const key = i * 2 + Number(far) + (wedding ? 10000 : 0)
   let kit = uniforms.get(key)
   if (!kit) {
-    kit = uniform(jacket, i, far, id)
+    kit = uniform(jacket, i, far, id, wedding)
     uniforms.set(key, kit)
   }
   const time = f.time + 1.37 * i
@@ -943,6 +951,8 @@ export function activity(
   const reply = f.day?.shift?.alarm && f.day.jobs.find(j => j.rescue?.stage === 'search' &&
     j.rescue.torch !== undefined && f.time - j.rescue.torch < 1.77)?.rescue
   for (const person of f.staff) {
+    // Keep the photographer’s hands and camera out of the exposure.
+    if (view?.photographer === person.profile.id) continue
     if (belowRidge(person) !== f.mine.inside) continue
     const { x, y, z, yaw, jacket, index } = person
     if (view && !inFrame(view, x, y, z + 0.9, 3)) continue
@@ -1000,6 +1010,8 @@ export function activity(
     m.pixelsPerMetre = density
   }
   if (roomsOnly) return
+  if (f.day?.shift?.ceremony && !f.day.shift.alarm && !f.region && (!view || inFrame(view, 628, 6, 1, 9)))
+    dressPier(m)
   if (f.day?.shift && !f.region && (!view || inFrame(view, picnic.x, picnic.y, picnic.h, 2)) && f.staff.some(atBreakfast)) setBreakfast(m)
   if (!f.region && exposedLot(f.rooms, view) !== turnoff && (!view || inFrame(view, turnoff.x, turnoff.y, turnoff.z + 3, 7))) {
     const start = m instanceof LiveMesh ? m.length : 0

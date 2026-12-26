@@ -47,14 +47,18 @@ for (const school of [true, false]) {
   })
 }
 
-test('job outlines trace the actual furniture, parcel and passenger at both pixel scales', async ({ page }) => {
+test('job outlines trace furniture, parcels, helicopter doors and people at both pixel scales', async ({ page }) => {
   test.setTimeout(90_000)
   await page.route('**/goal-review', route => route.fulfill({ contentType: 'text/html', body: '<canvas></canvas>' }))
   await page.goto('/goal-review')
   const shapes = await page.evaluate(async () => {
     const { createRenderer } = await import('/src/games/chopperValley/renderer.ts')
     const { practiceSession } = await import('/src/games/chopperValley/autosave.ts')
-    const { boardGoal, startDay } = await import('/src/games/chopperValley/workingDay.ts')
+    const { boardGoal, startDay, summerMorning } = await import('/src/games/chopperValley/workingDay.ts')
+    const { summerPlan } = await import('/src/games/chopperValley/summerSchedule.ts')
+    const { turnoff } = await import('/src/games/chopperValley/district.ts')
+    const { refuge } = await import('/src/games/chopperValley/mine.ts')
+    const { worldPoint } = await import('/src/games/chopperValley/buildings/axes.ts')
     const { selectJob, jobGoal, jobSite, jobSites } = await import('/src/games/chopperValley/jobs.ts')
     const { cottageRooms } = await import('/src/games/chopperValley/lakeBuildings.ts')
     const { framing } = await import('/src/games/chopperValley/view.ts')
@@ -65,10 +69,10 @@ test('job outlines trace the actual furniture, parcel and passenger at both pixe
     for (const scale of [2, 4]) {
       const w = canvas.width = 1280 / scale
       const h = canvas.height = 768 / scale
-      function check(name, f) {
+      function check(name, f, rotation = .32) {
         f.time = 5 // dimmest point of the pulse
         const goal = boardGoal(f) ?? jobGoal(f, jobSites()[jobSite(f)])
-        const v = framing(f, 0, 1280, 768, false, false, 0.32)
+        const v = framing(f, 0, 1280, 768, false, false, rotation)
         function draw(mark) {
           renderer.draw(f, v, 0, false, mark)
           const data = new Uint8Array(w * h * 4)
@@ -104,7 +108,28 @@ test('job outlines trace the actual furniture, parcel and passenger at both pixe
       selectJob(f, 0)
       enter(f.kit.x, f.kit.y - 1.35)
       check('parcel', f)
+      // At the delivery pad the case is inside the cabin. The nearer
+      // rear slider should be outlined, even on the cached closed airframe.
+      Object.assign(f.kit, { place: 'aboard', shelf: 0 })
+      const pad = jobSites()[jobSite(f)]
+      Object.assign(f, { x: pad.x, y: pad.y, z: pad.z, yaw: 0 })
+      enter(f.x, f.y + 5)
+      check('unloading door', f)
       check('passenger', practiceSession('pickup').flight)
+      const morning = summerMorning(7)
+      morning.number = 10
+      morning.season.cabin = { stage: 'search' }
+      morning.season.plan = summerPlan(morning.season, morning.number)
+      const cabin = startDay(morning)
+      Object.assign(cabin.pilot, worldPoint(turnoff, 1.91, -.98), { z: turnoff.z + .075 })
+      cabin.rooms.resume(cabin, 0)
+      check('photo tin', cabin)
+      const mine = practiceSession('mine-trail').flight
+      mine.mine.inside = true
+      Object.assign(mine.pilot, { x: 1392, y: 28, z: 9, yaw: 0 })
+      check('mine turn', mine, -Math.PI / 2)
+      Object.assign(mine.pilot, { x: refuge.x, y: refuge.y + 3.55, z: refuge.z, yaw: -Math.PI / 2 })
+      check('mine rescue', mine)
     }
     renderer.dispose()
     return results

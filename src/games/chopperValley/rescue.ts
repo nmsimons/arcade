@@ -60,7 +60,7 @@ export { northBank } from './summit.ts'
 const waitDistance = (a: Person) => a.injury?.kind === 'head' ? 4 : 9
 const pierX = (fishingPier.left + fishingPier.right) / 2
 const cabin = cottages.find(lot => lot.id === 'cabin')!
-const northEnd = { x: footbridge.x, y: footbridge.y - footbridge.half, z: footbridge.h, label: 'Bridge' }
+const northEnd = { x: footbridge.x, y: footbridge.y - footbridge.half, z: footbridge.h, label: 'Bridge', route: true }
 const southEnd = { ...northEnd, y: footbridge.y + footbridge.half }
 
 export function rescueStart(call: Exclude<RescueType,'medevac'>, day: number) {

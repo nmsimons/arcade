@@ -2,7 +2,7 @@
 
 [Work list](chopper-valley-work-list.md) · [Earning the helicopter](chopper-valley-ownership.md) · [Daylight and paid side work](chopper-valley-daylight.md) · [Playtest guide](chopper-valley-summer-playtest.md)
 
-**One summer lasts 60 days.** Arrive the evening before, then fly the valley’s only helicopter from the first morning. Dispatch pays $75 each day you complete regular work. It goes toward the $12,000 purchase first. Keep any remainder in cash, including the full $75 once the machine is yours. Choose how much extra to pay each evening. Pay it off by the last evening to win. Early ownership leaves the rest of the season to play. A winner can keep flying on day 61 under the same pay arrangement.
+**One summer lasts 60 days.** Arrive the evening before, then fly the valley’s only helicopter from the first morning. Dispatch pays $75 each day you complete regular work. It goes toward the $12,000 purchase first. Keep any remainder in cash, including the full $75 once the machine is yours. Choose how much extra to pay each evening. Pay it off by the last evening to keep the helicopter. Early ownership leaves the rest of the season to play. On day 60 Jason decides whether to spend the winter in Blackwood. Kit offers work either way the purchase turns out.
 
 This describes the local implementation. The [story](../public/stories/blackwood.json) provides the original journeys and character routines. The [summer calendar](../src/games/chopperValley/summerCalendar.ts) and [daily plan](../src/games/chopperValley/summerSchedule.ts) arrange and vary them for new saves.
 
@@ -23,7 +23,7 @@ Before you decline a flexible booking, the board shows any share or clean day bo
 
 The [guest list](../src/games/chopperValley/visitors.ts) puts one person in each of rooms 11 and 12 at the Switchback and one at each of the Larch and Otter pitches. 32 visitors share those four places across the summer. A returning visitor keeps their identity. The [guest bookings](../src/games/chopperValley/touristWork.ts) include road trips, flights with one to three slow passes, deliveries and paired journeys. Returning from an overnight trip takes priority over optional excursions.
 
-The opening, rescue dates, linked journeys and final watch are authored. Compatible substitutions, forecasts, camera briefs and customers vary with the seed. The morning checkpoint fixes that day’s choices so a restart can’t improve the weather or change a call. After a win the calendar uses shuffled sets of four different weeks with paired journeys, a weekly break, service and further calls. The [schedule tests](../tests/chopperValleySummerLife.test.mjs) check continuity and staffing. A human playthrough still needs to judge pacing and familiarity.
+The opening, rescue dates, linked journeys and final watch are authored. Compatible substitutions, forecasts, camera briefs and customers vary with the seed. The morning checkpoint fixes that day’s choices so a restart can’t improve the weather or change a call. After the first winter week the calendar uses shuffled sets of four different weeks with paired journeys, a weekly break, service and further calls. The [schedule tests](../tests/chopperValleySummerLife.test.mjs) check continuity and staffing. A human playthrough still needs to judge pacing and familiarity.
 
 ### Across the pass to Lost Timber
 
@@ -130,9 +130,11 @@ When you earn the title, Kit offers a choice between Ray’s sling work and a Hy
 
 The closing report can hold two notes from people you helped, Sylvie’s photograph and a paid print. Which ones turn up depends on the flights you finished. You fly the last leg home yourself.
 
-After duties and operating costs, credit the last earned share. Show the balance and the exact **Pay off** choice when affordable. Leave the regular partial-payment suggestion off the final report. **Stay up** keeps the evening open. A loss requires a second decision with the shortfall visible. **Back to report** has focus. Darkness never ends the season automatically.
+After duties and operating costs, credit the last earned share. Show the balance and the exact **Pay off** choice when affordable. Leave the regular partial-payment suggestion off the final report. **Stay up** keeps the evening open. Returning the helicopter requires confirmation with the shortfall visible. **Back to report** has focus. Darkness never ends the season automatically.
 
-- **Win.** Record the day the balance reached zero. If that was earlier, show the owned aircraft in the remaining reports. Never take back the title. After day 60, offer **Keep flying** with the same aircraft, relationships, home and logbook. Continue with varied work, expenses, ordinary care for passengers and rescue responsibilities. Retire the purchase deadline. Avoid another automatic loan or a second game-over date.
-- **Loss.** Show what the pilot earned, what went to running costs and what remained unpaid. Dispatch keeps its aircraft. Keep the season record and offer a fresh season with no carried debt. Keep practice and free flight available. Require a deliberate new start before replacing the save.
+Open **Kit’s winter roster** from the report. Jason can compare the offers, change his answer and call Eddie. The call commits his decision. The optional drive comes afterward.
+
+- **Stay in Blackwood.** Wake up on Tuesday at the current cabin. The $75 work share now goes to cash for both owners and hired pilots. Hired pilots have no more purchase payments, no title and no owner bookings. Outstanding bills and fuel still carry over. After a quiet first week, the regular rotation resumes.
+- **Go north.** Keep the report and the ending available. Owners arrange a ferry flight. Starting a new summer requires separate confirmation.
 
 The first test is the boundary. Play out early payoff, payment on the last cent, an affordable final balance after saving cash, an actual shortfall, a late delivery on day 60, a rescue restart, a failed write during settlement and resuming on day 61. The calendar must advance exactly once in each successful settlement.

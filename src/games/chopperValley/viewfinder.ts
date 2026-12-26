@@ -14,7 +14,7 @@ const film = (v: View) => {
 
 // Read back the art layer exactly once, before painting the instrument
 // canvas. The browser may clear its WebGL drawing buffer after this frame.
-export function printPhoto(canvas: HTMLCanvasElement, view: View, exposure: Exposure) {
+export function printPhoto(canvas: HTMLCanvasElement, view: View, exposure: Pick<Exposure, 'image'>) {
   if (exposure.image) return
   const { left, top, w, h } = film(view)
   const sx = canvas.width / view.w, sy = canvas.height / view.h

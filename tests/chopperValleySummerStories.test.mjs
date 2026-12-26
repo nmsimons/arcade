@@ -258,7 +258,7 @@ test('later briefs and the two notes in Kit’s final account follow real delive
     [12, 'provisions', 60, 'last-watch', /washed out/],
     [29, 'generator', 57, 'old-mill', /old generator/],
     [34, 'missing-marker', 55, 'hot-connection', /orange ball/],
-    [42, 'flowers', 43, 'wedding-boat', /buttonholes/],
+    [42, 'flowers', 43, 'wedding-boat', /boutonnieres you brought/],
     [45, 'long-lens', 46, 'ledge', /one last timber photo/],
   ]) {
     assert.doesNotMatch(request(after, next, keepsakes), phrase)

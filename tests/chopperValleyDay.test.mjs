@@ -14,12 +14,12 @@ import {
   phaseOfDay,
   sunlightLost,
 } from '../src/games/chopperValley/daybook.ts'
-import { jobSite, jobSites, order, jobHint, introduction, waitHere, waypoint } from '../src/games/chopperValley/jobs.ts'
+import { jobGoal, jobSite, jobSites, order, jobHint, introduction, waitHere, waypoint } from '../src/games/chopperValley/jobs.ts'
 import { neutral, dt } from '../src/games/chopperValley/flight.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { updateStaff } from '../src/games/chopperValley/staff.ts'
 import { passengerAction, handleMark } from '../src/games/chopperValley/passenger.ts'
-import { rearOpening } from '../src/games/chopperValley/boarding.ts'
+import { rearOpening, slider } from '../src/games/chopperValley/boarding.ts'
 import { bagAction } from '../src/games/chopperValley/supplies.ts'
 import { filler, hoseAction, pump } from '../src/games/chopperValley/hose.ts'
 import { contact, free, overlap } from '../src/games/chopperValley/vehicleContact.ts'
@@ -963,6 +963,7 @@ for (const [day, slot] of passengerBookings) {
       assert.equal(rearOpening(f, f.rider.side), 0)
       assert.equal(guest().length, 1)
       assert.equal(waypoint(f).label, 'Door')
+      assert.equal(jobGoal(f, pickup).subject, slider(f, f.rider.side))
       s.save()
       s = workingSession(store)
       f = s.flight
@@ -1024,6 +1025,7 @@ for (const [day, slot] of passengerBookings) {
       tick(s, 60)
       assert.equal(f.day.earnings, 0)
       assert.equal(f.rider.mode, 'riding')
+      assert.equal(jobGoal(f, drop).subject, slider(f, f.rider.side))
       tick(s, 1, { interact: true })
       tick(s, 99)
       assert.equal(f.riders.filter(r => r.mode === 'leaving').length, 1)
@@ -1134,6 +1136,7 @@ test('a client takes the pickup, waits at the helicopter, then flies in the same
   assert.equal(f.rider.person.profile.id, 'doug')
   assert.equal(f.staff.length, count - 1)
   assert.equal(waypoint(f).label, 'Heli')
+  assert.equal(jobGoal(f, jobSites()[jobSite(f)]).vehicles, 'helicopter')
   Object.assign(f.truck, { x: 10.6, y: 8.6, c: 1, s: 0 })
   tick(s, 1, { vehicle: true })
   tick(s, 230)

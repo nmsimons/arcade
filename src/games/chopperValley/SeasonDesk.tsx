@@ -10,11 +10,11 @@ import { DialogPad } from './DialogPad'
 import { AircraftTitle, DispatchScene } from './DispatchScene'
 import { BriefArt, RackArt } from './OrderArt'
 import { briefs, practiceSubjects, subjects, timberBrief, type Exposure } from './aerial'
-import { activeCall, fuelBudget, localRate, litrePrice, money, pending, regularWork, workPay, workShare, type Booking, type Day } from './daybook'
+import { activeCall, fuelBudget, localRate, litrePrice, money, pending, rent, regularWork, workPay, workShare, type Booking, type Day } from './daybook'
 import { order, passengerNames } from './jobs'
 import { creditRoom, fuelCredit, helpBlock, roadManifest, type HelpAction } from './dispatchHelp'
 import { availableSeconds, canPractise, currentPhoto, inCharge, limited, orderBlock, orderClock, orderPrice, orderQuote, rackNumber, riskWarning, straightStackBonus, type Order } from './extraWork'
-import { chapter, extras, type Extra, operatingReserve, purchasePrice, seasonLength, statement, tabLimit, type Settlement } from './season'
+import { chapter, extras, type Extra, operatingReserve, purchasePrice, seasonLength, statement, tabLimit, type Settlement, type WinterAction, type WinterChoice } from './season'
 import { atControls, millClosed } from './millStation'
 import { charterWindow, roster } from './summerCalendar'
 import { charterName } from './summerSchedule'
@@ -36,7 +36,7 @@ function shareStatus(day: Day) {
   const total = money(workShare)
   if (!regularWork(day)) {
     if (!day.jobs.some(pending)) return 'No completed booking. No share today.'
-    return day.morning.season?.owned ? 'Finish a booking to earn today’s ' + total + ' in cash.' :
+    return day.morning.season?.owned || day.morning.season?.hired ? 'Finish a booking to earn today’s ' + total + ' in cash.' :
       'Finish a booking to earn today’s ' + total + '. Keep the cash after payoff.'
   }
   const cash = workPay(day)
@@ -50,8 +50,8 @@ export function SummerStatus({ day }: { day: Day }) {
   return (
     <div className="summer-stake">
       <div className="valley-label"><Helicopter size={16} /> {chapter(morning.number)}</div>
-      <b>{s.owned ? 'Yours since day ' + s.owned : money(s.owing) + ' to go'}</b>
-      <Progress left={s.owing} />
+      <b>{s.hired ? 'Flying for Dispatch' : s.owned ? 'Yours since day ' + s.owned : money(s.owing) + ' to go'}</b>
+      {!s.hired && <Progress left={s.owing} />}
       {s.owing > 0 && <span>Due at the end of summer.</span>}
       {!day.shift?.off && <span>{shareStatus(day)}</span>}
       {s.receipt && s.receipt.payment > 0 && <span>Last payment {money(s.receipt.payment)}</span>}
@@ -81,8 +81,8 @@ export function DispatchNote({ day }: { day: Day }) {
   if (limited(day)) return <div className="summer-note" data-alert><Fuel size={23} /><div>
     <b>Essential flights only</b><p>Dispatch can arrange fuel or a delivery run.</p></div></div>
   if (!shift.note && !shift.off && !service) return null
-  const note = shift.off && orders.camera.brief === timberBrief && !orders.prints.length && !orders.retired.includes('photos')
-    ? 'No roster today. Evie left a postcard job under Extra work. Take the snow pass to Lost Timber if you fancy a flight.'
+  const note = shift.off && !day.morning.season?.winterWeek && orders.camera.brief === timberBrief && !orders.prints.length && !orders.retired.includes('photos')
+    ? 'No roster today. Evie left a postcard job under Extra work. Take the snow pass to Lost Timber if you feel like flying.'
     : shift.note
   return <div className="summer-note">
     {shift.off ? <Sun size={24} /> : <Radio size={23} />}
@@ -122,17 +122,17 @@ export function EveningPayment({ day, choice, change }: { day: Day; choice: Sett
   const s = day.morning.season!
   const { owing, payment, share } = receipt
   const booked = s.charter && s.charter.date > day.morning.number ? s.charter : undefined
-  const window = !owing && !booked && charterWindow(s.seed, day.morning.number, s.owned ?? day.morning.number)
+  const window = !s.hired && !owing && !booked && charterWindow(s.seed, day.morning.number, s.owned ?? day.morning.number)
   const options = new Map<number, string>([[0, 'Keep cash']])
   if (daysLeft && suggested > 0) options.set(suggested, 'Suggested')
   if (maximum > 5000) options.set(5000, '$50')
   if (maximum > 15000) options.set(15000, '$150')
   if (maximum) options.set(maximum, maximum === due ? 'Pay off' : 'All cash')
   return <div className="summer-payment">
-    <h3><Helicopter size={21} /> {s.owned ? 'Owner since day ' + s.owned : 'Your helicopter'}</h3>
-    {roster(s.seed, day.morning.number + 1) === 'parts' &&
+    <h3><Helicopter size={21} /> {s.hired ? 'Dispatch helicopter' : s.owned ? 'Owner since day ' + s.owned : 'Your helicopter'}</h3>
+    {roster(s.seed, day.morning.number + 1, s.winterWeek) === 'parts' &&
       <p className="summer-title">Service tomorrow. {movedIn(day) ? 'Bo will leave the helicopter at Riverside and the SUV at your cabin.' : 'Bo will bring both vehicles back to Riverside tonight.'} Take the SUV to Freight depot in the morning.</p>}
-    {!s.owned && <>
+    {!s.owned && !s.hired && <>
       <dl><dt>Owed this morning</dt><dd>{money(s.owing)}</dd>
         <dt>Share earned</dt><dd data-credit={!!share}>{share ? '−' + money(share) : '—'}</dd></dl>
       <Progress left={owing} />
@@ -195,11 +195,11 @@ export function EveningPayment({ day, choice, change }: { day: Day; choice: Sett
       <p>Optional · Ready tomorrow. Clear your tab and keep {money(operatingReserve)} for flying. Choose one or tap again to cancel.</p>
       {!(s.extras?.helicopter && s.extras.truck) && <p>You can charge more if your gear looks shiny and new.</p>}
       {!s.extras?.scarf && <p>Tourists tip for a smooth ride. They tip more when Pepper comes along, and she’d look good in a scarf.</p>}
-      {movedIn(day) && !(s.extras?.gym && s.extras.helipad) && <p>{owing
+      {!s.hired && movedIn(day) && !(s.extras?.gym && s.extras.helipad) && <p>{owing
         ? 'Pay off the helicopter to order a gym or a helipad for Turnoff Cabin.'
         : 'Bo can fit out the yard at Turnoff Cabin. Fuel costs the same as at Riverside.'}</p>}
       {(Object.keys(extras) as Extra[]).map(id => {
-        if ((id === 'gym' || id === 'helipad') && (!movedIn(day) || owing)) return null
+        if ((id === 'gym' || id === 'helipad') && (!movedIn(day) || owing || s.hired)) return null
         const item = extras[id]
         if (s.extras?.[id]) return <p key={id}>✓ {item.name}</p>
         return <button key={id} className="summer-choice" data-slot="button" disabled={!canBuy(id)}
@@ -466,12 +466,114 @@ export function EmergencyChoice({ day, back, restart }: { day: Day; back: () => 
   </KeyboardDialog>
 }
 
+function WinterRoster({ flight, keep, leave, startOver, warning, report }: {
+  flight: WorkingFlight; keep: (action: WinterAction) => void; leave: () => void
+  startOver?: () => void; warning: string; report: () => void
+}) {
+  const winter = flight.day.shift!.winter
+  const final = flight.day.shift!.final!
+  const owned = !!final.owned
+  const home = final.cabin?.stage === 'home'
+  const memories = final.keepsakes
+  const [answer, setAnswer] = useState<WinterChoice>()
+  const staying = winter?.choice === 'stay'
+  const north = !staying && !!winter
+  const race = memories?.mina === 'race' || memories?.mina === 'pinned'
+  const title = !winter ? 'The winter roster' : winter.arrived ? staying ? 'Home' : 'Past the turnoff' : 'A call to Eddie'
+  return <KeyboardDialog className="valley-book" globalMenu label={title}
+    focusKey={title} onClose={winter ? leave : report}>
+    <section className="summer-end">
+      <div className="valley-book-head">
+        <DispatchScene evening />
+        <div className="valley-heading">
+          <span className="valley-label"><Moon size={19} /> Blackwood · Last watch</span>
+          <h2>{title}</h2>
+        </div>
+      </div>
+      <div className="valley-book-scroll" data-controller-scroll>
+        <div className="winter-story">
+          {!winter ? <>
+            <p>Kit turns the page. There’s one line in the new book, in pencil.</p>
+            <div className="winter-lines">
+              <p><b>Kit</b> Mail on Tuesdays. Hydro when they need us. We’ll get a few calls once the snow’s down.</p>
+              <p><b>Jason</b> That’s a pretty empty sheet.</p>
+              <p><b>Kit</b> It is. I’d still like to put your name on it.</p>
+            </div>
+            <div className="winter-offers">
+              <div><h3>Stay in Blackwood</h3>
+                <p>{owned ? 'Keep your helicopter and take the winter contract.' : 'Fly the Dispatch helicopter. No more purchase payments.'} Earn fares plus {money(workShare)} on days you complete a booking.</p>
+                <p>{home ? 'Ruth says you can keep the cabin rent-free if you keep the stove going.' : `Stay in Kit’s Cabin for ${money(rent)} a day. Pepper’s welcome.`}</p>
+              </div>
+              <div><h3>Go north with Eddie</h3>
+                <p>Survey crew. A 10% raise{owned ? ', plus the rate for bringing your own helicopter' : ''}. The end room with a back door for Pepper.</p>
+                <p>Finish here and keep your summer report. {owned && 'Your helicopter follows on a ferry flight.'}</p>
+              </div>
+            </div>
+          </> : winter.arrived ? <>
+            {staying ? <>
+              <p>{home ? 'At the red mailbox, Pepper sits up. Jason hasn’t touched the brakes yet.' : 'The porch light is on at Riverside. Kit’s left a shovel by the steps and a second hook for Pepper’s leash.'}</p>
+              <p>When he drove in this summer, Jason had to lean on the tailgate to get it shut. Now he opens it and a tennis ball rolls up against his boot.</p>
+              <p>Everything else is in the house.</p>
+            </> : <>
+              <p>On the far side of the tunnel the radio goes quiet. Pepper puts her chin on the window ledge.</p>
+              <p>{home ? (final.cabin?.swing ? 'Ruth has the key. The swing is tied up for the winter.' : 'Ruth has the key. There’s a full cord of dry wood under the porch.') : 'Kit’s back in the blue-roofed cabin. Tonight she gets to stretch her legs.'}</p>
+              <p>{race ? 'On the visor, in Jason’s handwriting, is the date of Mina’s race.' : 'Jason pulls over at the first turnout and writes down the number for Dispatch. This time he saves it under Kit.'}</p>
+            </>}
+          </> : <>
+            <p>{memories?.eddie?.talk === 'offer' ? 'Eddie picks up on the first ring.' : 'Jason calls the survey crew. In the background, somebody’s trying to start a truck.'}</p>
+            <div className="winter-lines">
+              <p><b>Eddie</b> Lookout closed?</p>
+              <p><b>Jason</b> {staying ? 'Yeah. Give my room to the new guy, Ed. I’ve got the mail run.' : 'Yeah. Save me that room. We’ll be up Friday.'}</p>
+              {staying ? <>
+                <p><b>Eddie</b> How long’s the run?</p>
+                <p><b>Jason</b> About twenty minutes.</p>
+                <p><b>Eddie</b> I meant how long are you staying?</p>
+                <p><b>Jason</b> I know what you meant.</p>
+              </> : <>
+                <p><b>Eddie</b> Good. You want me to put you down for June too?</p>
+                <p><b>Jason</b> {race ? 'Leave June open. I promised somebody I’d hand out water.' : 'Leave June open. I want to be back here when they open the lookout.'}</p>
+              </>}
+            </div>
+            {staying && <p>{race ? 'Jason calls Mina next. “You can use a pen.”' :
+              home ? 'Jason calls Ruth. “How much firewood do you go through in a winter?”' :
+              'Kit hands him the pencil. He writes his name on every Tuesday through March.'}</p>}
+            {north && <p>{owned ? 'Bo will ferry the helicopter north. ' : ''}Your summer report will be here when you come back.</p>}
+          </>}
+          {warning && <p role="alert">{warning}</p>}
+        </div>
+      </div>
+      {!winter && <div className="winter-replies" data-menu-grid="rows">
+        <button data-slot="button" aria-pressed={answer === 'stay'} onClick={() => setAnswer('stay')}>“Put me down for Tuesday.”</button>
+        <button data-slot="button" aria-pressed={answer === 'north'} onClick={() => setAnswer('north')}>“I told Eddie I’d be there.”</button>
+      </div>}
+      <div className="valley-book-buttons">
+        <button data-slot="button" onClick={report}>Summer report</button>
+        {!winter ? <button data-slot="button" className="valley-accept" disabled={!answer} onClick={() => answer && keep(answer)}>
+          {answer === 'stay' ? 'Call Eddie · Stay' : answer === 'north' ? 'Call Eddie · Go north' : 'Call Eddie'}
+        </button> : <>
+          {north && startOver && <button data-slot="button" onClick={startOver}>New summer</button>}
+          <button data-slot="button" className={winter.arrived ? 'valley-accept' : ''} data-initial-focus={winter.arrived} onClick={staying ? () => keep('morning') : leave}>
+            {staying ? 'Wake up Tuesday' : 'Main menu'}
+          </button>
+          {!winter.arrived && <button data-slot="button" data-initial-focus className="valley-accept" onClick={() => keep('drive')}>
+            <Truck size={18} /> {staying ? 'Drive home' : 'Drive to the tunnel'}
+          </button>}
+        </>}
+      </div>
+      <DialogPad scroll back={winter ? 'Main menu' : 'Report'} />
+    </section>
+  </KeyboardDialog>
+}
+
 export function SeasonEnd({ flight, warning, keep, leave, startOver }: {
-  flight: WorkingFlight; warning: string; keep: () => void; leave: () => void; startOver: () => void
+  flight: WorkingFlight; warning: string; keep: (action: WinterAction) => void; leave: () => void; startOver?: () => void
 }) {
   const final = flight.day.shift!.final!
-  const won = !!final.owned
+  const winter = flight.day.shift!.winter
+  const [roster, setRoster] = useState(!!winter)
+  if (roster) return <WinterRoster {...{ flight, warning, keep, leave, startOver }} report={() => setRoster(false)} />
   const letters = summerLetters(final)
+  const wedding = final.keepsakes?.portrait
   const birthday = final.keepsakes?.birthday?.image
   return <KeyboardDialog className="valley-book" globalMenu label="Summer report" focusKey="summer" onClose={leave}>
     <section className="summer-end">
@@ -479,7 +581,7 @@ export function SeasonEnd({ flight, warning, keep, leave, startOver }: {
         <DispatchScene evening />
         <div className="valley-heading">
           <span className="valley-label"><Moon size={19} /> Riverside Dispatch · Day {seasonLength}</span>
-          <h2>{won ? 'The helicopter is yours' : 'Summer’s end'}</h2>
+          <h2>{final.owned ? 'The helicopter is yours' : 'Summer’s end'}</h2>
         </div>
       </div>
       <div className="valley-book-scroll" data-controller-scroll>
@@ -489,11 +591,11 @@ export function SeasonEnd({ flight, warning, keep, leave, startOver }: {
               <AircraftTitle day={final.owned} />
               <p>{final.owned === seasonLength ? 'Kit slides the spare key across the counter. “That’s the last one. They’re both yours now.”' :
                 'Kit draws a line under the last entry in the summer log. “Still got room for Pepper tomorrow?”'}</p>
-              <p>Keep flying from day {seasonLength + 1} with new jobs and no more helicopter payments.</p>
+              <p>Jason works the little metal tag off the key ring and hands it back. Kit slips it into the drawer.</p>
             </> : <>
-              <h3><Helicopter />{money(final.owing)} still owing</h3>
-              <p>Kit takes back the keys. “You’ll always have a seat here.” Pepper drops her ball at your feet. Kit throws it down the path.</p>
-              <Progress left={final.owing} />
+              <h3><Helicopter />Dispatch keeps the helicopter</h3>
+              <p>Jason hangs the key on its hook. Kit closes the ledger. “That takes care of the helicopter, Jason.”</p>
+              <p>He picks up Pepper’s leash. “Hang on,” Kit says. “I’ve got one more thing.”</p>
             </>}
             <p>{final.worked} {final.worked === 1 ? 'day' : 'days'} on duty · {final.rescued} rescued · {final.prints} {final.prints === 1 ? 'photo' : 'photos'} · {final.racks} {final.racks === 1 ? 'rack' : 'racks'}</p>
             {final.postcard?.image && <figure className="summer-print">
@@ -514,6 +616,10 @@ export function SeasonEnd({ flight, warning, keep, leave, startOver }: {
               <img src={birthday} alt="The spillway from Sylvie’s window" />
               <figcaption><Images size={16} /> For Dad · Day 3</figcaption>
             </figure>}
+            {wedding?.image && <figure className="summer-print">
+              <img src={wedding.image} alt={wedding.withJason ? 'Jason with Fran and Nate at the pier' : 'Fran and Nate at the pier'} />
+              <figcaption><Images size={16} /> Fran & Nate · Day 42</figcaption>
+            </figure>}
             {letters.length > 0 && <aside aria-label="Notes left at Dispatch" className="summer-letters">
               {letters.map(({ from, text }) => <p key={from}>{text} <b>— {from}</b></p>)}
             </aside>}
@@ -523,8 +629,8 @@ export function SeasonEnd({ flight, warning, keep, leave, startOver }: {
       </div>
       <div className="valley-book-buttons">
         <button data-slot="button" onClick={leave}><ChevronLeft size={17} /> Main menu</button>
-        <button data-slot="button" data-initial-focus className="valley-accept" onClick={won ? keep : startOver}>
-          {won ? 'Keep flying' : 'New summer'} <ArrowRight size={17} />
+        <button data-slot="button" data-initial-focus className="valley-accept" onClick={() => setRoster(true)}>
+          {winter ? 'Your winter plans' : 'Kit’s winter roster'} <ArrowRight size={17} />
         </button>
       </div>
       <DialogPad scroll back="Main menu" />

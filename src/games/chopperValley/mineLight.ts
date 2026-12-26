@@ -143,6 +143,10 @@ void main(){
     }
   }
   if(fade>.99999 || fading!=(fade>.00001))discard;
+  if(material==31){
+    pixel=vec4(color*(.82+.27*(.5+.5*cos(clock*3.141593))),1.);
+    return;
+  }
   float dist=length(rel);
   vec3 beam=world-lampOrigin.xyz;
   float focus=smoothstep(.83,.992,dot(normalize(beam),normalize(lamp.xyz)));

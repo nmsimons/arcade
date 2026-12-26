@@ -7,7 +7,7 @@ import { price } from './story/rates.ts'
 import { jobSites } from './jobs.ts'
 import { seasonLength, type Plan, type Summer } from './season.ts'
 import type { Booking } from './daybook.ts'
-import { draw, restDates, roster, rounds, type OwnerJob, type Round } from './summerCalendar.ts'
+import { draw, restDates, roster, rounds, supperDay, type OwnerJob, type Round } from './summerCalendar.ts'
 
 const outings = new Set(['crag', 'tour', 'two-rolls', 'field-notes', 'north-traverse', 'hiking', 'one-star', 'visiting', 'postcards', 'picnic'])
 const holidays = new Set(['crag', 'tour', 'return', 'two-rolls', 'north-traverse', 'hiking', 'shore', 'postcards', 'picnic', 'boat-home'])
@@ -194,8 +194,13 @@ const mineRescue: Mission = {
 }
 
 export function summerPlan(s: Summer, date: number): Plan {
-  const slot = roster(s.seed, date)
+  const firstTuesday = date === seasonLength + 1 && s.winterWeek
+  const slot = roster(s.seed, date, s.winterWeek)
   if (slot === 'rest') {
+    if (s.winterWeek && date === supperDay) return {
+      page: 0, off: true, title: 'A place at the table', jobs: [],
+      note: 'Fran · Come over to Hart House for dinner. Blue roof behind my cabin, south of Main Street. Nate’s making his chili. Bring Pepper.',
+    }
     const [title, note] = daysOff[date <= seasonLength ? restDates.indexOf(date) : draw(s.seed, date, 3, daysOff.length - 1)]
     return { page: 0, off: true, title, note, jobs: [] }
   }
@@ -210,6 +215,8 @@ export function summerPlan(s: Summer, date: number): Plan {
     slot === 'cove-night' ? ['smoke-test', 'cove'] : [...rounds[slot as Round]]
   // Keep the passenger pairs and the return flights together. Swap
   // independent freight only. Leave the rest of the mine day light.
+  if (firstTuesday) ids.splice(0, ids.length, 'registered')
+  if (s.winterWeek && date === seasonLength + 4) ids.splice(0, ids.length, 'shears')
   if (date === 21 && draw(s.seed, date, 22, 2)) ids[1] = 'provisions'
   if (date === 23 && roster(s.seed, 22) === 'run') ids[1] = 'bolts'
   if (date === 33 && draw(s.seed, date, 22, 2)) ids.splice(1, 2, 'generator')
@@ -274,6 +281,10 @@ export function summerPlan(s: Summer, date: number): Plan {
     }
     recurringJob(terms, id, date)
     summerStory(s, date, id, terms)
+    if (firstTuesday && id === 'registered') {
+      terms.title = 'Tuesday mail'
+      terms.request = 'Evie’s got a registered letter for the cottages. Take her from Riverside to Lake shore. She’s bringing the coffee.'
+    }
     const q = price(terms, jobSites(), !!call || overnight)
     const outing = terms.hitch || charter === id || outings.has(id) || !!excursions[id]
     const holiday = holidays.has(id) || excursions[id] ? q.leisure : 0
@@ -284,10 +295,12 @@ export function summerPlan(s: Summer, date: number): Plan {
     }
   })
   const duty = jobs.find(j => j.terms.line)?.terms
-  const title = duty?.title ?? (part ? 'A morning with Bo' : date === seasonLength ? 'The last watch' :
+  const title = firstTuesday ? 'Tuesday mail' : duty?.title ?? (part ? 'A morning with Bo' : date === seasonLength ? 'The last watch' :
     change && !night ? Object.values(change)[0].title : source?.title ?? jobs[0].terms.title)
-  const note = part ? `I’ll need that ${part} before you can fly. Take the SUV down to the depot. Pick up the yellow case at Receiving.` :
-    date === seasonLength ? 'Bring Nate down from the lookout, then head home. I’ll have the books ready.' :
+  const note = firstTuesday ? 'Kit · Morning, Jason. One envelope, one passenger. ' +
+    (charter ? 'I’ve kept your charter on the sheet too.' : 'You’ve got the rest of the day to yourself.') :
+    part ? `I’ll need that ${part} before you can fly. Take the SUV down to the depot. Pick up the yellow case at Receiving.` :
+    date === seasonLength ? 'Bring Nate down before the snow sets in. I’ll have the books ready tonight. Save a few minutes for me.' :
     date === 1 ? 'The valley has one helicopter. Work the summer and it can be yours. Bo pays an extra $100 for a check flight if you fly him home from the dam.' :
     date === 12 ? 'The Holts have taken the two rooms upstairs at the Switchback. Cal’s already asked about the fishing.' :
     !charter && duty?.line === 'patrol' ? 'Ken has line duty today. You can pick him up where you drop Miho off.' :
@@ -303,6 +316,7 @@ export function summerPlan(s: Summer, date: number): Plan {
     date === 47 ? 'Tom’s last photo shows the split plank. The river took out the middle of the footbridge overnight. Use the clearings on either bank.' :
     date === 52 ? 'The bridge crew are on North bank. Ray’s timber is ready for the lift.' :
     date === 53 && s.keepsakes?.bridge ? 'Nell was first across the new boards this morning. She took her fishing rod.' :
+    date === 45 && s.keepsakes?.portrait ? 'Evie put the wedding photo on the low table in the Switchback lounge.' :
     date === 41 ? 'There’s a wedding at Canyon camp. Val’s run out of chairs.' :
     date === 49 ? 'Hana’s asked us to keep her visit quiet. Don’t tell June.' :
     date === 58 ? 'Val’s booked the Quinns for tomorrow night. Bring your dancing shoes.' :

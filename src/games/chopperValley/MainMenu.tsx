@@ -102,7 +102,7 @@ export function MainMenu({ onExit }: { onExit: () => void }) {
                 aria-labelledby="valley-play" aria-describedby="valley-day" data-initial-focus={!state?.from || undefined}>
                 <Play size={23} fill="currentColor" />
                 <span><strong id="valley-play">{game?.ended ? 'Summer report' : game ? 'Continue day ' + game.number : 'Start day 1'}</strong>
-                  <span id="valley-day">{valleyName}{(!game || game.season) && (game && game.number > seasonLength ? ' · Owner' : ' · ' + seasonLength + ' days')}</span></span>
+                  <span id="valley-day">{valleyName}{(!game || game.season) && (game && game.number > seasonLength ? ' · Winter' : ' · ' + seasonLength + ' days')}</span></span>
                 <Arrow />
               </PlayLink>
               <PlayLink locked={locked} to="/chopper-valley/training" aria-labelledby="valley-school" aria-describedby="valley-lesson"

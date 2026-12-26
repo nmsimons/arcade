@@ -313,7 +313,7 @@ Shut down the turbine, return the hose and press **X / □** or **E** beside the
 
 **Bo’s workshop.** With your tab and bills clear, you can order one item in the evening report. Pepper starts the summer in a plain brown collar. Choose an orange scarf for her ($50), or have him restore one of your tired machines in rescue orange: the helicopter ($1,800) or your SUV ($600). Customers add 10% to jobs done in a restored machine. Once both match, they add 15% to every job. You need to keep $420 for operating costs. Select the same item again to cancel before settling.
 
-Paying off early keeps the rest of the summer on the calendar. As an owner, you can ask Kit to hold a flight with Ray or Ken on the next available date. Day 60 is the last chance to pay. Check **Pay off** before confirming a shortfall. If you own the helicopter, **Keep flying** opens day 61 without a new purchase debt. Otherwise the report stays available until you choose to start a new summer.
+Paying off early keeps the rest of the summer on the calendar. As an owner, you can ask Kit to hold a flight with Ray or Ken on the next available date. Day 60 is the last chance to pay. Check **Pay off** before confirming a shortfall. After settling, open **Kit’s winter roster**. Jason can stay and fly his own helicopter or Dispatch’s, or take Eddie’s job up north. Pick a reply and call Eddie to lock in the choice. The last drive is optional. Use **J** or **D-pad up** to return to the call. Staying opens Tuesday mail and an invitation to Hart House on Thursday. Heading north leaves the report available until you confirm a new summer.
 
 **The first evening.** You arrive through the tunnel in your own SUV with Pepper beside you. Drive to Riverside, meet Kit, see Kit’s Cabin and take Kit up for a look at the valley as the sun goes down. Nothing is billed and nothing can go wrong for long. Go to bed to start day 1, or choose **Skip to day 1** from the pause menu.
 
@@ -376,6 +376,18 @@ Walk up to Mina and use **X / □** or **E** for each exchange. Bring Pepper alo
 On day 29, take **The empty hook**. Eddie is with the ground crew at Logging camp. Center the helicopter over the red tag at 7–10 m and use **H** or **LB / L1** for auto-hover. Press **Q** or **A / ×** to call Eddie in. Watch for his raised hand before releasing auto-hover and lifting the generator. If you break hover early, let him walk clear and try again. You can also rappel down and rig it yourself. Either way, take the generator to the marked circle at Mill yard.
 
 On day 30, check **Jobs** for a note from Eddie even if you skipped the lift. If you started the day with Ruth’s key, meet him by the porch at Turnoff Cabin. Otherwise, look for him outside Riverside Dispatch. Use **E** or **X / □** to catch up. At the cabin you can patch the roof together and hang the porch swing from Ruth’s photo. You can still decide later whether to move in.
+
+## Fran and Nate’s wedding
+
+Check **Jobs** from day 37 for your invitation. On day 42, land or park at Canyon camp and walk past the tents toward the pier. The flowers go to South cove for tomorrow’s reception. You can come to the wedding with or without that delivery.
+
+Walk onto the aisle and press **E** or **X / □** to join in. Use the same button to listen. When Val asks for a picture, Jason pulls out his camera. Step into the ring at the back of the aisle and press the button again to take the shot. To be in the picture, walk to the ring beside Nate and wait for Val to get into position. After the photo, the guests break into small groups. You can talk to them or head out whenever you like.
+
+Look for the print in the Switchback lounge starting on day 45. Keep the radio on when you turn in on the wedding night.
+
+## Jo’s bread route
+
+On day 43, check **Jobs** for June’s note. Offer to take the bread, then stop the SUV at Town green to load it. Follow the list to Stockyard, Riverside and Mill yard. Return the trays to Town green. This is an unpaid favor. You can take a paying job and resume the route before dark. Look for June at Riverside afterward.
 
 ## Ideas for later
 

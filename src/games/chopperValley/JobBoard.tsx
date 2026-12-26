@@ -1,3 +1,6 @@
+import { breadAvailable } from './bread'
+import { breadDone, breadStops } from './summerStories'
+import { invitation } from './wedding'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   ArrowRight, Binoculars, BookOpen, Cable, Check, ChevronLeft, CircleCheck, Clock3,
@@ -27,7 +30,7 @@ import { AircraftTitle, DispatchScene, DispatchStamp } from './DispatchScene'
 import { JobChart } from './JobChart'
 import './jobBoard.css'
 import { Choices, DispatchHelp, DispatchNote, EmergencyChoice, EveningPayment, KitsAdvice, ExtraOrders, OrderLog, OrderReview, SeasonEnd, SummerStatus } from './SeasonDesk'
-import { calendar, seasonLength, statement, type Settlement } from './season'
+import { calendar, seasonLength, statement, type Settlement, type WinterAction } from './season'
 import { canPractise, inCharge, limited, onHold, orderBlock, type Order } from './extraWork'
 import { DialogPad } from './DialogPad'
 import { cycleFocus, cycleTab, openPanel, type MenuBindings } from './menuNavigation'
@@ -301,7 +304,7 @@ export function JobBoard({
   track: (index: number) => void
   confirm: (recover: boolean, choice?: Settlement, restart?: boolean) => void
   send: (action: BoardAction, stay?: boolean) => void
-  keep: () => void
+  keep: (action: WinterAction) => void
   startOver: () => void
   leave: () => void
   warning: string
@@ -345,7 +348,7 @@ export function JobBoard({
   const [refuse, setRefuse] = useState(false)
   const [decline, setDecline] = useState<Booking>()
   const call = activeCall(day)
-  if (day.shift?.final) return <SeasonEnd flight={flight} warning={warning} keep={keep} leave={leave} startOver={startOver} />
+  if (day.shift?.final) return <SeasonEnd flight={flight} warning={warning} keep={keep} leave={leave} startOver={rehearsal ? undefined : startOver} />
   if (print) return <KeyboardDialog className="valley-book valley-prints" globalMenu label="Aerial photographs"
     focusKey="prints" onClose={() => showPrint(undefined)}>
     <Postcards day={day} initial={print} close={() => showPrint(undefined)} />
@@ -412,7 +415,7 @@ export function JobBoard({
     label="End season without ownership?" focusKey="loss" onClose={() => setEnd(false)}>
     <section className="menu-surface">
       <div className="valley-menu-heading"><h2>End season without ownership?</h2></div>
-      <p>You still owe {money(receipt.owing)}. Return to the report to change your payment or stay up to earn more.</p>
+      <p>You still owe {money(receipt.owing)}. Return the keys and the purchase agreement ends. You can still fly for Dispatch. Go back to change the payment or earn more tonight.</p>
       {warning && <p role="alert">{warning}</p>}
       <div className="valley-menu-list">
         <button data-slot="cancel" data-initial-focus onClick={() => setEnd(false)}><ChevronLeft /> Back to report</button>
@@ -460,6 +463,7 @@ export function JobBoard({
       pad.y = ['Prints', openPanel('.summer-strip button')]
     }
   }
+  const invite = invitation(day)
   const eddie = eddieNote(day)
   const mina = minaNote(day)
   const cabin = day.shift && cabinNote(day)
@@ -469,6 +473,10 @@ export function JobBoard({
       {morning.number <= seasonLength && morning.season?.owned === morning.number - 1 &&
         <AircraftTitle day={morning.number - 1} />}
       {day.shift && <DispatchNote day={day} />}
+      {invite && !call && <div className="summer-note"><NotebookText size={21} /><div>
+        <b>Fran & Nate · Day 42 · Canyon camp pier</b>
+        <p>{invite}</p>
+      </div></div>}
       <Orders flight={flight} jobs={jobs} track={track} />
       {day.shift && <Choices flight={flight} decline={setDecline} />}
       {day.shift && <OrderLog day={day} />}
@@ -479,6 +487,19 @@ export function JobBoard({
       {mina && !call && <div className="summer-note"><NotebookText size={21} /><div>
         <b>{day.shift?.mina === 'race' ? 'Next June' : 'Breakfast on the green'}</b>
         <p>{mina}</p>
+      </div></div>}
+      {day.shift && morning.number === 43 && !call && <div className="summer-note"><NotebookText size={21} /><div>
+        <b>Jo’s bread route · A favor for June</b>
+        {breadDone(day) ? <p>Empty trays back at the bakery. June’s on her way to see Jo.</p> : day.dusk !== null
+          ? <p>June’s finished the rounds for today.</p> : <>
+            <p>June · I’ve got the oven going and Jo’s still at Riverside. I wish I could be in two places at once.</p>
+            <p>No fare · Pick up trays in town. Stop at Stockyard, Riverside and Mill yard. Bring the empties back to Town green.</p>
+            <div className="summer-presets">
+              <button data-slot="button" disabled={!breadAvailable(flight)} onClick={() => send('bread')}>
+                {day.shift.bread ? 'Resume · ' + breadStops[day.shift.bread.stop][1] : 'I can take the bread'}
+              </button>
+            </div>
+          </>}
       </div></div>}
       {cabin && !call && <div className="summer-note"><Wrench size={21} /><div>
         <b>{favour ? favourTitle + ' · A favor for Ruth' : 'Turnoff Cabin'}</b>

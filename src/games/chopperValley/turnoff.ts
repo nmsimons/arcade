@@ -28,7 +28,7 @@ const offer = 'Fix the roof and get the stove going. I’ll supply the timber. Y
 
 export function cabinNote(day: Day) {
   const c = day.shift?.cabin
-  if (!c) return ruthsFavour(day) ? 'Ruth Cole · The roof’s leaking at the old place above the hayfields. Mum’s photographs are in a red tin on the kitchen table. Could you bring them to me?' : undefined
+  if (!c) return ruthsFavour(day) ? 'Ruth Cole · The roof’s leaking at the old place above the hayfields. Mom’s photographs are in a red tin on the kitchen table. Could you bring them to me?' : undefined
   if (c.stage === 'search') return directions + ' Go inside and collect the red tin from the kitchen table. The grass west of the drive is clear for landing.'
   if (c.stage === 'photos') return 'You’ve got the photographs. Give the tin to Ruth Cole. She works in the drying kiln at Mill yard most mornings.'
   if (c.stage === 'found') return 'Ask Ruth Cole about the empty cabin. She works in the drying kiln beside the sawmill at Mill yard. Try her in the morning.'
@@ -61,6 +61,11 @@ const storyRadio: Record<number, string> = {
   21: 'A runner at the Switchback asked after Pepper. Says she’ll be by the picnic table on Town green most mornings.',
   29: 'Jason, Eddie Mercer’s at Logging camp. Says you two go way back. He’s on the ground crew for Ray’s lift.',
   30: 'Your friend Eddie left a note on the job board. Says to come get your coffee before it gets cold.',
+  42: 'Jason, the wedding’s at the pier past the tents at Canyon camp. Fran said to make sure you knew you’re invited.',
+  43: 'Jo’s resting at Riverside. June’s doing the baking and the deliveries. She left a note on the board.',
+  54: 'Ray called twice about the smoke. He never calls twice. Keep an ear on the radio.',
+  59: 'Eddie called. I gave him the number here. I figured you’d want to tell him yourself.',
+  60: 'Nate’s closing the lookout. When you turn in tonight, give me a minute before you pack up.',
 }
 
 const couchRadio: Record<number, string> = {
@@ -168,7 +173,7 @@ export function handleCabinAction(f: WorkingFlight) {
       break
     case 'returnTin':
       rememberMeeting(f, 'ruth')
-      change({ stage: 'offered' }, 'Ruth · Mum took that one. Dad built the swing. Thanks, Jason. Fix the roof and stove and you can stay there rent-free.')
+      change({ stage: 'offered' }, 'Ruth · Mom took that one. Dad built the swing. Thanks, Jason. Fix the roof and stove and you can stay there rent-free.')
       break
     case 'ask':
       rememberMeeting(f, 'ruth')

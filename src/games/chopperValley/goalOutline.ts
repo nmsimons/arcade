@@ -17,7 +17,7 @@ export function missionFocus() {
       last = f.time
       return { subject, slot, opacity: 1 }
     }
-    const id = subject?.profile?.id
+    const id = subject && 'profile' in subject ? subject.profile?.id : undefined
     if (subject && id && f.time - last < 0.18 &&
         (f.conversation?.id === id || (f.day?.invitation && f.day.invitation.id === f.day.jobs[f.day.selected]?.id) ||
           f.riders.some(r => r.person === subject) || f.carry?.person === subject ||

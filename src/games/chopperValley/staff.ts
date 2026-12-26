@@ -527,6 +527,7 @@ export function updateStaff(f: Flight, dt: number) {
       }
       if(a.trip?.recall)reportForDuty(a,a.trip.recall)
       else if (f.day && (a.trip?.period && a.trip.period !== period || a.trip?.motion === 'cot' ||
+          (a.profile.id === 'june' && f.day.shift?.bread && a.trip?.wait) ||
           (a.profile.id === 'kit' && a.trip?.period === 'evening' && a.trip.wait))) continueDay(f,a,period)
       if (a.trip?.beforeRide && f.day) leaveForPickup(f.day, a, a.trip)
       if (checkFuel && a.trip) fuelErrand(f, a, a.trip)

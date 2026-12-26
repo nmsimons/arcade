@@ -88,6 +88,8 @@ test('a sling flight outlines the generator until hooked, then marks a rectangul
   assert.equal(pickup.subject, f.cargo)
   assert.equal(pickup.radius, 0)
   f.pilot.mode = 'walking'
+  Object.assign(f.pilot, { x: f.cargo.x, y: f.cargo.y, z: f.cargo.z })
+  assert.equal(tracked(f).subject, f.cargo)
   f.pilot.rappel = {}
   assert.equal(tracked(f).subject, f.cargo)
   f.cargo.line = {}
@@ -165,6 +167,13 @@ test('the tracked parcel leads to the front door, then the bench, then the deliv
   assert.equal(tracked(f).vehicles, 'helicopter')
   f.kit.place = 'truck'
   assert.equal(tracked(f).vehicles, 'truck')
+  Object.assign(f, { x: -677, y: 54, yaw: 0 })
+  f.kit.place = 'aboard'
+  for (const side of [-1, 1]) {
+    Object.assign(f.pilot, { x: f.x, y: f.y + side * 2, z: f.z })
+    assert.equal(tracked(f).subject, side > 0 ? f.sliders.right : f.sliders.left)
+  }
+  f.kit.place = 'truck'
   Object.assign(f.truck, { x: -658, y: 60 })
   assert.equal(tracked(f).subject, f.kit)
   assert.ok(!waypoint(f).vehicle)

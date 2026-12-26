@@ -418,7 +418,7 @@ export function settle(day: Day, job: Booking, cents: number, now: number, title
   if (polish) job.polish = polish
   if (thanks) job.thanks = thanks
   cents += tip + polish + thanks
-  missionUpdate(day, day.jobs.indexOf(job), now, (acknowledgement(job) ?? title + ' · Complete') +
+  missionUpdate(day, day.jobs.indexOf(job), now, (acknowledgement(job, day.morning.season && day.morning.number) ?? title + ' · Complete') +
     (tip ? ' · Local knowledge +' + money(tip) : '') + (polish ? ' · Fresh paint +' + money(polish) : '') +
     (thanks ? ' · Tip +' + money(thanks) : ''), true)
   job.paid = true

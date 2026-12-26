@@ -1,10 +1,11 @@
+import { weddingPrompt } from './wedding.ts'
 import { eddieExchange } from './eddie.ts'
 import { minaExchange } from './mina.ts'
 import { cabinPrompt } from './turnoff.ts'
 import { wreck } from './lostTimber.ts'
 import { onFinal, type SchoolMark } from './training.ts'
 import { drawBinoculars } from './binoculars.ts'
-import { canPetPepper } from './pepper.ts'
+import { canCallPepper, canPetPepper } from './pepper.ts'
 import { ballHint } from './ball.ts'
 import { actionButton, chartButton, jumpButton } from './buttons.ts'
 import { atGenerator, cargoName, inDropZone, slingTrim } from './tether.ts'
@@ -350,7 +351,7 @@ export function instruments(
       : side < 0 ? door + '  Drive SUV' : ''
     const truckHint =
       player.mode === 'driving'
-        ? f.truck.shotgun
+        ? f.day?.shift?.winter ? '' : f.truck.shotgun
           ? 'Passenger seat    ' + door + '  Exit SUV'
           : door + '  Exit SUV'
         : player.mode === 'dismounting'
@@ -376,7 +377,7 @@ export function instruments(
     const mine = mineHint(f, action, jump, controller ? chartButton(true).short : 'C')
     const transfer = winch && mine && motion === 'ground' && !f.region && rappelEdge(player)
     const interaction = rescue || mine
-    const repair = cabinPrompt(f)
+    const repair = weddingPrompt(f) ?? cabinPrompt(f)
     const message =
       danger ||
       (repair && action + '  ' + repair) ||
@@ -523,7 +524,7 @@ export function instruments(
     if (!danger && !v.firstPerson && !player.feedback) {
       const lift = f.day && liftHint(f, controller)
       const call = pepperDoor(f) ? (controller ? 'D-pad ←' : 'Z') + '  Call Pepper out' :
-        f.pepper?.lost && !f.pepper.ride && f.pepper.speed < .1 && (motion === 'ground' || motion === 'swim') && !f.rooms?.cut
+        f.pepper?.lost && f.pepper.speed < .1 && !f.rooms?.cut && canCallPepper(f)
           ? (controller ? 'D-pad ←' : 'Z') + '  Call Pepper' : ''
       const help = lift || call ? '    ' + (lift || call) : ''
       if (help) return { text: message + help }

@@ -1,3 +1,7 @@
+import { breadDone } from './summerStories.ts'
+import { supperDay } from './summerCalendar.ts'
+import { notify } from './daybook.ts'
+import { weddingGreeting } from './wedding.ts'
 import { talkToEddie } from './eddie.ts'
 import { talkToMina } from './mina.ts'
 import type { Controls, Flight } from './flight.ts'
@@ -74,6 +78,22 @@ export function startConversation(f: Flight) {
     hello.rise = .14
   }
   f.conversation = { id, ...hello }
+  if (f.day?.shift?.ceremony) weddingGreeting(f, id)
+  const day = f.day
+  if (day && breadDone(day) && (id === 'jo' || id === 'june')) {
+    notify(day, f.time, id === 'jo'
+      ? 'Jo · June tells me you got all the trays back from the mill. I’ve been trying since Easter.'
+      : 'June · She made me read her the whole list. Had to know everybody got their bread.')
+  }
+  if (day?.morning.season?.winterWeek && day.morning.number === supperDay && (id === 'fran' || id === 'nate')) {
+    const picture = day.morning.season.keepsakes?.portrait?.withJason
+    const line = id === 'nate'
+      ? 'Nate · We do this every Thursday.\nJason · How about my place next week?'
+      : picture ? 'Fran · See that space next to Nate? Val made us leave it open all afternoon.\nJason · He was pretty sure I’d show up.\nFran · We all were.'
+        : 'Jason · You saved me a seat.\nFran · It’s your seat. You know where the bowls are.'
+    notify(day, f.time, line)
+    day.until = f.time + 9
+  }
   if (id === 'mina') talkToMina(f, person)
   if (id === 'eddie') talkToEddie(f, person)
   return true

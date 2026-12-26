@@ -109,8 +109,14 @@ function ownerSlot(seed: number, after: number): Slot {
   return ownerWeeks[type][weekday]
 }
 
-export function roster(seed: number, date: number): Exclude<Slot, Round[]> {
+// A quiet week before the regular rotation. Keep both possible dates
+// for an existing owner booking open, and old continuations intact.
+export const supperDay = seasonLength + 3
+const winterWeek = ['mail', 'rest', 'rest', 'walk', 'rest', 'gate-night', 'rest'] as const
+
+export function roster(seed: number, date: number, winter = false): Exclude<Slot, Round[]> {
   const after = date - seasonLength - 1
+  if (winter && after >= 0 && after < winterWeek.length) return winterWeek[after]
   const slot = after < 0 ? calendar[Math.floor((date - 1) / 10)][(date - 1) % 10] :
     ownerSlot(seed, after)
   return Array.isArray(slot) ? slot[draw(seed, date, 10, slot.length)] : slot

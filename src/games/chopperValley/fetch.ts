@@ -22,11 +22,13 @@ function blockedChannel(x: number, y: number) {
     boats.some(boat => Math.abs(boat.x - x) < boat.w + 0.24 && Math.abs(boat.y - y) < boat.d + 0.24)
 }
 
+export const whistleRange = 100
+
 // A whistle can end in midstream or beyond the opposite bank. Walk
 // to the water's edge, paddle one clear channel and walk on from there.
 export function swimPath(f: Flight, d: Pepper, goal: Track) {
   const gap = distance(d, goal)
-  if (gap > 100 || gap < .01) return
+  if (gap > whistleRange || gap < .01) return
   const count = Math.ceil(gap / .22)
   let start: Track | undefined, end: Track | undefined, previous: Track = d
   for (let i = 0; i <= count; i++) {

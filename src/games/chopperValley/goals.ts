@@ -1,4 +1,4 @@
-import type { Point } from './flight.ts'
+import type { Flight, Point } from './flight.ts'
 import { Mesh } from './geometry.ts'
 import type { Portal } from './buildings/interiors.ts'
 import { worldPoint } from './buildings/axes.ts'
@@ -17,7 +17,7 @@ export type Goal = {
   floor?: number
   terrain?: (x: number, y: number) => number
   // An identity in the live mesh, never a lookalike at the same spot.
-  subject?: { x: number; y: number; profile?: { id: string } }
+  subject?: { x: number; y: number; profile?: { id: string } } | Flight['sliders']['left']
   drop?: { parcel: Parcel | 'generator'; yaw: number }
   door?: Lot
   exit?: Portal
@@ -124,15 +124,13 @@ function footprint(parcel: NonNullable<Goal['drop']>['parcel']) {
 
 // A hollow, constant-width stroke. All four corners share a mitre so
 // they stay the same brightness as the sides throughout the pulse.
-function frame(at: (u: number, v: number) => Point, x: number, y: number, line: number, glow: number) {
-  const m = new Mesh()
+function frame(m: Mesh, at: (u: number, v: number) => Point, x: number, y: number, line: number, glow: number) {
   const dx = x + line, dy = y + line
   m.material = luminous + 0.97
   for (const s of [-1, 1]) {
     m.quad(at(-x, s*y), at(x, s*y), at(dx, s*dy), at(-dx, s*dy), glow)
     m.quad(at(s*x, -y), at(s*x, y), at(s*dx, dy), at(s*dx, -dy), glow)
   }
-  return new Float32Array(m.data)
 }
 
 function dropFrame(site: Goal['site'], height: number, { parcel, yaw }: NonNullable<Goal['drop']>, glow: number, driving: boolean) {
@@ -143,7 +141,9 @@ function dropFrame(site: Goal['site'], height: number, { parcel, yaw }: NonNulla
   const gap = parcel === 'generator' ? 0.32 : 0.062
   // The low driving camera sees the porch almost edge-on. Thicken
   // the stroke outward, keeping the parcel-sized opening unchanged.
-  return frame(at, x + gap, y + gap, driving ? .135 : gap * .59, glow)
+  const m = new Mesh()
+  frame(m, at, x + gap, y + gap, driving ? .135 : gap * .59, glow)
+  return new Float32Array(m.data)
 }
 
 // Use the pedestrian opening, even on a rotated facade with a roller
@@ -173,12 +173,18 @@ function entranceFrame(lot: Lot, glow: number, exit?: Portal) {
   }
   const shop = lot.envelope?.shop
   const height = shop ? 2.75 : door.height
-  const face = portal.y + (shop ? 0.25 : 0.215)
-  const at = (u: number, v: number): Point => {
-    const { x, y } = worldPoint(lot, portal.x + u, face)
-    return [x, y, lot.z + height * 0.5 + 0.06 + v]
+  // Both cabin entrances are usable. Keep the stroke visible under the porch.
+  const cabin = lot.household === 'turnoff'
+  const m = new Mesh()
+  for (const opening of cabin ? floor.doors.filter(d => d.outside) : [portal]) {
+    const face = opening.y + Math.sign(opening.y) * (shop ? 0.25 : 0.215)
+    const at = (u: number, v: number): Point => {
+      const { x, y } = worldPoint(lot, opening.x + u, face)
+      return [x, y, lot.z + height * 0.5 + 0.06 + v]
+    }
+    frame(m, at, opening.width / 2 - 0.025, height / 2 - 0.055, cabin ? 0.095 : 0.055, glow)
   }
-  return frame(at, portal.width / 2 - 0.025, height / 2 - 0.055, 0.055, glow)
+  return new Float32Array(m.data)
 }
 
 // Leave the middle of each gate open. On a head-on approach the full

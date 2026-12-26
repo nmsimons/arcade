@@ -1,3 +1,4 @@
+import { breadDone } from './summerStories.ts'
 import { breakfastMorning } from './mina.ts'
 import { movedIn } from './home.ts'
 import type { Day } from './daybook.ts'
@@ -5,7 +6,7 @@ import { story } from './story/book.ts'
 import { itinerary } from './story/itinerary.ts'
 import type { Mission, Period } from './story/schema.ts'
 import type { Activity } from './story/stations.ts'
-import { roster, seasonLength } from './summerCalendar.ts'
+import { roster, seasonLength, supperDay } from './summerCalendar.ts'
 import { isVisitor, occupant, visitors, type VisitorId } from './visitors.ts'
 
 // Most summer visitors have no editor pose. Give them the thing they
@@ -158,13 +159,27 @@ export function runningPace(day: Day, id: string) {
   if (job?.id === 'photo-finish') return id === 'sam' ? 3.85 : 3.92
 }
 
+export const visitingJo: Activity = { at: 'waitingRoom', motion: 'talk', meet: 'jo', action: 'Keeping Jo company' }
 export const kitHome: Activity = { at: 'kitCabin', motion: 'letter', action: 'Reading the mail back home' }
 
 // A passenger's onward plans belong to the journey, even when that
 // journey is drawn for a new date. Keep the authored opening intact.
 export function activitiesFor(day: Day, id: string, period: Period, authoredOnly = false): Activity[] | undefined {
   const { shift, morning } = day
+  if (shift && morning.number === 43 && period !== 'evening') {
+    if (id === 'jo') return [{ at: 'patient', motion: 'rest', action: 'Resting her arm at Riverside' }]
+    if (id === 'june') return [breadDone(day) ? visitingJo :
+      { at: 'bread', motion: 'list', action: 'Checking off Jo’s bread orders' }]
+  }
+  if (shift?.alarm && morning.number === 42 && (id === 'fran' || id === 'nate'))
+    return [{ at: id === 'fran' ? 'pictures' : 'library', motion: 'talk', action: 'Staying up late at the Switchback' }]
+  if (shift && morning.number === 42 && id === 'ken' && !shift.alarm)
+    return [{ at: 'watchRadio', motion: 'radio', action: 'Covering the lookout for Fran and Nate' }]
   if (!shift) return itinerary(story, morning.number, id, period, authoredOnly)
+  if (morning.season?.winterWeek && morning.number === supperDay) {
+    if (id === 'fran') return [{ at: 'hartTable', motion: 'read', action: 'Looking through the wedding pictures' }]
+    if (id === 'nate') return [{ at: 'hartKitchen', motion: 'pour', action: 'Making a pot of chili' }]
+  }
   const local = otherPlans(day, id)
   if (local) return period === 'evening' ? undefined : [local]
   if (period !== 'morning') {
@@ -214,7 +229,7 @@ export function activitiesFor(day: Day, id: string, period: Period, authoredOnly
   if (id === 'doug') {
     if (has('crag')) return repeat(2)
     if (has('return')) return repeat(4)
-    const yesterday = roster(morning.season!.seed, morning.number - 1)
+    const yesterday = roster(morning.season!.seed, morning.number - 1, morning.season!.winterWeek)
     if (yesterday === 'climb' || yesterday === 'kayak') return repeat(3)
     if (morning.number === 54 || morning.number === 55)
       return [{ at: 'highCamp', motion: period === 'morning' ? 'coil' : 'camp', action: 'Waiting for the rock to dry' }]

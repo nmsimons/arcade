@@ -1,3 +1,4 @@
+import { weddingCameraPose } from './wedding.ts'
 import { greetPose } from './greeting.ts'
 import { platform } from './linePlatform.ts'
 import { drawHose } from './hoseModel.ts'
@@ -829,6 +830,7 @@ export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, sc
     if (f.conversation) greetPose(pose, f.conversation, f.time)
     petPose(f,pose)
     ballPose(f,pose)
+    if (f.day?.shift?.ceremony) weddingCameraPose(f, pose)
     dogDoorPose(f, pose)
     tendDoor(f,pose)
     tendCargoPose(f, pose)
@@ -977,6 +979,20 @@ export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, sc
     const amounts = f.aircraft.rearSeats ? [right, front(1), left, front(-1)] : [front(1), front(-1)]
     drawDoors(m, cabin, amounts)
     drawDoors(m, cabin.glazing, amounts)
+  }
+  // The cached shut doors and the animated doors stamp the opaque leaves
+  // in the same order before the glass. Outline only the requested slider.
+  if (m.subject === f.sliders.left || m.subject === f.sliders.right) {
+    let first = m.aircraftShell
+    for (const leaf of cabin.leaves) {
+      const end = first + leaf.panel.data.length
+      if (leaf.motion === 'slide' && m.subject === slider(f, leaf.face === 'right' ? 1 : -1)) {
+        m.subjectStart = first
+        m.subjectEnd = end
+        break
+      }
+      first = end
+    }
   }
   m.stamp(cabin.glass)
 }

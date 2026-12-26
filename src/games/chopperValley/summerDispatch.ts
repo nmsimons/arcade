@@ -9,7 +9,7 @@ const handoffs: Record<string, string> = {
   martin: 'Martin · Thanks. That descent needs a warning on the map.',
   joy: 'Joy · I owe you one. Art can mend that gate himself.',
   robin: 'Robin · Thank you. I couldn’t see a way down from there.',
-  sylvie: 'Sylvie · Thanks for keeping it quiet. I’ll ring Dad.',
+  sylvie: 'Sylvie · Thanks for keeping it quiet. I’ll call Dad.',
   sam: 'Sam · I could hear that rotor through the rock. Thank you.',
   art: 'Art · Much obliged. Tell Joy the sheep are all in.',
   jo: 'Jo · Thank you. Would you let June know I’m here?',
@@ -19,7 +19,12 @@ const handoffs: Record<string, string> = {
   doug: 'Doug · All that rock and it was the first step down. Thanks.',
 }
 
-export function acknowledgement(job: Booking) {
+export function acknowledgement(job: Booking, date?: number) {
+  if (date === 6 && job.id === 'watch') return 'Nate · Think you can see the pier at Canyon camp from up here?'
+  if (date === 6 && job.id === 'smoke-test') return 'Fran · Jason, can you see the tower from the pier? Just curious.'
+  if (date === 19 && job.id === 'relief') return 'Nate · We told June over breakfast. By lunch the whole bakery knew.'
+  if (date === 37 && job.id === 'relief') return 'Nate · Open that lunch tin, Jason. Your invitation’s under the sandwich.'
+  if (date === 42 && job.id === 'flowers') return 'Lena · Thanks! Come on down to the pier at Canyon camp for the wedding.'
   const t = job.terms
   if (!t) return
   if (job.id === 'first-look') return 'Kit · That’s the valley. Not bad for a first day.'
@@ -28,7 +33,7 @@ export function acknowledgement(job: Booking) {
   if (t.lift === 'deck') return `Ray · Thanks, ${pilotName}. We can have the bridge open by morning.`
   if (t.line === 'connection') return 'Ken · That’s the clamp done. Thanks for the steady platform.'
   if (t.pass === 'smoke' && t.client === 'fran') return 'Fran · Ray’s put it out. Good eyes up there.'
-  if (job.id === 'last-watch') return 'Nate · Thanks for all the lifts. See you next summer.'
+  if (job.id === 'last-watch') return 'Nate · First snow on the ridge. Fran’s got a place set for you Thursday if you’re still here.'
 }
 
 // A changed roster needs its own note. In particular Joy no longer
@@ -50,7 +55,7 @@ export const dispatchNotes: Record<number, string> = {
   36: 'The Bell cousins have packed. Nate’s still trying to fit the radio and his lunch into the same bag.',
   38: 'Joy’s got the stock in. Art’s gone to count them with one arm in a sling.',
   39: 'Ravi says the paddle held. Ada wants the window seat over the canyon.',
-  42: 'Lucia’s watching the pier for the last boat. Leave the radio on tonight.',
+  42: 'Fran and Nate are getting married at Canyon camp. Leave the radio on tonight.',
   43: 'The newlyweds have hired a boat. Lou wants to know if they’ve booked the fish as well.',
   44: 'Time to bring the wedding party home. Val wants his chairs back.',
   45: 'Tom’s borrowed a long lens. He can read the name on the bridge from the hotel roof.',
@@ -102,7 +107,7 @@ const repeat: Record<string, Record<number, [string, string]>> = {
     34: ['The last pen', 'One pen left and Art’s chipped a blade. Take the red toolbox from Pike Hardware to the front of the shed at South muster.'],
   },
   registered: {
-    21: ['A letter from home', 'Evie recognises the handwriting. Take her from Riverside to the west jetty at Lake shore for a signature.'],
+    21: ['A letter from home', 'Evie recognizes the handwriting. Take her from Riverside to the west jetty at Lake shore for a signature.'],
     45: ['Return receipt', 'Evie has a registered packet for the cottages. Take her from Riverside to the west jetty at Lake shore.'],
   },
   'boat-out': { 43: ['Room for one more', 'Lou’s lending the wedding party his spare rod. Fly him from Canyon camp to Lake shore. He’ll come home tomorrow.'] },

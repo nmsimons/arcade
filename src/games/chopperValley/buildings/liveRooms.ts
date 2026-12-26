@@ -1,4 +1,4 @@
-import { movedIn } from '../home.ts'
+import { movedIn, tinSite } from '../home.ts'
 import { couchBedding, pepperBed, photographs, stoveFire } from '../turnoffModel.ts'
 import { drawPanel, movePanel, partitions, type Approach, type Panel } from './privacy.ts'
 import { drawLeaves, enterable, type Facade } from './entrances.ts'
@@ -675,7 +675,9 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
             }
             if (lot.household === 'turnoff' && f.day?.shift?.cabin?.stage === 'search') {
               m.material = 8
+              const first = m.length
               at(m, lot.x, lot.y, lot.z + sill, lot.turn, () => photographs(m))
+              m.markSubject(tinSite, first)
             }
             if (lot.household === 'turnoff' && f.day?.shift?.cabin?.stove === 'fixed') {
               m.material = 8

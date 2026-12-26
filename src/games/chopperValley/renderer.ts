@@ -1467,7 +1467,7 @@ void main(){
     gl.uniform1f(foregroundFade, 0)
     bind(actor)
   }
-  function drawMine(f: Flight, v: View, wind: number, dusk: number, entering: boolean, light = 0, source = f, backdrop = false) {
+  function drawMine(f: Flight, v: View, wind: number, dusk: number, entering: boolean, light = 0, source = f, backdrop = false, goal?: Goal) {
     if (!mine) {
       const pass = link(mineFragment, mineVertex)
       gl.uniform1i(gl.getUniformLocation(pass.program, 'canyon'), 5)
@@ -1502,7 +1502,12 @@ void main(){
       gl.clearColor(...horizon, 1)
     }
     gl.useProgram(pass.program)
-    const people = helicopter(f, wind, v, stream, gl.drawingBufferWidth / v.w)
+    // Views through the shaft share the actor buffer, but only the
+    // underground camera owns the rescue route and patient outline.
+    const focus = !entering && focusOn(f, goal)
+    stream.subject = focus ? focus.subject : undefined
+    const cue = goal && paintGoal(goal, v, f.time)
+    const people = helicopter(f, wind, v, stream, gl.drawingBufferWidth / v.w, false, false, cue)
     gl.uniform3f(pass.viewer, p.x, p.y, p.z)
     const lamp = stream.headlamp
     const origin = lamp?.origin ?? stream.head
@@ -1545,6 +1550,8 @@ void main(){
     // whole party. Only omit the near pilot from a view through the door.
     const end = entering && !(inChimney(source.pilot) && p.z < chimney.z) ? stream.pilotStart : v.firstPerson ? stream.bodyStart : stream.length
     gl.drawArrays(gl.TRIANGLES, 0, end / 5)
+    if (focus && stream.subjectEnd > stream.subjectStart && stream.subjectEnd <= end)
+      drawOutline(people, stream.subjectStart, stream.subjectEnd, v, f.time, focus)
     if (cuts && cuts.count > 1) {
       // Resolve only changing surfaces against the finished solid view.
       // The nearest face wins, so the back of a post, its iron shoe and
@@ -1597,7 +1604,7 @@ void main(){
             blend.capture(false, outside ? undefined : rect)
           }
         }
-        drawMine(gallery, view, wind, dusk, false, rect?.amount, f, !!background)
+        drawMine(gallery, view, wind, dusk, false, rect?.amount, f, !!background, f.mine.inside ? goal : undefined)
         if (outside) {
           gl.enable(gl.BLEND)
           gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
@@ -2036,7 +2043,7 @@ void main(){
         const skipStart = upstairs ? stream.storeyStart : stream.storeyEnd
         const startSolid = upstairs ? stream.storeyEnd : stream.upperStoreyEnd
         if (startSolid) drawRuns(actorRuns, 0, skipStart / 5, test, stream.parts, separate)
-        if (!depth && (v.firstPerson || crop)) {
+        if (!depth && ((v.firstPerson && v.photographer !== 'val') || crop)) {
           // Keep the pilot in the sun pass without drawing the inside of the helmet.
           gl.drawArrays(gl.TRIANGLES, startSolid / 5, (stream.bodyStart - startSolid) / 5)
           gl.drawArrays(gl.TRIANGLES, stream.pilotEnd / 5, (endSolid - stream.pilotEnd) / 5)

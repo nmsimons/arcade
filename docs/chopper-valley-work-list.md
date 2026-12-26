@@ -4,7 +4,7 @@ The eight bug fixes are on main. The five smaller suggestions and the playable s
 
 ## Decisions to carry forward
 
-- **A season lasts exactly 60 settled days, win or lose.** Paying off early secures the helicopter and leaves the rest of the season to play. A win opens lower-stakes, ongoing procedural play after day 60. Keep the aircraft and the people the pilot knows. No second purchase debt.
+- **A summer lasts exactly 60 settled days.** Paying off early secures the helicopter and leaves the rest of the season to play. Jason can stay on as an owner or a hired pilot, or leave with Eddie. Keep the aircraft and the people the pilot knows. No second purchase debt.
 - **Earn the helicopter.** Regular work earns a share. The pilot chooses how much extra cash to contribute. Careful flying, ordinary work and occasional side jobs should be enough. Fuel waste, frequent fines and damage should matter. Make the starting debt large enough for the deadline to matter.
 - **The valley has one helicopter.** An essential passenger, supply delivery or return ride can turn into a night job. A customer on an optional outing can walk away. Keep a person who needs a way home on the list even if they paid a tourist premium.
 - **Emergencies take priority.** Only knowingly ignoring or abandoning a rescue resets that morning. Taking a long time to reach, find, carry or treat someone never fails a rescue. Restart the same day with the same opportunities and opening finances.
@@ -15,7 +15,7 @@ The eight bug fixes are on main. The five smaller suggestions and the playable s
 
 | Work | Local implementation | What to check |
 | --- | --- | --- |
-| [Season](chopper-valley-season.md) | 60 dates, five days off, three parts runs, thirteen rescues and the final ride down. Owner weeks begin on day 61. | Exact-cent payoff, early title, shortfall confirmation, save and resume on both sides of the last report. |
+| [Season](chopper-valley-season.md) | 60 dates, five days off, three parts runs, thirteen rescues and the final ride down. Tuesday mail opens a quieter winter week. | Exact-cent payoff, early title, shortfall confirmation, save and resume on both sides of the last report. |
 | [Lost Timber](chopper-valley-season.md#across-the-pass-to-lost-timber) | The last mail train, Evie’s postcards, Ines’s two-day field trip and Vera’s visit to the ticket office. | Fly both ways through the pass. Try both ways of picking up Ines and resume a save during Vera’s visit. |
 | [The Old Workings](chopper-valley-blackwood.md#the-old-workings) | The chimney is the only way in and out. Follow the stream down the limestone slope, then take the old rail bed to the cavern. Wade across the shallows to find Sam. | On day 37, leave the chopper hovering and carry Sam back through the shallows. Test a stopped lift, a controlled descent and the rear-seat transfer. |
 | [Returning passengers](chopper-valley-summer-playtest.md) | Photos, remembered trips, damage and repairs, searches and optional rides. Practice starts at Kestrel Field. | Compare completed and skipped work. Carry the same save all the way to the final letters. |

@@ -15,7 +15,7 @@ import { neutral, dt } from '../src/games/chopperValley/flight.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { handleMark, passengerAction } from '../src/games/chopperValley/passenger.ts'
 import { rearOpening } from '../src/games/chopperValley/boarding.ts'
-import { atPassengerStop, checkJobs, jobHint, jobSite, jobSites, jobVia, order, waypoint } from '../src/games/chopperValley/jobs.ts'
+import { atPassengerStop, checkJobs, jobGoal, jobHint, jobSite, jobSites, jobVia, order, waypoint } from '../src/games/chopperValley/jobs.ts'
 import { footbridge } from '../src/games/chopperValley/footbridge.ts'
 import { landing } from '../src/games/chopperValley/canyon.ts'
 import { chartRoute } from '../src/games/chopperValley/heldChart.ts'
@@ -197,6 +197,7 @@ function route(day, start, prerequisite, keepsakes) {
     walk(toTreatment, 0.29)
     for (let i = 0; i < 900 && !rescueAction(state()); i++) tick(1)
     assert.equal(state().rooms.name, 'Treatment')
+    assert.equal(jobGoal(state(), riverside.surgery).subject.item, 'cot')
     assert.equal(guest().trip.inside, state().rooms.cut.lot)
     assert.equal(rescueAction(state()), 'Hand over to Sal')
     assert.equal(jobHint(state(), job()), 'Check ' + first + ' in with Sal')
@@ -327,7 +328,7 @@ for (const [practice, day, patient, injury, motion, path] of [
     use()
     assert.equal(state().day.selected, 1)
     assert.equal(job().rescue.stage, 'guide')
-    if (practice === 'arm') assert.equal(waypoint(state()).label, 'Shore')
+    if (practice === 'arm') assert.equal(jobGoal(state(), pad).site.label, 'Shore')
     let top = 0
     const check = () => { top = Math.max(top, guest().speed) }
     const back = path.slice(0,-1).reverse()
@@ -729,6 +730,7 @@ test('the larger canyon clearing offers a route to the ledge and back across the
   place(1060.4, 55.2, 6)
   assert.match(jobHint(state(), job()), /suspension bridge/)
   assert.equal(waypoint(state()).y, y + half)
+  assert.equal(jobGoal(state(), landing).site.y, y + half)
   place(x, y + half, footbridge.h)
   assert.equal(waypoint(state()).y, y - half)
   walk(

@@ -12,15 +12,19 @@ import { plinth, roofing } from './finishes.ts'
 export function turnoffYard(cell: Cell) {
   const { x, y } = mailbox
   const post = cell(x, y)
+  // This cell can still have the terrain material from the grass verge.
+  const material = post.material
+  post.material = 8
   post.tube([x - .12, y, 0], [x, y, 1.04], .086, 0x835638, 5)
   post.box(x - .33, y - .095, .968, .66, .19, .1, 0x694533)
-  post.box(x - .284, y - .158, 1.07, .58, .316, .264, 0x952e20)
-  post.tube([x - .286, y, 1.312], [x + .297, y, 1.312], .161, 0xc8492a, 10)
+  post.box(x - .284, y - .158, 1.07, .58, .316, .264, 0xe3101c)
+  post.tube([x - .286, y, 1.312], [x + .297, y, 1.312], .161, 0xff1b25, 10)
   for (const side of [-1, 1]) {
     post.box(x + .08, y + side * .17 - .012, 1.16, .052, .024, .51, 0xffefc5)
-    post.box(x + .132, y + side * .17 - .012, 1.54, .155, .024, .13, 0xe95321)
+    post.box(x + .132, y + side * .17 - .012, 1.54, .155, .024, .13, 0xff1020)
     post.box(x - .21, y + side * .16 - .008, 1.146, .215, .016, .096, 0xe9cf94)
   }
+  post.material = material
   porchBoards(cell(turnoff.x, turnoff.y))
 }
 

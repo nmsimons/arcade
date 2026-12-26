@@ -4,10 +4,23 @@ import type { Day } from './daybook.ts'
 import type { Mission } from './story/schema.ts'
 import type { Summer } from './season.ts'
 
+// The pencil marks on Jo’s list are favors, never deliveries on the
+// Dispatch account. Switch to a paid job and the trays can wait.
+export const breadStops = [
+  ['Town green', 'Pick up the trays', 'June · Jo wrote the list on the bag. Stockyard first. Watch the bottom tray.'],
+  ['Stockyard', 'Rolls for the early crew', 'Art · I’ll tell the guys to save one for Jo.'],
+  ['Riverside', 'Breakfast for the night shift', 'Sal · She’s doing fine, Jason. Tell June she can come sit with her.'],
+  ['Mill yard', 'Loaves for the lunchroom', 'Ruth · I’ve got last week’s trays here too. Take them back to June.'],
+  ['Town green', 'Return the empty trays', 'June · I thought I’d be here all day. I can go see her now.'],
+] as const
+
+export const breadDone = (day: Day) => day.shift?.bread?.stop === breadStops.length
+
 // Carry the facts forward, never the dialogue. The opening record of a
 // shift stays immutable even when a pilot restarts halfway through a job.
 export type Beach = { x: number; y: number; z: number; fetches: number }
 export type Keepsakes = {
+  portrait?: import('./wedding.ts').WeddingPhoto
   eddie?: import('./eddie.ts').EddieVisit
   mina?: import('./mina.ts').MinaVisit
   relay?: boolean
@@ -15,6 +28,7 @@ export type Keepsakes = {
   breakfasts?: number
   breakfastBank?: 'north' | 'south'
   roll?: boolean
+  bread?: true
   walkIn?: number
   roadLift?: boolean
   birthday?: Exposure
@@ -40,6 +54,9 @@ export function collectKeepsakes(day: Day): Keepsakes {
   // arrangement after the return so a later climb starts afresh.
   if (date === 4 || date === 23 || date === 56) delete keepsakes.walkIn
   if (date === 53) delete keepsakes.roadLift
+  const portrait = day.shift?.ceremony?.photo
+  if (breadDone(day)) keepsakes.bread = true
+  if (portrait?.image) keepsakes.portrait = portrait
   if (day.shift?.eddie) keepsakes.eddie = day.shift.eddie
   if (day.shift?.mina) keepsakes.mina = day.shift.mina
   if (day.shift?.beach) keepsakes.beach = day.shift.beach
@@ -88,15 +105,20 @@ export function summerLetters(final: Summer) {
   if (m.mina === 'race' || m.mina === 'pinned') letters.push({ from: 'Mina', text: 'Robin painted a sign for your water stop. We left a space for your name. Pepper’s is dry already.' })
   if (m.bridge) letters.push({ from: 'Nell', text: 'Took a cup of tea across your new boards this morning. Didn’t spill a drop.' })
   if (m.fernView) letters.push({ from: 'Ines', text: 'Pressed the fern between pages 14 and 15. I drew the view from my window in the margin.' })
-  if (m.roll) letters.push({ from: 'June', text: 'Jo still gets three rolls out every morning. Come by before the butter melts.' })
+  if (m.bread) letters.push({ from: 'June', text: 'Jo pinned your list above the oven. First time anybody got all five trays back from the mill.' })
+  else if (m.roll) letters.push({ from: 'June', text: 'Jo still gets three rolls out every morning. Come by before the butter melts.' })
   if (m.survey) letters.push({ from: 'Owen', text: 'I went over our pencil line in ink. Kept the other map, mind you.' })
   if (m.marker) letters.push({ from: 'Ken', text: 'That broken orange shell makes a fine dish for the little nuts and washers.' })
   if (m.motor) letters.push({ from: 'Ray', text: 'Got the old motor running. You could hear Vera laugh all the way up the haul road.' })
-  if (m.wedding) letters.push({ from: 'Lena', text: 'There’s a flower from my buttonhole drying in a book at the Switchback. Val says it’s her best bookmark.' })
+  if (m.wedding) letters.push({ from: 'Lena', text: 'I pressed my boutonniere in a book at the Switchback. Val says it’s the best bookmark in the place.' })
   if (m.lookout) letters.push({ from: 'Fran', text: 'Nate washed both lunch tins. Took him all summer to work out which was his.' })
   if (letters.length <= 2) return letters
   // Save a place beside the photograph for the person who took it.
   const first = m.birthday ? 0 : final.seed % letters.length
+  if (m.bread) {
+    const june = letters.findIndex(l => l.from === 'June')
+    return [letters[first === june ? (first + 1) % letters.length : first], letters[june]]
+  }
   return [letters[first], letters[(first + 1 + Math.floor(final.seed / letters.length) % (letters.length - 1)) % letters.length]]
 }
 
@@ -146,13 +168,14 @@ export function summerStory(s: Summer, date: number, id: string, t: Mission) {
   }
   if (id === 'two-rolls') {
     breakfast(t, past?.breakfasts ?? 0, date)
+    if (date === 58 && past?.bread) t.request += ' There’s a note from June folded under the string.'
     if (t.sights?.length === 2 && past?.breakfastBank)
       t.request = (past.breakfastBank === 'south' ? 'June made it across the bridge with the basket. The butter didn’t. ' :
         'Jo says the crew got their rolls hot when you landed on North bank. ') +
         'Show them both sides of the river on the way up to Granite crown.'
   }
   if (date === 43 && id === 'wedding-boat' && past?.wedding) {
-    t.request = 'The buttonholes you brought made it through the night. Lena and Gus are wearing them to the reception. Fly them from Canyon camp over Lake shore, then down to South cove.'
+    t.request = 'The boutonnieres you brought made it through the night. Lena and Gus are wearing them to the reception. Fly them from Canyon camp over Lake shore, then down to South cove.'
   }
   if (date === 3 && id === 'tour') {
     t.pass = 'birthday'

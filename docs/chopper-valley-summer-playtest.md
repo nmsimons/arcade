@@ -54,6 +54,7 @@ The following `?practice=` starts require the local development build. They are 
 | 37 | `mine-rim` | Rappel to the summit and descend on foot from the rim. Bring Sam under the chimney. Watch the loose end clear the rock and descend. Cancel before it arrives and confirm the helicopter returns to the original hover. |
 | 40 | `postcards` | Hover over the engine. Open **J → Extra work** and take Evie’s order. Frame the train, the trestle and the optional springs print. |
 | 42, 54 | `dark-pier`, `dark-bank` | Switch on the searchlight with **L**. Check the two flashes and radio reply. Try lifting the patient beside the pilot line from a steady hover. |
+| 43 | `bread` | Volunteer on the board. Park at each stop, bring back the trays and follow June to Riverside. |
 | 46 | `one-last-photo` | Scout the two clearings. Try the tight landing and the longer carry. Look at the middle of the bridge on foot. |
 | 47 | `pressed-fern` | Give Ines a view of the pools. Land at the station and follow her down to the bathhouse. |
 | 47, 53 | `broken-bridge`, `bridge` | Compare the same crossing before and after a successful delivery. Test the surface at walking speed. Watch for a walker. |
@@ -64,7 +65,8 @@ The following `?practice=` starts require the local development build. They are 
 | 54 | `wrong-smoke` | Open the sight and report the source of the smoke. The stack is still running. |
 | 57 | `mill-whistle` | Land at the station and let Vera check the ledger. Pick her up and fly over Mill yard. |
 | 59 | `breakfast-bag` | Walk to the kitchen chart in the pilot’s cabin. |
-| 60 | `last-watch` | Take Nate down, settle the final $75, choose a future flight and continue to day 61. |
+| 60 | `last-watch` | Take Nate down, settle the final $75 and compare both winter offers. |
+| 60 | `winter`, `winter-hired` | Compare cabin and Riverside endings. Call Eddie, try the last drive, then check the report or Tuesday’s board. |
 
 For the two surveys on days 49 and 54, keep the correct job selected. Engage **H** or **LB / L1** 32–100 m above the site. **Space** or **A / ×** opens the sight and reports a mark. Move with arrows or the left stick. Use keyboard **B** or **D-pad left** to leave. For Ken’s spans, use left and right to inspect the three positions. Toggle the searchlight on night calls with **D-pad down** or **L**.
 

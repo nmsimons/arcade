@@ -403,6 +403,7 @@ export const eyepiece = { x: .214, y: .1065, z: .112 }
 // Close just the fingers carrying the prop, leaving the other hand free.
 export function propGrip(prop: HandProp, amount: number, tilt: number): Grip | undefined {
   if (prop === 'ratchet' || prop === 'basket') return { axis: [1, 0, 0], amount }
+  if (prop === 'camera') return { axis: [0, 0, 1], amount: .78 * amount }
   if (prop === 'radio' || prop === 'mug') return { axis: [-Math.sin(tilt), 0, Math.cos(tilt)], amount }
 }
 
@@ -438,6 +439,11 @@ function buildProp(prop:HandProp) {
       m.tube([.049,.105,.017],[.132,.105,.017],.061,0x192d39,8)
       m.tube([.13,.105,.017],[.136,.105,.017],.041,0x6bafbe,8)
       m.box(-.038,.014,.083,.087,.184,.012,0xb6bab2)
+      // Rear LCD and shutter button, visible over the photographer’s shoulder.
+      m.box(-.055,.036,-.029,.01,.132,.092,0x101f29)
+      m.box(-.057,.044,-.021,.004,.116,.076,0x62b8c5)
+      m.box(-.058,.044,-.021,.004,.116,.031,0x28605a)
+      m.cone(.013,.175,.095,.017,.017,.009,0xc54e32,8)
       break
     case 'coil': {
       const loop=(i:number):Point=>[.025*Math.sin(i),.135*Math.sin(i*Math.PI/5),.204*(Math.cos(i*Math.PI/5)-1)]

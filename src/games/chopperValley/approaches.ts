@@ -95,7 +95,7 @@ export function approach(name: string) {
   morning.number = date
   const season = morning.season!
   if (name === 'last-watch' || name === 'breakfast-bag' || name === 'bridge')
-    season.keepsakes = { power: true, bridge: true, lookout: true, ...(date >= 59 && { roll: true, breakfasts: 5 }) }
+    season.keepsakes = { power: true, bridge: true, lookout: true, ...(date >= 59 && { roll: true, bread: true, breakfasts: 5 }) }
   if (name === 'empty-hook') season.keepsakes = { power: true }
   if (name === 'two-banks' || name === 'warm-rolls') season.keepsakes = { breakfasts: 2 }
   if (name === 'one-last-photo') season.keepsakes = { timber: true }

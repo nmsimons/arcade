@@ -40,16 +40,22 @@ function mount(photo: HTMLImageElement, birthday: boolean) {
 
 type Copy = { uri: string; image: HTMLImageElement; mesh?: Float32Array }
 const copies: (Copy | undefined)[] = []
-function display(f: Flight, birthday: boolean) {
+function weddingPrint(f: Flight) {
+  const day = f.day
+  if (day && day.morning.number >= 45) return day.morning.season?.keepsakes?.portrait
+}
+
+function display(f: Flight, birthday: boolean, preview = false) {
   const morning = f.day?.morning
-  const uri = (birthday ? morning && morning.number >= 31 ? morning.season?.keepsakes?.birthday : undefined :
+  const uri = (preview ? f.day?.shift?.ceremony?.photo :
+    birthday ? morning && morning.number >= 31 ? weddingPrint(f) ?? morning.season?.keepsakes?.birthday : undefined :
     morning?.season?.postcard)?.image
   if (!uri || typeof Image === 'undefined') return
-  const index = Number(birthday)
+  const index = preview ? 2 : Number(birthday)
   const copy = copies[index]
   if (copy?.uri !== uri) {
     const paper: Copy = { uri, image: new Image() }
-    paper.image.onload = () => { paper.mesh = mount(paper.image, birthday) }
+    if (!preview) paper.image.onload = () => { paper.mesh = mount(paper.image, birthday) }
     paper.image.src = uri
     copies[index] = paper
     return paper
@@ -64,6 +70,12 @@ export function loungeTable(m: LiveMesh, f: Flight) {
 }
 
 export function readPostcard(c: CanvasRenderingContext2D, f: Flight, v: View) {
+  const photo = f.day?.shift?.ceremony?.photo
+  if (photo?.image && !f.day?.shift?.alarm && f.time < photo.at + 6) {
+    const preview = display(f, true, true)
+    if (preview?.image.naturalWidth) showPrint(c, f, v, preview, Math.min(1, (photo.at + 6 - f.time) * 2), true, true)
+    return
+  }
   if (!f.day?.morning.season || f.rooms?.cut?.lot !== mainStreet.hotel.lot || f.rooms.level || f.rooms.name !== 'Lounge' ||
       f.conversation || f.pilot.mode !== 'walking' || f.pilot.travel.mode !== 'ground') return
   const card = f.day.morning.season.postcard
@@ -74,6 +86,12 @@ export function readPostcard(c: CanvasRenderingContext2D, f: Flight, v: View) {
   const r = distance(album(birthday))
   if (r >= 2.15) return
   const amount = Math.min(1, (2.15 - r) / .55)
+  showPrint(c, f, v, print, amount, birthday)
+}
+
+function showPrint(c: CanvasRenderingContext2D, f: Flight, v: View, print: Copy, amount: number, birthday: boolean, preview = false) {
+  const wedding = preview ? f.day?.shift?.ceremony?.photo : birthday && weddingPrint(f)
+  const card = f.day?.morning.season?.postcard
   const portrait = v.h > v.w * 1.08
   const s = portrait ? Math.min(.82, v.w / 386, (v.h * .37 - 87) / 268) :
     Math.min(1, v.w / 814, (v.h - 134) / 274)
@@ -96,14 +114,15 @@ export function readPostcard(c: CanvasRenderingContext2D, f: Flight, v: View) {
   c.fillStyle = '#163b38'
   c.textAlign = 'left'
   c.font = 'bold 18px "Archivo", sans-serif'
-  c.fillText(birthday ? 'For Dad' : subjects[card!.id].name, 15, 230, 163)
+  c.fillText(wedding ? 'Fran & Nate' : birthday ? 'For Dad' : subjects[card!.id].name, 15, 230, 163)
   c.textAlign = 'right'
   c.font = 'bold 14px "Archivo", sans-serif'
   c.fillStyle = '#ac4f2e'
-  c.fillText(birthday ? 'DAY 3  ·  SYLVIE' : 'DAY ' + card!.day + '  ·  ' + card!.score + '/100', 299, 229)
+  c.fillText(wedding ? 'DAY 42  ·  ' + (wedding.withJason ? 'VAL' : 'JASON') : birthday ? 'DAY 3  ·  SYLVIE' : 'DAY ' + card!.day + '  ·  ' + card!.score + '/100', 299, 229)
   c.textAlign = 'left'
   c.fillStyle = '#355d55'
   c.font = 'italic 16px Georgia, serif'
-  c.fillText(birthday ? 'I poured that bit on the left.  — Dad' : 'I kept one for the lounge.   — Evie', 15, 253, 284)
+  c.fillText(wedding ? (wedding.withJason ? 'There. Now that’s everybody.  — Nate' : 'Canyon camp, down by the pier') :
+    birthday ? 'I poured that bit on the left.  — Dad' : 'I kept one for the lounge.   — Evie', 15, 253, 284)
   c.restore()
 }

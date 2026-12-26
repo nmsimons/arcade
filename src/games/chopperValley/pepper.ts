@@ -31,7 +31,7 @@ import { wakeTime } from './daybook.ts'
 import { rideAlong, type DogRide } from './dogRide.ts'
 import { walkingHeight } from './valley.ts'
 import { waterLevel } from './lake.ts'
-import { chaseBall, fetchPath, passesPilot, swimPath, visitShore, waterContact } from './fetch.ts'
+import { chaseBall, fetchPath, passesPilot, swimPath, visitShore, waterContact, whistleRange } from './fetch.ts'
 import { ballRadius } from './ball.ts'
 import { playAlong, skirtPeople, type Hello } from './pepperCompany.ts'
 
@@ -302,13 +302,25 @@ function airTime(arc: number, dt: number) {
   return Math.ceil(jumpTime(0, arc) / dt) * dt
 }
 
+export function canCallPepper(f: Flight) {
+  const d = f.pepper, p = f.pilot
+  return !!d && !d.ride && !d.jump && !d.pet && !d.shake && !f.mine.inside &&
+    !f.ball?.chase && !f.ball?.play && (p.travel.mode === 'ground' || p.travel.mode === 'swim') &&
+    distance(d, p) <= whistleRange
+}
+
 // The whistle gets the longer routes Pepper already knows from fetch,
 // including the ramp off a pier. Prefer a dry route if there is one.
 export function callDog(f: Flight) {
   const d = f.pepper, p = f.pilot
-  if (!d || d.ride || d.jump || d.pet || d.shake || f.mine.inside ||
-      f.ball?.chase || f.ball?.play || (p.travel.mode !== 'ground' && p.travel.mode !== 'swim') ||
-      f.time - (d.calledAt ?? -Infinity) < 1) return
+  if (!d || f.time - (d.calledAt ?? -Infinity) < 1) return
+  if (!canCallPepper(f)) {
+    if (!d.ride && !p.feedback && distance(d, p) > whistleRange) {
+      p.feedback = 'Pepper is too far away to hear you'
+      p.messageUntil = f.time + 3
+    }
+    return
+  }
   d.calledAt = f.time
   d.awake = true
   d.quiet = d.idle = 0
@@ -344,7 +356,8 @@ export function callDog(f: Flight) {
     d.lost = false
     d.woof = f.time + .51
   } else if (gap > 2 && !p.feedback) {
-    p.feedback = 'Pepper can’t get through · Try a clearer stretch of bank'
+    p.feedback = wet ? 'Pepper can’t get through · Try a clearer stretch of bank' :
+      'Pepper can’t get through · Try moving closer'
     p.messageUntil = f.time + 3
   }
 }

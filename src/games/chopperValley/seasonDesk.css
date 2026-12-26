@@ -378,3 +378,52 @@
   .valley-book .summer-tabs button { min-height: 28px; }
   .valley-book .summer-tabs { margin-top: 8px; }
 }
+
+.valley-book .winter-story {
+  display: grid;
+  gap: 16px;
+  padding: 18px var(--pad) 10px;
+  line-height: 1.45;
+}
+.winter-story :is(p, h3) { margin: 0; }
+.winter-lines {
+  padding: 10px 16px;
+  background: #f5f0de;
+  border-left: 3px solid #be743f;
+}
+.winter-lines p { padding-block: 4px; }
+.winter-lines b { display: inline-block; min-width: 54px; color: var(--green); }
+.winter-offers, .winter-replies {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.winter-offers h3 { font-size: 17px; color: var(--green); }
+.winter-offers p { margin-top: 6px; }
+.winter-replies button {
+  border: 1px solid var(--seam);
+  border-radius: 8px;
+  background: #fffcf6;
+  color: var(--ink);
+  padding: 13px 8px;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+}
+.winter-replies { padding: 6px var(--pad) 14px; }
+.winter-replies button:hover { background: #ede8d4; }
+.winter-replies button[aria-pressed=true] { background: var(--green); color: white; }
+.summer-end .valley-book-buttons { flex-wrap: wrap; }
+.summer-end .valley-book-buttons button:disabled { opacity: .55; cursor: default; }
+@media (max-width: 560px) {
+  .winter-offers, .winter-replies { grid-template-columns: 1fr; gap: 10px; }
+}
+@media (max-height: 520px) {
+  .valley-book .winter-story { gap: 10px; padding-block: 10px; }
+  .winter-replies { padding-block: 6px 8px; }
+  .winter-replies button { padding-block: 8px; }
+  .winter-lines { padding-block: 5px; }
+  .winter-lines p { padding-block: 2px; }
+  .valley-book .winter-story { font-size: 14px; line-height: 1.3; }
+  .winter-offers p { margin-top: 3px; }
+}

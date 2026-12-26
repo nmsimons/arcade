@@ -16,7 +16,7 @@ import { partitions } from '../src/games/chopperValley/buildings/privacy.ts'
 import { sill } from '../src/games/chopperValley/buildings/rooms.ts'
 import { roomAt, walkAt } from '../src/games/chopperValley/buildings/walking.ts'
 import { cabinNote, cabinPrompt, iron, porch, roofing } from '../src/games/chopperValley/turnoff.ts'
-import { dogBed, homeLot, validCabin, yard } from '../src/games/chopperValley/home.ts'
+import { dogBed, homeLot, tinSite, validCabin, yard } from '../src/games/chopperValley/home.ts'
 import { ballsAtHome } from '../src/games/chopperValley/ball.ts'
 import { atHearth } from '../src/games/chopperValley/pepper.ts'
 import { shiftMark } from '../src/games/chopperValley/shiftGuide.ts'
@@ -24,6 +24,8 @@ import { bedsideLamp } from '../src/games/chopperValley/moonlight.ts'
 import { turnoffLane } from '../src/games/chopperValley/roadSurvey.ts'
 import { cabinPump, cabinTank, filler, hoseAction, inReach, nozzle } from '../src/games/chopperValley/hose.ts'
 import { jobGoal, lastLanding } from '../src/games/chopperValley/jobs.ts'
+import { goalPainter } from '../src/games/chopperValley/goals.ts'
+import { framing } from '../src/games/chopperValley/view.ts'
 import { obstruction, trees, pads, terrainHeight } from '../src/games/chopperValley/valley.ts'
 import { vehicleBlocker } from '../src/games/chopperValley/vehicleContact.ts'
 
@@ -182,6 +184,23 @@ test('flying home lets Pepper out and leaves the aircraft on the grass overnight
   assert.equal(next.rooms.name, 'Bedroom')
 })
 
+test('Before the Rain marks the clearing from the air and both usable entrances on arrival', () => {
+  const f = startDay(morning(10, { stage: 'search' }))
+  f.pilot.mode = 'seated'
+  const landing = jobGoal(f, turnoff)
+  assert.equal(landing.site.x, cabinClearing.x)
+  assert.equal(landing.site.y, cabinClearing.y)
+  assert.ok(landing.radius > 0)
+  f.pilot.mode = 'driving'
+  assert.equal(jobGoal(f, turnoff).door, turnoff)
+  place(f, porch)
+  const frame = goalPainter()(jobGoal(f, turnoff), framing(f, 0, 960, 600, false, false, 0), 0)
+  for (const d of walkAt(turnoff, f.day)(0).floor.doors.filter(d => d.outside)) {
+    const { y } = worldPoint(turnoff, d.x, d.y)
+    assert.ok(frame.some((v, i) => i % 5 === 1 && Math.abs(v - y) < .3))
+  }
+})
+
 test('the offer, supplies, separate repairs and move survive saves without rewriting the morning', () => {
   const store = {
     data: JSON.stringify({ morning: morning(10) }),
@@ -199,20 +218,31 @@ test('the offer, supplies, separate repairs and move survive saves without rewri
   assert.equal(visit(porch, porch.z, false), undefined)
   assert.equal(session.board('ruth'), true)
   assert.equal(shiftMark(f).door, turnoff)
+  assert.ok(shiftMark(f).y < turnoff.y)
+  place(f, worldPoint(turnoff, 0, -8))
+  assert.equal(jobGoal(f, turnoff).door, turnoff)
+  assert.ok(shiftMark(f).y > turnoff.y)
   assert.match(cabinNote(f.day), /red mailbox/)
   assert.deepEqual(visit(porch, porch.z, false), { stage: 'search' })
   const kitchen = worldPoint(turnoff, 1.91, -.98)
   place(f, kitchen, turnoff.z + sill)
   assert.equal(jobGoal(f, turnoff).site.label, 'Photographs')
+  assert.equal(jobGoal(f, turnoff).subject, tinSite)
   assert.equal(visit(kitchen, turnoff.z + sill).stage, 'photos')
+  assert.ok(jobGoal(f, turnoff).exit?.outside)
   session = summerSession(store)
   f = session.flight
   assert.equal(shiftMark(f).label, 'Ruth')
   assert.equal(tomorrow(f).season.cabin.stage, 'photos')
   const ruth = f.staff.find(p => p.profile.id === 'ruth')
+  place(f, porch)
+  assert.equal(jobGoal(f, turnoff).door, riverside.kiln.lot)
   const here = { x: ruth.x - 1, y: ruth.y }
+  place(f, here, sill)
+  assert.equal(jobGoal(f, turnoff).subject, ruth)
   assert.equal(visit(here, sill).stage, 'offered')
-  assert.match(f.day.notice, /Mum took that one/)
+  assert.ok(!shiftMark(f)?.favour)
+  assert.match(f.day.notice, /Mom took that one/)
   assert.match(cabinNote(f.day), /rent-free/)
   assert.equal(cabinRent(f.day), rent)
   assert.equal(visit(here, sill).stage, 'key')

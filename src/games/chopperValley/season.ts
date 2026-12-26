@@ -49,7 +49,12 @@ export type Receipt = {
 
 // The opening record is immutable throughout the day. The draft payment,
 // jobs, detours and after-hours call all belong to this attempt only.
+export type WinterChoice = 'stay' | 'north'
+export type WinterAction = WinterChoice | 'drive' | 'morning'
+
 export type Summer = {
+  hired?: true
+  winterWeek?: true
   cabin?: import('./home.ts').Cabin
   version: 1
   seed: number
@@ -88,6 +93,7 @@ export type Shift = {
   late?: boolean
   alarm?: { time: number; clock: string }
   birthday?: import('./passengerView.ts').WindowPrint
+  ceremony?: import('./wedding.ts').Ceremony
   eddie?: Keepsakes['eddie']
   mina?: Keepsakes['mina']
   beach?: Keepsakes['beach']
@@ -104,6 +110,8 @@ export type Shift = {
   returnFuel?: boolean
   draft?: Settlement
   final?: Summer
+  winter?: { choice: WinterChoice; arrived?: true }
+  bread?: { stop: number; wait: number; paused?: true }
 }
 
 export type Settlement = {
@@ -126,17 +134,19 @@ export function newSummer(seed = Math.floor(Math.random() * 0x100000000)): Summe
 export function validSeason(s: Summer, day: number) {
   return s.version === 1 && [s.seed, s.owing, s.tab, s.invoices, s.worked, s.income, s.costs, s.rescued, s.prints, s.racks]
     .every(n => Number.isSafeInteger(n) && n >= 0) && s.owing <= purchasePrice && s.tab <= tabLimit &&
-    ((s.owing === 0 && s.owned && Number.isInteger(s.owned) && s.owned > 0 && s.owned < day && s.owned <= seasonLength) ||
+    (s.winterWeek === undefined || (s.winterWeek === true && day > seasonLength && day <= seasonLength + 7)) &&
+    (s.hired !== undefined ? s.hired === true && day > seasonLength && !s.owned && s.owing === 0 :
+     (s.owing === 0 && s.owned && Number.isInteger(s.owned) && s.owned > 0 && s.owned < day && s.owned <= seasonLength) ||
      (s.owing > 0 && !s.owned && day <= seasonLength))
 }
 
 export function chapter(day: number) {
-  return day > seasonLength ? 'Owner flights' : day === seasonLength ? 'Last watch' :
+  return day > seasonLength ? 'Winter flights' : day === seasonLength ? 'Last watch' :
     day <= 20 ? 'Opening up' : day <= 40 ? 'High summer' : 'Coming home'
 }
 
 export function calendar(day: number) {
-  return day <= seasonLength ? 'Day ' + day + ' of ' + seasonLength : 'Day ' + day + ' · Owner'
+  return day <= seasonLength ? 'Day ' + day + ' of ' + seasonLength : 'Day ' + day + ' · Winter'
 }
 
 // All decisions use integer cents. Neither a fresh tab nor an unpaid
@@ -171,7 +181,7 @@ export function statement(day: Day, choice: Settlement = {}) {
   // Apply one optional order after bills, tab and aircraft payment.
   // Never alter a payment or borrow against tomorrow to cover it.
   const spare = cash - payment - operatingReserve
-  const cabinOrders = day.shift?.cabin?.stage === 'home' && owing === 0
+  const cabinOrders = !s.hired && day.shift?.cabin?.stage === 'home' && owing === 0
   const canBuy = (id: Extra) => (cabinOrders || (id !== 'gym' && id !== 'helipad')) &&
     !s.extras?.[id] && !invoices && !tab && spare >= extras[id].price
   const id = choice.extra
@@ -196,7 +206,7 @@ export function settleSummer(day: Day, choice: Settlement): Summer {
   const date = day.morning.number
   const owned = s.owned ?? date
   let charter = s.charter && s.charter.date > date ? s.charter : undefined
-  if (!owing && !charter && choice.charter) {
+  if (!s.hired && !owing && !charter && choice.charter) {
     const window = charterWindow(s.seed, date, owned)
     if (window && (choice.charter === window.hydro || choice.charter === window.lift))
       charter = { booked: date, date: window.date, id: choice.charter }
@@ -214,7 +224,8 @@ export function settleSummer(day: Day, choice: Settlement): Summer {
     ...(s.extras || receipt.extra ? { extras: { ...s.extras, ...(receipt.extra && { [receipt.extra]: true }) } } : {}),
     ...(day.shift?.landmarks && { landmarks: true }),
     ...(day.shift?.savedJobs !== undefined && { safeStops: true }),
-    ...(owing === 0 && { owned }),
+    ...(s.winterWeek && date < seasonLength + 7 && { winterWeek: true as const }),
+    ...(s.hired ? { hired: true as const } : owing === 0 && { owned }),
     ...(charter && { charter }),
     worked: s.worked + Number(worked),
     income: s.income + earned,

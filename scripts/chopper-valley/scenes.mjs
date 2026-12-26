@@ -17,9 +17,11 @@ import { startDay, summerMorning } from '../../src/games/chopperValley/workingDa
 
 const cruise = nextZoom({ vx: 0, vy: -cruiseSpeed }, 0, 8)
 export const frameTime = 1 / 60
-export const framesPerScene = 72
+const sampleFrames = 72
+export const framesFor = spec => spec.turn && !spec.partial
+  ? Math.ceil(2 * Math.PI / (spec.turn * frameTime)) : sampleFrames
 
-// [name, x, y, z, rotation, speed zoom, pilot on foot, pitch in degrees]
+// [name, x, y, z, rotation, speed zoom, pilot on foot, pitch in degrees, turn in rad/s]
 const views = [
   ['Riverside', 0, 0, 0, 0, 0],
   ['Mill approach', -18, -61, 10, 0.6, 0],
@@ -33,7 +35,7 @@ const views = [
   ['Stockyard', -15, 94, 8, 0.4, 0],
   ['Town cruise', 341, 121, 23, 0.76, cruise],
   ['Mill cruise', -18, -61, 14, 0.6, cruise],
-  ['Cabin orbit', 0, 0, 0, 0, 0, [1.552, 0.63]],
+  ['Cabin orbit', 0, 0, 0, 0, 0, [1.552, 0.63], null, 2.62],
   ['Load on foot', 0, 0, 0, 0.46, 0, [3.2, 1.5]],
   ['Fire engine', 0, 0, 0, 0, 0, [348.7, 131.6]],
   ['Loaded crossing', 0, 0, 0, 0, 0],
@@ -49,8 +51,8 @@ const views = [
   ['Footbridge', 1064, 56, 6, 0.13, 0, [994, -24, 2.15]],
   ['River at 5°', 886, -5, 21, 0.12 - Math.PI / 2, 0, null, 5],
   ['Summit at 5°', 984, 5, 54, 1.49 - Math.PI / 2, 0, null, 5],
-  ['Canyon turn at 5°', 743, -20, 13, 0, .78, null, 5],
-].map(([name, x, y, z, rotation, zoom, foot, pitch]) => ({ name, x, y, z, rotation, zoom, foot, pitch }))
+  ['Canyon turn at 5°', 743, -20, 13, 0, .78, null, 5, 1.2],
+].map(([name, x, y, z, rotation, zoom, foot, pitch, turn]) => ({ name, x, y, z, rotation, zoom, foot, pitch, turn }))
 
 // Cover camera movement, dense woods, the binoculars, low sun and the
 // generated region too. These join the 29 original views without changing them.
@@ -65,7 +67,14 @@ const moving = [
   { name: 'Moonlit town', x: 313, y: 118, z: 12, rotation: 0.32, zoom: 0, dusk: 1 },
   { name: 'Kestrel woods', x: 0, y: 0, z: 40, rotation: .7, zoom: .8, region: 'airport', spin: .4 },
 ]
-export const standardScenes = [...views, ...moving]
+// Keep the original 72-frame samples under their existing budgets too.
+// At 60 Hz those cover only 180° at the cabin and 83° over the canyon.
+const turns = views.filter(v => v.turn)
+export const standardScenes = [
+  ...views, ...moving,
+  ...turns.map(spec => ({ ...spec, name: spec.name + ' (first 72)', partial: true })),
+  ...turns.map(spec => ({ ...spec, name: spec.name + ' at dusk', dusk: .49 })),
+]
 
 export const summerScenes = [
   ['Turbines', -690, 52, 62, 1.12, 1, null, 3],
@@ -178,7 +187,7 @@ export function stage(spec, w, h) {
         p.z = ground(p.x, p.y)
         stand(p)
       }
-      angle = name === 'Cabin orbit' ? f.time * 2.62 : name === 'Canyon turn at 5°' ? f.time * 1.2
+      angle = spec.turn ? f.time * spec.turn
         : rotation + (spec.spin ?? 0) * (f.time - begin)
       if (spec.lens !== undefined) return eyeView(f, {
         x: f.pilot.x, y: f.pilot.y, rotation: angle, tilt: .06, blend: 1,

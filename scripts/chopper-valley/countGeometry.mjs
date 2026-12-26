@@ -1,5 +1,6 @@
 // Count what the renderer submits for each fixed scene, in Node. Used by the
 // geometry budgets. The same code path runs in the browser benchmark.
+import { isDeepStrictEqual } from 'node:util'
 import { registerHooks } from 'node:module'
 import { countingContext } from './countingContext.mjs'
 import { meterGeometry, summarise } from './geometryMeter.mjs'
@@ -25,17 +26,18 @@ export async function openGame() {
 // Match the default world buffer: two CSS pixels for each art pixel.
 export const display = { width: 1920, height: 1080 }
 
-export function countScenes(game, list, { width, height } = display, frames = game.framesPerScene) {
+export function countScenes(game, list, { width, height, multiDraw = true } = display, sampleFrames) {
   const renderers = new Map(), results = {}
   for (const spec of list) {
     const key = spec.region ?? (spec.dusk ? 'evening' : 'day')
     let entry = renderers.get(key)
     if (!entry) {
-      const gl = countingContext(width / 2, height / 2)
+      const gl = countingContext(width / 2, height / 2, multiDraw)
       const meter = meterGeometry(gl)
       renderers.set(key, entry = { meter, renderer: game.createRenderer(gl, ...game.rendererFor(spec)) })
     }
     const scene = game.stage(spec, width, height)
+    const frames = sampleFrames ?? game.framesFor(spec)
     const samples = []
     for (let i = 0; i < frames; i++) {
       const view = scene.update()
@@ -43,7 +45,7 @@ export function countScenes(game, list, { width, height } = display, frames = ga
       entry.renderer.draw(scene.flight, view)
       samples.push(entry.meter.read())
     }
-    if (frames === game.framesPerScene) scene.check()
+    if (frames === game.framesFor(spec)) scene.check()
     results[spec.name] = summarise(samples)
   }
   const resources = {}
@@ -53,4 +55,18 @@ export function countScenes(game, list, { width, height } = display, frames = ga
     resources[key].leaked = { buffers: meter.live.buffers, textures: meter.live.textures, programs: meter.live.programs }
   }
   return { results, resources }
+}
+
+// Exercise the actual per-range submission path. Counting ranges alone
+// would miss a fallback that drops or repeats some of the scenery.
+export function countBudget(game, list) {
+  const counted = countScenes(game, list)
+  const fallback = countScenes(game, list, { ...display, multiDraw: false })
+  for (const [name, r] of Object.entries(counted.results)) {
+    const other = fallback.results[name]
+    if (!isDeepStrictEqual(r.triangles, other.triangles) || !isDeepStrictEqual(r.passPeaks, other.passPeaks))
+      throw Error(name + ': geometry changed with multi-draw disabled')
+    r.fallbackCalls = other.calls
+  }
+  return { ...counted, fallbackResources: fallback.resources }
 }

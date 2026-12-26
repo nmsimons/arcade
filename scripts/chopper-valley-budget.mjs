@@ -2,7 +2,7 @@
 // Count the geometry of every fixed scene without a GPU and hold it to the
 // recorded baseline. See docs/chopper-valley-performance.md before --write.
 import { readFileSync, writeFileSync } from 'node:fs'
-import { countScenes, display, openGame } from './chopper-valley/countGeometry.mjs'
+import { countBudget, display, openGame } from './chopper-valley/countGeometry.mjs'
 import { limit, overBudget, record } from './chopper-valley/budget.mjs'
 
 const file = new URL('../tests/fixtures/chopper-valley-geometry-budget.json', import.meta.url)
@@ -15,7 +15,7 @@ if (write && (!note || note.startsWith('--'))) throw Error("Say why the baseline
 
 const game = await openGame(), now = {}, full = {}
 for (const [set, list] of Object.entries(game.scenes)) {
-  full[set] = countScenes(game, list)
+  full[set] = countBudget(game, list)
   now[set] = record(full[set])
 }
 if (option('json')) writeFileSync(option('json'), JSON.stringify(full, null, 1))
@@ -26,7 +26,7 @@ const rows = []
 for (const [set, { scenes }] of Object.entries(now)) for (const [name, r] of Object.entries(scenes)) {
   const b = baseline?.sets[set]?.scenes[name]
   rows.push({ set, scene: name, median: r.triangles.median, peak: r.triangles.peak, baseline: b?.triangles.peak,
-    change: b ? ((r.triangles.peak / b.triangles.peak - 1) * 100).toFixed(1) + '%' : 'new', calls: r.calls })
+    change: b ? ((r.triangles.peak / b.triangles.peak - 1) * 100).toFixed(1) + '%' : 'new', calls: r.calls, fallback: r.fallbackCalls })
 }
 console.table(rows)
 if (write) {

@@ -13,6 +13,10 @@
   {
    "date": "2026-12-25",
    "note": "Evening shadows stretch to three times the height of the caster, so trees out of frame now cast into it at dusk"
+  },
+  {
+   "date": "2026-12-26",
+   "note": "Measure complete turns and low sun, retain the first 72 frames, and check independent pass peaks and fallback calls against the same 17b13e58 renderer."
   }
  ],
  "sets": {
@@ -24,15 +28,16 @@
       "peak": 144396
      },
      "calls": 54,
+     "fallbackCalls": 104,
      "treeInstances": 68,
      "passes": {
       "colour": 50289,
+      "post": 4,
       "shadow 16 m": 18622,
       "shadow 48 m": 31000,
       "shadow 144 m": 30706,
       "shadow 432 m": 7162,
-      "actor shadow": 6613,
-      "post": 4
+      "actor shadow": 6613
      }
     },
     "Mill approach": {
@@ -41,15 +46,16 @@
       "peak": 146758
      },
      "calls": 52,
+     "fallbackCalls": 106,
      "treeInstances": 91,
      "passes": {
       "colour": 55364,
+      "post": 4,
       "shadow 16 m": 11755,
       "shadow 48 m": 16640,
       "shadow 144 m": 43875,
       "shadow 432 m": 9426,
-      "actor shadow": 9694,
-      "post": 4
+      "actor shadow": 9694
      }
     },
     "Main Street": {
@@ -58,15 +64,16 @@
       "peak": 204424
      },
      "calls": 56,
+     "fallbackCalls": 86,
      "treeInstances": 312,
      "passes": {
       "colour": 123466,
+      "post": 4,
       "shadow 16 m": 22795,
       "shadow 48 m": 32290,
       "shadow 144 m": 15875,
       "shadow 432 m": 2800,
-      "actor shadow": 7194,
-      "post": 4
+      "actor shadow": 7194
      }
     },
     "Hospital": {
@@ -75,14 +82,15 @@
       "peak": 201722
      },
      "calls": 57,
+     "fallbackCalls": 126,
      "treeInstances": 1080,
      "passes": {
-      "colour": 100414,
       "shadow 16 m": 5841,
       "shadow 48 m": 20131,
       "shadow 144 m": 48923,
       "shadow 432 m": 21827,
       "actor shadow": 4584,
+      "colour": 100414,
       "post": 2
      }
     },
@@ -92,14 +100,15 @@
       "peak": 61585
      },
      "calls": 40,
+     "fallbackCalls": 73,
      "treeInstances": 66,
      "passes": {
-      "colour": 29631,
       "shadow 16 m": 6392,
       "shadow 48 m": 8376,
       "shadow 144 m": 9498,
       "shadow 432 m": 2796,
       "actor shadow": 4890,
+      "colour": 29631,
       "post": 2
      }
     },
@@ -109,14 +118,15 @@
       "peak": 231314
      },
      "calls": 55,
+     "fallbackCalls": 141,
      "treeInstances": 2521,
      "passes": {
-      "colour": 115030,
       "shadow 16 m": 5306,
       "shadow 48 m": 9009,
       "shadow 144 m": 57202,
       "shadow 432 m": 40227,
       "actor shadow": 4538,
+      "colour": 115030,
       "post": 2
      }
     },
@@ -126,14 +136,15 @@
       "peak": 39576
      },
      "calls": 29,
+     "fallbackCalls": 68,
      "treeInstances": 403,
      "passes": {
-      "colour": 16936,
       "shadow 16 m": 4474,
       "shadow 48 m": 352,
       "shadow 144 m": 1204,
       "shadow 432 m": 12198,
       "actor shadow": 4410,
+      "colour": 16936,
       "post": 2
      }
     },
@@ -143,14 +154,15 @@
       "peak": 118042
      },
      "calls": 53,
+     "fallbackCalls": 93,
      "treeInstances": 56,
      "passes": {
-      "colour": 38995,
       "shadow 16 m": 7208,
       "shadow 48 m": 20298,
       "shadow 144 m": 37647,
       "shadow 432 m": 8887,
       "actor shadow": 5005,
+      "colour": 38995,
       "post": 2
      }
     },
@@ -160,14 +172,15 @@
       "peak": 132612
      },
      "calls": 53,
+     "fallbackCalls": 102,
      "treeInstances": 147,
      "passes": {
-      "colour": 42463,
       "shadow 16 m": 6727,
       "shadow 48 m": 24913,
       "shadow 144 m": 45924,
       "shadow 432 m": 7439,
       "actor shadow": 5144,
+      "colour": 42463,
       "post": 2
      }
     },
@@ -177,14 +190,15 @@
       "peak": 140317
      },
      "calls": 46,
+     "fallbackCalls": 93,
      "treeInstances": 100,
      "passes": {
-      "colour": 52253,
       "shadow 16 m": 15040,
-      "shadow 48 m": 21073,
+      "shadow 48 m": 21649,
       "shadow 144 m": 37067,
       "shadow 432 m": 7288,
       "actor shadow": 7594,
+      "colour": 52253,
       "post": 2
      }
     },
@@ -194,15 +208,16 @@
       "peak": 340931
      },
      "calls": 65,
+     "fallbackCalls": 179,
      "treeInstances": 2184,
      "passes": {
       "colour": 189795,
+      "post": 4,
       "shadow 16 m": 14230,
       "shadow 48 m": 35366,
       "shadow 144 m": 46558,
       "shadow 432 m": 49544,
-      "actor shadow": 5434,
-      "post": 4
+      "actor shadow": 5434
      }
     },
     "Mill cruise": {
@@ -211,33 +226,35 @@
       "peak": 242540
      },
      "calls": 62,
+     "fallbackCalls": 130,
      "treeInstances": 1235,
      "passes": {
       "colour": 103982,
+      "post": 4,
       "shadow 16 m": 12183,
       "shadow 48 m": 30580,
       "shadow 144 m": 63026,
       "shadow 432 m": 23071,
-      "actor shadow": 9694,
-      "post": 4
+      "actor shadow": 9694
      }
     },
     "Cabin orbit": {
      "triangles": {
-      "median": 524435,
-      "peak": 574967
+      "median": 533015,
+      "peak": 824212
      },
-     "calls": 93,
-     "treeInstances": 14559,
+     "calls": 102,
+     "fallbackCalls": 523,
+     "treeInstances": 16424,
      "passes": {
-      "colour": 295597,
-      "reflection": 90361,
-      "shadow 16 m": 18742,
-      "shadow 48 m": 29440,
-      "shadow 144 m": 71096,
-      "shadow 432 m": 61908,
-      "actor shadow": 7817,
-      "post": 6
+      "post": 6,
+      "reflection": 141093,
+      "shadow 16 m": 19210,
+      "shadow 48 m": 31710,
+      "shadow 144 m": 79633,
+      "shadow 432 m": 96524,
+      "actor shadow": 7915,
+      "colour": 488206
      }
     },
     "Load on foot": {
@@ -246,16 +263,17 @@
       "peak": 515738
      },
      "calls": 76,
+     "fallbackCalls": 394,
      "treeInstances": 13217,
      "passes": {
-      "colour": 241350,
+      "post": 4,
       "reflection": 107219,
       "shadow 16 m": 19936,
       "shadow 48 m": 29023,
       "shadow 144 m": 64251,
       "shadow 432 m": 44438,
       "actor shadow": 9517,
-      "post": 4
+      "colour": 241350
      }
     },
     "Fire engine": {
@@ -264,15 +282,16 @@
       "peak": 345350
      },
      "calls": 63,
+     "fallbackCalls": 266,
      "treeInstances": 9059,
      "passes": {
-      "colour": 239375,
       "shadow 16 m": 8787,
       "shadow 48 m": 28708,
       "shadow 144 m": 37985,
       "shadow 432 m": 24510,
       "actor shadow": 5982,
-      "post": 3
+      "post": 3,
+      "colour": 239375
      }
     },
     "Loaded crossing": {
@@ -281,16 +300,17 @@
       "peak": 508576
      },
      "calls": 82,
+     "fallbackCalls": 448,
      "treeInstances": 15152,
      "passes": {
-      "colour": 238868,
+      "post": 4,
       "reflection": 102548,
       "shadow 16 m": 12661,
-      "shadow 48 m": 25955,
-      "shadow 144 m": 72942,
-      "shadow 432 m": 47729,
-      "actor shadow": 7869,
-      "post": 4
+      "shadow 48 m": 26018,
+      "shadow 144 m": 74631,
+      "shadow 432 m": 48099,
+      "actor shadow": 7927,
+      "colour": 238868
      }
     },
     "Hotel wall": {
@@ -299,15 +319,16 @@
       "peak": 401723
      },
      "calls": 67,
+     "fallbackCalls": 280,
      "treeInstances": 9050,
      "passes": {
       "colour": 297788,
+      "post": 5,
       "shadow 16 m": 12334,
       "shadow 48 m": 29176,
       "shadow 144 m": 32778,
       "shadow 432 m": 24116,
-      "actor shadow": 5526,
-      "post": 5
+      "actor shadow": 5526
      }
     },
     "Reservoir": {
@@ -316,14 +337,15 @@
       "peak": 71967
      },
      "calls": 37,
+     "fallbackCalls": 79,
      "treeInstances": 971,
      "passes": {
-      "colour": 34806,
       "shadow 16 m": 4538,
       "shadow 48 m": 608,
       "shadow 144 m": 4118,
       "shadow 432 m": 23485,
       "actor shadow": 4410,
+      "colour": 34806,
       "post": 2
      }
     },
@@ -333,14 +355,15 @@
       "peak": 94176
      },
      "calls": 36,
+     "fallbackCalls": 82,
      "treeInstances": 815,
      "passes": {
-      "colour": 50384,
       "shadow 16 m": 4698,
       "shadow 48 m": 4463,
       "shadow 144 m": 24510,
       "shadow 432 m": 5581,
       "actor shadow": 4538,
+      "colour": 50384,
       "post": 2
      }
     },
@@ -350,16 +373,17 @@
       "peak": 104668
      },
      "calls": 48,
+     "fallbackCalls": 205,
      "treeInstances": 1412,
      "passes": {
-      "colour": 41044,
+      "post": 4,
       "reflection": 22706,
       "shadow 16 m": 4890,
       "shadow 48 m": 12999,
       "shadow 144 m": 12757,
       "shadow 432 m": 6368,
       "actor shadow": 3900,
-      "post": 4
+      "colour": 41044
      }
     },
     "Swimming": {
@@ -368,16 +392,17 @@
       "peak": 134942
      },
      "calls": 45,
+     "fallbackCalls": 267,
      "treeInstances": 2639,
      "passes": {
-      "colour": 60684,
+      "post": 4,
       "reflection": 43762,
-      "shadow 16 m": 2062,
+      "shadow 16 m": 2080,
       "shadow 48 m": 3360,
-      "shadow 144 m": 10380,
-      "shadow 432 m": 12756,
-      "actor shadow": 1934,
-      "post": 4
+      "shadow 144 m": 10444,
+      "shadow 432 m": 12764,
+      "actor shadow": 1952,
+      "colour": 60748
      }
     },
     "Canyon narrows": {
@@ -386,14 +411,15 @@
       "peak": 96611
      },
      "calls": 32,
+     "fallbackCalls": 76,
      "treeInstances": 50,
      "passes": {
-      "colour": 22331,
       "shadow 16 m": 8230,
       "shadow 48 m": 12519,
       "shadow 144 m": 24673,
       "shadow 432 m": 22430,
       "actor shadow": 6426,
+      "colour": 22331,
       "post": 2
      }
     },
@@ -403,14 +429,15 @@
       "peak": 116662
      },
      "calls": 30,
+     "fallbackCalls": 60,
      "treeInstances": 279,
      "passes": {
-      "colour": 50177,
       "shadow 16 m": 7077,
       "shadow 48 m": 16680,
       "shadow 144 m": 25410,
       "shadow 432 m": 12618,
       "actor shadow": 4698,
+      "colour": 50177,
       "post": 2
      }
     },
@@ -420,14 +447,15 @@
       "peak": 70659
      },
      "calls": 29,
+     "fallbackCalls": 65,
      "treeInstances": 112,
      "passes": {
-      "colour": 26335,
       "shadow 16 m": 4650,
       "shadow 48 m": 4898,
       "shadow 144 m": 19300,
       "shadow 432 m": 11064,
       "actor shadow": 4410,
+      "colour": 26335,
       "post": 2
      }
     },
@@ -437,14 +465,15 @@
       "peak": 57304
      },
      "calls": 17,
+     "fallbackCalls": 54,
      "treeInstances": 0,
      "passes": {
-      "colour": 17504,
       "shadow 16 m": 7906,
       "shadow 48 m": 12092,
       "shadow 144 m": 12222,
       "shadow 432 m": 1824,
       "actor shadow": 5754,
+      "colour": 17504,
       "post": 2
      }
     },
@@ -454,15 +483,16 @@
       "peak": 106445
      },
      "calls": 39,
+     "fallbackCalls": 195,
      "treeInstances": 1001,
      "passes": {
-      "colour": 46919,
       "shadow 16 m": 8383,
       "shadow 48 m": 13144,
       "shadow 144 m": 19588,
       "shadow 432 m": 13868,
       "actor shadow": 4540,
-      "post": 3
+      "post": 3,
+      "colour": 46919
      }
     },
     "River at 5°": {
@@ -471,15 +501,16 @@
       "peak": 325168
      },
      "calls": 48,
+     "fallbackCalls": 149,
      "treeInstances": 2272,
      "passes": {
-      "colour": 178353,
       "shadow 16 m": 6795,
       "shadow 48 m": 18352,
       "shadow 144 m": 41193,
       "shadow 432 m": 74942,
       "actor shadow": 5530,
-      "post": 3
+      "post": 3,
+      "colour": 178353
      }
     },
     "Summit at 5°": {
@@ -488,32 +519,34 @@
       "peak": 122489
      },
      "calls": 34,
+     "fallbackCalls": 113,
      "treeInstances": 1126,
      "passes": {
-      "colour": 75003,
       "shadow 16 m": 4410,
       "shadow 48 m": 888,
       "shadow 144 m": 18715,
       "shadow 432 m": 19060,
       "actor shadow": 4410,
-      "post": 3
+      "post": 3,
+      "colour": 75003
      }
     },
     "Canyon turn at 5°": {
      "triangles": {
-      "median": 325289,
-      "peak": 724461
+      "median": 264852,
+      "peak": 776589
      },
-     "calls": 78,
-     "treeInstances": 17074,
+     "calls": 81,
+     "fallbackCalls": 301,
+     "treeInstances": 17356,
      "passes": {
-      "colour": 626198,
-      "shadow 16 m": 8306,
-      "shadow 48 m": 13234,
-      "shadow 144 m": 31147,
-      "shadow 432 m": 39839,
-      "actor shadow": 5734,
-      "post": 3
+      "shadow 16 m": 8486,
+      "shadow 48 m": 14582,
+      "shadow 144 m": 37125,
+      "shadow 432 m": 84710,
+      "actor shadow": 5914,
+      "post": 3,
+      "colour": 670690
      }
     },
     "Woodland walk": {
@@ -522,15 +555,16 @@
       "peak": 376824
      },
      "calls": 54,
+     "fallbackCalls": 228,
      "treeInstances": 12183,
      "passes": {
-      "colour": 311160,
-      "shadow 16 m": 5857,
-      "shadow 48 m": 12460,
-      "shadow 144 m": 19468,
+      "shadow 16 m": 6718,
+      "shadow 48 m": 13892,
+      "shadow 144 m": 19643,
       "shadow 432 m": 24816,
-      "actor shadow": 3060,
-      "post": 3
+      "actor shadow": 3084,
+      "post": 3,
+      "colour": 311160
      }
     },
     "Climb from the woods": {
@@ -539,14 +573,15 @@
       "peak": 174749
      },
      "calls": 39,
+     "fallbackCalls": 75,
      "treeInstances": 1928,
      "passes": {
+      "shadow 16 m": 6368,
+      "shadow 48 m": 14013,
+      "shadow 144 m": 29540,
+      "shadow 432 m": 15568,
+      "actor shadow": 5078,
       "colour": 117806,
-      "shadow 16 m": 4733,
-      "shadow 48 m": 6758,
-      "shadow 144 m": 28980,
-      "shadow 432 m": 12052,
-      "actor shadow": 4418,
       "post": 2
      }
     },
@@ -556,14 +591,15 @@
       "peak": 147673
      },
      "calls": 43,
+     "fallbackCalls": 106,
      "treeInstances": 4980,
      "passes": {
-      "colour": 92714,
-      "shadow 16 m": 4804,
-      "shadow 48 m": 1899,
-      "shadow 144 m": 18356,
-      "shadow 432 m": 25220,
-      "actor shadow": 4678,
+      "shadow 16 m": 5354,
+      "shadow 48 m": 8855,
+      "shadow 144 m": 28023,
+      "shadow 432 m": 25596,
+      "actor shadow": 4767,
+      "colour": 93173,
       "post": 2
      }
     },
@@ -573,14 +609,15 @@
       "peak": 356466
      },
      "calls": 50,
+     "fallbackCalls": 207,
      "treeInstances": 9655,
      "passes": {
-      "colour": 292137,
-      "shadow 16 m": 4432,
+      "shadow 16 m": 4466,
       "shadow 48 m": 96,
-      "shadow 144 m": 8016,
+      "shadow 144 m": 8521,
       "shadow 432 m": 47351,
-      "actor shadow": 4432,
+      "actor shadow": 4466,
+      "colour": 292137,
       "post": 2
      }
     },
@@ -590,15 +627,16 @@
       "peak": 391434
      },
      "calls": 68,
+     "fallbackCalls": 229,
      "treeInstances": 4296,
      "passes": {
       "colour": 250954,
+      "post": 5,
       "shadow 16 m": 14401,
-      "shadow 48 m": 21567,
+      "shadow 48 m": 21639,
       "shadow 144 m": 49345,
       "shadow 432 m": 45465,
-      "actor shadow": 9697,
-      "post": 5
+      "actor shadow": 9737
      }
     },
     "Dusk cruise": {
@@ -607,15 +645,16 @@
       "peak": 297536
      },
      "calls": 71,
+     "fallbackCalls": 195,
      "treeInstances": 3167,
      "passes": {
       "colour": 118645,
+      "post": 4,
       "shadow 16 m": 9249,
       "shadow 48 m": 37124,
       "shadow 144 m": 85238,
       "shadow 432 m": 41793,
-      "actor shadow": 5483,
-      "post": 4
+      "actor shadow": 5483
      }
     },
     "Moonlit town": {
@@ -624,15 +663,16 @@
       "peak": 208560
      },
      "calls": 56,
+     "fallbackCalls": 88,
      "treeInstances": 323,
      "passes": {
       "colour": 123466,
+      "post": 4,
       "shadow 16 m": 23083,
       "shadow 48 m": 33580,
       "shadow 144 m": 16505,
       "shadow 432 m": 2808,
-      "actor shadow": 9114,
-      "post": 4
+      "actor shadow": 9114
      }
     },
     "Kestrel woods": {
@@ -641,24 +681,99 @@
       "peak": 114840
      },
      "calls": 136,
+     "fallbackCalls": 148,
      "treeInstances": 73,
      "passes": {
-      "colour": 33008,
-      "shadow 16 m": 13762,
+      "shadow 16 m": 14050,
       "shadow 48 m": 20763,
-      "shadow 144 m": 24947,
-      "shadow 432 m": 14932,
+      "shadow 144 m": 25059,
+      "shadow 432 m": 15948,
       "actor shadow": 7426,
+      "colour": 33071,
       "post": 2
+     }
+    },
+    "Cabin orbit (first 72)": {
+     "triangles": {
+      "median": 524435,
+      "peak": 574967
+     },
+     "calls": 93,
+     "fallbackCalls": 453,
+     "treeInstances": 14559,
+     "passes": {
+      "post": 6,
+      "reflection": 111368,
+      "shadow 16 m": 19210,
+      "shadow 48 m": 31710,
+      "shadow 144 m": 75276,
+      "shadow 432 m": 69571,
+      "actor shadow": 7915,
+      "colour": 357333
+     }
+    },
+    "Canyon turn at 5° (first 72)": {
+     "triangles": {
+      "median": 325289,
+      "peak": 724461
+     },
+     "calls": 78,
+     "fallbackCalls": 249,
+     "treeInstances": 17074,
+     "passes": {
+      "shadow 16 m": 8368,
+      "shadow 48 m": 14062,
+      "shadow 144 m": 31693,
+      "shadow 432 m": 39839,
+      "actor shadow": 5796,
+      "post": 3,
+      "colour": 626198
+     }
+    },
+    "Cabin orbit at dusk": {
+     "triangles": {
+      "median": 574705,
+      "peak": 867427
+     },
+     "calls": 107,
+     "fallbackCalls": 556,
+     "treeInstances": 17054,
+     "passes": {
+      "post": 6,
+      "reflection": 140108,
+      "colour": 487142,
+      "shadow 16 m": 25484,
+      "shadow 48 m": 41855,
+      "shadow 144 m": 90357,
+      "shadow 432 m": 100455,
+      "actor shadow": 14873
+     }
+    },
+    "Canyon turn at 5° at dusk": {
+     "triangles": {
+      "median": 329652,
+      "peak": 870737
+     },
+     "calls": 86,
+     "fallbackCalls": 376,
+     "treeInstances": 17970,
+     "passes": {
+      "shadow 16 m": 8820,
+      "shadow 48 m": 24376,
+      "shadow 144 m": 55011,
+      "shadow 432 m": 105248,
+      "actor shadow": 10183,
+      "post": 3,
+      "colour": 669915
      }
     }
    },
    "resources": {
     "day": {
-     "bufferMB": 72.3
+     "bufferMB": 73.3
     },
     "evening": {
-     "bufferMB": 67
+     "bufferMB": 67.8
     },
     "airport": {
      "bufferMB": 4.3
@@ -673,14 +788,15 @@
       "peak": 81588
      },
      "calls": 44,
+     "fallbackCalls": 92,
      "treeInstances": 216,
      "passes": {
-      "colour": 47494,
       "shadow 16 m": 5909,
       "shadow 48 m": 4670,
       "shadow 144 m": 11430,
       "shadow 432 m": 7242,
       "actor shadow": 4841,
+      "colour": 47494,
       "post": 2
      }
     },
@@ -690,15 +806,16 @@
       "peak": 186587
      },
      "calls": 42,
+     "fallbackCalls": 199,
      "treeInstances": 898,
      "passes": {
-      "colour": 95996,
       "shadow 16 m": 11327,
       "shadow 48 m": 19766,
       "shadow 144 m": 35297,
       "shadow 432 m": 16998,
       "actor shadow": 7200,
-      "post": 3
+      "post": 3,
+      "colour": 95996
      }
     },
     "Timber camp": {
@@ -707,15 +824,16 @@
       "peak": 139029
      },
      "calls": 39,
+     "fallbackCalls": 83,
      "treeInstances": 956,
      "passes": {
       "colour": 81815,
+      "post": 4,
       "shadow 16 m": 8495,
       "shadow 48 m": 20134,
       "shadow 144 m": 18770,
       "shadow 432 m": 2752,
-      "actor shadow": 7059,
-      "post": 4
+      "actor shadow": 7059
      }
     },
     "Fox ridge": {
@@ -724,14 +842,15 @@
       "peak": 86204
      },
      "calls": 33,
+     "fallbackCalls": 57,
      "treeInstances": 1012,
      "passes": {
-      "colour": 43471,
       "shadow 16 m": 6620,
       "shadow 48 m": 5529,
       "shadow 144 m": 21243,
       "shadow 432 m": 2908,
       "actor shadow": 6431,
+      "colour": 43471,
       "post": 2
      }
     },
@@ -741,14 +860,15 @@
       "peak": 168711
      },
      "calls": 36,
+     "fallbackCalls": 77,
      "treeInstances": 719,
      "passes": {
-      "colour": 76260,
       "shadow 16 m": 7635,
       "shadow 48 m": 21427,
       "shadow 144 m": 38416,
       "shadow 432 m": 20148,
       "actor shadow": 4823,
+      "colour": 76260,
       "post": 2
      }
     },
@@ -758,15 +878,16 @@
       "peak": 116683
      },
      "calls": 38,
+     "fallbackCalls": 177,
      "treeInstances": 672,
      "passes": {
-      "colour": 48869,
       "shadow 16 m": 8227,
       "shadow 48 m": 17372,
       "shadow 144 m": 23700,
       "shadow 432 m": 13670,
       "actor shadow": 4842,
-      "post": 3
+      "post": 3,
+      "colour": 48869
      }
     },
     "North piers": {
@@ -775,14 +896,15 @@
       "peak": 157036
      },
      "calls": 31,
+     "fallbackCalls": 78,
      "treeInstances": 376,
      "passes": {
-      "colour": 51118,
       "shadow 16 m": 7131,
       "shadow 48 m": 19702,
       "shadow 144 m": 38381,
       "shadow 432 m": 35334,
       "actor shadow": 5368,
+      "colour": 51118,
       "post": 2
      }
     },
@@ -792,14 +914,15 @@
       "peak": 59415
      },
      "calls": 33,
+     "fallbackCalls": 93,
      "treeInstances": 455,
      "passes": {
-      "colour": 27869,
       "shadow 16 m": 4820,
       "shadow 48 m": 3646,
       "shadow 144 m": 10758,
       "shadow 432 m": 7756,
       "actor shadow": 4564,
+      "colour": 27869,
       "post": 2
      }
     },
@@ -809,15 +932,16 @@
       "peak": 222472
      },
      "calls": 54,
+     "fallbackCalls": 123,
      "treeInstances": 675,
      "passes": {
       "colour": 94726,
+      "post": 4,
       "shadow 16 m": 15498,
       "shadow 48 m": 30859,
       "shadow 144 m": 57820,
       "shadow 432 m": 16022,
-      "actor shadow": 7543,
-      "post": 4
+      "actor shadow": 7543
      }
     },
     "New decking": {
@@ -826,15 +950,16 @@
       "peak": 115782
      },
      "calls": 39,
+     "fallbackCalls": 179,
      "treeInstances": 665,
      "passes": {
-      "colour": 49249,
       "shadow 16 m": 10398,
       "shadow 48 m": 15995,
       "shadow 144 m": 20321,
       "shadow 432 m": 12928,
       "actor shadow": 6888,
-      "post": 3
+      "post": 3,
+      "colour": 49249
      }
     },
     "Smoke": {
@@ -843,14 +968,15 @@
       "peak": 232839
      },
      "calls": 55,
+     "fallbackCalls": 126,
      "treeInstances": 1883,
      "passes": {
-      "colour": 113629,
       "shadow 16 m": 7283,
       "shadow 48 m": 23939,
       "shadow 144 m": 61237,
       "shadow 432 m": 22243,
       "actor shadow": 4506,
+      "colour": 113629,
       "post": 2
      }
     },
@@ -860,14 +986,15 @@
       "peak": 442494
      },
      "calls": 71,
+     "fallbackCalls": 172,
      "treeInstances": 4777,
      "passes": {
-      "colour": 238358,
       "shadow 16 m": 4963,
       "shadow 48 m": 6801,
       "shadow 144 m": 75349,
       "shadow 432 m": 112309,
       "actor shadow": 4712,
+      "colour": 238358,
       "post": 2
      }
     }

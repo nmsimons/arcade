@@ -487,7 +487,11 @@ function updatePassage(f: Flight, brush?: Brush) {
 // Take the last step with the normal gait. Keep both feet planted while
 // reaching down or passing through the door.
 function lineUp(f: Flight, target: { x: number; y: number; yaw: number }, dt: number) {
-  const p = f.pilot
+  const p = f.pilot, t = p.travel
+  // Straighten up from petting Pepper on the way, and only reach for a door
+  // or a handle once upright. A hand still on a line can catch it again.
+  const rising = t.transfer?.support === 'free' && t.mode === 'ground' && t.time < t.transfer.start + t.transfer.duration
+  if (rising) t.time += dt
   const dx = target.x - p.x,
     dy = target.y - p.y
   const distance = Math.hypot(dx, dy)
@@ -505,7 +509,7 @@ function lineUp(f: Flight, target: { x: number; y: number; yaw: number }, dt: nu
   // to reach through an open hatch to the seat or a cargo handle.
   if (ready) p.travel.passage = undefined
   else updatePassage(f)
-  return ready
+  return ready && !rising
 }
 
 // A separate call leaves X free for the rear door and any passengers.

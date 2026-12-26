@@ -16,6 +16,7 @@ import { drawDog } from '../src/games/chopperValley/dogs.ts'
 import { dt, neutral } from '../src/games/chopperValley/flight.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { LiveMesh } from '../src/games/chopperValley/geometry.ts'
+import { outdoorPose } from '../src/games/chopperValley/traversalPose.ts'
 import { waterLevel } from '../src/games/chopperValley/lake.ts'
 import { cabVisit, canExit, insideTruck, truckStep } from '../src/games/chopperValley/pickup.ts'
 import { crossingTime, pepperDoor, doorway } from '../src/games/chopperValley/pilot.ts'
@@ -1242,4 +1243,28 @@ test('idle Pepper brings back a nearby loose ball', () => {
   }
   assert.equal(f.ball.place, 'mouth')
   assert.ok(gap(f.pilot, f.pepper) < 1.5)
+})
+
+test('getting in halfway through petting Pepper straightens the pilot up before the door opens', () => {
+  for (const side of [-1, 1])
+    for (const [petting, key] of [[.33, 'vehicle'], [.84, 'vehicle'], [1.5, 'interact']]) {
+      const game = shift()
+      besideDoor(game.f, true, side)
+      const { pilot: p, pepper: d, truck } = game.f
+      game.run(.33)
+      game.run(petting, (_, i) => ({ action: !i }))
+      assert.ok(d.pet > .2, petting)
+      game.run(dt, () => ({ [key]: true }))
+      assert.equal(p.mode, 'toTruck')
+      assert.equal(d.pet, 0)
+      let last = outdoorPose(p).duck
+      for (let i = 0; i < 120 && p.mode === 'toTruck'; i++) {
+        const { duck } = outdoorPose(p)
+        assert.ok(duck <= last + 1e-6 && last - duck < .13, duck + ' after ' + last)
+        last = duck
+        game.run(dt)
+      }
+      assert.equal(p.mode, 'mounting')
+      assert.ok(truck.stance.duck < .02 && truck.stance.hips > .9, truck.stance.duck)
+    }
 })

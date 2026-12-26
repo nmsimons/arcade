@@ -35,15 +35,16 @@ export function flightSuit(MeshType: new () => Mesh) {
     cuff = new MeshType(),
     thigh = new MeshType(),
     shin = new MeshType()
+  // The jacket hangs almost straight from the chest to the waistband.
   const torso: Section[] = [
     [0, 0, -0.088, 0.128, 0.166],
     [0, 0, 0.03, 0.157, 0.208],
     [0, 0, 0.072, 0.157, 0.206],
     [0, 0, 0.076, 0.156, 0.202],
-    [0, 0, 0.167, 0.148, 0.19],
-    [0.024, 0, 0.32, 0.176, 0.211],
-    [0.026, 0, 0.429, 0.172, 0.232],
-    [0.024, 0, 0.494, 0.148, 0.215],
+    [0.002, 0, 0.167, 0.159, 0.202],
+    [0.002, 0, 0.32, 0.16, 0.211],
+    [-0.001, 0, 0.429, 0.154, 0.228],
+    [-0.006, 0, 0.494, 0.136, 0.21],
     [0, 0, 0.535, 0.092, 0.118],
   ]
   form(vest, torso, band => [denim, knit][band] ?? jacket, 12)
@@ -64,7 +65,7 @@ export function flightSuit(MeshType: new () => Mesh) {
   // The V lies on the two front panels, from the zip up to the collar.
   const [, , , , , , chest, yoke, top] = torso
   const rows: [Section, number][] = [
-    [[0.0252, 0, 0.375, 0.174, 0.2216], 0], [chest, 0.34], [yoke, 0.7], [top, 1],
+    [[0.0005, 0, 0.375, 0.157, 0.2196], 0], [chest, 0.34], [yoke, 0.7], [top, 1],
   ]
   for (const side of [-1, 1]) {
     const edge = ([[x, , z, w, d], out]: [Section, number], t: number): Point =>

@@ -138,7 +138,9 @@ export function carryPose(f: Flight, pilot: BoardingPose, seated: (side: number)
   // weight into the chest. The lower forearm slides under both thighs.
   const close = ramp(.72, .984)
   // Leave room for a hand guarding the head or a sling across the ribs.
-  const hug = injury.kind === 'head' ? .066 : injury.kind === 'arm' ? .082 : .099
+  // A head carry stays a little looser, so the cap has room.
+  const near = injury.kind === 'head' ? .01 : .02
+  const hug = near + (injury.kind === 'head' ? .066 : injury.kind === 'arm' ? .082 : .099)
   const underKnee = injury.kind === 'leg' && injury.side > 0 ? .117 : .127
   const x = .516 - (hug - .024 * pace) * close
   const y = sway - (injury.kind === 'leg' ? .071 : .048)
@@ -170,8 +172,8 @@ export function carryPose(f: Flight, pilot: BoardingPose, seated: (side: number)
   pilot.hand = side => {
     const back = side < 0
     const held: Point = back
-      ? [.365 - .068 * close, y + left, seat + .215]
-      : [.366 - .026 * close, y + .2 + .014 * close, seat - underKnee + .028 * close]
+      ? [.365 - (.068 + near) * close, y + left, seat + .215]
+      : [.366 - (.026 + near) * close, y + .2 + .014 * close, seat - underKnee + .028 * close]
     if (!move) return held
     if (door) {
       const hand = doorGrip(held, side, move.side, pack, u, ramp)

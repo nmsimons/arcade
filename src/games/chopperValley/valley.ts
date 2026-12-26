@@ -34,7 +34,7 @@ import { granite } from './granite.ts'
 import { pitches } from './cliffRoutes.ts'
 import { cottages, dam, lakeDocks, lakePad, lakePads, southPad, moorings, cottagePorch, upstream, waterLevel, walks, west } from './lake.ts'
 import { exteriorFixtures } from './buildings/fixtures.ts'
-import { roofHeight } from './buildings/roofHeight.ts'
+import { cabinDrip, cabinOverhead, eaves, roofHeight } from './buildings/roofHeight.ts'
 import { buildings } from './buildings/inventory.ts'
 export { boundary, bank, creek, dam, west, east }
 export const canyonRock = granite(randomStream(715))
@@ -600,9 +600,19 @@ function indexObstacle(b: (typeof obstacles)[number]) {
 }
 for (const b of obstacles) indexObstacle(b)
 
+// The underside of any cabin eaves within a shoulder's width.
+export function eavesAbove(x: number, y: number) {
+  if (!upstream(x) && !inYards(x, y)) return
+  for (const l of upstream(x) ? cottages : homes) {
+    if (l.id !== 'cabin') continue
+    const under = cabinOverhead(x - l.x, y - l.y)
+    if (under !== undefined) return l.z + under
+  }
+}
+
 // The deck survey includes overhangs. At shoulder height use the walls
 // underneath, leaving verandas, open spans and the space between posts free.
-export function nearbySolids(x: number, y: number, visit: SolidVisitor, parking: Parking) {
+export function nearbySolids(x: number, y: number, visit: SolidVisitor, parking: Parking, z = 0) {
   const local = bins.get(Math.floor(x / 24) * 512 + Math.floor(y / 24))
   if (local)
     for (const b of local) {
@@ -626,6 +636,10 @@ export function nearbySolids(x: number, y: number, visit: SolidVisitor, parking:
     if (Math.abs(x - l.x) > 10 || Math.abs(y - l.y) > 10) continue
     const b = buildings[l.id]
     visit(l.x, l.y, b.width / 2, b.depth / 2, l.z + b.eaves)
+    // Off the ground the head is level with a cabin's eaves. Hold the body
+    // outside them until the boots are above the edge.
+    if (l.id === 'cabin' && z > l.z + 0.5)
+      visit(l.x, l.y, b.width / 2 + eaves, b.depth / 2 + eaves, l.z + cabinDrip)
   }
   if (inYards(x,y)) for (const k of kitchens)
     if (Math.abs(k.x-x)<5 && Math.abs(k.y-y)<6) visit(k.x,k.y,k.w,k.d,k.h)

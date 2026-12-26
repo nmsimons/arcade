@@ -4,7 +4,7 @@ import { bayCentres } from './buildings/dimensions.ts'
 import { exteriorFixtures } from './buildings/fixtures.ts'
 import { bays, buildings, door, type Lot } from './buildings/inventory.ts'
 import { local } from './buildings/axes.ts'
-import { eaves, roofHeight, wingHeight } from './buildings/roofHeight.ts'
+import { cabinDrip, cabinOverhead, cabinRoof, eaves, roofHeight, underCabinEaves, wingHeight } from './buildings/roofHeight.ts'
 import { practiceTree, span } from './gym.ts'
 import { ridgeHeight } from './practiceRidge.ts'
 import { fuelTank, fuelDeck, fuelSolids } from './hose.ts'
@@ -178,20 +178,12 @@ function terrain(x: number, y: number) {
   return y >= 32 && y < 44 && x >= 8 && x < 24 ? ridgeHeight(x, y) : hills(x, y)
 }
 
-// The ready room's drip edge, and the strip it covers down both sides.
-const drip = 2.85 - 2.55 * eaves / 3
-function underEaves(q: { x: number; y: number }, margin = 0) {
-  return Math.abs(q.x) > 3 && Math.abs(q.x) <= 3 + eaves + margin && Math.abs(q.y) <= 4 + eaves + margin
-}
-
 function structure(x: number, y: number, fromZ: number) {
   if (overDeck(x, y)) return rooftop.z
   const tower = controlHeight(x, y, fromZ)
   if (tower) return tower
   const q = local(readyRoom, x, y)
-  // The roof carries on down past the side walls. A jump has to catch its
-  // outer edge, or the body rises through the eaves.
-  if (Math.abs(q.x) <= 3 && Math.abs(q.y) <= 4 || underEaves(q)) return 2.85 + 2.55 * (1 - Math.abs(q.x) / 3)
+  if (Math.abs(q.x) <= 3 && Math.abs(q.y) <= 4 || underCabinEaves(q.x, q.y)) return cabinRoof(q.x)
   for (const l of hangars) if (Math.abs(x - l.x - 12.65) < 2.65 && Math.abs(y - l.y - 2) < 4) return 3.42
   return roofHeight(hangars, x, y)
 }
@@ -269,7 +261,10 @@ export const airfield: Survey = {
   walkingDeck: (x, y) => obstacle(x, y, 0, 'floor'),
   walkingBarrier: (x, y, margin) => obstacle(x, y, margin, 'barrier'),
   nearbyTrees: (x, y) => borders.filter((t) => Math.abs(x - t.x) < 12 && Math.abs(y - t.y) < 12),
-  overhead: (x, y) => underEaves(local(readyRoom, x, y), 0.25) ? drip - 0.14 : undefined,
+  overhead(x, y) {
+    const q = local(readyRoom, x, y)
+    return cabinOverhead(q.x, q.y)
+  },
   nearbySolids(x, y, visit, z) {
     nearbySolids(x, y, visit, practiceParking)
     fuelSolids(y, visit)
@@ -282,7 +277,7 @@ export const airfield: Survey = {
     visit(readyRoom.x, readyRoom.y, 4, 3, 2.85)
     // Off the ground the head is level with the eaves. Hold the body
     // outside them until the boots are above the edge.
-    if (z > 0.5) visit(readyRoom.x, readyRoom.y, 4 + eaves, 3 + eaves, drip)
+    if (z > 0.5) visit(readyRoom.x, readyRoom.y, 4 + eaves, 3 + eaves, cabinDrip)
     visit(control.x, control.y, control.shaft, control.shaft, control.deck)
     visit(rooftop.x, rooftop.y, deckHalf, deckHalf, rooftop.z)
   },

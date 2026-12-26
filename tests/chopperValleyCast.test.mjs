@@ -9,6 +9,7 @@ import { appearances, cast } from '../src/games/chopperValley/cast.ts'
 import { workingPose } from '../src/games/chopperValley/chores.ts'
 import { traveller } from '../src/games/chopperValley/crew.ts'
 import { drawVisit, hingeGrip, seatedDriver } from '../src/games/chopperValley/doors.ts'
+import { lipColor } from '../src/games/chopperValley/features.ts'
 import { initialFlight } from '../src/games/chopperValley/flight.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { patrol } from '../src/games/chopperValley/gait.ts'
@@ -220,9 +221,9 @@ test('the cup rim and first bite meet the mouth of both short and tall residents
         assert.ok(f.time < 18)
         const actor = render(f, person)
         const face = actor.pieces[1].data, world = actor.vertices(1)
-        const lips = []
+        const lips = [], lip = lipColor(appearances[id].skin)
         for (let i = 0; i < face.length; i += 5) {
-          if (face[i + 3] === 0x28191d && face[i + 2] < 0.13 && Math.abs(face[i + 1]) < 0.01)
+          if (face[i + 3] === lip && Math.abs(face[i + 1]) < 0.01)
             lips.push(world.slice(i, i + 3))
         }
         // At yaw zero the near rim and the front edge of the filling
@@ -270,16 +271,20 @@ test('only the speaker reacts to a greeting and a dressing takes priority over t
   assert.equal(render(f, kit).pieces[1], bandaged)
   kit.injury = undefined
   assert.equal(render(f, kit).pieces[1], original[1])
-  // The resting smile should lift equally at both corners.
+  // The resting smile sits a little off centre and climbs further on one side.
   const mouth = original[1].data,
-    corners = [-Infinity, -Infinity]
+    lip = lipColor(cast.kit.skin),
+    corners = [-Infinity, -Infinity],
+    ends = [Infinity, -Infinity]
   for (let i = 0; i < mouth.length; i += 5) {
-    if (mouth[i + 3] === 0x28191d && mouth[i + 2] < 0.13 && Math.abs(mouth[i + 1]) > 0.03) {
-      const side = Number(mouth[i + 1] > 0)
-      corners[side] = Math.max(corners[side], mouth[i + 2])
-    }
+    if (mouth[i + 3] !== lip) continue
+    const y = mouth[i + 1]
+    ends[0] = Math.min(ends[0], y)
+    ends[1] = Math.max(ends[1], y)
+    if (Math.abs(y - 0.005) > 0.015) corners[Number(y > 0)] = Math.max(corners[Number(y > 0)], mouth[i + 2])
   }
-  assert.ok(Number.isFinite(corners[0]) && Math.abs(corners[0] - corners[1]) < 0.0001)
+  assert.ok(ends[0] < -0.01 && ends[0] + ends[1] > 0.005)
+  assert.ok(Number.isFinite(corners[0]) && corners[1] - corners[0] > 0.003)
 })
 
 test('three adjoining chopper seats and the SUV fit even the broadest shoulders, slings and bandages', () => {

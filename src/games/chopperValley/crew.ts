@@ -26,6 +26,7 @@ import type { Point, Flight } from './flight.ts'
 import { LiveMesh, Mesh, padInset, padPaint } from './geometry.ts'
 import { lastSeen } from './rescue.ts'
 import { form, panels } from './forms.ts'
+import { mouthHeight } from './features.ts'
 import { expressionFor } from './portraits.ts'
 import { clothing } from './clothing.ts'
 import { hold, type Grip } from './hands.ts'
@@ -595,7 +596,7 @@ function worker(
           : (pose.hand?.(side) ?? [0, 0, 0])
       let tip = 0
       if (holding && pose.toMouth && fit) {
-        const mouth = headPoint(0.157, 0, fit.beard || fit.stache ? 0.093 : 0.101, true)
+        const mouth = headPoint(0.157, 0.005, mouthHeight(fit), true)
         tip = liftToMouth(goal, mouth, side, pose.toMouth, pose.prop === 'mug')
       }
       // Both hands follow the eyes, wherever the head has turned.

@@ -57,6 +57,7 @@ export type Appearance = {
   squareSpecs?: boolean
   roundSpecs?: boolean
   lashes?: boolean
+  crooked?: boolean
 }
 
 export function tint(color: number, f: number) {
@@ -77,7 +78,7 @@ export const cast: Record<Exclude<ResidentId, VisitorId>, Appearance> = {
   },
   hugh: {
     rest: 'belt',
-    style: 'trade', hairStyle: 'quiff', shape: 'square', smile: 'grin', hurt: 'grit', beard: true,
+    style: 'trade', hairStyle: 'quiff', shape: 'square', smile: 'grin', hurt: 'grit', beard: true, crooked: true,
     skin: 0xa85835, hair: 0x402a26, shirt: 0x293843, pants: 0x374443, boots: 0x382d29, jacket: 0xf2a93e,
     shoulder: .242, chest: .245, waist: .235, hip: .215, depth: .178, sleeve: .106,
     leg: 1.005, spine: .524, arm: 1.05, lean: .051, collar: .088,

@@ -50,7 +50,7 @@ function faces(
     else if (z > 12) box(1369, 8, 11, .42, 14.62)
     return
   }
-  if (f.region) f.region.nearbySolids?.(p.x, p.y, box)
+  if (f.region) f.region.nearbySolids?.(p.x, p.y, box, z)
   else nearbySolids(p.x, p.y, box, f.parking)
   if (!p.rappel && z >= f.z - 1.5 && Math.abs(p.x - f.x) < 4 && Math.abs(p.y - f.y) < 4) {
     const c = Math.cos(f.yaw),

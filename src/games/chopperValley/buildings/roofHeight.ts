@@ -1,5 +1,8 @@
 import { buildings, type BuildingId } from './inventory.ts'
 
+// How far a drawn gable or hip roof runs out past its walls.
+export const eaves = 0.49
+
 // The side wings in models.ts have their own gable, below the main roof.
 export function wingHeight(x: number, centre: number, farmhouse = false) {
   const half = farmhouse ? 2.75 : 2.8

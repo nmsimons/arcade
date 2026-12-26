@@ -1182,6 +1182,8 @@ function wallContact(f: Flight, speed: number) {
     y = p.y + b * t.wallDistance
   const z = surface(f, x, y)
   if (z === undefined || z < p.z + 1.96 || z > t.launchZ + wallLimit + 0.01) return
+  // There is no wall for a boot below the edge of the eaves.
+  if (f.region?.overhead?.(x, y)) return
   t.grip = { x, y, z }
   if (!alignGrip(f, a, b)) return
   const face = Math.atan2(t.end.y - t.grip.y, t.end.x - t.grip.x)
@@ -2191,7 +2193,7 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
       // Keep the ground-relative push on an incline. A jump on the
       // way down should not accelerate into a leap across the valley.
       t.vz += clamp(p.vx * p.gradeX + p.vy * p.gradeY, -1.8, 2.15)
-      const ceiling = (!f.region || f.training) && coverAt(p.x, p.y, f.training)?.clearance
+      const ceiling = ((!f.region || f.training) && coverAt(p.x, p.y, f.training)?.clearance) || f.region?.overhead?.(p.x, p.y)
       if (ceiling && p.z < ceiling - 0.5)
         t.vz = Math.min(t.vz, Math.sqrt(36 * Math.max(0, ceiling - 1.77 - p.z)))
     } else if (m.drop && (len > 0.1 || release)) {

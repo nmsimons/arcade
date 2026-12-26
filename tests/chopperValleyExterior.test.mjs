@@ -2,6 +2,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { initialFlight, neutral, step } from '../src/games/chopperValley/flight.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
+import { Mesh } from '../src/games/chopperValley/geometry.ts'
+import { traveller } from '../src/games/chopperValley/crew.ts'
+import { pilotId } from '../src/games/chopperValley/pilot.ts'
+import { outdoorPose } from '../src/games/chopperValley/traversalPose.ts'
 import { pilotRadius } from '../src/games/chopperValley/pilotClearance.ts'
 import { footing, recoverFooting } from '../src/games/chopperValley/traversal.ts'
 import { local, worldPoint, worldVector } from '../src/games/chopperValley/buildings/axes.ts'
@@ -10,7 +14,7 @@ import { buildings } from '../src/games/chopperValley/buildings/inventory.ts'
 import { homes } from '../src/games/chopperValley/district.ts'
 import { cottages } from '../src/games/chopperValley/lake.ts'
 import { cottageRooms, lots } from '../src/games/chopperValley/lakeBuildings.ts'
-import { schoolLots } from '../src/games/chopperValley/airfield.ts'
+import { readyRoom, schoolLots } from '../src/games/chopperValley/airfield.ts'
 import { airport } from '../src/games/chopperValley/airport.ts'
 import { lines, schoolLines } from '../src/games/chopperValley/access.ts'
 import { towerLadder } from '../src/games/chopperValley/lookout.ts'
@@ -127,6 +131,39 @@ test('a jump can clear the woodpile but cannot catch the cabin roof with boots i
       }
     }
   }
+})
+
+test('a jump at the ready room catches the edge of its eaves instead of rising through them', () => {
+  const wall = buildings.cabin.width / 2, over = 0.49
+  // The drawn sheet, past the wall and down to its outer edge.
+  const sheet = x => 2.85 + 2.55 * (1 - Math.abs(x) / wall)
+  let climbed = 0
+  for (const side of [-1, 1]) for (const [y, start, speed, jump, duration] of [
+    [2.2, 3.2, 0.7, 32, 8], [2.2, 4.5, 0.7, 32, 30], [2.2, 2, 1, 32, 30], [3, 2, 1, 32, 8],
+    [0.8, 4.5, 1, 20, 30], [0.8, 3.2, 1, 32, 30], [3, 0.5, 0, 20, 30], [-2.4, 0.7, 0, 8, 30],
+  ]) {
+    const { f, p } = outside(airport, readyRoom, side * (wall + start), y, -side, 0)
+    for (let i = 0; i < 120; i++) {
+      step(f, { ...neutral(), walk: { ...worldVector(readyRoom, -side * speed, 0), jump: i >= jump && i < jump + duration } })
+      if (p.travel.mode === 'ground' || i % 2) continue
+      const m = new Mesh()
+      traveller(m, f, [p.x, p.y, p.z], p.yaw, pilotId, outdoorPose(p))
+      let through = 0
+      for (let k = 0; k < m.data.length; k += 15) {
+        const heights = [0, 5, 10].map(j => {
+          const q = local(readyRoom, m.data[k + j], m.data[k + j + 1])
+          const u = Math.abs(q.x)
+          return u > wall && u < wall + over - 0.03 && Math.abs(q.y) < 4 ? m.data[k + j + 2] - sheet(u) : NaN
+        })
+        if (Math.min(...heights) < -0.03 && Math.max(...heights) > 0.03) through++
+      }
+      // Fingers curl round the edge and a brim can brush it. A head or
+      // chest in the roof is far more than that.
+      assert.ok(through < 40, `side ${side}, y ${y}, start ${start}, frame ${i}: ${through} faces through the roof`)
+    }
+    if (p.z > 2.4) climbed++
+  }
+  assert.ok(climbed >= 4, 'a running jump still gets onto the roof')
 })
 
 test('porch posts and hangar bollards stay solid while shop entrances stay clear', () => {

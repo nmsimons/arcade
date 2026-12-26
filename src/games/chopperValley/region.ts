@@ -48,7 +48,9 @@ export type StaticVehicle = { x: number; y: number; z: number; paint: number; gl
 export type Survey = {
   training?: boolean
   aircraft?: Aircraft
-  nearbySolids?: (x: number, y: number, visit: SolidVisitor) => void
+  nearbySolids?: (x: number, y: number, visit: SolidVisitor, z: number) => void
+  // The underside of low eaves within a shoulder's width.
+  overhead?: (x: number, y: number) => number | undefined
   parked?: StaticVehicle[]
   pastures: import('./wildlife.ts').Pasture[]
   rooms?: () => Rooms

@@ -356,14 +356,14 @@ export function flightMix(ctx: BaseAudioContext, blades = 4) {
     switchedOn = operating
     if (lifting || operating) craneSounds(f, active, t)
     const service = f.day?.shift?.service
-    const turn = active && service?.stage === 'fitting' && f.kit.delivered ?
+    const ratchetTurn = active && service?.stage === 'fitting' && f.kit.delivered ?
       Math.floor((f.time - service.since!) / .86) : -1
-    if (turn >= 0 && turn !== ratchet && f === previous) {
+    if (ratchetTurn >= 0 && ratchetTurn !== ratchet && f === previous) {
       const gain = .084 * Math.max(0, 1 - Math.hypot(p.x - f.x, p.y - f.y) / 17)
       knock(t, gain, 455)
       for (let i = 0; i < 4; i++) tap(t + .07 + .034 * i, 2100 + 210 * i, gain, .04)
     }
-    ratchet = turn
+    ratchet = ratchetTurn
     const warning = active && idleCollectiveRaised(f)
     if (warning !== sounding) {
       hornLevel.gain.setTargetAtTime(warning ? 0.025 : 0, t, 0.012)

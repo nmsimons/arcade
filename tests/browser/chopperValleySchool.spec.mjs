@@ -1,4 +1,4 @@
-import { advanceFlight, installFlightClock, pauseFlight, startTurbine } from './helpers/chopperValley.mjs'
+import { advanceFlight, installFlightClock, pauseFlight, simulateFlight, startTurbine } from './helpers/chopperValley.mjs'
 import { test, expect } from './helpers/test.mjs'
 
 test.describe.configure({ timeout: 60_000 })
@@ -338,4 +338,38 @@ test('shutting down after the check ride awards permanent wings without requirin
   const training = page.getByRole('link', { name: /Training/ })
   await expect(training).toContainText('Qualified · Free practice')
   await expect(training).toBeFocused()
+})
+
+test('a training gate stays in the lower right on approach and when turning', async ({ page }, info) => {
+  await page.addInitScript(key => {
+    localStorage.setItem(key, JSON.stringify({
+      current: 'circuit', leg: 2, completed: ['start', 'hover', 'taxi', 'turn'], records: {},
+    }))
+    const paint = CanvasRenderingContext2D.prototype.fillText
+    CanvasRenderingContext2D.prototype.fillText = function (name, x, y, ...args) {
+      if (String(name).includes('Meadow')) {
+        const at = new DOMPoint(x, y).matrixTransform(this.getTransform())
+        window.measuredGate = { x: at.x / devicePixelRatio, y: at.y / devicePixelRatio, name }
+      }
+      return paint.call(this, name, x, y, ...args)
+    }
+  }, schoolKey)
+  await installFlightClock(page, { deferFirstDraw: true })
+  await page.goto('/chopper-valley/training?start=helipad')
+  const hud = page.locator('canvas[data-flight]')
+  await expect(hud).toHaveAttribute('data-pad', 'Meadow', { timeout: 20000 })
+  await pauseFlight(page)
+  for (const [width, height] of [[1280, 800], [800, 500]]) {
+    await page.setViewportSize({ width, height })
+    await advanceFlight(page, 240)
+    const initial = await page.evaluate(() => window.measuredGate)
+    expect(initial.name).toBe('3 · Meadow')
+    expect(initial.x).toBeGreaterThan(width * .75)
+    expect(initial.y).toBeGreaterThan(height * .6)
+    await page.screenshot({ path: info.outputPath('gate-' + width + '.png') })
+    await page.keyboard.down('a')
+    await simulateFlight(page, 450)
+    await page.keyboard.up('a')
+    expect(await page.evaluate(() => window.measuredGate)).toEqual(initial)
+  }
 })

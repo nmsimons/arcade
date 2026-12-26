@@ -301,6 +301,18 @@ export function instruments(
         Math.round(Math.hypot(point.x - observed.x, point.y - observed.y)) + ' m')
     }
   }
+  // The rings still mark the course in the world. Keep the label out
+  // of the flight path and off the climbing wall, even as we turn.
+  if (f.training && !overview && !f.stopped) {
+    const seated = f.pilot.mode === 'seated'
+    const site = seated ? lesson?.site ?? sites[destination] :
+      lesson?.onFoot && !f.rooms?.cut && !f.pilot.rappel ? lesson.site : undefined
+    if (site) {
+      const distance = Math.hypot(site.x - observed.x, site.y - observed.y)
+      if (distance > (seated ? 7 : 1.5))
+        find(site, (lesson?.gate ? lesson.gate + ' · ' : '') + site.name, Math.round(distance) + ' m')
+    }
+  }
   if (f.conversation && !overview && !danger) return
   if (f.pilot.mode !== 'seated' && !overview) {
     const player = f.pilot
@@ -480,43 +492,32 @@ export function instruments(
           c.fillText((toPort ? 'Filler' : 'Pump') + '  ' + Math.round(distance) + ' m', x, y + 4)
         }
       }
-      const foot = project(player.x, player.y, player.z)
+      // A pilot line is equipment, independent of the course target.
       const line = f.carry || inChimney(player) ? null : player.rappel
-      const navigating = !line && !f.rooms?.cut && !task && hose.place === 'pump'
-      const point = !navigating || f.day ? undefined :
-        lesson?.onFoot ? { ...lesson.site, label: lesson.site.name, bearing: false } : undefined
-      const home = line ? project(line.x, line.y, lineEnd(line)) :
-        point ? project(point.x,point.y,point.z+.67) : project(f.x, f.y, f.z + 1.45)
-      const dx = home.x - foot.x,
-        dy = home.y - foot.y
-      const at = point ?? f
-      const range = Math.round(Math.hypot(at.x - player.x, at.y - player.y))
-      const label = point?.bearing ? point.label : (point ? point.label + ' · ' : '') + range + ' m'
-      const span = point ? Math.min(w * .4, Math.max(62, Math.ceil(c.measureText(label).width / 2) + 17)) : 40
-      const scale = Math.min(
-        (w / 2 - span - 13) / Math.abs(dx),
-        (dy > 0 ? h - (moving ? 84 : 60) - foot.y : foot.y - (point ? 112 : 68)) / Math.abs(dy),
-      )
-      const direction = line || point
-      // Leave the cave itself unmarked. The held survey shows the
-      // shape of the passages and the pilot's bearing when needed.
-      if (!routes && !f.mine.inside && direction && scale > 0 && scale < 1 && (!near || f.kit.place === 'hands') && !f.rooms?.cut && motion !== 'rappel') {
-        const x = foot.x + dx * scale, y = foot.y + dy * scale
-        c.translate(x, f.training ? Math.max(y, belowCoach(w, h, x)) : y)
-        c.fillStyle = '#0c201fee'
-        c.beginPath()
-        c.roundRect(-span, -14, span*2, 28, 6)
-        c.fill()
-        c.fillStyle = point ? goalColor : '#ffcb71'
-        c.fillText(label, 8, 5, span*2-26)
-        c.translate(14-span, 0)
-        c.rotate(Math.atan2(dy, dx))
-        c.beginPath()
-        c.moveTo(8, 0)
-        c.lineTo(-6, -6)
-        c.lineTo(-3, 0)
-        c.lineTo(-6, 6)
-        c.fill()
+      if (line && !routes && !f.mine.inside && (!near || f.kit.place === 'hands') && !f.rooms?.cut && motion !== 'rappel') {
+        const foot = project(player.x, player.y, player.z)
+        const home = project(line.x, line.y, lineEnd(line))
+        const dx = home.x - foot.x, dy = home.y - foot.y
+        const scale = Math.min((w / 2 - 53) / Math.abs(dx),
+          (dy > 0 ? h - (moving ? 84 : 60) - foot.y : foot.y - 68) / Math.abs(dy))
+        if (scale > 0 && scale < 1) {
+          const x = foot.x + dx * scale, y = foot.y + dy * scale
+          c.translate(x, f.training ? Math.max(y, belowCoach(w, h, x)) : y)
+          c.fillStyle = '#0c201fee'
+          c.beginPath()
+          c.roundRect(-40, -14, 80, 28, 6)
+          c.fill()
+          c.fillStyle = '#ffcb71'
+          c.fillText(Math.round(Math.hypot(f.x - player.x, f.y - player.y)) + ' m', 8, 5, 54)
+          c.translate(-26, 0)
+          c.rotate(Math.atan2(dy, dx))
+          c.beginPath()
+          c.moveTo(8, 0)
+          c.lineTo(-6, -6)
+          c.lineTo(-3, 0)
+          c.lineTo(-6, 6)
+          c.fill()
+        }
       }
     }
     c.restore()
@@ -534,7 +535,6 @@ export function instruments(
   }
   const onGround = f.pilot.mode !== 'seated'
   const observer = onGround ? f.pilot : f
-  if (lesson && !overview && !onGround) courseBearing(c, v, f, lesson)
   const gap = v.clearance,
     p = project(f.x, f.y, f.z - gap),
     speed = Math.hypot(f.vx, f.vy)
@@ -719,7 +719,7 @@ export function instruments(
   }
   if (f.day && !overview) {
     if (target && (!routes || !follow) && !f.stopped) find(target, target.name, Math.round(Math.hypot(target.x - f.x, target.y - f.y)) + ' m')
-  } else if ((!routes || !follow) && (!lesson || overview) && target && !notice && !f.stopped && (!landed || overview || !compact)) {
+  } else if ((!routes || !follow) && (!f.training || overview) && target && !notice && !f.stopped && (!landed || overview || !compact)) {
     const dx = target.x - observer.x,
       dy = target.y - observer.y,
       dist = Math.hypot(dx, dy)
@@ -908,56 +908,4 @@ export function instruments(
 // the walking and flight cameras.
 function belowCoach(w: number, h: number, x: number) {
   return x < Math.min(420, w * 0.37 + 98) ? (h < 540 || w <= 850 ? 141 : 178) : 84
-}
-
-// Only the bearing and range belong on the glass. Place the badge
-// beyond the far edge of the world-space ring whenever there is room.
-function courseBearing(c: CanvasRenderingContext2D, v: View, f: Flight, mark: SchoolMark) {
-  const { site, radius, gate, floor = 0 } = mark
-  const { w, h, project } = v
-  const dx = site.x - f.x, dy = site.y - f.y
-  const distance = Math.hypot(dx, dy)
-  if (distance <= 7) return
-  const a = project(site.x, site.y, site.z + floor)
-  const onScreen = a.x > 0 && a.y > 0 && a.x < w && a.y < h
-  const bearing = v.groundVector(dx, dy)
-  const angle = Math.atan2(bearing.y, bearing.x)
-  const cos = Math.cos(angle), sin = Math.sin(angle)
-  const extent = Math.min((w * 0.5 - 94) / Math.abs(cos), (h * 0.46 - 110) / Math.abs(sin))
-  let x = onScreen ? clamp(a.x, 86, w - 86) : w * 0.5 + extent * cos
-  let y = h * 0.48 + extent * sin
-  if (onScreen) {
-    y = project(site.x - radius * v.s, site.y - radius * v.c, site.z + floor).y - 24
-    const top = belowCoach(w, h, x)
-    if (y < top) {
-      // Slide around the ellipse as it enters the view from above.
-      const edge = project(site.x + radius * v.c, site.y - radius * v.s, site.z + floor)
-      const offset = (edge.x - a.x) * 1.08 + 98
-      const rise = clamp((a.y - top) / Math.max(1, a.y - y), 0, 1)
-      const shift = offset * Math.sqrt(1 - rise * rise)
-      if (a.x + offset < w - 86) x = a.x + shift
-      else if (a.x - offset > 86) x = a.x - shift
-    }
-  }
-  y = clamp(y, belowCoach(w, h, x), h - 130)
-  c.save()
-  c.translate(x, y)
-  c.fillStyle = '#102724ef'
-  c.beginPath()
-  c.roundRect(-81, -14, 162, 28, 6)
-  c.fill()
-  c.font = 'bold 12px system-ui'
-  c.textAlign = 'center'
-  c.fillStyle = '#a8ffeb'
-  c.fillText((gate ? gate + ' · ' : '') + site.name + ' · ' + Math.round(distance) + ' m', 9, 4, 133)
-  c.translate(-65, 0)
-  c.rotate(angle)
-  c.lineWidth = 2.5
-  c.strokeStyle = '#51ffe0'
-  c.beginPath()
-  c.moveTo(-4, -6)
-  c.lineTo(4, 0)
-  c.lineTo(-4, 6)
-  c.stroke()
-  c.restore()
 }

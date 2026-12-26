@@ -1114,6 +1114,19 @@ function gripRoom(f: Flight, grip: Position, dx: number, dy: number, vault = fal
   return floor !== undefined && floor <= clearance && barrier(f, u, v, 0) <= Math.max(0, clearance)
 }
 
+function lowEaves(f: Flight, x: number, y: number) {
+  return f.region ? f.region.overhead?.(x, y) : eavesAbove(x, y)
+}
+
+// A cabin roof climbs more than a step between its edge and the first
+// boot. Look for the landing up the pitch, not level with the gloves.
+function pastLip(f: Flight, grip: Position, x: number, y: number) {
+  const level = footing(f, x, y, grip.z)
+  if (level !== undefined || lowEaves(f, grip.x, grip.y) === undefined) return level
+  const z = surface(f, x, y, undefined, grip.z)
+  return z !== undefined && z > grip.z && z < grip.z + 0.5 ? footing(f, x, y, z) : undefined
+}
+
 // Find the face under both gloves once, on contact. Approaching on
 // the diagonal should still leave the shoulders parallel to the ledge.
 function alignGrip(f: Flight, dx: number, dy: number, approach: 'jump' | 'lower' | 'climb' = 'jump') {
@@ -1159,7 +1172,7 @@ function alignGrip(f: Flight, dx: number, dy: number, approach: 'jump' | 'lower'
   if (l === undefined || r === undefined || Math.max(Math.abs(l - z), Math.abs(r - z)) > 0.2) return
   const ex = lowering ? t.end.x : gx + 0.44 * a,
     ey = lowering ? t.end.y : gy + 0.44 * b
-  const top = footing(f, ex, ey, z)
+  const top = pastLip(f, { x, y, z }, ex, ey)
   if (top === undefined || !gripRoom(f, { x: gx, y: gy, z }, a, b, t.mode === 'vault')) return
   // The landing may be several centimetres above the lip of a
   // sloping roof. Place the gloves on the rim itself.
@@ -1170,10 +1183,6 @@ function alignGrip(f: Flight, dx: number, dy: number, approach: 'jump' | 'lower'
   if (t.mode === 'vault') t.lipAngle = turn
   else t.end = { x: ex, y: ey, z: top }
   return true
-}
-
-function lowEaves(f: Flight, x: number, y: number) {
-  return f.region ? f.region.overhead?.(x, y) : eavesAbove(x, y)
 }
 
 function wallContact(f: Flight, speed: number) {
@@ -1337,7 +1346,7 @@ function catchLip(f: Flight, dx: number, dy: number, dt: number, edge?: Release)
     if (z > p.z + (t.mode === 'swim' ? 2.5 : 2.01)) return false
     const ex = x + 0.44 * dx,
       ey = y + 0.44 * dy
-    const top = footing(f, ex, ey, z)
+    const top = pastLip(f, { x, y, z }, ex, ey)
     if (top === undefined) return false
     if (edge && !handRoom(f, edge, x + 0.04 * dx, y + 0.04 * dy)) return false
     // A late catch with forward drive goes straight into the same

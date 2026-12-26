@@ -142,6 +142,8 @@ for (const [region, sites] of regions) test(`a jump at a cabin in ${region?.name
     for (const side of [-1, 1]) for (const [y, start, speed, jump, duration] of [
       [2.2, 3.2, 0.7, 32, 8], [2.2, 4.5, 0.7, 32, 30], [2.2, 2, 1, 32, 30], [3, 2, 1, 32, 8],
       [0.8, 4.5, 1, 20, 30], [0.8, 3.2, 1, 32, 30], [3, 0.5, 0, 20, 30], [-2.4, 0.7, 0, 8, 30],
+      // Straight over the woodpile, and a slow jump from a step away.
+      [0, 2.3, 0.6, 24, 30], [2.2, 1.6, 0.3, 24, 30],
     ]) {
       const { f, p } = outside(region, lot, side * (wall + start), y, -side, 0)
       for (let i = 0; i < 120; i++) {
@@ -163,6 +165,7 @@ for (const [region, sites] of regions) test(`a jump at a cabin in ${region?.name
         assert.ok(through < 40, `cabin at ${lot.x}, ${lot.y}, side ${side}, y ${y}, start ${start}, frame ${i}: ${through} faces through the roof`)
       }
       if (p.z > lot.z + 2.4) climbed++
+      else assert.ok(start > 3 || speed === 0 || jump === 20, `cabin at ${lot.x}, ${lot.y}, side ${side}, y ${y}, start ${start} fell off the edge`)
     }
     assert.ok(climbed >= 4, 'a running jump still gets onto the roof')
   }

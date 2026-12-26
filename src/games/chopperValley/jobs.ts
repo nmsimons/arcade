@@ -765,10 +765,11 @@ export function jobHint(f: WorkingFlight, job: Booking, pad = false): string {
     if (rider.mode === 'coming') return 'Leave the ' + (rider.side > 0 ? 'right' : 'left') + (rider.front ? ' front' : ' rear') + ' door clear for ' + first
     if (rider.mode === 'boarding') return first + ' is boarding' + (p.mode === 'walking' ? ' · Use the driver’s door' : '')
     if (rider.mode !== 'riding' || rider.getOut) return 'Give ' + first + ' room to step out'
+    const here = !!job.aboard && !task.sights?.[job.visits] && atDropoff(f.truck, task, 14)
+    if (here && p.mode !== 'driving') return 'Give ' + first + ' room to step out'
     if (p.mode !== 'driving' || f.truck.shotgun)
       return first + (task.party.length > 1 ? ' are' : ' is') + ' in the SUV · Take the driver’s seat'
-    if (job.aboard && !task.sights?.[job.visits] && atDropoff(f.truck, task, 14))
-      return 'Park and step out to drop off ' + first
+    if (here) return (rider.person.injury ? 'Park and step out to help ' : 'Park to drop off ') + first
     if (task.call && task.injury && distance(f.truck, entrance) < 50)
       return 'Drive ' + first + ' to the covered hospital entrance'
     if (!task.flight) return 'Drive ' + first + ' to ' + task.to + (roadStops[task.to] ? ' · ' + roadStops[task.to].where : '')
@@ -853,7 +854,9 @@ export function waypoint(f: WorkingFlight, booking?: Booking): Waypoint | undefi
     const byRoad = kit.place === 'truck' && (pilot.mode === 'driving' ||
       (distance(pilot, truck) < 6 && distance(truck, target) >= 53))
     if ('porch' in task && (delivering || byRoad)) {
-      const { lot, name: label } = task.porch
+      const { lot } = task.porch
+      // On the road, use the name on the job. The porch matters on arrival.
+      const label = byRoad && distance(truck, target) >= 53 ? task.to : task.porch.name
       if (task.bench) return { ...target, door: lot, label }
       return { ...target, drop: { parcel: task.parcel, yaw: lot.turn - Math.PI / 2 }, label }
     }
@@ -866,7 +869,8 @@ export function waypoint(f: WorkingFlight, booking?: Booking): Waypoint | undefi
     const q = f.cargo!
     if (!q.line && distance(pilot, q) < 35) return { x: q.x, y: q.y, z: q.z, subject: q, label: cargoName(q) }
   } else if (rider) {
-    if (rider.truck && pilot.mode !== 'driving')
+    if (rider.truck && pilot.mode !== 'driving' && rider.mode !== 'leaving' && rider.mode !== 'walking' && !rider.getOut &&
+        !atPassengerStop(f, rider.person, truck))
       return { x: truck.x + 1.5 * truck.s, y: truck.y - 1.5 * truck.c, z: truck.z, vehicle: true, label: 'Driver' }
     if (rider.truck && task.call && task.injury && distance(truck, entrance) < 50)
       return { ...entrance, door: riverside.surgery.lot, label: 'Hospital' }

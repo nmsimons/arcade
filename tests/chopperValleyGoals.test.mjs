@@ -225,26 +225,27 @@ test('only the pedestrian entrance glows, including on the rotated freight depot
   }
 })
 
-test('SUV deliveries name the building and keep the same porch rectangle after unloading', () => {
+test('SUV deliveries carry the name on the job, then name the building and keep the same porch rectangle', () => {
   for (const id of ['relay', 'shears', 'filters']) {
     const f = startDay({ ...firstMorning(), number: firstBooking(id) })
     selectJob(f, f.day.jobs.findIndex(j => j.id === id))
     f.rooms = cottageRooms()
-    const { porch, bench, parcel } = order(f.day.jobs[f.day.selected])
+    const { porch, bench, parcel, to } = order(f.day.jobs[f.day.selected])
     f.kit.place = 'truck'
     Object.assign(f.pilot, { x: f.truck.x, y: f.truck.y, z: f.truck.z })
     assert.equal(tracked(f).vehicles, 'truck')
-    assert.equal(waypoint(f).label, porch.name)
+    assert.equal(waypoint(f).label, to)
     f.pilot.mode = 'driving'
     const address = tracked(f)
-    assert.equal(address.site.label, porch.name)
+    assert.equal(address.site.label, to)
     assert.equal(address.door, bench ? porch.lot : undefined)
     if (!bench) assert.equal(address.drop.parcel, parcel)
     Object.assign(f.truck, { x: porch.x, y: porch.y + porch.d / 2 + 9 })
+    assert.equal(waypoint(f).label, porch.name)
     Object.assign(f.pilot, { x: f.truck.x, y: f.truck.y, mode: 'walking' })
     assert.equal(tracked(f).subject, f.kit)
     f.kit.place = 'hands'
-    assert.deepEqual(tracked(f), address)
+    assert.deepEqual(tracked(f), { ...address, site: { ...address.site, label: porch.name } })
   }
 })
 

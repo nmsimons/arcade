@@ -220,6 +220,12 @@ They’ll remember this trip. If they bring breakfast for the trail crew, you ca
 
 In a local development build, [start beside the helicopter at Canyon camp](/chopper-valley/blackwood?practice=breakfast) with a temporary save.
 
+On foot and at the wheel, the way finder stays on screen for the whole job. It sits over the next stop when it's in view and waits at the edge when it isn't. On the road it uses the name on the job. Inside the old mine the chart does this work instead.
+
+An SUV passenger gets out as soon as you stop at their kerb. You can stay at the wheel. Patients still need you to step out and help.
+
+A press does whatever the job is waiting for. Anything that would interrupt it takes a hold: letting someone out before their stop, calling off a pickup, going down the line with a fare aboard, or dropping a load outside the clearing. The prompt says **Hold** and fills as you do.
+
 ### Two whistles
 
 Look for the field pack at the tree line. Whistle with **X / □** or **E**. **RT / R2** also works while searching. Lou answers with two notes if close enough. Listen for the direction and distance or read the compass bearing. Move, call again and look for the orange jacket. The clue gives a direction without placing a pin on Lou.

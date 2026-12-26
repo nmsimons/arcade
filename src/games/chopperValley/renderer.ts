@@ -82,7 +82,7 @@ float tunnelSlice(){
   float outside=max(0.,${tunnel.mouth}.-roadEye.y);
   float side=sign(azimuth.y)*(roadEye.x-${tunnel.x}.);
   float wall=max(.32,2.1-side)/max(.01,abs(azimuth.y));
-  float end=max(.25, ${tunnel.end}.-roadEye.y-.12-1.6*abs(azimuth.y))/max(.01,azimuth.x);
+  float end=max(.25, ${tunnel.back}.-roadEye.y-.12-1.6*abs(azimuth.y))/max(.01,azimuth.x);
   // The canopy, sign and coping project in front of the portal. Keep
   // the slice in front of them until even the wide lens has cleared.
   // On a steep look down, leave the top of the arch above the head.
@@ -455,7 +455,7 @@ void shade(){
       vec2 section=vec2(world.x-${tunnel.x}.,max(0.,world.z-3.6));
       float lip=clamp((abs(section.x)-radius-.2)*.7,0.,4.)*smoothstep(0.,.24,abs(azimuth.y));
       if(world.y<${tunnel.mouth}.-1.13+lip)discard;
-      if(world.z>=0. && world.y<=${tunnel.end}. && dot(section,section)<radius*radius)discard;
+      if(world.z>=0. && world.y<=${tunnel.back}. && dot(section,section)<radius*radius)discard;
       float light=1.-smoothstep(${tunnel.mouth-1}.,${tunnel.mouth+10}.,roadEye.y);
       float rim=smoothstep(radius,radius+.4,length(section));
       vec3 stone=vec3(.14,.17,.203)*(.95+cutStone(world*1.35)+.23*light);
@@ -707,7 +707,7 @@ void main(){
 // From inside, only open a section once the lining screens the pilot.
 function portalCover(v: View, x: number, y: number, z: number, lens: number) {
   const front = tunnel.mouth - .5
-  if (z > 5 || y < front - 90 || y > tunnel.end || Math.abs(x - tunnel.x) > 12) return 0
+  if (z > 5 || y < front - 90 || y > tunnel.back || Math.abs(x - tunnel.x) > 12) return 0
   const reach = 1 / Math.max(.001, lens)
   const dx = v.centerX - x + v.s * v.cos * reach
   const dy = v.centerY - y + v.c * v.cos * reach
@@ -718,7 +718,7 @@ function portalCover(v: View, x: number, y: number, z: number, lens: number) {
   // vault and far end for the corners of the near plane.
   const margin = Math.min(2.8, Math.max(1.35, .15 * reach))
   const lateral = 1 + (Math.abs(x + dx - tunnel.x) - 2.8) / margin
-  const outside = Math.max(Math.min(lateral, 1), ease((eyeZ - 5.42) / 1.14), ease((stop - tunnel.end + 2) / 1.35))
+  const outside = Math.max(Math.min(lateral, 1), ease((eyeZ - 5.42) / 1.14), ease((stop - tunnel.back + 2) / 1.35))
   if (y > front && stop >= front) return outside
   const t = (front - y) / dy
   const side = Math.abs(x - tunnel.x + dx * t)
@@ -1694,7 +1694,7 @@ void main(){
       const pz = f.z + p.focus * (p.z - f.z)
       const bore = !region && !threshold && !cut && (tracked === 'walking' || driving)
         ? portalCover(v, px, py, pz, lens) : 0
-      const inPortal = !region && pz < 5 && py >= 640 && py <= tunnel.end && Math.abs(px - tunnel.x) < 8
+      const inPortal = !region && pz < 5 && py >= 640 && py <= tunnel.back && Math.abs(px - tunnel.x) < 8
       const layer = landscapeFade(source, f.time, ground, angled * (terrainView?.cover ?? 0),
         angled * (terrainView?.behind ?? 0), terrainView?.exit ?? 0, bore,
         bore && !driving ? portalExterior(v, lens, ridgeHeight) : 0, v)

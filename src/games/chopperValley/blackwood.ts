@@ -4,7 +4,9 @@ import type { Lot } from './buildings/inventory.ts'
 // Blackwood's only road through the Cascades. Coordinates are metres south
 // of Riverside. The far approach is simulated behind the mountain.
 export const freightPad = { name: 'Freight depot', surface: 'gravel' as const, corners: true, x: 10, y: 591, z: 0 }
-export const tunnel = { x: 32, stop: 614, mouth: 644, end: 664, farStop: 688, roof: 9 }
+// The lane closes at 'end'. The bore itself runs on to 'back', behind the
+// camera that follows the SUV out on the first evening.
+export const tunnel = { x: 32, stop: 614, mouth: 644, end: 664, back: 688, farStop: 688, roof: 9 }
 export const warehouse = { x: 59, y: 566, w: 6, d: 9.3, h: 6.4, rise:1.12 }
 export const office = { x: 43, y: 620, w: 3.1, d: 4.2, h: 3.35, rise:.64 }
 export const dock = { x: 51, y: warehouse.y, w: 2, d: 8.7, h: 1.04 }

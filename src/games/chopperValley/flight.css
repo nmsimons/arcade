@@ -257,6 +257,10 @@
     font-size: 13.5px;
   }
 }
+/* Fills quietly from the left while an interrupting action is held. */
+.chopper-valley-tip:not([data-tone='danger']) {
+  background-image: linear-gradient(90deg, #91f4ce3d calc(var(--hold, 0) * 100%), transparent 0);
+}
 .chopper-valley-tip span,
 .chopper-valley-tip output {
   display: block;

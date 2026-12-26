@@ -19,6 +19,7 @@ import { chimneyHold, inChimney, rappelEdge } from './chimney.ts'
 import { mineHint } from './mine.ts'
 import { liftHint, rescueHint } from './rescue.ts'
 import { passengerAction } from './passenger.ts'
+import { interruption } from './holdActions.ts'
 import { neighbour, nearbyPerson } from './staff.ts'
 import { inMill, millClosed } from './millStation.ts'
 import { millDesk } from './extraWork.ts'
@@ -398,7 +399,7 @@ export function instruments(
         (!f.region || f.training) &&
         atHolds(player.x, player.y, 2.5, f.training) &&
         jump + '  Jump to holds') ||
-      (rider && latch + '  ' + rider.label + (rider.person ? ' · ' + rider.person.profile.name : '') + board) ||
+      (rider && (interruption(f) === 'use' ? 'Hold ' : '') + latch + '  ' + rider.label + (rider.person ? ' · ' + rider.person.profile.name : '') + board) ||
       bagHint ||
       ((controller || (!near && !truckHint)) && greet) ||
       (f.truck.cargoHandle && (f.truck.cargoOpen ? 'Closing cargo doors' : 'Opening cargo doors')) ||
@@ -470,28 +471,31 @@ export function instruments(
       }
       const foot = project(player.x, player.y, player.z)
       const line = f.carry || inChimney(player) ? null : player.rappel
-      const navigating = !line && !f.rooms?.cut && !task && hose.place === 'pump'
+      const navigating = !line && !task && hose.place === 'pump'
       const point = !navigating ? undefined : f.day ? waypoint(f as WorkingFlight) :
         lesson?.onFoot ? { ...lesson.site, label: lesson.site.name, bearing: false } : undefined
       const home = line ? project(line.x, line.y, lineEnd(line)) :
-        point ? project(point.x,point.y,point.z+.67) : project(f.x, f.y, f.z + 1.45)
+        point ? project(point.x, point.y, point.z + 2.2) : project(f.x, f.y, f.z + 1.45)
       const dx = home.x - foot.x,
         dy = home.y - foot.y
       const at = point ?? f
       const range = Math.round(Math.hypot(at.x - player.x, at.y - player.y))
       const label = point?.bearing ? point.label : (point ? point.label + ' · ' : '') + range + ' m'
       const span = point ? Math.min(w * .4, Math.max(62, Math.ceil(c.measureText(label).width / 2) + 17)) : 40
+      // From inside a building, only the way to somewhere outside matters.
+      const outdoors = !!point && !!f.rooms?.cut && !f.rooms.contains(point.x, point.y, point.z)
       const scale = Math.min(
         (w / 2 - span - 13) / Math.abs(dx),
         (dy > 0 ? h - (moving ? 84 : 60) - foot.y : foot.y - (point ? 112 : 68)) / Math.abs(dy),
       )
-      const direction = line || (f.day ? (f.day.selected >= 0 || f.day.shift) && point?.label && !('vehicle' in point && point.vehicle) : point)
-      // Beside a vehicle the prompt has priority, unless the pilot has just
-      // unloaded a parcel and needs to know where to carry it.
+      const direction = line || (f.day ? (f.day.selected >= 0 || f.day.shift) && point?.label && range > ('vehicle' in point && point.vehicle ? 8 : 3) : point)
+      // The way to the next stop stays up for the whole job. In view it sits
+      // over the place itself, and out of view it waits at the edge.
+      const visible = !!f.day && !!point && scale >= 1 && !outdoors
       // Leave the cave itself unmarked. The held survey shows the
       // shape of the passages and the pilot's bearing when needed.
-      if (!routes && !f.mine.inside && direction && scale > 0 && scale < 1 && (!near || f.kit.place === 'hands') && !f.rooms?.cut && motion !== 'rappel') {
-        const x = foot.x + dx * scale, y = foot.y + dy * scale
+      if (!routes && !f.mine.inside && direction && scale > 0 && (scale < 1 || visible || outdoors) && (f.day || !near || f.kit.place === 'hands') && motion !== 'rappel') {
+        const x = visible ? home.x : foot.x + dx * scale, y = visible ? home.y - 26 : foot.y + dy * scale
         c.translate(x, f.training ? Math.max(y, belowCoach(w, h, x)) : y)
         c.fillStyle = '#0c201fee'
         c.beginPath()
@@ -500,7 +504,7 @@ export function instruments(
         c.fillStyle = point ? goalColor : '#ffcb71'
         c.fillText(label, 8, 5, span*2-26)
         c.translate(14-span, 0)
-        c.rotate(Math.atan2(dy, dx))
+        c.rotate(visible ? Math.PI / 2 : Math.atan2(dy, dx))
         c.beginPath()
         c.moveTo(8, 0)
         c.lineTo(-6, -6)
@@ -707,7 +711,7 @@ export function instruments(
     else if (overview && compact && !below) top = h < 520 ? 101 : 138
     verticalInstrument(c, v, centre, top, climb, rate, rateColor, f.aircraft.rotor, onApproach, !!f.linePlatform)
   }
-  if ((!routes || !follow) && (!lesson || overview) && target && !notice && !f.stopped && (!landed || overview || !compact)) {
+  if ((!routes || !follow) && (!lesson || overview) && target && (!notice || (!!f.day && w >= 540)) && !f.stopped && (!landed || overview || !compact)) {
     const dx = target.x - observer.x,
       dy = target.y - observer.y,
       dist = Math.hypot(dx, dy)
@@ -858,7 +862,7 @@ export function instruments(
   if (cargo?.line && !onGround && !danger && !hint) {
     const height = Math.max(0, cargo.z - f.ground(cargo.x, cargo.y))
     const status = cargo.grounded ? 'On ground' : height.toFixed(1) + ' m clear'
-    return { text: cargoName(cargo) + ' · ' + status + '    ' + (controller ? 'A / ×' : 'Q') + '  Release tether' }
+    return { text: cargoName(cargo) + ' · ' + status + '    ' + (interruption(f) === 'release' ? 'Hold ' : '') + (controller ? 'A / ×' : 'Q') + '  Release tether' }
   }
   if (danger || hint) return {
     text: danger || hint,

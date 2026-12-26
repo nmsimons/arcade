@@ -539,6 +539,8 @@ export function updateTruck(
   if (door) {
     if (boarding) p.feedback = 'Pepper’s getting in'
     else if (Math.hypot(d.speed, d.slide, d.spin) > 0.15) p.feedback = 'Stop to get out'
+    else if (f.riders.some(r => r.truck && r.side < 0 && (r.mode === 'leaving' || r.getOut)))
+      p.feedback = 'Wait for ' + roadGuest(f)!.person.profile.name.split(' ')[0] + ' to get out'
     else {
       let passing = false
       // Try the door beside the seat first, however the pilot got in.

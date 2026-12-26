@@ -181,7 +181,7 @@ test('every place on the road has a stop for the SUV that keeps off the landing 
       parked ||= canExit(f, 1) && canExit(f, -1)
     }
     assert.ok(parked, 'no room to park at ' + place.name)
-    assert.match(jobHint(f, job), /Park and step out to drop off Mel/)
+    assert.match(jobHint(f, job), /Park to drop off Mel/)
     // The job is done once Mel is standing at the kerb.
     f.riders = []
     f.staff.push(mel)

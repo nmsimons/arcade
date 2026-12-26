@@ -11,7 +11,7 @@ const steel = 0x364748,
   yellow = 0xffb31c
 
 function portal(m: Mesh) {
-  const { x, mouth: y, end, roof } = tunnel
+  const { x, mouth: y, back: end, roof } = tunnel
   m.material = 1
   m.sheet(x - 8, 640, 0, 16, y - 640, 0)
   // Back the underside of the cutaway all the way to the eye, even
@@ -165,7 +165,7 @@ export function freightYard(cell: Cell) {
     bay.sheet(x+s*1.74,mid+t*4.32,.041,-s*.14,-t*1.6,yellow)
   }
   // The highway bed runs right into the bore. Only the gate markings change.
-  for (let y = 600; y < tunnel.end; y += 4) {
+  for (let y = 600; y < tunnel.back; y += 4) {
     const m = cell(tunnel.x, y)
     m.material = 3
     for (const s of [-1, 1]) {

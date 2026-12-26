@@ -639,9 +639,27 @@ function transferPassengers(f: Flight) {
   if (inviteParty(f, people, false)) say(f, 'Changing to the helicopter · Meet at the rear door')
 }
 
+// Once the SUV has stopped at the kerb, anyone whose ride ends there climbs
+// out. The driver can stay at the wheel. A patient still waits for a hand.
+const parked = new WeakMap<Flight, number>()
+function dropAtKerb(f: Flight, dt: number) {
+  const d = f.truck
+  const guests = f.day && f.pilot.mode === 'driving' && Math.hypot(d.speed, d.slide) < .1
+    ? f.riders.filter(r => r.truck && r.mode === 'riding' && !r.getOut && !r.person.injury && atPassengerStop(f, r.person, d)) : []
+  if (!guests.length) {
+    parked.delete(f)
+    return
+  }
+  const time = (parked.get(f) ?? 0) + dt
+  // With a car passing or the door against a wall, try again shortly.
+  parked.set(f, time < .5 ? time : -1)
+  if (time >= .5) for (const r of guests) r.getOut = true
+}
+
 export function updatePassenger(f: Flight, dt: number) {
   moveSlider(f, -1, dt)
   moveSlider(f, 1, dt)
+  dropAtKerb(f, dt)
   if (f.truck.unload && f.pilot.mode === 'walking') unloadTruck(f)
   if (f.day?.invitation) collectGuest(f)
   if (f.riders.length < passengerCapacity && (f.sliders.left.open || f.sliders.right.open)) meetPatient(f)

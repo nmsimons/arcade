@@ -75,6 +75,7 @@ import { atDesk, atHome, bedtimeBlocker, boardGoal, wakingAtNight, type WorkingF
 import { rescueAction } from './chopperValley/rescue'
 import { startFreeNight } from './chopperValley/dailyLife'
 import { freeFlightGuest } from './chopperValley/passenger'
+import { holdToConfirm, interruption } from './chopperValley/holdActions'
 import { drivingMark, incomingMessage, jobGoal, jobHint, jobSite, jobSites, jobVia, routeWind } from './chopperValley/jobs'
 import { balance, currentNotice, isNight, notify, offDuty, phaseOfDay, standbyMessage, wakeTime } from './chopperValley/daybook'
 import { JobBoard, type Desk } from './chopperValley/JobBoard'
@@ -372,6 +373,8 @@ function FlightSession({
       actionHeld = false
     let triggerHeld = false, whistle = false
     let leftHeld = false, rightHeld = false
+    const confirm = holdToConfirm()
+    let holdShown = 0
     let vehicleHeld = false,
       jobsHeld = false,
       lightHeld = false,
@@ -719,6 +722,7 @@ function FlightSession({
         pause()
         return
       }
+      if (e.code === 'KeyE' || e.code === 'KeyQ') keys.add('held' + e.code)
       if (e.code === 'KeyQ' && f.pilot.mode === 'seated' && f.cargo?.line) keys.add('releaseCargo')
       if (e.code === 'KeyH') requestHover()
       if (e.code === 'KeyL') switchLamp()
@@ -796,6 +800,7 @@ function FlightSession({
     const up = (e: KeyboardEvent) => {
       keys.delete(e.code)
       keys.delete('aim' + e.code)
+      keys.delete('held' + e.code)
     }
     function chartHeld(pad?: Pick<Gamepad, 'buttons'>) {
       const onFoot = f.pilot.mode !== 'seated' && f.pilot.mode !== 'driving'
@@ -1025,7 +1030,8 @@ function FlightSession({
           // Keep chart controls separate from actions in the world.
           const readingChart = f.pilot.mode === 'walking' && chartHeld(pad)
           const zoomPress = keys.delete('zoomPress') && looking && !readingChart
-          const action = keys.delete('actionPress') && !readingChart && !inspecting
+          let action = keys.delete('actionPress') && !readingChart && !inspecting
+          let releaseCargo = keys.delete('releaseCargo')
           const carry = keys.delete('carryPress') && !readingChart && !inspecting
           const callPepper = keys.delete('dogPress') && !readingChart && !inspecting
           if (readingChart || inspecting) interact = false
@@ -1044,6 +1050,19 @@ function FlightSession({
             keys.delete('Space')
           }
           const holding = !readingChart && !inspecting && (keys.has('KeyX') || (milling && keys.has('KeyE')) || !!(pad && armed && actionHeld))
+          const early = session && !milling ? interruption(f) : undefined
+          const usePad = !!pad && armed
+          const pressed = early === 'use' ? interact || action : early === 'door' ? interact || vehicle : releaseCargo
+          const heldDown = early === 'use' ? holding || keys.has('heldKeyE') : early === 'door'
+            ? keys.has('heldKeyE') || (usePad && vehicleHeld) : keys.has('heldKeyQ') || (usePad && jumpHeld)
+          const confirmed = confirm.step(early, pressed, heldDown, dt)
+          if (early === 'use') {
+            interact = false
+            action = confirmed
+          } else if (early === 'door') {
+            interact = false
+            vehicle = confirmed
+          } else if (early) releaseCargo = confirmed
           const pick = Number(keys.delete('pickRight')) - Number(keys.delete('pickLeft'))
           if (pick && f.lineLens) input.right = pick
           if (f.lineLens?.field) {
@@ -1051,7 +1070,7 @@ function FlightSession({
             input.forward = Number(keys.has('aimArrowUp')) - Number(keys.has('aimArrowDown')) || input.forward
           }
           const controls = { ...input, camera: keys.delete('cameraPress'), closeLens: keys.delete('closeLens'),
-            chart: chartHeld(pad), releaseCargo: keys.delete('releaseCargo'),
+            chart: chartHeld(pad), releaseCargo,
             walk, interact, action, actionHeld: holding, callPepper, carry, whistle, vehicle, toggleHover,
             toggleLight: keys.delete('lightPress'), inspecting, power }
           if (session) {
@@ -1213,7 +1232,7 @@ function FlightSession({
                 ? !f.hoverAnchor ? 'Auto-hover · Settling'
                   : releaseHover ? (padHints ? 'LB / L1' : 'H') + '  Release auto-hover'
                   : !rig(f) ? 'Auto-hover · Move over a clear spot to rappel'
-                  : (padHints ? 'Y / △' : 'E') + '  Rappel · ' + lineLength + ' m line' + landing
+                  : (interruption(f) ? 'Hold ' : '') + (padHints ? 'Y / △' : 'E') + '  Rappel · ' + lineLength + ' m line' + landing
                 : waiting)
       const pickup = !f.autoHover && waiting && pad ? collectivePosition(pad.buttons[7]?.value ?? 0) : undefined
       if (session && followJob) destination = jobSite(session.flight)
@@ -1321,6 +1340,10 @@ function FlightSession({
       ) {
         displayed = next
         setMessage(next)
+      }
+      if (tip.current && holdShown !== confirm.progress) {
+        holdShown = confirm.progress
+        tip.current.style.setProperty('--hold', String(Math.min(1, holdShown)))
       }
       hud.dataset.crane = crane?.operating ? crane.stage : ''
       if (f.rooms) {

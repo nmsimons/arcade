@@ -40,9 +40,11 @@ import { ankleHeight, bentKnee, ease, patrol, plant, spineFrame } from './gait.t
 // Resident indices have their own uniforms. Anonymous travellers and
 // the pilot use a separate range, even when their seat number is zero.
 const visitorOffset = Math.max(60, Object.keys(appearances).length)
+// The part of the upper arm that bends out of the armhole.
+const shoulderSeam = 0.34
+let bentSleeve: Mesh
 const isPilot = (i: number) => i === pilotId + visitorOffset
 const uniforms = new Map<number, ReturnType<typeof uniform>>()
-let raisedSleeve: Mesh
 
 // Dressings follow the solved bone, independently of the cached outfit.
 // The contrasting edge stays visible against light sleeves and dark boots.
@@ -409,7 +411,7 @@ function worker(
     m.chest = place((hipX + chestX) / 2, (sway + chestY) / 2, (hips + shoulder) / 2)
     m.head = m.transform([0, 0, 0.16])
   }
-  function bone(mesh: Mesh, root: Point, end: Point, shrug = 0) {
+  function bone(mesh: Mesh, root: Point, end: Point) {
     const a = end[0] - root[0],
       b = end[1] - root[1],
       h = end[2] - root[2]
@@ -423,25 +425,55 @@ function worker(
         root[1] + (flat / length) * r + t * b,
         root[2] + v * l - ((b * u) / length) * r + t * h,
       )
-    if (shrug) {
-      // A shrug lifts the joint out of the shirt. Pull the seam back
-      // down in sleeve coordinates, fading the correction to the elbow.
-      raisedSleeve ??= new Mesh()
-      const src = mesh.data,
-        dst = raisedSleeve.data
-      const across = (b * u) / length
-      const along = h / (length * length)
-      dst.length = src.length
-      for (let i = 0; i < src.length; i += 5) {
-        const drop = shrug * Math.max(0, 1 - src[i + 2])
-        dst[i] = src[i] - v * drop
-        dst[i + 1] = src[i + 1] + across * drop
-        dst[i + 2] = src[i + 2] - along * drop
-        dst[i + 3] = src[i + 3]
-        dst[i + 4] = src[i + 4]
+    m.stamp(mesh)
+  }
+  // The sleeve is sewn into the side of the chest. Its first rings leave the
+  // armhole square to the ribs, then curve round to follow the upper arm.
+  function upperArm({ sleeve, armhole: r }: { sleeve: Mesh; armhole: number }, root: Point, end: Point, side: number) {
+    const reach = Math.hypot(end[0] - root[0], end[1] - root[1], end[2] - root[2])
+    const arm: Point = [(end[0] - root[0]) / reach, (end[1] - root[1]) / reach, (end[2] - root[2]) / reach]
+    const out: Point = [side * lateralAxis[0], side * lateralAxis[1], side * lateralAxis[2]]
+    const from = chestPoint(0.008, side * (span - 0.85 * r), -0.98 * r)
+    // Slope on down from the collar. A bend at the joint itself puffs up.
+    const bend = root.map((q, i) => q - spine[i] * 0.42 * r - out[i] * 0.1 * r)
+    const flat = Math.hypot(arm[0], arm[2])
+    const u = flat ? arm[2] / flat : 1,
+      v = flat ? -arm[0] / flat : 0
+    const axes: Point[] = [[u, 0, v], [arm[1] * v, flat, -arm[1] * u]]
+    // Turn the ring by the shortest way from the arm to its own heading, so
+    // the cloth never winds around the joint.
+    const ring = (t: number) => {
+      const w = Math.min(1, t / shoulderSeam), left = 1 - w, k = 2 * left * w
+      const along = shoulderSeam * reach
+      const at = [0, 1, 2].map(i => left * left * from[i] + k * bend[i] + w * w * (root[i] + arm[i] * along))
+      if (w === 1) return { at: root.map((q, i) => q + arm[i] * t * reach), axes }
+      const heading = out.map((q, i) => q * left + arm[i] * w)
+      const size = Math.hypot(...heading) || 1
+      const h = heading.map(q => q / size)
+      const c = h[0] * arm[0] + h[1] * arm[1] + h[2] * arm[2]
+      const n = [arm[1] * h[2] - arm[2] * h[1], arm[2] * h[0] - arm[0] * h[2], arm[0] * h[1] - arm[1] * h[0]]
+      const turn = ([a, b, d]: Point): Point => {
+        const f = (n[0] * a + n[1] * b + n[2] * d) / Math.max(0.05, 1 + c)
+        return [a * c + n[1] * d - n[2] * b + n[0] * f, b * c + n[2] * a - n[0] * d + n[1] * f, d * c + n[0] * b - n[1] * a + n[2] * f]
       }
-      m.stamp(raisedSleeve)
-    } else m.stamp(mesh)
+      return { at, axes: axes.map(turn) }
+    }
+    // A moving mesh is stamped rigidly, so bend the cloth before placing it.
+    bentSleeve ??= new Mesh()
+    const src = sleeve.data, dst = bentSleeve.data
+    dst.length = src.length
+    const rings = new Map<number, ReturnType<typeof ring>>()
+    for (let i = 0; i < src.length; i += 5) {
+      const a = src[i], b = src[i + 1], t = src[i + 2]
+      let q = rings.get(t)
+      if (!q) rings.set(t, (q = ring(t)))
+      const [e, g] = q.axes
+      for (let k = 0; k < 3; k++) dst[i + k] = q.at[k] - root[k] + e[k] * a + g[k] * b
+      dst[i + 3] = src[i + 3]
+      dst[i + 4] = src[i + 4]
+    }
+    m.transform = ([a, b, h]) => place(root[0] + a, root[1] + b, root[2] + h)
+    m.stamp(bentSleeve)
   }
   for (const leg of [left, right]) {
     const { side, fx, fy, ankle, hip, across, up, lift, slope } = leg
@@ -756,7 +788,7 @@ function worker(
         hand[1] + (bent[1] - hand[1]) * wristGap,
         hand[2] + (bent[2] - hand[2]) * wristGap,
       ]
-      bone(kit.sleeve, root, bent, pose.shrug)
+      upperArm(kit, root, bent, side)
       bone(kit.cuff, bent, cuff)
       if (pose.torch?.side === side) {
         m.transform = ([a, b, h]) => place(hand[0] + a, hand[1] + b, hand[2] + h)
@@ -801,7 +833,7 @@ function worker(
       hold(m, kit.hand, place, hand, bent, side, (pose.palm ?? 0) * weight, grip)
       continue
     }
-    bone(kit.sleeve, root, elbow, pose?.shrug)
+    upperArm(kit, root, elbow, side)
     bone(kit.cuff, elbow, wrist)
     if (!far) {
       const glove = forearm + 0.13 * follow

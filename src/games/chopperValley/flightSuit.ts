@@ -80,9 +80,11 @@ export function flightSuit(MeshType: new () => Mesh) {
   form(
     sleeve,
     [
-      [0, 0, -0.035, 0.029, 0.026],
-      [0, 0, 0.125, 0.091, 0.083],
-      [0, 0, 0.43, 0.093, 0.087],
+      [0, 0, 0, 0.046, 0.046],
+      [0, 0, 0.12, 0.073, 0.071],
+      [0, 0, 0.23, 0.085, 0.08],
+      [0, 0, 0.34, 0.089, 0.084],
+      [0, 0, 0.5, 0.093, 0.087],
       [0, 0, 0.8, 0.08, 0.077],
       [0, 0, 1.0, 0.073, 0.072],
       [0, 0, 1.09, 0.045, 0.045],
@@ -159,5 +161,5 @@ export function flightSuit(MeshType: new () => Mesh) {
     }
     return movingVest
   }
-  return { head, headset, vest, boot, hand, sleeve, cuff, thigh, shin, turnWaist }
+  return { head, headset, vest, boot, hand, sleeve, armhole: 0.092, cuff, thigh, shin, turnWaist }
 }

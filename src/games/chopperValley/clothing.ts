@@ -354,13 +354,14 @@ export function clothing(
   const ankle = linen ? 0.069 : heavyBoot ? 0.082 : 0.071
   const knee = thighR * 0.8
   const folded = denim || style === 'trade' || linen || style === 'cook' || style === 'baker' || style === 'range'
-  // Set the sleeve into the sloping shoulder. The arm angles out, so a
-  // full-width ring at the joint would rise back above the shirt.
+  // The rings before .34 make the shoulder. They start full width inside the
+  // chest, and the figure bends them round to the arm.
   const sleeve = limb(
     [
-      [0.017, r * 0.23],
-      [0.11, r * 0.74],
-      [0.29, r * 0.89],
+      [0, r * 0.5],
+      [0.12, r * 0.78],
+      [0.23, r * 0.87],
+      [0.34, r * 0.9],
       [0.62, r * 0.85],
       [0.695, r * 0.89],
       [0.818, r * 0.87],
@@ -372,6 +373,7 @@ export function clothing(
       limbColor,
       limbColor,
       limbColor,
+      limbColor,
       folded ? tint(limbColor, 0.76) : limbColor,
       folded ? tint(limbColor, 1.22) : crew || medical ? trim : limbColor,
       folded ? skin : limbColor,
@@ -379,8 +381,8 @@ export function clothing(
       folded ? skin : limbColor,
     ],
     [
-      [0.016, r * 0.37],
-      [0.29, r * 0.89],
+      [0, r * 0.6],
+      [0.34, r * 0.9],
       [1.04, r * 0.76],
     ],
   )
@@ -439,5 +441,5 @@ export function clothing(
     }
     return head
   }
-  return { face, vest, hand, boot, sleeve, cuff, thigh, shin, splint, fit, signal, apron, pack }
+  return { face, vest, hand, boot, sleeve, armhole: r, cuff, thigh, shin, splint, fit, signal, apron, pack }
 }

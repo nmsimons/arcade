@@ -209,8 +209,9 @@ export function groundPower(f: Flight, button: boolean, dt: number) {
   return true
 }
 
-// Use the existing flight hint strip, leaving the aircraft in view.
-export function powerHint(f: Flight, controller: boolean) {
+// Use the existing flight hint strip, leaving the aircraft in view. After the
+// day's last landing there's only one thing to do: shut down.
+export function powerHint(f: Flight, controller: boolean, last = false) {
   const key = controller ? powerButton.label : 'I'
   const e = f.engine
   switch (e.stage) {
@@ -222,11 +223,12 @@ export function powerHint(f: Flight, controller: boolean) {
       if (e.idlePress) return 'Hold to cut fuel · ' + Math.floor(e.idlePress / 0.85 * 100) + '%'
       if (idleCollectiveRaised(f)) return 'Low rotor RPM · Lower collective'
       if (e.held) return 'Idle · Release ' + key
+      if (last) return 'Hold ' + key + ' to shut down'
       return (controller ? 'Y / △' : 'E') + '  Exit    ' + key + ' · Tap to fly, hold to shut down'
     case 'spooling': return 'Building flight RPM'
-    case 'cooling': return 'Reducing to idle · Hold to shut down'
+    case 'cooling': return last ? (e.held ? 'Keep holding ' : 'Hold ') + key + ' to shut down' : 'Reducing to idle · Hold to shut down'
     case 'stopping': return 'Fuel off · Rotor coasting'
-    case 'running': return f.grounded && f.lever <= 0.05 ?
+    case 'running': return f.grounded && f.lever <= 0.05 ? last ? 'Hold ' + key + ' to shut down' :
       'Tap ' + key + ' for ground idle before exit · Hold to shut down' : ''
   }
 }

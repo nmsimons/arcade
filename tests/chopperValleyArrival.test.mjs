@@ -7,7 +7,8 @@ import { localPoint, trail } from '../src/games/chopperValley/errands.ts'
 import { dt, neutral } from '../src/games/chopperValley/flight.ts'
 import { neighbours } from '../src/games/chopperValley/district.ts'
 import { handleMark } from '../src/games/chopperValley/boarding.ts'
-import { jobHint, jobSites } from '../src/games/chopperValley/jobs.ts'
+import { powerHint } from '../src/games/chopperValley/engine.ts'
+import { jobHint, jobSites, lastLanding } from '../src/games/chopperValley/jobs.ts'
 import { workingPose } from '../src/games/chopperValley/chores.ts'
 import { watchHouse } from '../src/games/chopperValley/lookout.ts'
 import { roadStops } from '../src/games/chopperValley/roadStops.ts'
@@ -112,7 +113,12 @@ function arrival(value = null) {
       game.until(12, () => f.engine.stage === 'running')
       for (const name of ['Town green', 'Fire lookout', 'Riverside']) referenceLeg(f, site(name), name !== 'Riverside', false)
       game.run(1.4, { collectiveTarget: 0 })
+      // The evening ends here, so nobody is asked to leave the turbine at idle.
+      assert.ok(lastLanding(f))
+      assert.equal(jobHint(f, f.day.jobs[0]), 'Shut down before letting Kit off')
+      assert.equal(powerHint(f, false, true), 'Hold I to shut down')
       game.until(12, () => f.engine.stage === 'off', { power: true })
+      assert.match(jobHint(f, f.day.jobs[0]), /^Step out/)
       game.run(1)
       game.until(12, () => f.pilot.mode === 'walking', (_, i) => ({ interact: f.pilot.mode === 'seated' && i % 60 === 30 }))
       const door = handleMark(f, f.riders[0].side)

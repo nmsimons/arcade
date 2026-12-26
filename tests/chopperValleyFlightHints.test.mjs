@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { controlLessons, flightLesson, heightHint, lessonsDone } from '../src/games/chopperValley/flightHints.ts'
 import { interruption } from '../src/games/chopperValley/holdActions.ts'
-import { jobHint, jobSites, landingRange, leavingHere, order, selectJob, viewBand } from '../src/games/chopperValley/jobs.ts'
+import { jobHint, jobSites, landingRange, lastLanding, leavingHere, order, selectJob, viewBand } from '../src/games/chopperValley/jobs.ts'
 import { startDay } from '../src/games/chopperValley/workingDay.ts'
 
 const pad = name => jobSites().find(p => p.name === name)
@@ -101,4 +101,34 @@ test('leaving the rotor at full speed takes a hold, and at idle a press', () => 
   assert.equal(leavingHere(f), false)
   job.paid = true
   assert.equal(leavingHere(f), true)
+})
+
+test('shut down after the last landing of the day, and idle between flights', () => {
+  const { f, job } = tour()
+  job.visits = order(job).sights.length
+  const land = name => {
+    const { x, y, z } = pad(name)
+    Object.assign(f, { x, y, z, grounded: true, vx: 0, lever: 0 })
+  }
+  // This one finishes in town, so there's still a flight home.
+  assert.equal(order(job).to, 'Town green')
+  land('Town green')
+  assert.match(jobHint(f, job), /^Select ground idle/)
+  job.terms = { ...order(job), to: 'Riverside' }
+  land('Riverside')
+  assert.match(jobHint(f, job), /^Shut down before letting \w+ off$/)
+  // Idling first is fine, but it isn't finished.
+  f.engine.stage = 'idle'
+  assert.match(jobHint(f, job), /^Shut down/)
+  f.engine.stage = 'stopping'
+  assert.match(jobHint(f, job), /^Step out/)
+  // More work waiting, or still to call, keeps the turbine ready.
+  f.engine.stage = 'running'
+  for (const offer of [undefined, 'board', 'standby']) {
+    f.day.jobs.push({ ...job, id: 'later', aboard: false, visits: 0, offer })
+    assert.match(jobHint(f, job), /^Select ground idle/, offer)
+    f.day.jobs.pop()
+  }
+  job.paid = true
+  assert.ok(lastLanding(f))
 })

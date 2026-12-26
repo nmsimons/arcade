@@ -589,6 +589,20 @@ export function landingRange(f: WorkingFlight) {
   const goal = jobSites()[jobSite(f)]
   return goal && distance(f, goal)
 }
+// Home at Riverside with nobody left to fly today. Whoever is aboard gets
+// out here, and any call still to come keeps the turbine ready.
+export function lastLanding(f: WorkingFlight) {
+  const { day } = f
+  if (!f.grounded || !inRange(f, site('Riverside'), 14)) return false
+  const endsHere = (job: Booking) => {
+    const task = order(job)
+    if (task.kind === 'freight') return f.kit.place === 'aboard' && f.kit.freight === task.parcel && task.to === 'Riverside'
+    return task.kind === 'passenger' && !!job.aboard && !outstanding(job) && !stationStop(job) &&
+      !task.sights?.[job.visits] && atDropoff(f, task)
+  }
+  return day.jobs.some(job => job.paid || (pending(job) && endsHere(job))) &&
+    day.jobs.every(job => !pending(job) || (job.overnight && job.offer === 'standby') || (!job.offer && endsHere(job)))
+}
 // Getting out here is part of the job, or there's no job to interrupt.
 export function leavingHere(f: WorkingFlight) {
   const job = f.day.jobs[f.day.selected]
@@ -696,7 +710,11 @@ export function jobHint(f: WorkingFlight, job: Booking, pad = false): string {
   const { kit, pilot: p } = f
   const task = order(job)
   if (task.kind === 'sling') return cargoHint(f, f.cargo!)
-  const park = f.grounded && p.mode === 'seated' && f.engine.stage === 'running'
+  // Idle keeps the turbine ready for the next leg. After the last one, shut down.
+  const last = lastLanding(f)
+  const park = f.grounded && p.mode === 'seated' &&
+    (f.engine.stage === 'running' || (last && (f.engine.stage === 'cooling' || f.engine.stage === 'idle')))
+  const parked = (then: string) => (last ? 'Shut down before ' : 'Select ground idle before ') + then
   if (task.kind === 'freight') {
     const target = dropPoint(task)
     const item = parcels[task.parcel].name
@@ -719,7 +737,7 @@ export function jobHint(f: WorkingFlight, job: Booking, pad = false): string {
         return 'Load the ' + name + ' at the SUV tailgate or a rear helicopter door'
       }
       if (distance(f, target) > 53 || !f.grounded) return 'Fly to ' + task.to + ' · Land ' + task.drop.approach
-      return park ? 'Select ground idle before unloading' : 'Unload the ' + name + ' at a rear cabin door'
+      return park ? parked('unloading') : 'Unload the ' + name + ' at a rear cabin door'
     }
     if (kit.place === 'ground') {
       if (task.bench && inRange(kit, target, 49))
@@ -738,7 +756,7 @@ export function jobHint(f: WorkingFlight, job: Booking, pad = false): string {
     const road = kit.place === 'truck'
     const vehicle = road ? f.truck : f
     if (distance(vehicle, target) < 53) {
-      if (!road && park) return 'Select ground idle before unloading the ' + name
+      if (!road && park) return parked('unloading the ' + name)
       if (p.mode === 'walking')
         return road ? 'Take the ' + name + ' from the tailgate' : 'Unload the ' + name + ' at a rear cabin door'
       if (!road && f.grounded) return 'Step out to unload the ' + name
@@ -763,7 +781,7 @@ export function jobHint(f: WorkingFlight, job: Booking, pad = false): string {
     if (guest && springPickup(job) && byStation(f)) {
       if (f.day.invitation?.id === job.id) return 'Meet Ines back at the helicopter by the station'
       if (distance(p, guest) < 16) return 'Invite Ines to walk back up to the station'
-      return park ? 'Select ground idle before stepping out' : 'Follow the rails west and take the switchbacks down to the bathhouse'
+      return park ? parked('stepping out') : 'Follow the rails west and take the switchbacks down to the bathhouse'
     }
     if (f.day.invitation?.id === job.id && guest) {
       if (task.party.length + f.riders.length > passengerCapacity) return 'Make room for ' + first
@@ -775,7 +793,7 @@ export function jobHint(f: WorkingFlight, job: Booking, pad = false): string {
         return 'The tail is in ' + first + '’s way · Turn the helicopter'
       return 'Leave a clear path to the ' + (vehicle === 'truck' ? 'passenger' : 'rear') + ' door for ' + first
     }
-    if (park && via !== chimneyHover && distance(f, site(task.from)) < 24) return 'Select ground idle before stepping out'
+    if (park && via !== chimneyHover && distance(f, site(task.from)) < 24) return parked('stepping out')
     if (guest && visitingOffice(guest)) return 'Invite Vera back aboard for the flight over Mill yard'
     if (springPickup(job)) return guest && distance(p, guest) < 22 && p.mode === 'walking'
       ? 'Invite Ines aboard outside the bathhouse' : 'Meet Ines at the bathhouse · Land by the springs or walk down from the station'
@@ -822,7 +840,7 @@ export function jobHint(f: WorkingFlight, job: Booking, pad = false): string {
   const sight = task.sights?.[job.visits]
   if (sight && stationStop(job)) {
     if (!job.aboard || !byStation(f)) return 'Land in the clearing north of Lost Timber station'
-    if (park) return 'Select ground idle before letting Vera off'
+    if (park) return parked('letting Vera off')
     return p.mode === 'seated' ? 'Step out to let Vera visit the ticket office' : 'Open the ' + door + ' for Vera'
   }
   if (sight) {
@@ -842,7 +860,7 @@ export function jobHint(f: WorkingFlight, job: Booking, pad = false): string {
   if (!job.aboard || !inRange(f, site(landingFor(f, task)), 14) || (p.mode === 'seated' && !f.grounded))
     return ridgeAhead(f, site(landingFor(f, task))) ? overRidge(task.to) :
       task.eitherBank ? 'Land at North bank or in Box Canyon' : 'Fly ' + first + ' to ' + task.to
-  if (park) return 'Select ground idle before letting ' + first + ' off'
+  if (park) return parked('letting ' + first + ' off')
   if (rider.assisted) return p.mode === 'seated' ? 'Step out to help ' + first : 'Lift ' + first + ' out at the ' + door
   return p.mode === 'seated' ? 'Step out to let ' + first + ' off' : 'Open the ' + door + ' for ' + first
 }

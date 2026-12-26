@@ -77,7 +77,7 @@ import { rescueAction } from './chopperValley/rescue'
 import { startFreeNight } from './chopperValley/dailyLife'
 import { freeFlightGuest } from './chopperValley/passenger'
 import { holdToConfirm, interruption } from './chopperValley/holdActions'
-import { drivingMark, incomingMessage, jobGoal, jobHint, jobSite, jobSites, jobVia, leavingHere, routeWind } from './chopperValley/jobs'
+import { drivingMark, incomingMessage, jobGoal, jobHint, jobSite, jobSites, jobVia, lastLanding, leavingHere, routeWind } from './chopperValley/jobs'
 import { balance, currentNotice, isNight, notify, offDuty, phaseOfDay, standbyMessage, wakeTime } from './chopperValley/daybook'
 import { JobBoard, type Desk } from './chopperValley/JobBoard'
 import { MillOrders } from './chopperValley/SeasonDesk'
@@ -1209,7 +1209,7 @@ function FlightSession({
         !(school && stage === 'running' && school.id !== 'free') &&
         !(showIntro && (stage === 'off' || stage === 'running')) &&
         (!f.touchdown || f.time - f.touchdown > 2.5 || (stage !== 'running' && stage !== 'stopping'))
-          ? stage === 'running' && session && !leavingHere(session.flight) ? '' : powerHint(f, padHints)
+          ? stage === 'running' && session && !leavingHere(session.flight) ? '' : powerHint(f, padHints, !!session && lastLanding(session.flight))
           : ''
       const desk = session && atDesk(f, waking)
       // Reading the job board doesn't make it bedtime. Step outside first.

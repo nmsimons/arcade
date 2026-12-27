@@ -1,3 +1,4 @@
+import { cues } from '../src/games/chopperValley/story/cues.ts'
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -56,8 +57,9 @@ test('all linked speeches use real game keys, including the repeated lines on di
   const code = (await Promise.all(sources.map(file => readFile(new URL(file, game), 'utf8')))).join('\n')
   const keys = Object.entries(dialogue).flatMap(([group, lines]) => Object.keys(lines).map(key => group + '.' + key))
   assert.deepEqual(new Set([...book.lines.values()].map(b => b.source).filter(Boolean)), new Set(keys.filter(id => !id.startsWith('incidental.'))))
+  const spoken = new Set(Object.values(cues).flat(1).flatMap(line => line.keys))
   for (const id of keys) {
-    assert.ok(code.includes('dialogue.' + id), id)
+    assert.ok(spoken.has(id) || code.includes('dialogue.' + id), id)
     assert.equal(problemWithLine(id, lookup(dialogue, id)), undefined, id)
   }
   const edited = change(original, 'winter.closed', 'Last watch over?')

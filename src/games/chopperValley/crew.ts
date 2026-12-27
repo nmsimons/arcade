@@ -463,7 +463,11 @@ function worker(
     const reach = Math.hypot(end[0] - root[0], end[1] - root[1], end[2] - root[2])
     const arm: Point = [(end[0] - root[0]) / reach, (end[1] - root[1]) / reach, (end[2] - root[2]) / reach]
     const out: Point = [side * lateralAxis[0], side * lateralAxis[1], side * lateralAxis[2]]
-    const from = chestPoint(0.008, side * (span - 0.85 * r), -0.98 * r)
+    // The pilot's jacket has a high, full sleeve cap. Centre the seam on
+    // the jacket, behind the forward-set arm socket, even with one arm raised.
+    const from = fit
+      ? chestPoint(0.008, side * (span - 0.85 * r), -0.98 * r)
+      : chestPoint(-0.022, side * 0.125, -0.064)
     // Slope on down from the collar. A bend at the joint itself puffs up.
     const bend = root.map((q, i) => q - spine[i] * 0.42 * r - out[i] * 0.1 * r)
     const flat = Math.hypot(arm[0], arm[2])
@@ -1083,6 +1087,20 @@ export function activity(
     if (view) m.pixelsPerMetre = density * localScale(view, f.dog.x, f.dog.y, f.dog.z)
     drawDog(m, f, f.dog)
     m.pixelsPerMetre = density
+  }
+  // Two high-visibility fabric strips on the ground beside the survivor.
+  // Follow the glade's slope and leave the centre clear for the skids.
+  const signal = !f.day?.shift?.alarm && f.day?.jobs.find(job => job.rescue?.call === 'sar' && job.rescue.stage === 'search')?.rescue
+  if (signal) {
+    const a = f.staff.find(p => p.profile.id === signal.id)
+    if (a && !f.carry && (!view || inFrame(view, a.x, a.y, a.z, 6))) {
+      const corner = (dx: number, dy: number, dz: number): Point => {
+        const x = a.x + dx, y = a.y + 2.7 + dy
+        return [x, y, f.ground(x, y) + dz]
+      }
+      for (const [w, h, z] of [[2.1, .43, .09], [.43, 2.1, .12]])
+        m.quad(corner(-w, -h, z), corner(w, -h, z), corner(w, h, z), corner(-w, h, z), 0xff531d)
+    }
   }
   if (f.day?.jobs.some(job=>job.rescue?.call==='woods') && (!view || inFrame(view,lastSeen.x,lastSeen.y,0,2))) {
     const start = m instanceof LiveMesh ? m.length : 0

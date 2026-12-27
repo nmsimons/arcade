@@ -1,7 +1,9 @@
 import { manuscript, speaker, dayLabel } from '../../../../dev/chopper-valley/teleplay/manuscript.mjs'
 import alternate from '../../../../dev/chopper-valley/teleplay/other-takes.fountain?raw'
 import { problemWithLine, variableFor, type Lines } from '../../../../dev/chopper-valley/teleplay/gameLines.ts'
-import type { Problem } from './schema.ts'
+import { cues, isOriginal } from './cues.ts'
+import { defaults, sources, starts, wording } from './conversations.ts'
+import type { Problem, Story } from './schema.ts'
 import type { Entry } from './library.ts'
 
 const scripts = import.meta.glob<string>('../../../../dev/chopper-valley/teleplay/episodes/*.fountain', {
@@ -104,13 +106,51 @@ export const scenesOn = (date: number) => script.filter(s => {
   return date >= start && date <= end
 })
 
-export function dialogueLibrary(data: Lines): Entry[] {
-  return script.map(s => {
-    const sub = sceneDate(s) + ' · ' + s.lines.length + (s.lines.length === 1 ? ' line' : ' lines')
-    const speech = s.lines.map(l => l.who + ' ' + data[l.group][l.key]).join(' ')
-    const search = [s.title, sub, s.mission, speech].join(' ').toLowerCase()
-    return { section: 'dialogue', id: s.id, title: s.title, sub, search }
+// A screenplay scene may contain several independent game cues. Attach
+// each exchange once, where the largest part of its script is shown.
+export const owners = new Map<string, string>()
+export const pages = new Map<string, string[]>()
+export const relatedCue = new Map<string, string>()
+for (const [id, turns] of Object.entries(cues)) {
+  const keys = new Set<string>(turns.flatMap(t => t.keys))
+  const score = (s: Dialogue) => s.lines.filter(l => keys.has(l.group + '.' + l.key)).length
+  const best = script.reduce((a, b) => score(a) >= score(b) ? a : b)
+  owners.set(id, best.id)
+  pages.set(best.id, [...pages.get(best.id) ?? [], id])
+  for (const key of keys) relatedCue.set(key, best.id)
+}
+
+export function conversationsOn(book: Story, page: string) {
+  return (book.conversations?.[page]?.start ? [page] : pages.get(page) ?? []).map(id => ({
+    id, talk: book.conversations?.[id] ?? defaults[id],
+  }))
+}
+
+export function newTalks(book: Story) {
+  return Object.entries(book.conversations ?? {}).flatMap(([id, talk]) =>
+    !isOriginal(id) && talk.start ? [{ id, title: talk.title || 'Untitled conversation', start: talk.start, lines: talk.lines }] : [])
+}
+
+export function dialogueLibrary(book: Story): Entry[] {
+  const data = book.dialogue!
+  const custom: Entry[] = newTalks(book).map(({id, title, start}) => ({
+    section: 'dialogue', id, title, sub: 'Day ' + start.day + ' · ' + starts[start.when], search: '',
+  }))
+  const entries: Entry[] = script.map(s => {
+    const talks = conversationsOn(book, s.id)
+    const linked = new Set(talks.flatMap(({id,talk}) => talk.lines.flatMap(l => sources(id,l))))
+    const other = s.lines.filter(l => !linked.has(l.group + '.' + l.key))
+    const count = other.length + talks.reduce((n,t) => n + t.talk.lines.length, 0)
+    const sub = sceneDate(s) + ' · ' + count + (count === 1 ? ' line' : ' lines')
+    const speech = other.map(l => l.who + ' ' + data[l.group][l.key]).join(' ')
+    return { section: 'dialogue', id: s.id, title: s.title, sub, search: s.mission + ' ' + speech }
   })
+  for (const e of [...custom, ...entries]) {
+    const speech = conversationsOn(book, e.id).flatMap(({id, talk}) =>
+      talk.lines.map(l => l.speaker + ' ' + wording(id, l, data)))
+    e.search = [e.title, e.sub, e.search, ...speech].join(' ').toLowerCase()
+  }
+  return [...custom, ...entries]
 }
 
 export function dialogueIssues(data: Lines): Problem[] {

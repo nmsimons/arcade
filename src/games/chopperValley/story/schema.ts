@@ -1,9 +1,10 @@
 // Shared by the game, the local story editor and its single-file save
 // endpoint. Keep this layer independent of the renderer and the DOM.
+import { searchAreas } from '../backcountry.ts'
 import type { Injury } from '../injury.ts'
 import type { Activity } from './stations.ts'
 
-export type RescueType = 'medevac' | 'woods' | 'cliff' | 'pier' | 'cove' | 'mine'
+export type RescueType = 'medevac' | 'sar' | 'woods' | 'cliff' | 'pier' | 'cove' | 'mine'
 export const periods = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening' }
 export type Period = keyof typeof periods
 export type Moment = { note: string; steps?: Activity[] }
@@ -83,6 +84,7 @@ export type Edition = {
   stops: Record<number, Record<string, Period[]>>
 }
 export type Story = {
+  conversations?: import('./conversations.ts').Conversations
   summer?: Story
   edition?: Edition
   dialogue?: Record<string, Record<string, string>>
@@ -184,7 +186,7 @@ export const landings = [
   'Lost Timber',
   'Hot springs',
 ]
-export const places = [...landings, 'Mail train', 'Trestle', 'Steaming pools']
+export const places = [...landings, 'Mail train', 'Trestle', 'Steaming pools', ...searchAreas.map(area => area.name)]
 // Road access, quotes and dispatch instructions use the same survey.
 // Dam works is on the road below the spillway. Both shores are above it.
 export const remoteLandings = {
@@ -199,7 +201,7 @@ export const remoteLandings = {
   'Lost Timber': 90,
   'Hot springs': 90,
 }
-export const offRoad = new Set(Object.keys(remoteLandings))
+export const offRoad = new Set([...Object.keys(remoteLandings), ...searchAreas.map(area => area.name)])
 
 // A booking has one service, independent of how the pilot reaches it.
 // A remote flight permits an SUV transfer. A charter starts at the helicopter.
@@ -224,6 +226,7 @@ export const kinds = {
   freight: 'Delivery',
   sling: 'Sling load',
   medevac: 'Medical evacuation',
+  sar: 'Search and rescue',
   woods: 'Forest search',
   cliff: 'Cliff rescue',
   mine: 'Mine rescue',
@@ -259,6 +262,7 @@ export const handoffs = {
 export const fixedRoutes = {
   sling: { from: 'Mill yard', to: 'Logging camp' },
   medevac: { from: 'South muster', to: 'Riverside' },
+  sar: { from: searchAreas[0].name, to: 'Riverside' },
   woods: { from: 'Logging camp', to: 'Riverside' },
   mine: { from: 'Box Canyon', to: 'Riverside' },
   cliff: { from: 'North bank', to: 'Riverside' },

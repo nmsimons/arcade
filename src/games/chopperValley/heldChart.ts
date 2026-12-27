@@ -1,3 +1,4 @@
+import { searchContact, searchRadius, sweeping } from './backcountry.ts'
 import { cabinPad, turnoff } from './district.ts'
 import { flightPath, passBearing, timberBends } from './timberRoute.ts'
 import { springPickup } from './timberTrips.ts'
@@ -33,7 +34,7 @@ function detail(job: Booking, name: string, index: number, current: boolean) {
     const addresses: Record<string, string> = index ? handoffs : collectionPoints
     return addresses[name]?.split(' · ')[1] ?? (index ? 'Deliver' : 'Collect')
   }
-  if (task.call) return index ? 'Medical center' : 'Search area'
+  if (task.call) return index ? 'Medical center' : task.call === 'sar' && job.rescue?.found ? 'Located' : 'Search area'
   if (job.terms?.line) {
     if (name === task.from) return index || job.aboard ? 'Return' : 'Pick up Ken'
     return searching(job) ? 'Check three positions' : job.terms.line === 'patrol' ? 'Inspect' : 'Hold position'
@@ -62,6 +63,8 @@ export function chartRoute(f: Flight) {
     return { stops, index: 0, job, crossing: work && !searching(job) ? lineBend(work, base) : undefined }
   }
   const stops = jobRoute(job).map(name => sites.find(site => site.name === name)!)
+  const contact = searchContact(f, job)
+  if (contact) return { stops: [contact, stops[1]], index: 0, job }
   const next = sites[jobSite(f as WorkingFlight)]
   // A hike from the upper clearing is an alternative to landing in
   // the basin. Neither the chart nor the fare requires a second flight.
@@ -227,6 +230,16 @@ export function drawHeldChart(c: CanvasRenderingContext2D, f: Flight, chart: Cha
   if (region) region.chart(c, zoom)
   else riversideChart(c, zoom, false, f.parking.washedOut)
   c.restore()
+  if (route && sweeping(route.job)) {
+    const centre = point(stops[0])
+    c.beginPath()
+    c.arc(centre.x, centre.y, zoom * searchRadius, 0, Math.PI * 2)
+    c.fillStyle = '#ffb03155'
+    c.fill()
+    c.strokeStyle = gold
+    c.lineWidth = 1.5
+    c.stroke()
+  }
   const metres = zoom * 500 > width * .27 ? 100 : zoom * 500 < 28 ? 1000 : 500
   const scale = metres * zoom
   for (let x = cx % scale; x < width; x += scale) line({ x, y: 0 }, { x, y: height }, '#d0e9c71a')

@@ -31,8 +31,9 @@ import { dayFor, library, names, pad, tabs } from './library'
 import { draftRevision, exportDraft, keepDraft, loadSource, previousDraft, rehearse, writeSource, type Source } from './storage'
 import { validateStory } from './validate'
 import { periods, type Period, type Section, type Selection, type Story } from './schema'
+import { NewConversation } from './Conversation'
 import { Dialogue, DialoguePreview } from './Dialogue'
-import { dialogueIssues, dialogueLibrary, script } from './script'
+import { dialogueIssues, dialogueLibrary, owners, script } from './script'
 import './editor.css'
 import './planning.css'
 
@@ -65,7 +66,7 @@ function address(): Selection {
 }
 
 function indexBook(book: Story) {
-  return { ...library(book), dialogue: book.dialogue ? dialogueLibrary(book.dialogue) : [] }
+  return { ...library(book), dialogue: book.dialogue ? dialogueLibrary(book) : [] }
 }
 
 function Inspector({ book, selected }: Pick<Tools, 'book' | 'selected'>) {
@@ -83,7 +84,7 @@ function Inspector({ book, selected }: Pick<Tools, 'book' | 'selected'>) {
         <DispatchRun
           book={book}
           n={Number(selected.id)}
-          key={JSON.stringify([book.days[Number(selected.id) - 1].jobs, book.days[Number(selected.id) - 1].calls])}
+          key={JSON.stringify([book.edition?.nights[Number(selected.id)], book.days[Number(selected.id) - 1].jobs, book.days[Number(selected.id) - 1].calls])}
         />
       ) : (
         <PlanPreviewPanel book={book} selected={selected} />
@@ -176,7 +177,7 @@ function Workspace({ file }: { file: Source }) {
   const cursor = list.indexOf(selected)
   const term = query.toLowerCase().trim()
   const results = term ? sections.flatMap((k) => lists[k]).filter((e) => e.search.includes(term)) : list
-  const sceneDay = parseInt(script.find(s => s.id === id)?.day ?? '')
+  const sceneDay = book.conversations?.[id]?.start?.day ?? parseInt(script.find(s => s.id === id)?.day ?? '')
   const arrival = section === 'dialogue' && sceneDay === 0
   const page = section !== 'dialogue' ? dayFor(book, selected) :
     sceneDay > 0 && sceneDay <= book.days.length ? sceneDay : undefined
@@ -323,7 +324,9 @@ function Workspace({ file }: { file: Source }) {
     return () => window.removeEventListener('keydown', listener)
   }, [])
   const tools = { book, selected, edit, create: setAdding, go }
-  const problem = issues[0]
+  const first = issues[0]
+  const problem = first?.section === 'dialogue' && owners.has(first.id)
+    ? { ...first, id: owners.get(first.id)! } : first
   return (
     <main className="bw-editor" data-drawer={drawer} data-reading={reading}>
       <header className="bw-top">
@@ -439,6 +442,7 @@ function Workspace({ file }: { file: Source }) {
                 </button>
               )}
             </div>
+            {section === 'dialogue' && <NewConversation tools={tools} day={page} />}
             <label className="bw-search">
               <Search size={16} />
               <input

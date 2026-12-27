@@ -1,3 +1,5 @@
+import { searchFootprint } from './searchlight.ts'
+import { searchArea, searchContact, searchRadius, sweeping } from './backcountry.ts'
 import { weddingPrompt } from './wedding.ts'
 import { breadPrompt } from './bread.ts'
 import { cabinPrompt } from './turnoff.ts'
@@ -711,7 +713,10 @@ export function instruments(
   }
   c.restore()
   // The compass guides the next leg. The open chart shows the whole route.
-  const target = lesson?.site ?? leg?.via ?? leg?.site ?? (!overview && via ? via : bearing ?? sites[destination])
+  const job = f.day?.jobs[f.day.selected]
+  const contact = follow && job?.rescue?.call === 'sar' && searchArea(sites[destination]?.name) ? searchContact(f, job) : undefined
+  const target: Site | undefined = lesson?.site ?? leg?.via ?? leg?.site ?? (!overview && via ? via : bearing ?? contact ?? sites[destination])
+  const sweep = sweeping(job) && target && !!searchArea(target.name)
   const landed = f.grounded && f.touchdown > 0
   const portrait = w < 540
   const bottom = h - 90 * size
@@ -811,11 +816,35 @@ export function instruments(
     const northAngle = Math.atan2(north.y - place(0, 0).y, north.x - place(0, 0).x)
     text('N', Math.cos(northAngle) * (radius - 11), Math.sin(northAngle) * (radius - 11) + 4, 11, '#d0ded4')
     const there = target ? place(target.x, target.y) : undefined
+    if (there && sweep) {
+      c.beginPath()
+      c.ellipse(there.x, there.y, searchRadius * zoom, searchRadius * zoom * squish, 0, 0, Math.PI * 2)
+      c.fillStyle = '#ffb03135'
+      c.fill()
+      c.strokeStyle = '#ffc256'
+      c.lineWidth = 1.5
+      c.stroke()
+    }
+    // As the pilot enters the circle, keep its centre clear for the
+    // moving beam. Its ground projection can be below the camera's view.
+    if (sweep && f.pilot.mode === 'seated') {
+      const pool = searchFootprint(f)
+      if (pool) {
+        const p = place(pool.x, pool.y)
+        c.beginPath()
+        c.ellipse(p.x, p.y, pool.radius * zoom, pool.radius * zoom * squish, 0, 0, Math.PI * 2)
+        c.fillStyle = '#fff4adbe'
+        c.fill()
+        c.strokeStyle = '#fffce2'
+        c.lineWidth = 1
+        c.stroke()
+      }
+    }
     // The other job gets a letter at its actual stop, never a second
     // bearing on the rim. Shared stops use the active marker.
     const other = leg && routes?.find(r => !r.focused && r.site.name !== target?.name)
     for (const pad of sites) {
-      if (pad === target || pad.name === other?.site.name) continue
+      if (pad === target || pad.name === other?.site.name || searchArea(pad.name)) continue
       const p = place(pad.x, pad.y)
       if (
         Math.hypot(p.x, p.y) > radius - 7 ||
@@ -844,7 +873,7 @@ export function instruments(
       const length = clamp(distance, 22, radius - 12)
       const x = here.x + (dx * length) / (distance || 1),
         y = here.y + (dy * length) / (distance || 1)
-      if (distance > 1) {
+      if (distance > 1 && (!sweep || distance > 22)) {
         c.beginPath()
         c.moveTo(here.x, here.y)
         c.lineTo(x, y)
@@ -859,8 +888,9 @@ export function instruments(
         c.fill()
         c.stroke()
         if (slot) text(slot, x, y + 4, 12, '#102321')
+        else if (sweep) text('?', x, y + 4, 12, goalColor)
         else if (lesson?.gate) text(String(lesson.gate), x, y + 4, 11, goalColor)
-        else if (target === via || target === bearing || target?.surface === 'grass' || target?.surface === 'gravel' || lesson && !sites.includes(lesson.site)) {
+        else if (contact || target === via || target === bearing || target?.surface === 'grass' || target?.surface === 'gravel' || lesson && !sites.includes(lesson.site)) {
           c.beginPath()
           c.arc(x, y, 3, 0, Math.PI * 2)
           c.fillStyle = goalColor
@@ -903,7 +933,7 @@ export function instruments(
       : f.engine.stage === 'flameout' || idleCollectiveRaised(f) ? 'warning' : undefined,
   }
   if (!landed || overview || onGround) return
-  const pad = sites.find((p) => p === townGreen ? onGreen(f.x, f.y) : Math.hypot(p.x - f.x, p.y - f.y) < 5.5)
+  const pad = sites.find((p) => p === townGreen ? onGreen(f.x, f.y) : Math.hypot(p.x - f.x, p.y - f.y) < 5.5 && !searchArea(p.name))
   return {
     text: (pad?.name ?? 'Off field') + '  ·  ' + (f.softLanding ? 'Soft landing' : 'Landed') +
       '  ' + f.landingRate.toFixed(1) + ' m/s',

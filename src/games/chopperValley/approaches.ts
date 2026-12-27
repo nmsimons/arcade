@@ -1,3 +1,4 @@
+import { searchArea } from './backcountry.ts'
 import { chimney, eastShelf, mineClimb } from './mine.ts'
 import { dt, hoverLever } from './flight.ts'
 import { pilotStation } from './rappel.ts'
@@ -82,6 +83,7 @@ const rehearsals = {
   ridge: [19, 'negatives'], washout: [52, 'washout'], 'first-to-notice': [33, ''],
   'first-map': [49, 'first-map', 3], 'new-map': [49, 'new-map', 7],
   'smoke-drill': [7, 'relief'], 'wrong-smoke': [54, 'smoke-test'],
+  'orange-cross': [26, 'orange-cross', 7], 'two-flashes': [57, 'two-flashes', 7],
   'dark-pier': [42, 'pier'], 'dark-bank': [54, 'cove'],
   'two-banks': [23, 'two-rolls'], 'one-last-photo': [46, 'ledge'], hoist: [46, 'ledge'],
   'warm-rolls': [23, 'two-rolls'], kestrels: [31, 'kestrels'], sisters: [49, 'park-sisters'],
@@ -112,7 +114,7 @@ export function approach(name: string) {
   f.time = 3
   checkBoard(f.day, f.time)
   if (name === 'one-last-photo') updateRadio(f.day, f.time + 60)
-  if (id === 'pier' || id === 'cove') {
+  if (f.day.jobs.some(j => j.id === id && j.overnight)) {
     wakeForCall(f, {})
     f.time += 5
   }
@@ -176,6 +178,10 @@ export function approach(name: string) {
     Object.assign(f.pilot, { x, y, z: ground(x, y), yaw })
     stand(f.pilot)
     f.rooms = cottageRooms()
+  } else if (job?.rescue?.call === 'sar') {
+    const area = searchArea(order(job).from)!
+    const direction = area.y < 0 ? -1 : 1
+    fly(f, area.x, area.y - direction * 92, 58, direction * Math.PI / 2, true)
   } else if (job?.rescue) {
     const p = f.staff.find(p => p.profile.id === job.rescue!.id)!
     if (name === 'hoist') {

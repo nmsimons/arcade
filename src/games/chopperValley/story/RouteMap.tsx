@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { searchRadius } from '../backcountry'
 import { flightPath } from '../timberRoute'
 import { jobSites } from '../jobs'
 import { observeChart } from '../routeChart'
@@ -28,6 +29,13 @@ export function RouteMap({ mission }: { mission: Mission }) {
       c.strokeStyle = '#fff7df'
       c.stroke()
       c.setLineDash([])
+      if (mission.type === 'sar') {
+        c.beginPath()
+        c.arc(path[0].x, path[0].y, searchRadius, 0, Math.PI * 2)
+        c.fillStyle = '#ffb03155'
+        c.fill()
+        c.stroke()
+      }
       path.forEach((p, i) => {
         if (path.indexOf(p) !== i) return
         c.beginPath()
@@ -38,7 +46,7 @@ export function RouteMap({ mission }: { mission: Mission }) {
         c.stroke()
       })
     })
-  }, [course])
+  }, [course, mission.type])
   return (
     <figure className="bw-map">
       <canvas ref={ref} aria-label={'Chart of ' + course} role="img" />

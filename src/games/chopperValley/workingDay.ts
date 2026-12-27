@@ -298,7 +298,6 @@ export function wakeForCall(f: WorkingFlight, choice: Settlement) {
   day.shift.draft = choice
   day.notice = ''
   day.dream = false
-  f.truck.headlights = true
   return true
 }
 

@@ -111,6 +111,7 @@ The [radio rules](../src/games/chopperValley/daybook.ts) use advance bookings, e
 | 11 | Martin on Granite crown | Bring Lou back |
 | 17 | Joy at the gate | Night call |
 | 24 | Robin on the ledge | Check in |
+| 26 | [Ray in the North woods](chopper-valley-blackwood.md#search-and-rescue) | Check in |
 | 32 | Sylvie at South cove | Finish the survey or reach 45 seconds after check-in |
 | 37 | [Sam by the underground falls](chopper-valley-blackwood.md#the-old-workings) | Check in |
 | 38 | Art at the gate | 95 seconds after check-in |
@@ -119,6 +120,7 @@ The [radio rules](../src/games/chopperValley/daybook.ts) use advance bookings, e
 | 50 | Willa in the woods | Check in |
 | 54 | Val at South cove | Night call |
 | 56 | Doug on Granite crown | Bring Omar back |
+| 57 | [Paz in the Southeast woods](chopper-valley-blackwood.md#search-and-rescue) | Night call |
 
 A night call interrupts the first attempt to sleep. The radio sounds in the dark, then the cabin returns with the clock still showing night. The patient, draft payment and daytime earnings belong to that date. The share and bills settle only after the rescue. Saving and reloading during the call preserves the alarm and the state of the trip.
 

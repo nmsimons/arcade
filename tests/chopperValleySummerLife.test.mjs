@@ -36,7 +36,7 @@ function land(f, j) {
   assert.ok(j.paid)
 }
 
-test('all thirteen calls have a different patient. Every away booking with a promised return has one', () => {
+test('all fifteen calls have a different patient. Every away booking with a promised return has one', () => {
   for (let seed = 0; seed < 32; seed++) {
     const s = newSummer(seed)
     const patients = new Set()
@@ -60,7 +60,7 @@ test('all thirteen calls have a different patient. Every away booking with a pro
         }
       }
     }
-    assert.equal(patients.size, 13)
+    assert.equal(patients.size, 15)
   }
 })
 

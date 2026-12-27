@@ -72,7 +72,14 @@ function fly(f, target, via, search) {
     // Return to the original approach to keep the rear door clear.
     pilot.go({ x: target.x - 54 * Math.cos(approach), y: target.y - 54 * Math.sin(approach), z: p.z, yaw: approach })
   }
-  referenceLeg(f, target, false, false)
+  if (target.name === 'Glade') {
+    // Keep the disc above the treetops until centred over the clearing.
+    const pilot = precisionPilot(f, target.name)
+    const yaw = Math.atan2(target.y, target.x)
+    if (!search) referenceLeg(f, target, true, false)
+    pilot.go({ ...target, z: target.z + 25, yaw })
+    pilot.go({ ...target, z: target.z - .3, yaw }, 'land')
+  } else referenceLeg(f, target, false, false)
   for (let i = 0; i < 80; i++) tick(f, {}, false, { collectiveTarget: 0 })
   hold(420)
   wait(f, 3)
@@ -88,7 +95,9 @@ function rescue(number, carry) {
   const before = day.earnings
   const job = activeCall(day)
   const patient = () => f.staff.find(p => p.profile.id === job.rescue.id) ?? f.rider?.person ?? f.carry?.person
-  const pad = site(order(job).from)
+  const woods = job.rescue.call === 'sar'
+  const pad = woods ? { x: patient().x - 5, y: patient().y, z: f.ground(patient().x - 5, patient().y), name: 'Glade' } :
+    site(order(job).from)
   const muster = job.rescue.call === 'medevac', cove = job.rescue.call === 'cove'
   const via = cove && site('Dam works')
   const waitFor = (check, limit) => {
@@ -99,7 +108,7 @@ function rescue(number, carry) {
   // Fly the assisted route without a torch reply as well. Darkness
   // should never force someone to depend on a visual signal.
   fly(f, pad, via, !muster && !carry && { job, patient: patient() })
-  const path = muster ? [[pad.x + 6.32, pad.y]] : cove ? walks.at(-1).slice(1) : [...campPaths[2], [628, -5.21]]
+  const path = woods ? [[pad.x + 4, pad.y]] : muster ? [[pad.x + 6.32, pad.y]] : cove ? walks.at(-1).slice(1) : [...campPaths[2], [628, -5.21]]
   hike(f, path, .9)
   assert.match(rescueAction(f), /Lead/)
   const back = path.slice(0, -1).reverse()
@@ -161,4 +170,4 @@ function rescue(number, carry) {
   return { night: number, patient: job.rescue.id, carry, seconds: Math.round(f.time), litres: Math.round(180 - f.engine.fuel) }
 }
 
-console.table([17, 42, 54].flatMap(n => [rescue(n, false), rescue(n, true)]))
+console.table([17, 42, 54, 57].flatMap(n => [rescue(n, false), rescue(n, true)]))

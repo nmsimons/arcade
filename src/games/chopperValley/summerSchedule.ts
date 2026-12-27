@@ -186,11 +186,29 @@ function incident(s: Summer, date: number, slot: ReturnType<typeof roster>): Rec
   }
 }
 
-const mineRescue: Mission = {
-  type: 'mine', client: 'sam', title: 'The Old Workings', from: 'Box Canyon', to: 'Riverside',
-  side: 1, plan: 'Keeping weight off his ankle', arrival: 'Having his ankle checked',
-  injury: { kind: 'leg', side: 1 }, contacts: [{ role: 'caller', person: 'bea' }],
-  request: `${dialogue.dispatch.underground} Leave the chopper hovering over the chimney, rappel down and hoist him out. Sal’s waiting at Riverside.`,
+const rescues: Record<string, Mission> = {
+  'orange-cross': {
+    type: 'sar', title: 'The orange cross', client: 'ray', from: 'North woods', to: 'Riverside',
+    side: 1, injury: { kind: 'leg', side: -1 }, contacts: [{ role: 'caller', person: 'mel' }],
+    plan: 'Waving beside the orange cross', arrival: 'Getting his ankle strapped',
+    clue: 'Orange cross in a clearing',
+    completion: 'Cut those strips off my old vest. Knew they’d come in handy.',
+    request: 'Ray went to mark a stand west of Fox ridge. He radioed about a bad ankle before we lost him. Sweep the North woods below 75 m. Look for a cross made from two strips of orange fabric. Land beside him or use the hoist, then fly him to Sal at Riverside.',
+  },
+  'two-flashes': {
+    type: 'sar', title: 'Two flashes in the trees', client: 'paz', from: 'Southeast woods', to: 'Riverside',
+    side: 1, injury: { kind: 'arm', side: 1 }, contacts: [{ role: 'caller', person: 'art' }],
+    plan: 'Listening for the helicopter', arrival: 'Getting a sling for her arm',
+    clue: 'Two flashes from a pocket torch',
+    completion: 'I could hear the blades long before I saw that light.',
+    request: 'Paz went to check a broken irrigation line east of South muster. She’s hurt her arm and lost the trail. Sweep the Southeast woods with your searchlight. She’ll flash twice when the beam reaches her. Land nearby or hoist her out and fly her to Sal at Riverside.',
+  },
+  'old-workings': {
+    type: 'mine', client: 'sam', title: 'The Old Workings', from: 'Box Canyon', to: 'Riverside',
+    side: 1, plan: 'Keeping weight off his ankle', arrival: 'Having his ankle checked',
+    injury: { kind: 'leg', side: 1 }, contacts: [{ role: 'caller', person: 'bea' }],
+    request: `${dialogue.dispatch.underground} Leave the chopper hovering over the chimney, rappel down and hoist him out. Sal’s waiting at Riverside.`,
+  },
 }
 
 export function defaultPlan(s: Summer, date: number): Plan {
@@ -216,7 +234,7 @@ export function defaultPlan(s: Summer, date: number): Plan {
       winterBreak ?? draw(s.seed, date, 3, daysOff.length - 1)]
     return { page: 0, off: true, title, note, jobs: [] }
   }
-  const night = typeof slot === 'string' && slot.endsWith('-night')
+  const night = date === 57 || typeof slot === 'string' && slot.endsWith('-night')
   const change = incident(s, date, slot)
   const page = typeof slot === 'number' && !change ? slot : 0
   const source = typeof slot === 'number' ? story.days[slot - 1] : undefined
@@ -229,6 +247,8 @@ export function defaultPlan(s: Summer, date: number): Plan {
   // and their promised rides together on the summer calendar.
   if (firstTuesday) ids.splice(0, ids.length, 'registered')
   if (s.winterWeek && date === seasonLength + 4) ids.splice(0, ids.length, 'shears')
+  if (date === 26) ids.push('orange-cross')
+  if (date === 57) ids.push('two-flashes')
   if (date === 37) ids.splice(0, ids.length, 'old-workings', 'relief')
   if (date === 52) ids.push('washout')
   const charter = s.owned && s.charter?.date === date ? s.charter.id : undefined
@@ -241,11 +261,11 @@ export function defaultPlan(s: Summer, date: number): Plan {
   const calmDay = ids.some(id => id === 'missing-marker' || id === 'hot-connection')
   const part = slot === 'parts' ? parts[date > seasonLength ? draw(s.seed, date, 96, parts.length) : date === 14 ? 0 : 2] : undefined
   const jobs = ids.map((id, i) => {
-    const original = id === 'old-workings' ? mineRescue : id === 'ride-home' ? seat!.terms : id === 'return-motor' ? story.missions.generator :
-      change?.[id] ?? lineDuties[id] ?? excursions[id] ?? transfers[id] ?? alternatives[id] ?? story.missions[id]
+    const original = id === 'ride-home' ? seat!.terms : id === 'return-motor' ? story.missions.generator :
+      rescues[id] ?? change?.[id] ?? lineDuties[id] ?? excursions[id] ?? transfers[id] ?? alternatives[id] ?? story.missions[id]
     const rescue = isRescue(original.type)
     const overnight = rescue && night
-    const old: Call | undefined = id === 'old-workings' ? { id, when: 'check-in' } :
+    const old: Call | undefined = id === 'old-workings' || id === 'orange-cross' ? { id, when: 'check-in' } :
       id === 'ride-home' ? { id, when: 'completed', after: seat!.after } : date === 56 && id === 'last-step'
       ? { id, when: 'completed', after: 'star-home' } : calls[id]
     const call = old && !overnight && (page || ('after' in old && ids.includes(old.after)) || rescue) ? old : undefined
@@ -406,6 +426,7 @@ export function summerPlan(s: Summer, date: number, book = story.summer): Plan {
     return quoteBooking(id, terms, call, edits.nights[date] === key && isRescue(terms.type) && !call, s.charter?.id === id && s.charter.date === date)
   })
   if (!plan.jobs.some(j => typeof j !== 'string' && j.overnight)) delete plan.clock
+  else plan.clock ??= '02:16'
   if (plan.jobs.length) delete plan.off
   else plan.off = true
   return plan

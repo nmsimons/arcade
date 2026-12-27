@@ -1,17 +1,21 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { practiceSession } from '../src/games/chopperValley/autosave.ts'
-import { rearSeat, riderFor, takeSeat } from '../src/games/chopperValley/boarding.ts'
+import { searchAreas, searchRadius, searchStart } from '../src/games/chopperValley/backcountry.ts'
+import { framing } from '../src/games/chopperValley/view.ts'
+import { searchFootprint } from '../src/games/chopperValley/searchlight.ts'
+import { chartRoute } from '../src/games/chopperValley/heldChart.ts'
+import { rearPosition, rearSeat, riderFor, takeSeat } from '../src/games/chopperValley/boarding.ts'
 import { engine } from '../src/games/chopperValley/engine.ts'
 import { neutral, hoverLever } from '../src/games/chopperValley/flight.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
-import { jobHint, waypoint } from '../src/games/chopperValley/jobs.ts'
+import { jobGoal, jobHint, waypoint } from '../src/games/chopperValley/jobs.ts'
 import { atLine, lineLength, pilotStation, rig } from '../src/games/chopperValley/rappel.ts'
 import { rescueAction, rescueHint } from '../src/games/chopperValley/rescue.ts'
 import { atWinch, winchSite } from '../src/games/chopperValley/rescueWinch.ts'
 import { story } from '../src/games/chopperValley/story/book.ts'
 import { landings } from '../src/games/chopperValley/story/schema.ts'
-import { firstMorning, startDay, stepDay } from '../src/games/chopperValley/workingDay.ts'
+import { firstMorning, startDay, stepDay, summerMorning } from '../src/games/chopperValley/workingDay.ts'
 
 // Use authored pickup rules and real residents, even for combinations
 // of client, injury and site that aren't on the summer roster.
@@ -247,4 +251,100 @@ test('the pilot can see when the line falls short or the rear cabin is full befo
   press('carry')
   assert.equal(f.carry, null)
   assert.ok(f.staff.includes(person))
+})
+
+test('a sweep in the southeast finds Paz only after her torch reply, then the pilot can hoist her out', () => {
+  const f = practiceSession('two-flashes').flight
+  const { job, r, person, tick, hover, descend, lift, board, press } = rescue(f)
+  assert.equal(f.day.morning.number, 57)
+  assert.ok(job.overnight && f.day.shift.alarm)
+  assert.match(jobHint(f, job), /L .*Searchlight/)
+  assert.equal(chartRoute(f).stops[0].name, 'Southeast woods')
+  assert.equal(jobGoal(f, chartRoute(f).stops[0]), undefined)
+  hover(0, 20, 1, -Math.PI / 2, 45)
+  tick(24)
+  assert.ok(!r.found && r.torch === undefined)
+  hover(38, 20, 1, -Math.PI / 2, 45)
+  press('toggleLight')
+  tick(10)
+  assert.ok(f.searchlight && !r.found && r.torch === undefined)
+  const beam = searchFootprint(f)
+  for (const wide of [false, true]) {
+    const frame = framing(f, 0, 1280, 800, wide, false, 0)
+    const projected = frame.project(beam.x, beam.y, f.ground(beam.x, beam.y))
+    assert.ok(projected.y > 80 && projected.y < 660, 'beam centre should clear the flight instruments')
+  }
+  hover(0, 20, 1, -Math.PI / 2, 45)
+  tick(3)
+  assert.ok(r.torch > 0 && !r.found)
+  const pool = searchFootprint(f)
+  assert.ok(Math.hypot(pool.x - person.x, pool.y - person.y) < pool.radius)
+  press('toggleLight')
+  tick(190)
+  assert.ok(r.found && !job.aboard && !job.paid)
+  assert.equal(chartRoute(f).stops[0].name, 'Paz')
+  assert.equal(jobGoal(f, chartRoute(f).stops[0]).site.x, person.x)
+  hover(-1.35, 0)
+  descend()
+  lift()
+  board()
+  assert.equal(chartRoute(f).index, 1)
+})
+
+test('a low pass reveals the northern glade and Ray can be carried to a landed helicopter', () => {
+  const f = practiceSession('orange-cross').flight
+  const { job, r, p, person, tick, hover, press, until } = rescue(f)
+  assert.equal(f.day.morning.number, 26)
+  assert.equal(chartRoute(f).stops[0].name, 'North woods')
+  hover(0, 0, 1, 0, 90)
+  tick(6)
+  assert.ok(!r.found)
+  hover(0, 0)
+  tick(6)
+  assert.ok(r.found)
+  assert.equal(chartRoute(f).stops[0].name, 'Ray')
+  const x = person.x - 5, y = person.y
+  Object.assign(f, { x, y, z: f.ground(x, y), yaw: -Math.PI/2, grounded: true, autoHover: false,
+    hoverAnchor: null, engine: engine(true), rpm: 0, lever: 0, vz: 0 })
+  Object.assign(p, { x: person.x - 1, y, z: f.ground(person.x - 1,y), mode: 'walking', yaw: 0 })
+  stand(p, true)
+  tick(5)
+  assert.equal(rescueAction(f), 'Lead Ray back')
+  press('carry')
+  until(() => f.carry && !f.carry.move)
+  const door = rearPosition(f, 1, 2.48, -2.28)
+  Object.assign(p, { x: door.x, y: door.y, z: f.ground(door.x, door.y), yaw: -Math.PI })
+  stand(p, true)
+  press('interact')
+  until(() => !!riderFor(f, r.id))
+  assert.equal(riderFor(f, r.id).person, person)
+  assert.ok(!job.paid && !f.crash && !f.rotorScrape)
+})
+
+test('every search glade is inside its circle and allows touchdown with the rotor turning', () => {
+  for (const area of searchAreas) {
+    const seen = new Set()
+    for (let seed = 0; seed < 60 && seen.size < 3; seed++) {
+      const spot = searchStart(area.name, 26, seed)
+      if (seen.has(spot.x)) continue
+      seen.add(spot.x)
+      assert.ok(Math.hypot(spot.x - area.x, spot.y - area.y) < searchRadius)
+      const morning = summerMorning(seed)
+      morning.number = 26
+      delete morning.season.plan
+      const f = startDay(morning, false, [{ id: 'search', terms: {
+        ...story.missions.gate, type: 'sar', from: area.name,
+      } }])
+      const person = f.staff.find(a => a.profile.id === f.day.jobs[0].rescue.id)
+      assert.equal(person.x, spot.x)
+      assert.equal(person.y, spot.y)
+      const x = spot.x - 5, y = spot.y
+      const z = f.ground(x, y) + .25
+      Object.assign(f, { x, y, z, yaw: 0, grounded: false, rpm: 1, engine: engine(false), lever: .25, vz: -.65 })
+      Object.assign(f.pilot, { x, y, z, mode: 'seated' })
+      for (let i = 0; i < 100 && !f.grounded; i++) stepDay(f, neutral(), 0)
+      assert.ok(f.grounded && !f.crash && !f.rotorScrape && !f.wet, area.name + ' at ' + x + ', ' + y)
+    }
+    assert.equal(seen.size, 3)
+  }
 })

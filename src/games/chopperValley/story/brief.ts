@@ -58,6 +58,7 @@ export function brief(m: Mission) {
   const search: Record<RescueType, string> = {
     medevac: meet,
     mine: 'Leave the chopper hovering over the chimney. Follow the water downhill to the old mine. Find ' + name + ' near the falls and bring them back to the chimney for a hoist.',
+    sar: 'Search the ' + m.from + ' for ' + name + '. Look for an orange cross by day or sweep your searchlight for two flashes at night. Land nearby or use the hoist.',
     woods: 'Look for ' + name + ' in the forest northeast of Logging camp. Whistle and listen for two notes.',
     pier: 'Meet ' + name + ' on the fishing pier north of the tents at Canyon camp.',
     cliff:

@@ -96,6 +96,7 @@ export function reopenSeason(saved: Story | undefined, reference: Story): Story 
   if (!saved?.edition) return reference
   const changes = saved.edition
   const book = structuredClone(reference)
+  if (saved.conversations) book.conversations = structuredClone(saved.conversations)
   for (const [id, mission] of Object.entries(saved.missions)) {
     const current = book.missions[id]
     if (!current) book.missions[id] = mission
@@ -120,6 +121,8 @@ export function reopenSeason(saved: Story | undefined, reference: Story): Story 
     if (changes.notes.includes(n)) day.note = prior.note
     if (changes.schedules.includes(n)) {
       day.jobs = prior.jobs
+      if (changes.nights[n]) book.edition!.nights[n] = changes.nights[n]
+      else delete book.edition!.nights[n]
       if (prior.calls) day.calls = prior.calls
       else delete day.calls
     }
@@ -151,7 +154,12 @@ export function markEdits(book: Story, reference: Story): Story {
     }
     if (d.title !== old.title) edition.titles.push(i + 1)
     if (d.note !== old.note) edition.notes.push(i + 1)
-    if (differs(d.jobs, old.jobs) || differs(d.calls ?? [], old.calls ?? [])) edition.schedules.push(i + 1)
+    const night = book.edition!.nights[i + 1]
+    if (night !== edition.nights[i + 1] || differs(d.jobs, old.jobs) || differs(d.calls ?? [], old.calls ?? [])) {
+      edition.schedules.push(i + 1)
+      if (night) edition.nights[i + 1] = night
+      else delete edition.nights[i + 1]
+    }
   })
   for (const [id, m] of Object.entries(book.missions)) {
     const old = reference.missions[id]

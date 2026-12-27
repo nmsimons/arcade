@@ -7,6 +7,7 @@ import type { Goal } from './goals.ts'
 import { atWinch, winchGoal } from './rescueWinch.ts'
 import { carriedToHospital } from './carry.ts'
 import { belowRidge, chimneyHover, hookSpot, mineFloor, wayOut } from './mine.ts'
+import { searchAreas, searchContact, sweeping } from './backcountry.ts'
 import { rescueStart, rescueGoal, rescueTask, southApproach, updateRescue } from './rescue.ts'
 import type { WorkingFlight } from './workingDay.ts'
 import { noteCompany, touristRate } from './tourists.ts'
@@ -92,7 +93,8 @@ function bookingInfo(m: Mission, radio = false, agreed?: number): BookingInfo {
   const service = serviceFor(m)
   const info = {
     title, client: passengers[0], party: passengers, from, to, fare, request: brief(m), weather, contacts,
-    flight: service === 'flight' || service === 'charter', charter: service === 'charter', travel: travelLabel(m),
+    flight: service === 'flight' || service === 'charter' || m.type === 'sar',
+    charter: service === 'charter' || m.type === 'sar', travel: travelLabel(m),
   }
   if (m.type === 'sling') return { ...info, kind: 'sling' }
   if (m.type === 'freight') {
@@ -180,7 +182,7 @@ export function jobRoute(job: Booking) {
 // A navigation fix only. Leave the top of the big climb bare granite.
 const summitFix = { name: 'Granite crown', x: descent[0][0] + 2, y: descent[0][1] - 1, z: crown - 0.143 }
 let fixes: typeof pads
-export const jobSites = () => (fixes ??= [...pads, summitFix, northBank, stationMeadow, springMeadow, mailTrain, trestle, steamPools])
+export const jobSites = () => (fixes ??= [...pads, summitFix, northBank, stationMeadow, springMeadow, mailTrain, trestle, steamPools, ...searchAreas])
 export const jobs: Record<JobId, BookingInfo> =
   Object.fromEntries(Object.entries(story.missions).map(([id, mission]) => [id, bookingInfo(mission)]))
 const site = (name: string) => jobSites().find((p) => p.name === name)!
@@ -248,7 +250,7 @@ export function waitHere(a: Person, spot: Spot, yaw: number, action: string, mot
 function meetingPoint(f: WorkingFlight, task: Extract<BookingInfo,{kind:'passenger'}>, companion = 0) {
   const landing=site(task.from)
   const spot=task.call && task.call!=='medevac'
-    ? rescueStart(task.call,f.day.morning.number)
+    ? rescueStart(task.call, f.day.morning.number, task.from, f.day.morning.season?.seed)
     : task.from === springMeadow.name && task.client === 'ines' ? bathhouseDoor
     : {...landing,x:landing.x+7.5*task.side,y:landing.y + [0, -1.6, 1.6][companion],yaw:task.side>0?Math.PI:0}
   const motion = task.call ? task.injury?.kind === 'head' ? 'rest' : 'signal' : task.waitingPose ?? 'read'
@@ -329,9 +331,9 @@ export function setUpJobs(f: WorkingFlight) {
     else if (task.kind === 'passenger') {
       task.party.forEach((id, i) => {
         const person = f.staff.find(a => a.profile.id === id)!
-        if (task.call === 'mine') {
+        if (task.call === 'mine' || task.call === 'sar') {
           takeWalk(person, [meetingPoint(f, task)], 'pickup', true)
-          person.floor = mineFloor
+          if (task.call === 'mine') person.floor = mineFloor
         } else meetPilot(f.day, person, job, meetingPoint(f, task, i), !!task.call)
       })
     }
@@ -591,7 +593,7 @@ export function landingRange(f: WorkingFlight) {
     const task = order(job)
     if (searching(job) || job.terms?.line || (task.kind === 'passenger' && job.aboard && !stationStop(job) && task.sights?.[job.visits])) return
   }
-  const goal = jobSites()[jobSite(f)]
+  const goal = searchContact(f, job) ?? jobSites()[jobSite(f)]
   return goal && distance(f, goal)
 }
 // Home at Riverside with nobody left to fly today. Whoever is aboard gets
@@ -671,7 +673,7 @@ function nextDoor(f: Flight, task: BookingInfo) {
 // The next stop for a flight accepted at the wheel is the aircraft,
 // wherever the pilot last parked it. On foot, keep real handoffs available.
 function toAircraft(f: WorkingFlight, job: Booking, task: BookingInfo) {
-  if (!task.flight || job.paid) return false
+  if (!task.flight || job.paid || job.rescue?.call === 'sar') return false
   if (f.pilot.mode === 'driving') return true
   if (f.pilot.mode !== 'walking' || task.kind !== 'passenger' || job.aboard || f.day.invitation?.id === job.id ||
       nextDoor(f, task) || (springPickup(job) && byStation(f))) return false
@@ -807,7 +809,7 @@ export function jobHint(f: WorkingFlight, job: Booking, pad = false): string {
         return 'The tail is in ' + first + '’s way · Turn the helicopter'
       return 'Leave a clear path to the ' + (vehicle === 'truck' ? 'passenger' : 'rear') + ' door for ' + first
     }
-    if (park && via !== chimneyHover && distance(f, site(task.from)) < 24) return parked('stepping out')
+    if (park && via !== chimneyHover && distance(f, searchContact(f, job) ?? site(task.from)) < 24) return parked('stepping out')
     if (guest && visitingOffice(guest)) return 'Invite Vera back aboard for the flight over Mill yard'
     if (springPickup(job)) return guest && distance(p, guest) < 22 && p.mode === 'walking'
       ? 'Invite Ines aboard outside the bathhouse' : 'Meet Ines at the bathhouse · Land by the springs or walk down from the station'
@@ -1048,7 +1050,9 @@ export function jobGoal(f: WorkingFlight, stop: Spot, via?: Spot): Goal | undefi
     if (via === chimneyHover) return { site: chimneyHover, radius: 5, flyover: true }
     if (via) return { site: via, radius: 18, floor: via === westBend ? 0 : 12, flyover: true }
     if (!job.paid) {
-      if (searching(job)) return
+      if (searching(job) || sweeping(job)) return
+      const contact = searchContact(f, job)
+      if (contact) return { site: contact, radius: 1.6, terrain: f.ground }
       const work = lineSite(f, job)
       if (work && 'fitting' in work) return { site: work.platform ?? work, radius: work.radius, flyover: job.terms?.line === 'patrol' }
       const task = order(job)

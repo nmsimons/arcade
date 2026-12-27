@@ -89,6 +89,24 @@ function close(a, b, gap) {
   }
 }
 
+test('both sleeves meet the jacket high on the shoulder while Jason carries Paz', () => {
+  const { f, p } = rescue('two-flashes')
+  Object.assign(p, { mode: 'walking', focus: 1, x: 0, y: 0, z: 0, yaw: 0 })
+  stand(p, true)
+  const { pilot } = bodies(f)
+  const collar = span(pilot[0], [0, 0, 1])[1]
+  // Look at the seam on each side of the chest. The lifted elbow can
+  // otherwise hide a low sleeve root when measuring the whole arm.
+  for (const [side, sleeve] of [[-1, pilot[5]], [1, pilot[11]]]) {
+    let top = -Infinity
+    for (let i = 0; i < sleeve.length; i += 5) {
+      const across = side * sleeve[i + 1]
+      if (across > .16 && across < .25) top = Math.max(top, sleeve[i + 2])
+    }
+    assert.ok(collar - top < .075 && collar > top, 'sleeve should slope gently from the collar')
+  }
+})
+
 test('the pilot can support every build, including packs and slings on either side', () => {
   const { f, p } = rescue('arm')
   Object.assign(p, { x: 0, y: 0, yaw: 0, z: 0 })

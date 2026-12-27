@@ -1,3 +1,5 @@
+import { searchAreas } from '../backcountry'
+import { NewConversation } from './Conversation'
 import { RelatedScenes } from './Dialogue'
 import { presentOn } from '../visitors'
 import { useRef } from 'react'
@@ -135,6 +137,7 @@ export function DayDetails(tools: Tools) {
         </> : <p className="bw-hint">Art asks for a lift after delivery if the pilot helped with the shears earlier.</p>}
       </div>)}
       <RelatedScenes book={book} day={n} />
+      {book.dialogue && <NewConversation tools={tools} day={n} />}
       <DaySlots {...tools} />
       {cast.length > 0 && (
         <Block title="People involved">
@@ -180,7 +183,8 @@ export function DayDetails(tools: Tools) {
   )
 }
 
-export function PersonDetails({ selected, book, edit, create }: Tools) {
+export function PersonDetails(tools: Tools) {
+  const { selected, book, edit, create } = tools
   const { id } = selected
   const first = book.edition ? book.days.findIndex((_, i) => presentOn(id,i+1)) + 1 : 1
   const p = profiles[id],
@@ -218,6 +222,7 @@ export function PersonDetails({ selected, book, edit, create }: Tools) {
         limit={1500}
       />
       <RelatedScenes book={book} person={id} />
+      {book.dialogue && <NewConversation tools={tools} day={first} person={id} />}
       <Block title="Usual routine">
         <p className="bw-hint">Applies to every day unless a booking or a personal plan takes its place.</p>
         {(['morning','afternoon','evening'] as Period[]).map(part=>
@@ -240,6 +245,7 @@ export function PersonDetails({ selected, book, edit, create }: Tools) {
 
 const sights = Object.fromEntries(places.map((k) => [k, k]))
 const stops = Object.fromEntries(landings.map((k) => [k, k]))
+const searchStops = Object.fromEntries(searchAreas.map(({ name }) => [name, name]))
 const medicalStops = Object.fromEntries(landings.filter((k) => k !== fixedRoutes.medevac.to).map((k) => [k, k]))
 const poses = { read: 'Reading', watch: 'Looking around' }
 const parcels = Object.fromEntries(Object.entries(consignments).map(([k, v]) => [k, v[2]]))
@@ -335,7 +341,7 @@ export function MissionDetails({ book, selected, edit }: Tools) {
               label="Injury"
               value={m.injury ? (m.injury.kind === 'head' ? 'head' : m.injury.kind + m.injury.side) : 'none'}
               options={{
-                none: 'None',
+                ...(m.type !== 'sar' && { none: 'None' }),
                 'leg-1': 'Left leg',
                 leg1: 'Right leg',
                 'arm-1': 'Left arm',
@@ -370,11 +376,11 @@ export function MissionDetails({ book, selected, edit }: Tools) {
         )}
         <div className="bw-pair">
           <Pick
-            label="From"
-            options={m.type === 'freight' ? collectionPoints : m.type === 'medevac' ? medicalStops : stops}
+            label={m.type === 'sar' ? 'Search area' : 'From'}
+            options={m.type === 'sar' ? searchStops : m.type === 'freight' ? collectionPoints : m.type === 'medevac' ? medicalStops : stops}
             value={m.from}
             set={(from) => change({ from })}
-            disabled={!!m.line || !meetsAtLanding(m) && m.type !== 'freight'}
+            disabled={!!m.line || !meetsAtLanding(m) && m.type !== 'freight' && m.type !== 'sar'}
           />
           <Pick
             label="To"
@@ -384,7 +390,9 @@ export function MissionDetails({ book, selected, edit }: Tools) {
             disabled={!!m.line || !flexible && m.type !== 'freight'}
           />
         </div>
-        {!meetsAtLanding(m) && m.type !== 'freight' && (
+        {m.type === 'sar' ? (
+          <p className="bw-hint">The circle marks a 60 m search radius. Spot the orange cross by day or sweep the searchlight for two flashes at night. Land nearby or use the hoist.</p>
+        ) : !meetsAtLanding(m) && m.type !== 'freight' && (
           <p className="bw-hint">This operation uses fixed locations in the valley.</p>
         )}
         {m.type === 'ride' && !m.line && !remote.length && (

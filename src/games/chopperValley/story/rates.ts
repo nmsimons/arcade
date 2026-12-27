@@ -12,6 +12,7 @@ const base = {
   freight: 115,
   sling: 260,
   medevac: 110,
+  sar: 235,
   woods: 185,
   cliff: 156,
   mine: 195,

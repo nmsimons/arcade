@@ -36,15 +36,26 @@ export function TimingFields({ book, n, id, edit }: Slot) {
         }
   const title = book.missions[id].title
   const overnight = nightRescue(book, n, id)
+  const canChooseNight = book.edition && book.missions[id].type === 'sar'
   return (
     <div className="bw-timing">
       <Pick
         label={'Timing for ' + title + ' on day ' + n}
         compact
-        options={overnight ? { ...options, board: 'Overnight rescue' } : options}
-        value={call?.when ?? 'board'}
-        set={(value) => edit((b) => schedule(b.days[n - 1], id, value as Timing))}
+        options={canChooseNight ? { ...options, night: 'Overnight rescue' } :
+          overnight ? { ...options, board: 'Overnight rescue' } : options}
+        value={call?.when ?? (canChooseNight && overnight ? 'night' : 'board')}
+        set={(value) => edit((b) => {
+          if (canChooseNight) {
+            if (value === 'night') b.edition!.nights[n] = id
+            else if (overnight) delete b.edition!.nights[n]
+          }
+          schedule(b.days[n - 1], id, value === 'night' ? 'board' : value as Timing)
+        })}
       />
+      {canChooseNight && overnight && !call && (
+        <p className="bw-hint">The radio wakes the pilot after bedtime. Include the searchlight and two flashes in the brief.</p>
+      )}
       {call && 'seconds' in call && (
         <label className="bw-time">
           <input
@@ -95,14 +106,17 @@ function SlotCard({ slot, inDay }: { slot: Slot; inDay?: boolean }) {
   const call = callFor(day, id)
   const m = book.missions[id]
   const list = call ? day.calls!.map((c) => c.id) : day.jobs
-  const remove = () => edit((b) => takeOffDay(b.days[n - 1], id))
+  const remove = () => edit((b) => {
+    takeOffDay(b.days[n - 1], id)
+    if (b.edition?.nights[n] === id) delete b.edition.nights[n]
+  })
   const index = list.indexOf(id)
   return (
     <article className="bw-ticket bw-slot" data-call={!!call}>
       <header>
         <span className="bw-cap">
           {call ? <Radio size={14} /> : <CalendarDays size={14} />}
-          {inDay ? kinds[m.type] + ' · ' + names[m.client] : call ? 'Radio call' : 'Scheduled'}
+          {inDay ? kinds[m.type] + ' · ' + names[m.client] : call ? 'Radio call' : nightRescue(book, n, id) ? 'Overnight rescue' : 'Scheduled'}
         </span>
         {inDay ? (
           <Order

@@ -234,6 +234,14 @@ In the air, tips come up when they help with what you're doing. The controls are
 
 A press does whatever the job is waiting for. Anything that would interrupt it takes a hold: letting someone out before their stop, calling off a pickup, going down the line with a fare aboard, dropping a load outside the clearing, or leaving the helicopter with the rotor at full speed. The prompt says **Hold** and fills as you do.
 
+### Search and rescue
+
+On Day 26, [look for Ray in the North woods](/chopper-valley/blackwood?practice=orange-cross). Fly parallel passes across the amber circle below 75 m. Look for two orange strips laid out in a cross in a clearing.
+
+After you go to bed on Day 57, [search for Paz in the Southeast woods](/chopper-valley/blackwood?practice=two-flashes). Switch on the searchlight with **L** or **D-pad down**. Fly at about 60 m and overlap each sweep of the beam. Watch for two flashes of her torch.
+
+The wayfinder changes from the search area to the person once you spot them. Land nearby and lead or carry them to the rear door, or [use the hoist](#hoisting-a-patient). Fly back to Riverside and take them across the lane to Sal in Treatment.
+
 ### Two whistles
 
 Look for the field pack at the tree line. Whistle with **X / □** or **E**. **RT / R2** also works while searching. Lou answers with two notes if close enough. Listen for the direction and distance or read the compass bearing. Move, call again and look for the orange jacket. The clue gives a direction without placing a pin on Lou.

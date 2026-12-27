@@ -136,7 +136,7 @@ export function workingDaysAfter(day: number) {
 // Both crews must be free. Keep rest, service, rescue and the final
 // morning intact. A busy day can move the offer down the sheet.
 const openings = new Set<Round>([
-  'birds', 'rocks', 'crossing', 'bags', 'pitch', 'descent', 'linen', 'botany', 'maps', 'bridges', 'concert', 'music',
+  'birds', 'rocks', 'crossing', 'bags', 'pitch', 'descent', 'botany', 'maps', 'bridges', 'concert', 'music',
   'watch', 'mail', 'trail', 'launch', 'clinic', 'home', 'rush', 'climb', 'collect', 'rations', 'survey', 'walk',
 ])
 export type OwnerJob = 'line-patrol' | 'hot-connection' | 'missing-marker' | 'generator' | 'return-motor'

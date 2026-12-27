@@ -1,3 +1,4 @@
+import { searchArea } from './backcountry.ts'
 import { mineExposure } from './mineDoor.ts'
 import { chimney, inChimney, onChimney } from './mine.ts'
 import { minePitch } from './mineView.ts'
@@ -385,7 +386,17 @@ export function framing(
   const level = clamp(base - drop + tilt * tiltScale(tilt, base, drop) -
     (.185 - .11 * stride) * sprint, .36 + (lowPitch - .36) * walking, 1.23)
   const glide = pilot.mode === 'seated' ? look?.cruise ?? 0 : 0
-  const automatic = cruisePitch(level, glide)
+  // Bring the pool of light above the instruments on approach. Ease
+  // out for the landing or rappel, retaining manual trim and free look.
+  const assignment = f.day?.shift?.alarm && f.day.jobs[f.day.selected]
+  const sector = assignment?.rescue?.call === 'sar' && assignment.rescue.stage === 'search' &&
+    assignment.terms && searchArea(assignment.terms.from)
+  const sweep = sector && follow !== undefined
+    ? ease((200 - Math.hypot(f.x - sector.x, f.y - sector.y)) / 100) * ease((height - 16) / 40) *
+      (1 - focus) * (1 - overhead) * (1 - (look?.close ?? 0))
+    : 0
+  const normalPitch = cruisePitch(level, glide)
+  const automatic = normalPitch + sweep * (.89 - normalPitch)
   const chosen = look?.elevation ?? adjustedPitch(automatic, look?.trim ?? 0)
   const resting = tiltedPitch(pilot.mode === 'seated' ? chosen : level, look?.tilt ?? 0)
   // At speed pivot about the cabin. Tilting the camera should not
@@ -496,7 +507,7 @@ export function framing(
     pivot * offset * Math.cos(requested) +
     (shoulder + 1 - 0.76 * travel.rise - .42 * aimZ) * focus +
     (1 - pivot) * shallow * (0.53 * framedHeight + ((0.055 + 0.05 * chase) * h) / zoom) +
-    ((driving * 0.125 + stride * .112 - close * 0.092) * h) / zoom + 0.36 * passenger
+    ((driving * 0.125 + stride * .112 - close * 0.092 - sweep * pivot * .19) * h) / zoom + 0.36 * passenger
   const outside = pilot.mode === 'walking' && !driving && !f.rooms?.cut && !f.mine.inside
   // A steady flight pitch is part of Follow. Moving the free-look
   // camera around the aircraft is a manual orbit, like looking on foot.

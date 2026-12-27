@@ -7,13 +7,43 @@ Open [the story editor](/chopper-valley/story) on the local Arcade development s
 1. In **Days**, choose a date. Edit the title and the story note the pilot sees at dispatch. Add a booking or a radio call, change the timing or leave the board empty for a day off. The summer has 60 fixed dates.
 2. Follow a job’s title into **Missions**. Edit the route, people, forecast and brief. **Completion dialogue** adds a line when the job pays. Repeated trips can have different passengers and wording on different dates. The links under each mission show which dates use that version.
 3. In **People**, set a usual routine. In **Timeline**, choose a person and a particular morning, afternoon or evening to change just that shift. Edit **Stops** to direct the character. Personal notes are private. A visitor marked **Away** has links to dates when they’re here.
-4. In **Dialogue**, search for a speaker or a phrase. Or follow **Dialogue on this day** from the calendar. Edit the words under the speaker’s name and check the read-through. A shared line changes everywhere it plays. [Flying by landmarks](/chopper-valley/story#dialogue/directions) includes directions shared by Kit and passengers. [Search and rescue](/chopper-valley/story#dialogue/rescue-radio) includes the night calls and mine rescue. Keep the spelling and braces of any placeholders you use, such as `{pilot}`. The existing scenes keep their speakers, cues and branching rules.
+4. In **Dialogue**, search for a speaker or a phrase. Or follow **Dialogue on this day** from the calendar. Edit the words under the speaker’s name and check the read-through. A shared line changes everywhere it plays. [Flying by landmarks](/chopper-valley/story#dialogue/directions) includes directions shared by Kit and passengers. [Search and rescue](/chopper-valley/story#dialogue/rescue-radio) includes the night calls and mine rescue. Keep the spelling and braces of any placeholders you use, such as `{pilot}`. In a conversation, choose the speaker above each line and use the controls below it to [set the next line](#branch-a-conversation).
 5. Choose **Play day** to try the draft in a separate tab. For example, open [The only road in](/chopper-valley/story#dialogue/tunnel), change Kit’s first line, choose **Play arrival** and drive out of the tunnel. Your regular save is safe. Launch a fresh rehearsal after making another edit.
 6. **Save** writes your edits to the local [story](../public/stories/blackwood.json) and [game dialogue](../src/games/chopperValley/dialogue.json). If another tab changed either file, download your draft before reloading.
 
 The calendar shows one possible summer. Unedited bookings can still vary with the weather, the pilot’s choices and the particular summer. Editing a title or a line leaves that variation in place. Changing a date’s schedule fixes the listed bookings for that date. On dates such as [Day 22](/chopper-valley/story#days/22), you can choose an alternate booking. Conditional rides and previously accepted charters can still appear. A fresh practice morning has no earlier decisions, so some conversations need a playthrough to hear.
 
 The **Original** link opens the [original repeating rotation](/chopper-valley/story?classic) with its own draft. Those 12 days supplied part of the summer schedule. Use the main editor for the playable summer.
+
+## Schedule a helicopter search
+
+Choose **Search and rescue** in **Missions**, then set the missing person, injury and **Search area**. Pick **North woods** or **Southeast woods**. The pilot sees a 60 m search circle. The game chooses one of three clearings in that forest for each summer. Keep the mission brief and search clue consistent with the area and time you choose.
+
+Schedule the mission on a day with no other rescue. Choose **Overnight rescue** in its timing menu for a call after the pilot goes to bed. Use **At check-in** to send the pilot out in daylight. The **Forest search** type still uses the pack and whistle near Logging camp.
+
+Try [The orange cross](/chopper-valley/story#missions/orange-cross) or [Two flashes in the trees](/chopper-valley/story#missions/two-flashes) to see the two setups.
+
+## Branch a conversation
+
+From **Days**, **People** or **Dialogue**, choose **New conversation**. Starting from a day fills in the date. Starting from a person sets up an in-person meeting on their first available day. You can change both in the conversation.
+
+Choose **Start conversation** to set the cue. A radio conversation can begin in the morning, afternoon or evening, at check-in, or after accepting or completing a particular mission. You can also start an exchange when the pilot walks up to someone or has a passenger aboard. A new exchange plays once on the chosen day when the channel is clear. Other calls and rescues take priority. For a conversation in person, walking away ends it. For a passenger, leaving the vehicle ends it.
+
+Try this on [Day 10](/chopper-valley/story#days/10). Name the conversation **The early shift** and choose **Morning radio**. Use **Add line** twice to make room for both paths.
+
+| Line | Speaker | Words | After the line |
+| --- | --- | --- | --- |
+| 1 | Nate | Can you see the ridge? | Choose **Wait for a reply**. Route **If the pilot replies** to line 2 and **If silent** to line 3. |
+| 2 | Jason | Just the summit. | Choose **Continue automatically** and **End conversation**. |
+| 3 | Nate | I’ll look from up here. | End the conversation. |
+
+In **Try a path**, choose **Reply**. Then **Restart** and **Stay silent**. On a narrow screen, open **Preview** to see these controls. Choose **Play day 10** to hear it in the game. Give Kit time to finish her call first.
+
+For a branch based on a job, choose **Mission accepted?** or **Mission completed?**, select a booking and choose both destinations. The game checks the job at the end of the line. In the preview, choose **Yes** and **No** to test both outcomes.
+
+**Next line** follows the current order. A numbered destination stays linked to that line when you move it. Routes can only go forward or end. The editor flags unreachable lines and blocks saving a link that points backward. Choosing a speaker and asking for a reply are separate decisions. To make Jason speak only when the player taps Reply, choose **Wait for a reply** on the preceding line.
+
+The same controls work on existing exchanges, including [Kit’s first radio call](/chopper-valley/story#dialogue/tunnel). These keep their original game cues. **Restore flow** puts back the original line order, speakers and branches, preserving edits to shared wording. Standalone game messages, directions and letters have fixed roles. Changes made in the separate teleplay stay in that draft until you apply linked wording.
 
 ## Write for the screen
 

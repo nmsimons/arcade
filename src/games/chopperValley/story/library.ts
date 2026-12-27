@@ -86,6 +86,7 @@ export function clients(m: Pick<Mission, 'type' | 'injury'>, book?: Story) {
 // Preserve the brief and reset only the fields specific to the previous job.
 export function reconfigure(m: Mission, type: Mission['type']) {
   const wasPassenger = m.type === 'ride' || m.type === 'tour'
+  if (m.type === 'sar' && (type === 'ride' || type === 'tour')) m.from = 'Town green'
   m.type = type
   delete m.line
   delete m.lift
@@ -116,7 +117,7 @@ export function reconfigure(m: Mission, type: Mission['type']) {
     Object.assign(m, { from, to })
   } else if (type === 'sling' || isRescue(type)) {
     Object.assign(m, fixedRoutes[type])
-    if (type === 'mine') m.injury ??= { kind: 'leg', side: 1 }
+    if (type === 'mine' || type === 'sar') m.injury ??= { kind: 'leg', side: 1 }
     if (isRescue(type)) Object.assign(m, { side: 1, plan: 'Waiting for help', arrival: 'Resting' })
   } else {
     if (!wasPassenger)

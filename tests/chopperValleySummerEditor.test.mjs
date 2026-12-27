@@ -130,3 +130,29 @@ test('every day plan quotes the same fares as dispatch, including overnight resc
       live.jobs.reduce((total, job) => total + job.agreed, 0), 'day ' + (i + 1))
   }
 })
+
+test('each search area and the overnight timing survive a calendar edit, save and reopen', () => {
+  const draft = structuredClone(reference)
+  const day = 'orange-cross', night = 'two-flashes'
+  assert.equal(draft.missions[day].type, 'sar')
+  assert.equal(draft.missions[night].type, 'sar')
+  assert.equal(draft.missions.lost.type, 'woods')
+  draft.missions[day].from = 'Southeast woods'
+  schedule(draft.days[25], day, 'board')
+  draft.edition.nights[26] = day
+  delete draft.edition.nights[57]
+  const book = save(draft)
+  const reopened = reopenSeason(book, reference)
+  assert.equal(reopened.edition.nights[26], day)
+  assert.equal(reopened.edition.nights[57], undefined)
+  const season = newSummer(7)
+  const evening = summerPlan(season, 26, book)
+  const rescue = evening.jobs.find(j => j.id === day)
+  assert.equal(rescue.terms.from, 'Southeast woods')
+  assert.ok(rescue.overnight && evening.clock)
+  assert.ok(validSummerPlan({ ...season, plan: evening }))
+  const morning = summerPlan(season, 57, book)
+  assert.ok(!morning.clock && !morning.jobs.find(j => j.id === night).overnight)
+  draft.missions[day].from = 'Mill yard'
+  assert.ok(validateStory(draft).some(issue => issue.message.includes('search area')))
+})

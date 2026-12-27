@@ -413,7 +413,7 @@ test('across 40 summers each booking has its ride, handoff, crew, prerequisite a
       // actual stops, without counting differences in prices or weather.
       sequence.push(plan.jobs.map(j => [j.id, ...j.terms.sights ?? []].join('/')).join(' '))
     }
-    assert.deepEqual(counts, { night: 3, calls: 13, off: 5, parts: 2 })
+    assert.deepEqual(counts, { night: 4, calls: 15, off: 5, parts: 2 })
     assert.equal(breaks.size, counts.off)
     schedules.add(sequence.join('|'))
   }
@@ -526,8 +526,21 @@ test('daylight waits for ordinary work and a two-minute break after returning, e
   assert.equal(statement(f.day).receipt.share, workShare)
 })
 
+test('a rescue alarm leaves the parked SUV light switch alone, including after a reload', () => {
+  for (const headlights of [false, true]) {
+    const store = storage(morning(57))
+    const session = summerSession(store)
+    finish(session.flight)
+    session.flight.truck.headlights = headlights
+    const night = session.sleep()
+    assert.ok(night.day.shift.alarm)
+    assert.equal(night.truck.headlights, headlights)
+    assert.equal(summerSession(store).flight.truck.headlights, headlights)
+  }
+})
+
 test('a night call interrupts sleep on the same date, survives reload and pays the share once', () => {
-  for (const date of [17, 42, 54]) {
+  for (const date of [17, 42, 54, 57]) {
     const store = storage(morning(date))
     const session = summerSession(store)
     const before = session.flight
@@ -829,9 +842,17 @@ test('all $75 reach the pilot once, including a final partial credit, an owner s
   for (const [date, owed] of [[57, 7501], [57, 7500], [57, 2500], [57, 1], [57, 0], [62, 0]]) {
     const store = storage(morning(date, { owing: owed, ...(!owed && { owned: 56 }) }))
     const session = summerSession(store)
-    const f = session.flight
+    let f = session.flight
     assert.equal(statement(f.day).receipt.workPay, undefined)
     finish(f)
+    if (date === 57) {
+      const balanceBefore = f.day.morning.balance
+      f = session.sleep()
+      assert.equal(activeCall(f.day).id, 'two-flashes')
+      assert.equal(f.day.morning.balance, balanceBefore)
+      assert.equal(f.day.morning.season.owing, owed)
+      finish(f)
+    }
     const { receipt } = statement(f.day)
     const cash = Math.max(0, workShare - owed)
     assert.equal(receipt.share + (receipt.workPay ?? 0), workShare)
@@ -1625,7 +1646,7 @@ test('each summer gives the pilot distinct requests, a morning note and personal
       }
     }
   }
-  assert.equal(thanks.size, 13)
+  assert.equal(thanks.size, 15)
 })
 
 test('low fuel and an empty wallet with open credit use the pump advance', () => {

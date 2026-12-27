@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Check, FastForward, Play, Radio, RotateCcw } from 'lucide-react'
-import { acceptOffer, assignments, boardJobs, checkBoard, money, openDay, settle, updateRadio } from '../daybook'
+import { acceptOffer, assignments, boardJobs, checkBoard, dayClear, money, openDay, settle, updateRadio } from '../daybook'
 import { jobSites } from '../jobs'
 import { firstMorning } from '../workingDay'
 import { IconButton, LinkTo, Pick } from './controls'
@@ -93,7 +93,9 @@ function Later({ book, n, paid }: { book: Story; n: number; paid: string[] }) {
 export function DispatchRun({ book, n }: { book: Story; n: number }) {
   const start = () => ({
     now: 0,
-    day: openDay({ ...firstMorning(), number: n }, assignments(book.days[n - 1])),
+    day: openDay({ ...firstMorning(), number: n }, assignments(book.days[n - 1]).map(row =>
+      typeof row !== 'string' && nightRescue(book, n, row.id) && !row.call
+        ? { ...row, overnight: true, offer: 'standby' as const } : row)),
     log: [] as string[],
   })
   const [trial, set] = useState(start)
@@ -126,6 +128,13 @@ export function DispatchRun({ book, n }: { book: Story; n: number }) {
         settle(shift, job, value, now, m.title)
         next.log.push(money(value) + ' earned · ' + m.title)
       }
+    }
+    const alarm = shift.jobs.find(j => j.overnight && j.offer === 'standby')
+    if (alarm && dayClear(shift)) {
+      shift.finished = null
+      alarm.offer = 'radio'
+      shift.transmission = alarm.id
+      next.log.push('Overnight rescue')
     }
     for (const [i, j] of shift.jobs.entries()) {
       if (day.jobs[i].offer === 'standby' && j.offer === 'radio')

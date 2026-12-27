@@ -7,6 +7,7 @@ import { validVisit } from './mina.ts'
 import { validCabin } from './home.ts'
 import { briefs, subjects, type Exposure } from './aerial.ts'
 import { closing, orderPrice, orderQuote, rackNumber, rackPay } from './extraWork.ts'
+import { searchArea } from './backcountry.ts'
 import { consignments, kinds, landings, places } from './story/schema.ts'
 import { directory } from './residents.ts'
 import { seasonLength, tabLimit, validSeason, type Summer } from './season.ts'
@@ -15,7 +16,8 @@ import { inspections, markerIndex } from './lineSurvey.ts'
 import { charterWindow, supperTonight } from './summerCalendar.ts'
 import type { Beach } from './summerStories.ts'
 import { firstLook, validArrival } from './arrivalGuide.ts'
-import { validExchanges } from './exchanges.ts'
+import { conversation } from './summerDialogue.ts'
+import { validExchanges, validScene } from './exchanges.ts'
 import { rackX, rackY, sling, support, type Mill } from './lumber.ts'
 
 const count = (n: number, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(n) && n >= 0 && n <= max
@@ -99,7 +101,9 @@ export function validSummerPlan(s: Summer) {
     if (!j || typeof j === 'string' || !j.terms || (!j.agreed && j.id !== firstLook) || !count(j.agreed ?? -1)) return false
     const t = j.terms
     const call = j.call
-    return Object.hasOwn(kinds, t.type) && landings.includes(t.from) && landings.includes(t.to) &&
+    return Object.hasOwn(kinds, t.type) && (t.type === 'sar'
+      ? !!searchArea(t.from) && t.to === 'Riverside' && !!t.injury
+      : landings.includes(t.from) && landings.includes(t.to)) &&
       (!t.stopover || (t.stopover === 'Lost Timber' && t.type === 'tour' && t.client === 'vera' &&
         j.id === 'old-mill' && t.sights?.length === 1 && t.sights[0] === 'Mill yard')) &&
       (!t.line || (['patrol', 'marker', 'connection'].includes(t.line) && t.type === 'ride' && t.helicopter &&
@@ -149,11 +153,12 @@ function restoreOpening(day: Day) {
       (!opening || (Array.isArray(opening.seen) && opening.seen.some(id => String(id) === 'coffee'))))
     a.line = a.line < 4 ? 1 : 2
   if (!opening) return
-  const kept = (id: string) => id !== 'coffee' && id !== 'boards'
-  for (const key of ['seen', 'answered'] as const)
-    if (Array.isArray(opening[key])) opening[key] = opening[key].filter(kept)
+  // A writer may have retired a conversation or removed the current turn.
+  if (Array.isArray(opening.seen)) opening.seen = opening.seen.filter(validScene)
+  if (Array.isArray(opening.answered)) opening.answered = opening.answered.filter(id =>
+    validScene(id) && conversation(id).lines.some(l => l.rule === 'reply'))
   const t = opening.turn
-  if (t && (!kept(t.scene) || (t.scene === 'luggage' && t.index >= 2) || (t.scene === 'bus' && t.index >= 3))) {
+  if (t && (!validScene(t.scene) || !conversation(t.scene).lines[t.index])) {
     if (a && day.until === t.until) {
       day.notice = ''
       day.until = 0

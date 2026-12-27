@@ -207,3 +207,24 @@
   .bw-top nav button { padding-inline:9px }
   .bw-top nav button svg { display:none }
 }
+.bw-library .bw-new-talk { margin:0 6px 15px }
+.bw-conversation { margin:20px 0 36px; container-type:inline-size }
+.bw-conversation .bw-heading>.bw-field { margin:0; max-width:250px }
+.bw-conversation .bw-heading .bw-cap { margin-right:5px }
+.bw-conversation .bw-heading>.bw-order { margin-left:auto }
+.bw-conversation .bw-speech>.bw-heading { margin-bottom:12px }
+.bw-conversation .bw-speech>.bw-field>span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+.bw-route-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(146px,100%),1fr)); gap:10px; margin-bottom:14px }
+.bw-route-fields .bw-field { font-size:12px; margin:0; justify-content:flex-end }
+.bw-route-fields .bw-field select { font-size:13px; height:36px; padding-right:12px; text-overflow:ellipsis }
+.bw-conversation .bw-foot { border:0; margin:0; padding:0 }
+.bw-play-path { border-bottom:1px solid var(--rule); margin-bottom:22px; padding-bottom:20px }
+.bw-play-path .bw-heading { margin-bottom:14px }
+.bw-play-path .bw-reading { margin:0; font-size:15px }
+.bw-play-path .bw-links { margin:8px 0 0; gap:18px }
+.bw-speech>.bw-link { margin-bottom:12px }
+@container (max-width:400px) {
+  .bw-conversation .bw-speech { padding:12px 10px 1px; margin-left:0 }
+  .bw-conversation .bw-heading { flex-wrap:wrap }
+  .bw-conversation .bw-heading>.bw-field { min-width:115px }
+}

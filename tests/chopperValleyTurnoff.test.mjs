@@ -506,7 +506,7 @@ test('service mornings and a night page still work at the new address', () => {
   night.time = 800
   assert.ok(wakeForCall(night, {}))
   assert.ok(Math.abs(bedsideLamp(night)[1] - turnoff.y) < 4)
-  assert.equal(night.truck.headlights, true)
+  assert.equal(night.truck.headlights, false)
   assert.equal(validCabin({ stage: 'home', roof: 'fixed' }), false)
   assert.equal(validCabin({ stage: 'found', stove: 'loaded' }), false)
 })

@@ -1,3 +1,4 @@
+import { searchStart, searchAreas, searchRadius } from './backcountry.ts'
 import dialogue from './gameDialogue.ts'
 import type { Flight, Controls } from './flight.ts'
 import { chimneyFoot, inChimney, rappelEdge } from './chimney.ts'
@@ -65,7 +66,11 @@ const cabin = cottages.find(lot => lot.id === 'cabin')!
 const northEnd = { x: footbridge.x, y: footbridge.y - footbridge.half, z: footbridge.h, label: 'Bridge', route: true }
 const southEnd = { ...northEnd, y: footbridge.y + footbridge.half }
 
-export function rescueStart(call: Exclude<RescueType,'medevac'>, day: number) {
+export function rescueStart(call: Exclude<RescueType,'medevac'>, day: number, from = searchAreas[0].name, seed = 0) {
+  if (call === 'sar') {
+    const spot = searchStart(from, day, seed)
+    return { ...spot, z: support(spot.x, spot.y) }
+  }
   if (call === 'mine') return refuge
   if (call === 'cliff') return { ...shelf, yaw: Math.PI / 2 }
   // Stand off the centre of the approach so the pilot's helmet leaves
@@ -166,7 +171,7 @@ function crossing(f: Flight, r: Rescue) {
 // Boarding range only answers whether a door is available right now.
 // Out in the woods, guide the walk back to the nearer parked vehicle.
 function returnByRoad(f: Flight, r: Rescue, person: Person) {
-  if (f.carry) return false
+  if (f.carry || r.call === 'sar') return false
   const ride = pickupVehicle(f, person)
   if (ride) return ride === 'truck'
   return r.call === 'woods' && r.stage === 'guide' && !f.pilot.rappel &&
@@ -197,6 +202,7 @@ export function rescueGoal(f: Flight, r: Rescue, person: Person) {
   }
   if (r.resting !== undefined && !f.carry) return guest()
   if (r.stage === 'search') {
+    if (r.call === 'sar') return r.found ? guest() : { x: f.x, y: f.y, z: f.z, vehicle: true, label: 'Heli' }
     if (r.call === 'medevac') return guest()
     if (r.call === 'pier' || r.call === 'cove') {
       const label = distance(p, person) < 8 ? person.profile.name.split(' ')[0] : r.call === 'pier' ? 'Pier' : 'Cabin'
@@ -296,6 +302,18 @@ export function rescueTask(f: Flight, r: Rescue, a: Person, clue?: string, picku
     if (r.found) return 'Go back for ' + first
     return 'Cross the shallows · Find ' + first + ' by the falls'
   }
+  if (r.call === 'sar' && r.stage === 'search' && !r.found) {
+    const area = pickup?.from ?? 'Search area'
+    if (p.mode !== 'seated') return 'Fly over the ' + area + ' to find ' + first
+    if (f.day?.shift?.alarm) {
+      if (r.torch !== undefined) return 'Watch for two flashes from ' + first
+      if (!f.searchlight) return (pad ? 'D-pad ↓' : 'L') + '  Searchlight · Sweep the ' + area
+      if (f.z > 105) return 'Descend below 105 m for a stronger beam'
+      return area + ' · Sweep the circle for two flashes'
+    }
+    if (f.z - a.z > 75) return 'Descend below 75 m to spot ' + first
+    return area + ' · Search within ' + searchRadius + ' m · ' + (clue || 'Look for an orange cross')
+  }
   // Let the two torch flashes finish before replacing the search prompt.
   const searchingAtNight = f.day?.shift?.alarm && r.stage === 'search' && p.mode === 'seated' &&
     (r.call === 'pier' || r.call === 'cove') && (r.torch === undefined || f.time - r.torch < 6)
@@ -314,6 +332,10 @@ export function rescueTask(f: Flight, r: Rescue, a: Person, clue?: string, picku
         return 'Kit · ' + (pier ? dialogue.incidental.kitPier : dialogue.incidental.kitCove).replace('{patient}', first)
       if (r.torch === undefined || f.time - r.torch < 1.05)
         return first + ' · ' + (pier ? dialogue.incidental.patientPier : dialogue.incidental.patientCove)
+    }
+    if (r.call === 'sar') {
+      if (p.mode === 'walking') return 'Lead or carry ' + first + ' back to the helicopter' + condition
+      return first + ' located · Land nearby or use the hoist'
     }
     if (r.call === 'medevac') {
       if (pickup && (p.mode !== 'walking' || distance(p, a) > 30))
@@ -556,6 +578,18 @@ function paceBehind(f: Flight, r: Rescue, a: Person, dt: number) {
 
 export function updateRescue(f: Flight, job: Booking, person: Person, dt: number) {
   const r = job.rescue!
+  if (r.call === 'sar' && r.stage === 'search' && !r.found) {
+    const night = !!f.day?.shift?.alarm
+    if (night && r.torch === undefined && inBeam(f, person)) r.torch = f.time
+    // Let both flashes finish even if the beam has moved on. At ground
+    // level the pilot can also recognise someone within a few steps.
+    const sighted = night ? r.torch !== undefined && f.time - r.torch >= 1.33 :
+      f.pilot.mode === 'seated' && !f.grounded && f.z > person.z && f.z - person.z <= 75 && distance(f, person) < 26
+    if (sighted || (f.pilot.mode === 'walking' && distance(f.pilot, person) < 6 && Math.abs(f.pilot.z - person.z) < 2)) {
+      r.found = true
+      notify(f.day!, f.time, person.profile.name.split(' ')[0] + ' located · Land nearby or use the hoist')
+    }
+  }
   if (r.call === 'mine' && r.stage === 'search' && !r.found && f.mine.inside &&
       Math.abs(f.pilot.z - person.z) < 1 && distance(f.pilot, person) < 4) {
     r.found = true

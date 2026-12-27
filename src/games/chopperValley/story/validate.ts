@@ -1,3 +1,5 @@
+import { searchArea } from '../backcountry.ts'
+import { conversationIssues } from './conversations.ts'
 import { presentOn, visitors } from '../visitors.ts'
 import { seasonLength } from '../summerCalendar.ts'
 import {
@@ -59,7 +61,8 @@ function checkRoute(m: Mission, summer: boolean) {
     return 'Choose the original sling load.'
 
   if (!has(kinds, m.type)) return 'Choose a mission type.'
-  if (!landings.includes(m.from) || !landings.includes(m.to)) return 'Choose two known stops.'
+  if (m.type === 'sar' && !searchArea(m.from)) return 'Choose a backcountry search area.'
+  if ((m.type !== 'sar' && !landings.includes(m.from)) || !landings.includes(m.to)) return 'Choose two known stops.'
   if (m.type === 'freight') {
     if (!m.parcel || !has(consignments, m.parcel)) return 'Choose a parcel.'
     if (!Object.hasOwn(collectionPoints, m.from) || !Object.hasOwn(handoffs, m.to))
@@ -68,9 +71,10 @@ function checkRoute(m: Mission, summer: boolean) {
   if (m.type === 'sling' || isRescue(m.type)) {
     const route = m.lift === 'deck' ? { from: 'Mill yard', to: 'North bank' } :
       m.lift === 'return' ? { from: 'Logging camp', to: 'Mill yard' } : fixedRoutes[m.type]
-    if ((m.type !== 'medevac' && route.from !== m.from) || route.to !== m.to)
+    if ((m.type !== 'medevac' && m.type !== 'sar' && route.from !== m.from) || route.to !== m.to)
       return 'Keep the surveyed sites for this operation.'
     if (m.type === 'medevac' && m.from === route.to) return 'Choose a pickup away from the hospital.'
+    if (m.type === 'sar' && !m.injury) return 'Give the patient an injury so the pilot can carry and hoist them.'
     if (m.type === 'mine' && !m.injury) return 'Give the mine patient an injury for the carry out.'
     if (treating(m, m.client)) return 'Choose someone outside the treatment team for this rescue.'
   }
@@ -221,6 +225,8 @@ export function validateStory(input: unknown, previous?: Story): Problem[] {
       )
         issue('Set the call delay to 1–3,600 seconds after check-in.')
       if (call.when === 'accepted' || call.when === 'completed' || call.when === 'either') {
+        if (edition?.nights[i + 1] === call.after && d.jobs.includes(call.after) && missions[call.after] && isRescue(missions[call.after].type))
+          issue('A daytime call cannot wait for an overnight rescue.')
         if (call.after === call.id || !roster.includes(call.after))
           issue('A call needs another mission on this day.')
       }
@@ -314,6 +320,7 @@ export function validateStory(input: unknown, previous?: Story): Problem[] {
     const badRoute = checkRoute(m, !!book.edition)
     if (badRoute) issue(badRoute)
   }
+  results.push(...conversationIssues(book))
   return results
 }
 

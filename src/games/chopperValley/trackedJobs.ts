@@ -1,3 +1,4 @@
+import { searchContact, searchRadius, sweeping } from './backcountry.ts'
 import { activeCall, offDuty, pins, tracking, type Booking } from './daybook.ts'
 import { inCharge, onHold, orderClock, serviceDue } from './extraWork.ts'
 import { routeBend, destination, jobHint, jobSites, jobVia, order, waypoint } from './jobs.ts'
@@ -66,6 +67,7 @@ export type MissionRow = Pick<Objective, 'slot' | 'index' | 'focused' | 'held' |
 export function missionRange(leg: Objective, here: { x: number; y: number }) {
   if (leg.directionOnly) return 'Listen'
   const distance = Math.hypot(here.x - leg.point.x, here.y - leg.point.y)
+  if (sweeping(leg.job) && distance <= searchRadius) return 'In area'
   return distance < 2 ? 'Here' : Math.round(distance) + ' m'
 }
 
@@ -110,7 +112,7 @@ function objective(f: WorkingFlight, index: number, slot: Objective['slot'], pad
       shiftHint(f, pad, true) || mark.label
     return { slot, color, index, focused, held, title, site, via, point: via ?? site, hint }
   }
-  const site = lineSite(f, job) ?? jobSites().find(p => p.name === destination(f, job))!
+  const site = searchContact(f, job) ?? lineSite(f, job) ?? jobSites().find(p => p.name === destination(f, job))!
   const mark = f.pilot.mode !== 'seated' && waypoint(f, job)
   // The aircraft is a stop on the way to a flight. Keep the individual
   // pickup pins on the chart even when both routes start at the aircraft.

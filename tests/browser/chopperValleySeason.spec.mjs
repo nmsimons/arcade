@@ -542,8 +542,10 @@ test('a night page is audible in the dark, wakes the same evening and requires e
   await expect(hud).toHaveAttribute('data-cash', '42000')
 })
 
+// Day 58 has an uninterrupted night and a charter opening the next morning.
+// On day 57, Two Flashes wakes the pilot before the shift can settle.
 test('the board and receipt agree on the last $25 and what comes back in cash', async ({ page }) => {
-  const { advance, button, read } = await load(page, shift(57, evening, { owing: 2500 }))
+  const { advance, button, read } = await load(page, shift(58, evening, { owing: 2500 }))
   await page.keyboard.press('j')
   await advance(120)
   await expect(page.locator('.summer-stake')).toContainText('$25 off the helicopter and $50 in cash')
@@ -555,14 +557,14 @@ test('the board and receipt agree on the last $25 and what comes back in cash', 
   await button('Sleep until morning').click()
   await advance(3500)
   const { morning } = await read()
-  expect(morning.season).toMatchObject({ owned: 57, owing: 0, receipt: { share: 2500, workPay: 5000 } })
+  expect(morning.season).toMatchObject({ owned: 58, owing: 0, receipt: { share: 2500, workPay: 5000 } })
   await page.keyboard.press('j')
   await advance(120)
   await expect(page.locator('.summer-stake')).toContainText('today’s $75 in cash')
 })
 
 test('the morning after an early payoff has a signed title and a normal shift', async ({ page }) => {
-  const { hud, advance, button, read } = await load(page, shift(57, evening, { owing: workShare + 1300 }))
+  const { hud, advance, button, read } = await load(page, shift(58, evening, { owing: workShare + 1300 }))
   await page.keyboard.press('e')
   await advance(120)
   await button('Pay off').click()
@@ -571,13 +573,13 @@ test('the morning after an early payoff has a signed title and a normal shift', 
   await expect(button('Ray · Lift to mill')).toHaveAttribute('aria-pressed', 'true')
   await button('Sleep until morning').click()
   await advance(3500)
-  await expect(hud).toHaveAttribute('data-day', '58')
+  await expect(hud).toHaveAttribute('data-day', '59')
   await page.keyboard.press('j')
   await advance(120)
-  await expect(page.locator('.valley-title-slip')).toContainText('Paid in full on day 57')
+  await expect(page.locator('.valley-title-slip')).toContainText('Paid in full on day 58')
   await expect(page.locator('.valley-order').first()).toBeEnabled()
   const { morning } = await read()
-  expect(morning.season).toMatchObject({ owing: 0, owned: 57, charter: { id: 'return-motor', date: 58, booked: 57 } })
+  expect(morning.season).toMatchObject({ owing: 0, owned: 58, charter: { id: 'return-motor', date: 59, booked: 58 } })
   expect(morning.season.plan.jobs.at(-1)).toMatchObject({ id: 'return-motor', priority: 'outing' })
 })
 
@@ -1437,7 +1439,7 @@ test('the first flight teaches collective and tilt while the cruise view stays s
 
 test('a workshop order can be cancelled, paid for and kept through the next morning', async ({ page }, info) => {
   await page.setViewportSize({ width: 900, height: 560 })
-  const { advance, button, read } = await load(page, shift(57, f => {
+  const { advance, button, read } = await load(page, shift(58, f => {
     f.day.morning.balance = 600000
     evening(f)
   }, { owned: 55, owing: 0 }))

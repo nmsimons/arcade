@@ -1,7 +1,6 @@
 import { test, expect } from './helpers/test.mjs'
 import dialogue from '../../src/games/chopperValley/dialogue.json' with { type: 'json' }
 import { advanceFlight, installFlightClock, pauseFlight, presentFlight, talkInPerson } from './helpers/chopperValley.mjs'
-import { scenes } from '../../src/games/chopperValley/summerDialogue.ts'
 import { saveKey, summerSession } from '../../src/games/chopperValley/autosave.ts'
 import { firstMorning } from '../../src/games/chopperValley/workingDay.ts'
 import { newSummer } from '../../src/games/chopperValley/season.ts'
@@ -224,7 +223,7 @@ test('Jason moves in by the bed, settles without rent and wakes at the turnoff',
 test('Jason can stay for breakfast with Mina on a morning without a trail flight', async ({ page }, info) => {
   await visit(page, undefined, { x: 387.67, y: 92.66, z: 0 }, false, undefined, 23)
   for (const scene of ['weekend', 'thisMorning', 'table', 'stairs', 'march', 'pencil']) {
-    await talkInPerson(page, scenes[scene], async line => {
+    await talkInPerson(page, scene, async line => {
       if (!line.endsWith(dialogue.mina.morning) && !line.endsWith(dialogue.mina.answer)) return
       await presentFlight(page)
       await page.screenshot({ path: info.outputPath(scene === 'stairs' ? 'table.png' : 'breakfast.png') })

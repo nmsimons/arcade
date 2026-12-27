@@ -1,7 +1,6 @@
 import { test, expect } from './helpers/test.mjs'
 import dialogue from '../../src/games/chopperValley/dialogue.json' with { type: 'json' }
 import { advanceFlight, installFlightClock, pauseFlight, presentFlight, talkInPerson } from './helpers/chopperValley.mjs'
-import { scenes } from '../../src/games/chopperValley/summerDialogue.ts'
 
 test('a retired map link returns to a usable title without running the simulation', async ({ page }) => {
   const loaded = []
@@ -98,7 +97,7 @@ test('Mina practice brings Pepper along and leaves the real summer alone', async
   await pauseFlight(page)
   await advanceFlight(page, 1000)
   for (const scene of ['reunion', 'thisMorning']) {
-    await talkInPerson(page, scenes[scene], async line => {
+    await talkInPerson(page, scene, async line => {
       if (!line.endsWith(dialogue.mina.pocket) && !line.endsWith(dialogue.mina.morning)) return
       await presentFlight(page)
       await page.screenshot({ path: info.outputPath(scene === 'reunion' ? 'pepper.png' : 'mina.png') })
@@ -119,7 +118,7 @@ for (const porch of [false, true]) test('Eddie helps Jason ' + (porch ? 'hang th
   await advanceFlight(page, 700)
   if (porch) {
     for (const scene of ['sugar', 'swing', 'rooms', 'may', 'offer']) {
-      await talkInPerson(page, scenes[scene], async line => {
+      await talkInPerson(page, scene, async line => {
         if (!line.endsWith(dialogue.eddie.truck)) return
         await presentFlight(page)
         await page.screenshot({ path: info.outputPath('swing.png') })

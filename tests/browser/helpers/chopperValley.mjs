@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test'
 import { advanceSimulation } from './simulation.mjs'
 import { saveKey } from '../../../src/games/chopperValley/savedDay.ts'
+import { conversation, spokenLine } from '../../../src/games/chopperValley/summerDialogue.ts'
 import { summerMorning } from '../../../src/games/chopperValley/workingDay.ts'
 
 // A focused control can still have its outline painted over by a sibling.
@@ -112,14 +113,16 @@ export async function advanceFlight(page, ms) {
 
 // Walk through a conversation at the table or on the porch. Only respond
 // when the player can see the invitation. Let the other lines finish.
-export async function talkInPerson(page, lines, onLine) {
+export async function talkInPerson(page, scene, onLine) {
+  const { lines } = conversation(scene)
   const box = page.locator('.valley-dialogue')
   const prompt = page.locator('.chopper-valley-prompt .valley-reply')
   await page.keyboard.press('e')
   await simulateFlight(page, 300)
-  for (const [i, line] of lines.entries()) {
+  for (const turn of lines) {
+    const line = spokenLine(scene, turn)
     await expect(box).toHaveText(line)
-    const reply = lines[i + 1]?.startsWith('Jason · ')
+    const reply = turn.rule === 'reply'
     await expect(prompt).toHaveCount(reply ? 1 : 0)
     await expect(page.locator('body')).not.toContainText(/Pick up (the )?ball|Pet Pepper/)
     await onLine?.(line)

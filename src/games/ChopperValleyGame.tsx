@@ -219,6 +219,7 @@ function FlightSession({
   const [testResult, setTestResult] = useState('')
   const rumbleTest = useRef<(play: boolean) => void>(() => {})
   const [settings, setSettings] = useState(initialSettings)
+  const [soundBlocked, setSoundBlocked] = useState(false)
   const [autoPixelSize, setAutoPixelSize] = useState<number>()
   const [showPixels, setShowPixels] = useState(false)
   const [book, setBook] = useState<{ desk: Desk; flight: WorkingFlight; warning: string; millOrders?: boolean; rehearsal?: boolean }>()
@@ -246,6 +247,7 @@ function FlightSession({
   const pixelLabel = settings.pixelSize ? `${settings.pixelSize}×` : autoPixelSize ? `Auto (${autoPixelSize}×)` : 'Auto'
   const options = useRef(settings)
   const actions = useRef<{
+    sound: () => void
     pause: () => void
     back: () => void
     show: (panel: 'Controls' | 'Settings' | 'New game' | 'Paused' | 'Logbook' | 'Exercises') => void
@@ -258,6 +260,7 @@ function FlightSession({
     say: (name: string, words: string) => void
     fly: (reset: boolean) => void
   }>({
+    sound: () => {},
     pause: () => {},
     back: () => {},
     show: () => {},
@@ -444,7 +447,7 @@ function FlightSession({
     function sound() {
       if (options.current.sound && window.AudioContext) {
         try {
-          audio ??= rotorSound(silentContext, f.aircraft.blades)
+          audio ??= rotorSound(silentContext, f.aircraft.blades, setSoundBlocked)
           silentContext = undefined
           audio.resume()
         } catch {
@@ -595,7 +598,7 @@ function FlightSession({
       session?.save()
       fly(false)
     }
-    actions.current = { pause, fly, retry, recoverWalker, back, show: screen, newGame, skipEvening: () => endFirstEvening(true), say: callOver, resolveSave, toggleHover: requestHover }
+    actions.current = { sound, pause, fly, retry, recoverWalker, back, show: screen, newGame, skipEvening: () => endFirstEvening(true), say: callOver, resolveSave, toggleHover: requestHover }
     function callOver(name: string, words: string) {
       if (!options.current.sound || mode !== 'Book') return
       sound()
@@ -1702,6 +1705,14 @@ function FlightSession({
               <Pause size={13} fill="currentColor" /> Pause
             </button>
           </span>
+        )}
+        {menu === 'Flying' && settings.sound && soundBlocked && (
+          <button className="valley-enable-sound" onClick={() => {
+            actions.current.sound()
+            overlay.current?.focus({ preventScroll: true })
+          }}>
+            <Volume2 size={16} /> Tap to enable sound
+          </button>
         )}
         {training && menu === 'Flying' && coach && <output className="valley-readout school-coach">
           <strong>{coach.heading}</strong>{coach.prompt}

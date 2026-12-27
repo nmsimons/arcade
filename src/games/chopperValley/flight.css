@@ -290,6 +290,18 @@
   gap: 8px;
   white-space: nowrap;
 }
+.chopper-valley header .valley-enable-sound {
+  position: absolute;
+  grid-area: 1 / 1 / 2 / -1;
+  top: calc(100% + 8px);
+  right: 0;
+  min-height: 44px;
+  padding-inline: 12px;
+  gap: 7px;
+  font-size: 13px;
+  color: #91f4ce;
+  border-color: currentColor;
+}
 .chopper-valley header button[aria-pressed='true'] {
   color: #91f4ce;
   border-color: currentColor;
@@ -426,6 +438,11 @@
 }
 @media (max-width: 540px) {
   .valley-status strong { display: none; }
+  .chopper-valley header .valley-enable-sound {
+    position: static;
+    grid-area: auto / 1 / auto / -1;
+    justify-self: end;
+  }
   .valley-task:has(.valley-radio) { max-width: 100%; }
 }
 @media (max-height: 530px), (max-width: 540px) {

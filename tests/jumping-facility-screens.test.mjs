@@ -6,7 +6,7 @@ import { drawDotText } from '../src/games/jumping/dotText.ts'
 
 // The facility's screens (facilityScreens.ts): the evaluation board, a cabinet with a screen of rows and a lamp per
 // wing, and level doors' placards, small cabinets with one lamp and two lines of data. Both are plain steel.
-const LINES = ['EVALUATION 14 / 33', 'BOOT CAMP 8/8', 'FREIGHT 5/6', 'CONSTRUCTION 1/4', 'GRAVITY SEALED', 'SECURITY SEALED', 'PUZZLES SEALED', 'ASSESSMENT SEALED']
+const LINES = ['EVALUATION 16 / 47', 'BOOT CAMP 10/10', 'FREIGHT 5/6', 'CONSTRUCTION 1/7', 'GRAVITY SEALED', 'SECURITY SEALED', 'PUZZLES SEALED', 'ASSESSMENT SEALED']
 const BOARD = { id: 'evaluation', x: 770, y: 950, w: 460, h: 250 }
 
 function recorder(scale = 1) {
@@ -55,10 +55,10 @@ const draw = (lines = LINES, board = BOARD) => {
 
 test('the board reads the facility\'s lines as a heading, a row per wing with its lamp, and notes', () => {
   assert.deepEqual(boardRows(LINES).slice(0, 5), [
-    { kind: 'heading', label: 'EVALUATION', value: '14 / 33' },
-    { kind: 'wing', name: 'BOOT CAMP', status: '8/8', lamp: 'complete' },
+    { kind: 'heading', label: 'EVALUATION', value: '16 / 47' },
+    { kind: 'wing', name: 'BOOT CAMP', status: '10/10', lamp: 'complete' },
     { kind: 'wing', name: 'FREIGHT', status: '5/6', lamp: 'complete' },
-    { kind: 'wing', name: 'CONSTRUCTION', status: '1/4', lamp: 'open' },
+    { kind: 'wing', name: 'CONSTRUCTION', status: '1/7', lamp: 'open' },
     { kind: 'wing', name: 'GRAVITY', status: 'SEALED', lamp: 'sealed' },
   ])
   assert.deepEqual(boardRows(['EVALUATION COMPLETE', 'UNIT RELEASED FOR DISPATCH', 'MOVEMENT WING 2/2']), [
@@ -83,7 +83,7 @@ test('every row fits on the glass, shrinking to fit a small board, and the lamps
 
 test('the screen and lit lamps are emissive; the cabinet and the wall under it take the room\'s light', () => {
   const calls = draw(), lit = calls.filter(c => c[1] === .65)
-  const expected = ['EVALUATION', '14 / 33', ...LINES.slice(1).flatMap(line => { const at = line.lastIndexOf(' '); return [line.slice(0, at), line.slice(at + 1)] })]
+  const expected = ['EVALUATION', '16 / 47', ...LINES.slice(1).flatMap(line => { const at = line.lastIndexOf(' '); return [line.slice(0, at), line.slice(at + 1)] })]
   const read = lettering(calls, expected)
   assert.deepEqual(read.map(line => line[0]), expected)
   assert.ok(read.every(line => line[1] === .65), 'all lettering is emissive')

@@ -196,7 +196,7 @@ test('the built-in campaign names valid built-in levels', () => {
   assert.ok(Object.values(value.chained).every(root => root === ascent))
 })
 
-test('the built-in Puzzles wing is optional, entered from the concourse, and nothing required waits on it', () => {
+test('Puzzles is a required wing between Security and Assessment with six freely playable courses', () => {
   const root = new URL('../public/levels/jumping/', import.meta.url)
   const manifest = decodeLevelManifest(readFileSync(new URL('index.json', root), 'utf8'))
   const builtIns = manifest.levels.map(name => decodeLevelFile(readFileSync(new URL(encodeURIComponent(name), root), 'utf8')))
@@ -204,12 +204,11 @@ test('the built-in Puzzles wing is optional, entered from the concourse, and not
   const value = resolveCampaign(parseCampaign(JSON.parse(readFileSync(new URL('../public/levels/jumping-campaign.json', import.meta.url), 'utf8'))), byId)
   const hubNamed = name => builtIns.find(level => isHubLevel(level) && level.name === name)
   const puzzles = hubNamed('Puzzles')
-  assert.deepEqual(value.wings.filter(wing => wing.optional).map(wing => byId.get(wing.level).name), ['Puzzles'])
+  assert.deepEqual(value.wings.filter(wing => !wing.optional).map(wing => byId.get(wing.level).name),
+    ['Boot Camp', 'Freight', 'Construction', 'Gravity', 'Security', 'Puzzles', 'Assessment'])
   // An ordinary bulkhead on the concourse leads in.
   const ways = builtIns.filter(isHubLevel).flatMap(area => area.bulkheads.filter(b => b.to === puzzles.id).map(b => [area.name, b]))
   assert.deepEqual(ways.map(([area]) => area), ['Concourse'])
-  // Neither entering nor completing Puzzles switches anything outside it, so Assessment and the dispatch door never wait on it.
-  assert.ok(!ways.some(([, bulkhead]) => bulkhead.targets?.length), 'the way into Puzzles switches nothing')
   assert.equal(puzzles.courseDoors.length, 6)
   assert.ok(puzzles.courseDoors.every(door => !door.power))
   assert.ok(!puzzles.gravityPlates?.some(plate => plate.effect === 'water'))

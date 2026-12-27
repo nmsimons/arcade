@@ -55,8 +55,8 @@ in development builds only. What exists:
   inputs. Wake, the four tutorial levels and Company stay in the collection but
   leave the campaign; their direct links stay open. Orientation's golden traces await recording on Apple
   Silicon, like the other facility areas.
-- Six required wings: Boot Camp (10 courses), Freight (6), Construction (7),
-  Gravity (7), Security (6) and Assessment (5), for 41 required courses.
+- The seven required wings contain 47 courses. Boot Camp has 10, Freight 6,
+  Construction 7, Gravity 7, Security 6, Puzzles 6 and Assessment 5.
   The numbered concourse bulkheads open in that order. Each wing opens
   the next with at most one unfinished course. Inside each open wing,
   all course doors and their spotlights are on from the start except
@@ -64,13 +64,11 @@ in development builds only. What exists:
   Boot Camp's doors snake along three floors, with a return bulkhead at
   the top. Slow is Smooth still switches off the two force fields.
   Gravity's wall numbers suggest a route from Drain to EVA.
-- One optional wing, Puzzles (November 21, 2026), for hard puzzle courses with
-  no enemies and generous C and D deadlines. Its bulkhead is an ordinary
-  concourse bulkhead, opening once Boot Camp is complete, but
-  nothing waits on it: Assessment and Ascent no longer need it, and
-  its courses never count toward the evaluation or the release certificate
-  (`"optional": true`, [level files](jumping-levels.md)). For now its
-  entrance label reads NOT ASSESSED; a fuller signal is still to design. It holds Waterline I,
+- Five Security passes open Puzzles. The Assessment bulkhead checks both
+  Security and Puzzles for five passes apiece. Earlier puzzle passes count
+  even if they were earned before Security opened. All six puzzles count
+  toward the evaluation and the release certificate.
+  The courses have no enemies and generous C and D deadlines. They are Waterline I,
   Buoyancy, Waterline II, Locks, Loopholes and [Return Address](jumping-expeditions.md#return-address).
   Four Lamps, One or the Other
   and Handoff left the campaign because they solved by trial and error or by
@@ -82,7 +80,7 @@ in development builds only. What exists:
   The three floor toggles change a face built from wall lights. Each outer
   toggle flips one eye and the middle flips both. Opening both eyes turns
   the frown into a smile and powers a bridge between the upper doors.
-  The puzzle is optional. A fall lands back on the switches, with a way
+  Crossing the bridge is optional. A fall lands back on the switches, with a way
   out to the concourse at either end.
 - The Assessment tower has a basement (Spelunk), ground floor (World I),
   floor 2 (Escapade), floor 3 (Full Tilt) and the gallery (Ascent). The
@@ -100,7 +98,9 @@ in development builds only. What exists:
   course whose door is open, and finishing or leaving it returns the robot to
   that door. A locked course, a facility area or a missing file opens the
   facility instead, paused with the reason.
-- The concourse, with a bulkhead to every wing and the evaluation board (the total, then each wing's passes or SEALED). The Assessment bulkhead stands on its balcony, where the dispatch door stood until November 29, 2026, so the way to the last wing, and Ascent at the top of its tower, is the hall's centrepiece. The Water (Puzzles) bulkhead took Assessment's old place, marked OPTIONAL in graffiti.
+- The concourse holds the evaluation board and numbered bulkheads. Puzzles
+  is number 6 on the right of Security. Assessment is number 7 on the
+  balcony above them.
 - Cloud saves carry the autosaved place to other devices. The facility waits
   briefly for an account's first cloud check before placing the robot, and a
   device whose only unsynced change is the place takes newer cloud saves without
@@ -176,17 +176,16 @@ everything they have opened, backtracks at will, and chooses which open wing to
 work on next. Progress opens access; it never changes what the robot can do.
 
 ```
-                        ┌───────── shortcut ─────────┐
-                        │                            │
- Orientation ─► CONCOURSE ◄─► Freight wing ──┘
-         (linear)       board        ◄─► Construction wing ─┐
-                                     ◄─► Water wing         │ shortcut
-                                     ◄─► Targets wing ◄─────┘
-                                     ◄─► Security wing (opens later)
-                                     ◄─► Assessment wing ─► Ascent (last course)
-                                                              │ hatch
-                                                              ▼
-                                        Ascent II ─► Exit I ─► Exit II
+ Orientation ◄─► CONCOURSE ◄─► Boot Camp
+                  board    ◄─► Freight
+                           ◄─► Construction
+                           ◄─► Gravity
+                           ◄─► Security
+                           ◄─► Puzzles
+                           ◄─► Assessment ─► Ascent
+                                               │ hatch
+                                               ▼
+                                           Ascent II ─► Exit I ─► Exit II
 ```
 
 ### The concourse
@@ -430,8 +429,8 @@ wall, not a menu. Nothing on it is selectable.
   left where the lamps sit, around dark glass. Like doors and terrain it has no
   outlines: no edge, bezel, lamp rings or rules, and no plate, ears, conduit,
   bolts, wear or burn-in. The readout and lamps carry the interest.
-- **Readout.** The screen shows the heading, "EVALUATION" with the total ("14 /
-  33", or COMPLETE), a gap, then a row per wing in campaign order: its
+- **Readout.** The screen shows the heading, "EVALUATION" with the total ("16 /
+  47", or COMPLETE), a gap, then a row per wing in campaign order: its
   name and its passes ("5/6"), or SEALED, dimmed. The release notice sits under
   the heading. Rows shrink to fit a smaller board. The board reads the lines the
   facility writes (`evaluationLines`), so their wording stays in one place.

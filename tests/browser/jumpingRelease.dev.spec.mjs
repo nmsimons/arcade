@@ -13,8 +13,7 @@ const files = JSON.parse(readFileSync(new URL('index.json', levels), 'utf8')).le
 const parsed = files.map(file => [file, parseLevel(JSON.parse(readFileSync(new URL(encodeURIComponent(file), levels), 'utf8')))])
 const byId = new Map(parsed.map(([, level]) => [level.id, level]))
 const campaign = resolveCampaign(parseCampaign(JSON.parse(readFileSync(new URL('../jumping-campaign.json', levels), 'utf8'))), byId)
-// Every required course passed: mostly at its A time, some at B and a few at C. Optional wings
-// (facility areas marked optional, as Puzzles is) stay out of the evaluation and the certificate.
+// Every required course passed, mostly at its A time, some at B and a few at C.
 const required = campaign.wings.filter(wing => !wing.optional).flatMap(wing => wing.courses)
 const completed = {}, times = {}
 required.forEach((id, i) => {
@@ -93,9 +92,9 @@ test('finishing the game ends on the release certificate, and the start screen k
   await page.screenshot({ path: info.outputPath('release-start-screen.png') })
 })
 
-test('one unfinished Construction course counts against the rating until it is passed', async ({ page }) => {
-  const construction = campaign.wings.find(wing => wing.level === 'facility-construction')
-  const skipped = construction.courses[3]
+for (const name of ['Construction', 'Puzzles']) test(`one unfinished ${name} course counts against the rating until it is passed`, async ({ page }) => {
+  const { courses } = campaign.wings.find(wing => byId.get(wing.level).name === name)
+  const skipped = courses[3]
   const best = Object.fromEntries(required.filter(id => byId.get(id).times).map(id => [id, gradeTimes(byId.get(id)).a]))
   await page.addInitScript(([completed, times, skipped]) => {
     if (sessionStorage.getItem('release-test-seeded')) return
@@ -109,10 +108,10 @@ test('one unfinished Construction course counts against the rating until it is p
   const start = page.getByRole('dialog', { name: 'Game start', exact: true })
   const report = start.getByRole('region', { name: 'Evaluation progress' })
   const certificate = report.getByRole('region', { name: 'Release certificate' })
-  const wing = report.getByRole('region', { name: 'Construction', exact: true })
+  const wing = report.getByRole('region', { name, exact: true })
   await start.getByRole('button', { name: 'Progress', exact: true }).click()
   await expect(report).toContainText('Evaluation complete. Unit released for dispatch.')
-  await expect(wing.getByRole('heading')).toContainText('Complete · 6/7')
+  await expect(wing.getByRole('heading')).toContainText(`Complete · ${courses.length - 1}/${courses.length}`)
   await expect(wing).toContainText(byId.get(skipped).name)
   await expect(certificate).toContainText('Distinguished')
   await expect(certificate).toContainText(`${required.length - 1} / ${required.length}`)
@@ -124,7 +123,7 @@ test('one unfinished Construction course counts against the rating until it is p
   }, [{ ...completed, [exitLevel.id]: true }, best])
   await page.reload()
   await start.getByRole('button', { name: 'Progress', exact: true }).click()
-  await expect(wing.getByRole('heading')).toContainText('Complete · 7/7')
+  await expect(wing.getByRole('heading')).toContainText(`Complete · ${courses.length}/${courses.length}`)
   await expect(certificate).toContainText('Exemplary')
   await expect(certificate).not.toContainText('Unfinished')
 })

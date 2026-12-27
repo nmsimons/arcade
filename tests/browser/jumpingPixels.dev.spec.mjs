@@ -58,7 +58,7 @@ test('3D keeps the evaluation board and placards on the same display grid throug
     const level = parseLevel(await (await fetch('/levels/jumping/Boot%20Camp%20wing.jump-level.json')).json())
     const run = createActiveRun(level)
     run.hub = createHubState()
-    run.hub.placards.set(level.evaluationBoards[0].id, ['EVALUATION 14 / 33', 'BOOT CAMP 8/8', 'FREIGHT 5/6', 'CONSTRUCTION 1/4', 'GRAVITY SEALED', 'SECURITY SEALED', 'PUZZLES SEALED', 'ASSESSMENT SEALED'])
+    run.hub.placards.set(level.evaluationBoards[0].id, ['EVALUATION 16 / 47', 'BOOT CAMP 10/10', 'FREIGHT 5/6', 'CONSTRUCTION 1/7', 'GRAVITY SEALED', 'SECURITY SEALED', 'PUZZLES SEALED', 'ASSESSMENT SEALED'])
     for (const door of level.courseDoors) run.hub.placards.set(door.id, ['TIME 1:23.45', 'GRADE A', 'ATTEMPTS 12'])
     document.body.innerHTML = '<svg preserveAspectRatio="none" style="background:#090f0c"></svg><canvas></canvas>'
     const ink = document.querySelector('svg'), canvas = document.querySelector('canvas')

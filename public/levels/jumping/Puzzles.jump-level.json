@@ -278,109 +278,50 @@
     "ropes": []
   },
   "timing": "untimed",
+  "floorMaterial": "steel",
   "wallFinish": "tile",
   "stains": "light",
-  "floorMaterial": "steel",
   "floor": 800,
   "kind": "hub",
-  "optional": true,
   "props": [],
   "mechanisms": [],
   "triggers": [
     {
       "name": "Left eye",
-      "mode": "weight",
-      "behavior": "toggle",
       "x": 525,
       "y": 800,
       "w": 80,
       "targets": [
         "left-eye"
-      ]
+      ],
+      "mode": "weight",
+      "behavior": "toggle"
     },
     {
       "name": "Both eyes",
-      "mode": "weight",
-      "behavior": "toggle",
       "x": 680,
       "y": 800,
       "w": 80,
       "targets": [
         "left-eye",
         "right-eye"
-      ]
+      ],
+      "mode": "weight",
+      "behavior": "toggle"
     },
     {
       "name": "Right eye",
-      "mode": "weight",
-      "behavior": "toggle",
       "x": 835,
       "y": 800,
       "w": 80,
       "targets": [
         "right-eye"
-      ]
+      ],
+      "mode": "weight",
+      "behavior": "toggle"
     }
   ],
   "robots": [],
-  "logicRelays": [
-    {
-      "id": "left-eye",
-      "name": "Left eye",
-      "x": 505,
-      "y": 625,
-      "switchLogic": "xor",
-      "targets": [
-        "smile",
-        "left-600-420",
-        "left-690-420",
-        "left-630-360",
-        "left-660-360",
-        "left-630-390",
-        "left-660-390"
-      ]
-    },
-    {
-      "id": "right-eye",
-      "name": "Right eye",
-      "x": 935,
-      "y": 625,
-      "switchLogic": "xor",
-      "targets": [
-        "smile",
-        "right-750-420",
-        "right-840-420",
-        "right-780-360",
-        "right-810-360",
-        "right-780-390",
-        "right-810-390"
-      ]
-    },
-    {
-      "id": "smile",
-      "name": "Both eyes open",
-      "x": 720,
-      "y": 600,
-      "switchLogic": "and",
-      "targets": [
-        "grin-bridge",
-        "grin-600-485",
-        "frown-600-545",
-        "grin-660-545",
-        "frown-660-485",
-        "grin-690-545",
-        "frown-690-485",
-        "grin-720-545",
-        "frown-720-485",
-        "grin-750-545",
-        "frown-750-485",
-        "grin-780-545",
-        "frown-780-485",
-        "grin-840-485",
-        "frown-840-545"
-      ]
-    }
-  ],
   "courseDoors": [
     {
       "id": "door-waterline-i",
@@ -510,7 +451,7 @@
       "y": 175,
       "w": 360,
       "h": 40,
-      "text": "OPTIONAL",
+      "text": "PASS ANY 5 OF 6",
       "fontSize": 20,
       "align": "center",
       "style": "official"
@@ -575,7 +516,6 @@
     },
     {
       "name": "Left conduit",
-      "size": "small",
       "points": [
         [
           480,
@@ -593,11 +533,11 @@
           535,
           445
         ]
-      ]
+      ],
+      "size": "small"
     },
     {
       "name": "Right conduit",
-      "size": "small",
       "points": [
         [
           960,
@@ -615,13 +555,14 @@
           905,
           445
         ]
-      ]
+      ],
+      "size": "small"
     }
   ],
   "forceFields": [
     {
-      "id": "grin-bridge",
       "name": "Smile bridge",
+      "id": "grin-bridge",
       "x": 480,
       "y": 260,
       "w": 480,
@@ -632,28 +573,28 @@
   ],
   "wallLights": [
     {
+      "switchReversed": true,
       "id": "left-600-420",
       "x": 600,
-      "y": 420,
-      "switchReversed": true
+      "y": 420
     },
     {
+      "switchReversed": true,
       "id": "left-630-420",
       "x": 630,
-      "y": 420,
-      "switchReversed": true
+      "y": 420
     },
     {
+      "switchReversed": true,
       "id": "left-660-420",
       "x": 660,
-      "y": 420,
-      "switchReversed": true
+      "y": 420
     },
     {
+      "switchReversed": true,
       "id": "left-690-420",
       "x": 690,
-      "y": 420,
-      "switchReversed": true
+      "y": 420
     },
     {
       "id": "left-630-360",
@@ -676,28 +617,28 @@
       "y": 390
     },
     {
+      "switchReversed": true,
       "id": "right-750-420",
       "x": 750,
-      "y": 420,
-      "switchReversed": true
+      "y": 420
     },
     {
+      "switchReversed": true,
       "id": "right-780-420",
       "x": 780,
-      "y": 420,
-      "switchReversed": true
+      "y": 420
     },
     {
+      "switchReversed": true,
       "id": "right-810-420",
       "x": 810,
-      "y": 420,
-      "switchReversed": true
+      "y": 420
     },
     {
+      "switchReversed": true,
       "id": "right-840-420",
       "x": 840,
-      "y": 420,
-      "switchReversed": true
+      "y": 420
     },
     {
       "id": "right-780-360",
@@ -725,16 +666,16 @@
       "y": 485
     },
     {
+      "switchReversed": true,
       "id": "frown-600-545",
       "x": 600,
-      "y": 545,
-      "switchReversed": true
+      "y": 545
     },
     {
+      "switchReversed": true,
       "id": "corner-630-515",
       "x": 630,
-      "y": 515,
-      "switchReversed": true
+      "y": 515
     },
     {
       "id": "grin-660-545",
@@ -742,10 +683,10 @@
       "y": 545
     },
     {
+      "switchReversed": true,
       "id": "frown-660-485",
       "x": 660,
-      "y": 485,
-      "switchReversed": true
+      "y": 485
     },
     {
       "id": "grin-690-545",
@@ -753,10 +694,10 @@
       "y": 545
     },
     {
+      "switchReversed": true,
       "id": "frown-690-485",
       "x": 690,
-      "y": 485,
-      "switchReversed": true
+      "y": 485
     },
     {
       "id": "grin-720-545",
@@ -764,10 +705,10 @@
       "y": 545
     },
     {
+      "switchReversed": true,
       "id": "frown-720-485",
       "x": 720,
-      "y": 485,
-      "switchReversed": true
+      "y": 485
     },
     {
       "id": "grin-750-545",
@@ -775,10 +716,10 @@
       "y": 545
     },
     {
+      "switchReversed": true,
       "id": "frown-750-485",
       "x": 750,
-      "y": 485,
-      "switchReversed": true
+      "y": 485
     },
     {
       "id": "grin-780-545",
@@ -786,16 +727,16 @@
       "y": 545
     },
     {
+      "switchReversed": true,
       "id": "frown-780-485",
       "x": 780,
-      "y": 485,
-      "switchReversed": true
+      "y": 485
     },
     {
+      "switchReversed": true,
       "id": "corner-810-515",
       "x": 810,
-      "y": 515,
-      "switchReversed": true
+      "y": 515
     },
     {
       "id": "grin-840-485",
@@ -803,10 +744,68 @@
       "y": 485
     },
     {
+      "switchReversed": true,
       "id": "frown-840-545",
       "x": 840,
-      "y": 545,
-      "switchReversed": true
+      "y": 545
+    }
+  ],
+  "logicRelays": [
+    {
+      "name": "Left eye",
+      "switchLogic": "xor",
+      "targets": [
+        "smile",
+        "left-600-420",
+        "left-690-420",
+        "left-630-360",
+        "left-660-360",
+        "left-630-390",
+        "left-660-390"
+      ],
+      "id": "left-eye",
+      "x": 505,
+      "y": 625
+    },
+    {
+      "name": "Right eye",
+      "switchLogic": "xor",
+      "targets": [
+        "smile",
+        "right-750-420",
+        "right-840-420",
+        "right-780-360",
+        "right-810-360",
+        "right-780-390",
+        "right-810-390"
+      ],
+      "id": "right-eye",
+      "x": 935,
+      "y": 625
+    },
+    {
+      "name": "Both eyes open",
+      "switchLogic": "and",
+      "targets": [
+        "grin-bridge",
+        "grin-600-485",
+        "frown-600-545",
+        "grin-660-545",
+        "frown-660-485",
+        "grin-690-545",
+        "frown-690-485",
+        "grin-720-545",
+        "frown-720-485",
+        "grin-750-545",
+        "frown-750-485",
+        "grin-780-545",
+        "frown-780-485",
+        "grin-840-485",
+        "frown-840-545"
+      ],
+      "id": "smile",
+      "x": 720,
+      "y": 600
     }
   ],
   "lighting": {

@@ -190,9 +190,8 @@ test('a returning save opens on the start screen, which shows the evaluation so 
   await start.getByRole('button', { name: 'Progress', exact: true }).click()
   await expect(start.getByRole('heading', { level: 2 })).toHaveText('Progress.')
   const report = start.getByRole('region', { name: 'Evaluation progress', exact: true })
-  // Optional wings (Puzzles) are outside the evaluation.
-  const required = campaign.wings.filter(wing => !wing.optional).reduce((total, wing) => total + wing.courses.length, 0)
-  await expect(report.locator('.jumping-start-total')).toHaveText(`Evaluation 1 / ${required}`)
+  await expect(report.locator('.jumping-start-total')).toHaveText('Evaluation 1 / 47')
+  await expect(report.getByRole('region', { name: 'Puzzles', exact: true }).getByRole('heading')).toHaveText('Puzzles Sealed')
   // The first wing: its first course passed with its A time, all remaining doors open with their deadlines.
   const wing = report.getByRole('region', { name: firstWing.name, exact: true })
   await expect(wing.getByRole('heading', { level: 3 })).toHaveText(`${firstWing.name} 1/${campaign.wings[0].courses.length}`)
@@ -352,6 +351,23 @@ test('a place not yet prepared holds the last frame, and says it is preparing on
   await preparing.getByRole('button', { name: 'Cancel' }).click()
   await expect(page.getByRole('dialog', { name: 'Facility unavailable' })).toBeVisible()
   expect(await saved(page)).toEqual(atOrientationBulkhead)
+})
+
+for (const count of [4, 5]) test(`the Assessment bulkhead with ${count} of six puzzles passed`, async ({ page }, info) => {
+  const puzzles = campaign.wings.find(wing => wing.level === 'facility-water')
+  const earlier = campaign.wings.slice(0, campaign.wings.indexOf(puzzles)).flatMap(wing => wing.courses)
+  const passed = [...earlier, ...puzzles.courses.slice(1, count + 1)]
+  const completed = Object.fromEntries(passed.map(id => [id, true]))
+  const times = Object.fromEntries(passed.map(id => [id, gradeTimes(byId.get(id)).d]))
+  const place = { kind: 'hub', level: concourse.id, arrival: { kind: 'door', id: 'concourse-to-assessment' } }
+  await openFacility(page, { completed, times, place })
+  await expect(page.getByRole('img', { name: 'Concourse', exact: true })).toBeVisible()
+  await finishJumpingEntrance(page)
+  await advanceJumpingSimulation(page, 300)
+  await page.screenshot({ path: info.outputPath('assessment-door.png') })
+  await pressUp(page)
+  await advanceJumpingSimulation(page, 1200)
+  await expect(page.getByRole('img', { name: count === 5 ? 'Assessment' : 'Concourse', exact: true })).toBeVisible()
 })
 
 test('Assessment shows Ascent after a third pass even when Full Tilt is unfinished', async ({ page }) => {

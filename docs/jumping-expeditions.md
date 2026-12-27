@@ -85,8 +85,8 @@ familiar space.
 ## Return Address
 
 **Playable · December 14, 2026.** [Return Address](../public/levels/jumping/Return%20Address.jump-level.json)
-is the sixth optional Puzzles course. Passing Loopholes starts the last pump
-and lights the door. The course uses existing mechanics throughout.
+is one of the six assessed Puzzles courses. Its door opens with the wing.
+The course uses existing mechanics throughout.
 
 **Revised · December 15, 2026.** A studio edit made Transfer a held plate,
 narrowed Send and Receive, removed the tank's two crate stops and took out

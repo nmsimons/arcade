@@ -228,12 +228,15 @@ editing or playtesting.
    Assessment to 4/5 and starts the escape. Escaping completes the campaign,
    and no grade above D is required for the ending.
 
-The evaluation board shows every required course as a numbered lamp, grouped
-by wing in each wing's order. Every course's name is lettered above its door.
-A locked course's lamp and placard stay dark: no grade or time until it
-unlocks. An unlocked door's placard shows its D deadline, and once passed, the
-best time and best grade. Unlocking, passing and
-improving a course update its placard and lamp where the robot can see them.
+Puzzles is the sixth required wing. Pass any five Security courses to enter
+it and any five of its six puzzles to reach Assessment. All six count toward
+the 47-course evaluation. Puzzle courses have no enemies and generous C and
+D deadlines so that a player who solves a puzzle slowly can still pass.
+
+The evaluation board shows the total and a row for each wing. A sealed
+wing appears from the start. Its lamp turns amber when the entrance opens
+and green when the wing meets its pass target. Each course door has a
+placard showing its D deadline and, after a pass, the best time and grade.
 The authoring library and playtests remain unrestricted. Direct play links also
 respect progression. Use stable level IDs for progress. Older saved times count
 when they meet the current D deadline; an older completion flag alone cannot
@@ -299,15 +302,6 @@ explanation. The full outdoor payoff belongs to every campaign finisher.
 Before enabling a certification group, calibrate its grades against completed
 normal-control routes with the current movement rules. Historical timings do
 not establish that an average B requirement is fair after control changes.
-
-The Puzzles wing (November 21, 2026) is the first optional area. It is reached
-from the concourse through an ordinary bulkhead rather than a certification
-door. Its entrance label reads NOT ASSESSED; a fuller signal that it is
-optional is still to design.
-Puzzle courses there are deliberately hard: the solution must be reasoned out,
-not found by stepping on every switch, and no wall text gives it away. They have
-no enemies, and their C and D deadlines are generous, so a player who solves a
-puzzle slowly still passes.
 
 ## Opening: Wake
 

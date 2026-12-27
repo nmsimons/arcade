@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { isHubLevel } from '../src/games/jumping/level.ts'
 import { facilityProgress, parseCampaign } from '../src/games/jumping/campaign.ts'
-import { campaignWiring, linkOpen, resolveCampaign, wiredDoorsOpen } from '../src/games/jumping/facility.ts'
+import { campaignWiring, evaluationLines, linkOpen, resolveCampaign, wiredDoorsOpen } from '../src/games/jumping/facility.ts'
 import { areaComplete } from '../src/games/jumping/hub.ts'
 import { decodeLevelFile, decodeLevelManifest } from '../src/games/jumping/levelAssets.ts'
 
@@ -72,7 +72,7 @@ test('Puzzles and Security number each floor left to right, starting at ground l
   }
 })
 
-test('the concourse numbers its bulkheads 0 to 6 in the order its wiring opens the required wings', () => {
+test('the concourse numbers its bulkheads 0 to 7 in the order its wiring opens the required wings', () => {
   const concourse = hubs.find(hub => hub.name === 'Concourse')
   const numbered = (concourse.texts ?? []).filter(text => /^[0-9]$/.test(text.text)).map(text => {
     const bulkhead = concourse.bulkheads.find(b => Math.abs(text.x + text.w / 2 - b.x) <= 10 && text.y < b.y && b.y - text.y <= 300)
@@ -81,6 +81,40 @@ test('the concourse numbers its bulkheads 0 to 6 in the order its wiring opens t
   }).sort((a, b) => a[0] - b[0])
   const required = campaign.wings.filter(wing => !wing.optional).map(wing => name(wing.level))
   assert.deepEqual(numbered, [name(campaign.start), ...required].map((area, i) => [i, area]))
+})
+
+test('Assessment requires five Security and any five Puzzles passes, including on older saves', () => {
+  const [security, puzzles, assessment] = campaign.wings.slice(-3)
+  const prior = campaign.wings.slice(0, -3).flatMap(wing => wing.courses)
+  const fiveSecurity = security.courses.slice(1)
+  // Puzzles used to be available before Security. Keep the passes without bypassing Security.
+  const legacy = progressFor(new Set([...prior, ...fiveSecurity.slice(1), ...puzzles.courses]))
+  assert.deepEqual(evaluationLines(campaign, legacy, byId).slice(-2), ['PUZZLES SEALED', 'ASSESSMENT SEALED'])
+  for (const skipped of puzzles.courses) {
+    const five = puzzles.courses.filter(id => id !== skipped)
+    const passed = new Set([...prior, ...fiveSecurity, ...five])
+    const ready = progressFor(passed)
+    assert.deepEqual(evaluationLines(campaign, ready, byId).slice(-2), ['PUZZLES 5/6', 'ASSESSMENT 0/5'])
+    assert.equal(linkOpen(campaign, ready, byId, assessment.courses[0]), true)
+    assert.equal(linkOpen(campaign, ready, byId, ascent), false)
+    passed.delete(five[0])
+    const short = progressFor(passed)
+    assert.deepEqual(evaluationLines(campaign, short, byId).slice(-2), ['PUZZLES 4/6', 'ASSESSMENT SEALED'])
+    assert.equal(linkOpen(campaign, short, byId, assessment.courses[0]), false)
+  }
+})
+
+test('previous Assessment passes cannot complete the evaluation with two puzzles unfinished', () => {
+  const puzzles = campaign.wings.find(wing => name(wing.level) === 'Puzzles')
+  const passed = new Set(campaign.wings.flatMap(wing => wing.courses))
+  passed.delete(puzzles.courses[0])
+  const progress = progressFor(passed)
+  assert.deepEqual([progress.complete, progress.passed, progress.required], [true, 46, 47])
+  passed.delete(puzzles.courses[1])
+  const short = progressFor(passed)
+  assert.equal(short.complete, false)
+  assert.equal(short.released, false)
+  assert.equal(linkOpen(campaign, short, byId, ascent), false)
 })
 
 test('any six Construction passes open Gravity, while five keep it sealed', () => {

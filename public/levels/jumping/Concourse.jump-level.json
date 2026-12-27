@@ -1082,7 +1082,6 @@
       "to": "facility-movement",
       "targets": [
         "concourse-to-freight",
-        "concourse-to-water",
         "226cf0d8-f56c-4d53-ab52-4c67748a4a22"
       ]
     },
@@ -1124,7 +1123,10 @@
       "y": 1080,
       "to": "facility-water",
       "power": "switched",
-      "switchLogic": "and"
+      "switchLogic": "and",
+      "targets": [
+        "concourse-to-assessment"
+      ]
     },
     {
       "id": "concourse-to-security",
@@ -1134,6 +1136,7 @@
       "power": "switched",
       "switchLogic": "or",
       "targets": [
+        "concourse-to-water",
         "concourse-to-assessment"
       ]
     },
@@ -1203,17 +1206,6 @@
       "align": "center"
     },
     {
-      "x": 1325,
-      "y": 905,
-      "w": 265,
-      "h": 70,
-      "text": "OPTIONAL",
-      "fontSize": 40,
-      "align": "center",
-      "style": "graffiti",
-      "rotation": -90
-    },
-    {
       "x": 130,
       "y": 815,
       "w": 425,
@@ -1241,11 +1233,20 @@
       "align": "center"
     },
     {
+      "x": 1450,
+      "y": 815,
+      "w": 425,
+      "h": 105,
+      "text": "6",
+      "fontSize": 96,
+      "align": "center"
+    },
+    {
       "x": 780,
       "y": 495,
       "w": 425,
       "h": 105,
-      "text": "6",
+      "text": "7",
       "fontSize": 96,
       "align": "center"
     }

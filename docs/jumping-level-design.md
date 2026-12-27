@@ -788,7 +788,7 @@ move costs time and undoes progress, and the player plans an order instead.
   way gravity pulls, and what it can still reach after acting.
 - Never state the solution on the wall. Graffiti may point at a mechanism or a
   consequence; it must not tell the player what to do.
-- Hard puzzles belong in the optional Puzzles wing, with no enemies and generous
+- Hard puzzles belong in the required Puzzles wing, with no enemies and generous
   C and D deadlines, so slow reasoning still passes (see
   [the facility](jumping-facility.md)).
 

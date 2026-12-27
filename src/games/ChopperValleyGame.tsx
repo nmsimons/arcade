@@ -7,7 +7,7 @@ import { Controls } from './chopperValley/Controls'
 import { DevelopmentPanel } from './chopperValley/DevelopmentPanel'
 import { KeyboardDialog } from './hardVacuum/KeyboardDialog'
 import { fuelHint, fuelStop, powerHint } from './chopperValley/engine'
-import { actionButton, chartButton, developerKey, hoverButton, jumpButton, powerButton } from './chopperValley/buttons'
+import { actionButton, chartButton, developerKey, hoverButton, jumpButton, powerButton, touchFirst } from './chopperValley/buttons'
 import { exchange } from './chopperValley/exchanges'
 import { accident, readyToWake } from './chopperValley/fall'
 import { hoverBlocker, initialFlight, dt, rimWarning, step } from './chopperValley/flight'
@@ -1712,7 +1712,7 @@ function FlightSession({
             actions.current.sound()
             overlay.current?.focus({ preventScroll: true })
           }}>
-            <Volume2 size={16} /> Tap to enable sound
+            <Volume2 size={16} /> {touchFirst() ? 'Tap to enable sound' : 'Click to enable sound'}
           </button>
         )}
         {training && menu === 'Flying' && coach && <output className="valley-readout school-coach">

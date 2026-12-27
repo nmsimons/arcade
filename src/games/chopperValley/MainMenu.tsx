@@ -10,7 +10,7 @@ import { fieldName, valleyName } from './placeNames'
 import { Controls } from './Controls'
 import { DialogPad } from './DialogPad'
 import { cycleFocus, openPanel } from './menuNavigation'
-import { developerKey } from './buttons'
+import { developerKey, touchFirst } from './buttons'
 import { DevelopmentPanel } from './DevelopmentPanel'
 import { lessons, readLogbook, qualified } from './trainingProgress'
 import './menus.css'
@@ -24,9 +24,7 @@ function usePlayLock() {
   const { connected } = useControlHints()
   // A stylus or secondary mouse on a touch-first device can't fly the
   // helicopter. Keep a laptop's primary trackpad or mouse working normally.
-  const [touchOnly, setTouchOnly] = useState(() => !keyboardSeen && (
-    matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && !matchMedia('(pointer: fine)').matches)
-  ))
+  const [touchOnly, setTouchOnly] = useState(() => !keyboardSeen && touchFirst())
   useEffect(() => {
     if (!touchOnly) return
     function unlock(event: KeyboardEvent) {

@@ -7,9 +7,8 @@ type Point = readonly [number, number]
 type Limb = { root: Point; joint: Point; end: Point }
 export interface AndroidMaterials {
   shell: string; rear: string; joint: string; grip: string; mark: string; cranial: string; face: string
-  /** The player's signal colour (the cell on its back) and its eye lights. Other bodies and the diagnostic
-   * masks carry neither. */
-  accent?: string; eye?: string
+  /** Only the player has green eye lights. */
+  eye?: string
 }
 export type AndroidAppearance = string | AndroidMaterials
 const day: AndroidMaterials = {
@@ -19,7 +18,7 @@ const day: AndroidMaterials = {
   shell: '#919191', rear: '#818181', joint: '#363636',
   grip: '#3a3a3a', mark: '#cdcdcd', cranial: '#818181', face: '#9f9f9f',
   // The system display's phosphor green: no other body or pickup uses it.
-  accent: '#a9ef82', eye: '#a9ef82',
+  eye: '#a9ef82',
 }
 const night: AndroidMaterials = {
   // The day greys, lightened: one robot by day and night. Joints and grips (about 1.7:1 against the shell)
@@ -28,7 +27,7 @@ const night: AndroidMaterials = {
   // under the readable contrast (tests/browser/jumpingPlayerVisibility.dev.spec.mjs).
   shell: '#e5e5e5', rear: '#c3c3c3', joint: '#b0b0b0',
   grip: '#b4b4b4', mark: '#f0f0f0', cranial: '#bfbfbf', face: '#eaeaea',
-  accent: '#a9ef82', eye: '#a9ef82',
+  eye: '#a9ef82',
 }
 
 /** The player's build (AndroidBuild): a slightly small head, a broad chest over the same waist, and calves that
@@ -187,18 +186,9 @@ export function drawAndroidLeg(ctx: CanvasRenderingContext2D, limb: Limb, color:
 export function drawAndroidTorso(ctx: CanvasRenderingContext2D, pose: AthletePose & AndroidBuild, back: boolean, materials: AndroidMaterials) {
   const body = shape(path => torso(path, pose, back))
   ctx.fillStyle = materials.shell; ctx.fill(body)
-  const spine = (from: number, to: number, width: number) =>
-    ctx.fill(shape(path => panel(path, along(pose.shoulder, pose.waist, from), along(pose.shoulder, pose.waist, to), width, width)))
   ctx.save(); ctx.clip(body)
-  ctx.fillStyle = materials.mark; spine(.36, .58, .7)
-  // Seen from behind, a cell in the signal colour sits in a dark housing on the spine. It narrows away over the
-  // mark as the back turns from the camera, rather than swapping for it at half turned.
-  const cell = materials.accent && back ? Math.max(0, Math.min(1, ((pose.backView ?? 0) - .3) / .4)) : 0
-  if (cell > 0) {
-    const width = cell * cell * (3 - 2 * cell)
-    ctx.fillStyle = materials.joint; spine(.26, .66, 1.9 * width)
-    ctx.fillStyle = materials.accent!; spine(.34, .58, 1.05 * width)
-  }
+  ctx.fillStyle = materials.mark
+  ctx.fill(shape(path => panel(path, along(pose.shoulder, pose.waist, .36), along(pose.shoulder, pose.waist, .58), .7, .7)))
   ctx.restore()
 }
 /** As the head turns away its face foreshortens toward the leading edge of the skull. Shared with the lit

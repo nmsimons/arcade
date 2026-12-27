@@ -85,12 +85,14 @@ test('the stored art pixel size, or the 2× default when none or an unknown one 
   assert.equal(parseArtPixelSize('7'), 2)
 })
 
-test('the studio letters screens at the scale the game plays a level in this window', async () => {
-  const { playWorldScale } = await import('../src/games/jumping/playScale.ts')
-  const { playCameraZoom } = await import('../src/games/jumping/camera.ts')
-  // A Retina laptop window and a wide level: the play camera's zoom times the backing scale.
-  const level = { width: 3000 }, zoom = playCameraZoom(1512, 860, level)
-  assert.equal(playWorldScale(level, 1512, 860, 2, 2), zoom * 1)
-  assert.equal(playWorldScale(level, 1512, 860, 2, 0), zoom * 2)
-  assert.equal(playWorldScale(level, 1512, 860, 1, 2), zoom * .5)
+test('Auto targets two CSS pixels in whole device steps, respecting either renderer’s tighter budget', async () => {
+  const { displayPixelSize, DISPLAY_PIXEL_SIZES } = await import('../src/games/artPixels.ts')
+  assert.deepEqual(DISPLAY_PIXEL_SIZES, [0, 1, 2, 3, 4])
+  for (const [dpr, step] of [[1, 2], [1.25, 3], [1.5, 3], [1.75, 4], [2, 4], [3, 6]]) {
+    assert.equal(displayPixelSize(dpr, dpr), step)
+    for (const size of DISPLAY_PIXEL_SIZES) {
+      assert.equal(displayPixelSize(dpr, dpr, size), size || step)
+      assert.equal(displayPixelSize(dpr / 7, dpr, size), 7)
+    }
+  }
 })

@@ -1,7 +1,8 @@
-import { DOT_ADVANCE, DOT_LINE, DOT_ROWS, dotSize, dotTextLines, drawDotText } from './dotText.ts'
+import { DOT_ADVANCE, DOT_LINE, DOT_ROWS, dotTextLines } from './dotText.ts'
 import type { NamedObject } from './objectNames.ts'
 import { drawLabStamp } from '../../branding/lab.ts'
-import { DIGITAL_GREEN, drawDigitalHousing } from './digitalDisplay.ts'
+import { drawScreenLines } from './screenLayer.ts'
+import { DIGITAL_GREEN, DIGITAL_FACE_INSET, drawDigitalHousing } from './digitalDisplay.ts'
 import { paintNormally } from './worldPaint.ts'
 import { drawSubpixelRaster } from './subpixelRaster.ts'
 import { labStampWear } from './stampWear.ts'
@@ -118,66 +119,37 @@ export function messageScreenContent(text: WallText): WallText {
   }
   return content
 }
-/** A message screen as drawn: how far its housing reaches past its authored area on every side, its dot, its lines and their pitch. */
-export interface MessageScreenLayout { growX: number; growY: number; dot: number; step: number; lines: string[] }
-/**
- * Lays a message out in dots with every word whole and every line on the screen. Dots are whole canvas pixels, so on a
- * coarse canvas (a small window at one device pixel a point) the authored size can round up until a long word breaks
- * and the last line drops off. The dot then shrinks a pixel at a time, and where one pixel is still too big the
- * housing grows evenly around the message, as a placard's does. A message too long for its screen at its authored
- * size is the author's to fix: its dots shrink, but its housing stays as authored.
- */
-export function messageScreenLayout(ctx: CanvasRenderingContext2D, text: WallText): MessageScreenLayout {
+/** Fit only against the authored content box, independent of the drawing surface. */
+export function messageScreenLayout(text: WallText) {
   const content = messageScreenContent(text)
   const longest = Math.max(1, ...content.text.split(/\s+/).map(word => word.length))
-  const at = (dot: number, width: number) => {
-    const lines = dotTextLines(content.text, Math.max(1, Math.floor((width / dot + 1 + 1e-9) / DOT_ADVANCE)))
+  const at = (dot: number) => {
+    const lines = dotTextLines(content.text, Math.max(1, Math.floor((content.w / dot + 1 + 1e-9) / DOT_ADVANCE)))
     const step = Math.max(DOT_LINE, Math.round(content.fontSize * WALL_TEXT_LINE_HEIGHT / dot)) * dot
     // What the message needs of the content area: its longest word across, and from the area's top to its last dot.
     return { dot, lines, step, across: (longest * DOT_ADVANCE - 1) * dot, down: content.fontSize * .25 + (lines.length - 1) * step + DOT_ROWS * dot }
   }
   const fits = (layout: ReturnType<typeof at>) => layout.across <= content.w + 1e-6 && layout.down <= content.h + 1e-6
   const authored = content.fontSize * .1
-  let layout = at(dotSize(ctx, authored), content.w)
-  while (!fits(layout)) {
-    const smaller = dotSize(ctx, layout.dot, layout.dot * .95, 1)
-    // Lettering turned off the pixel grid shrinks smoothly, and stops before it is too small to read.
-    if (smaller >= layout.dot || smaller < authored * .4) break
-    layout = at(smaller, content.w)
-  }
-  let growX = 0, growY = 0
-  if (!fits(layout) && fits(at(authored, content.w))) {
-    growX = Math.max(0, layout.across - content.w) / 2
-    layout = at(layout.dot, content.w + growX * 2)
-    growY = Math.max(0, layout.down - content.h) / 2
-  }
-  return { growX, growY, dot: layout.dot, step: layout.step, lines: layout.lines }
+  let layout = at(authored)
+  while (!fits(layout) && layout.dot * .95 >= authored * .4) layout = at(layout.dot * .95)
+  return layout
 }
 
 function drawMessageScreen(ctx: CanvasRenderingContext2D, text: WallText, paint: WorldPaint) {
-  ctx.save(); ctx.translate(text.x + text.w / 2, text.y + text.h / 2); ctx.rotate((text.rotation ?? 0) * Math.PI / 180)
-  const layout = messageScreenLayout(ctx, text), w = text.w + layout.growX * 2, h = text.h + layout.growY * 2
+  const { w, h } = text, content = messageScreenContent(text), layout = messageScreenLayout(text)
+  ctx.save(); ctx.translate(text.x + w / 2, text.y + h / 2); ctx.rotate((text.rotation ?? 0) * Math.PI / 180)
   ctx.translate(-w / 2, -h / 2)
   ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip()
   paint(ctx, 0, () => drawDigitalHousing(ctx, w, h), true, { x: 0, y: 0, w, h })
-  const authored = messageScreenContent(text), content = { ...authored, w: authored.w + layout.growX * 2, h: authored.h + layout.growY * 2 }
-  // Dot lettering (dotText.ts), sharp on the pixel grid when the screen is upright.
-  paint(ctx, .65, () => drawScreenMessage(ctx, content, layout), true, { x: content.x, y: content.y, w: content.w, h: content.h })
-  ctx.restore()
-}
-
-/**
- * A message screen's lettering: lit dots, wrapped to the screen's width at the author's line breaks and between
- * words, and placed as its printed lettering was (the cap top a quarter of the font size down, lines
- * WALL_TEXT_LINE_HEIGHT apart, in whole dots).
- */
-function drawScreenMessage(ctx: CanvasRenderingContext2D, content: WallText, { dot, step, lines }: MessageScreenLayout) {
-  const x = content.align === 'center' ? content.x + content.w / 2 : content.align === 'right' ? content.x + content.w : content.x
-  // Clip a dot wider than the text area: a dot rounded onto the pixel grid may start a fraction past its edge.
-  ctx.save(); ctx.beginPath(); ctx.rect(content.x - dot, content.y - dot, content.w + dot * 2, content.h + dot * 2); ctx.clip()
-  ctx.fillStyle = MESSAGE_SCREEN_COLOR
-  const top = content.y + content.fontSize * .25
-  for (let i = 0; i < lines.length && i * step < content.h; i++) drawDotText(ctx, lines[i], x, top + i * step, dot, content.align)
+  paint(ctx, .65, () => {
+    const pad = DIGITAL_FACE_INSET, { dot, lines, step } = layout
+    const x = content.align === 'center' ? content.x + content.w / 2 : content.align === 'right' ? content.x + content.w : content.x
+    drawScreenLines(ctx, { x: pad, y: pad, w: w - pad * 2, h: h - pad * 2 },
+      lines.slice(0, Math.ceil(content.h / step)).map((text, i) => ({
+        text, x, top: content.y + content.fontSize * .25 + i * step, dot, align: content.align, color: MESSAGE_SCREEN_COLOR,
+      })))
+  }, true, content)
   ctx.restore()
 }
 

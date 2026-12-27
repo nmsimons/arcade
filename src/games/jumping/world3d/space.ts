@@ -13,6 +13,7 @@
  * go through the true projection, nudged by the same rounding at the planes they meet (`rounding`), so their faces
  * meet the flat art on those planes without a seam.
  */
+import { PIXEL_TOLERANCE } from '../pixelGrid.ts'
 import type { Matrix } from '../webgl/artPath.ts'
 
 /** The front of everything built into the room: the section's cut. */
@@ -68,6 +69,18 @@ export function planeDevice(view: View3D, z: number): Matrix {
 export function rounding(view: View3D) {
   const at = (z: number) => { const m = exactDevice(view, z); return [Math.round(m.e) - m.e, Math.round(m.f) - m.f] as const }
   return { cut: at(CUT_Z), play: at(0), wall: at(WALL_Z) }
+}
+
+/** Match the solid vertex shader's interpolated plane offsets at the body's depth.
+ * Move the root to a whole art pixel without rounding any individual vertex. */
+export function snapBodyOrigin(view: View3D, offsets: ReturnType<typeof rounding>, x: number, y: number, z: number) {
+  const m = exactDevice(view, z)
+  const far = z < 0 ? offsets.cut : offsets.wall
+  const t = Math.min(1, z / (z < 0 ? CUT_Z : WALL_Z))
+  const dx = m.e + offsets.play[0] * (1 - t) + far[0] * t
+  const dy = m.f + offsets.play[1] * (1 - t) + far[1] * t
+  const snap = (value: number, offset: number) => (Math.round(value * m.a + offset + PIXEL_TOLERANCE) - offset) / m.a
+  return { x: snap(x, dx), y: snap(y, dy) }
 }
 
 /** The depth buffer's value for `z`, as the projection writes it: ordinary projective depth over the room. */

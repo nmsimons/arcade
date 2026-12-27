@@ -3,7 +3,7 @@ import test from 'node:test'
 import { createRun as openingRun } from '../src/games/jumping/challenge.ts'
 import { framePassages } from '../src/games/jumping/world3d/passages3d.ts'
 import { AWAKENING_SECONDS, entranceVisibility } from '../src/games/jumping/goal.ts'
-import { WALL_Z } from '../src/games/jumping/world3d/space.ts'
+import { WALL_Z, planeScale, project, rounding, snapBodyOrigin } from '../src/games/jumping/world3d/space.ts'
 import { BAY_FRONT_Z, POD_FLOOR, SILL_FRONT_Z } from '../src/games/jumping/world3d/bays3d.ts'
 import { looseBodies } from '../src/games/jumping/world3d/strips3d.ts'
 import { createRun, stepRun } from './helpers/jumping-active-run.mjs'
@@ -20,6 +20,23 @@ import { ballSolid } from '../src/games/jumping/world3d/props3d.ts'
 import { androidSolid, heelContacts } from '../src/games/jumping/world3d/android3d.ts'
 import { shovebotSolid, looseSleeve } from '../src/games/jumping/world3d/equipment3d.ts'
 import { CLIMBER_Z, LADDER_Z, PASSAGE_FRONT } from '../src/games/jumping/world3d/ladders3d.ts'
+
+test('the drawn body lands on the nearest art pixel at play, ladder and doorway depths', () => {
+  for (const zoom of [.25, .63, 1, 2.5]) {
+    const view = { x: 1260.32, y: 322.75, width: 641, height: 401, zoom }
+    const offsets = rounding(view)
+    for (const z of [0, CLIMBER_Z, WALL_Z - 14, WALL_Z]) {
+      const x = 1474.63, y = 450.24
+      const shown = snapBodyOrigin(view, offsets, x, y, z)
+      const pixel = project(view, shown.x, shown.y, z)
+      for (const [i, axis] of ['x', 'y'].entries()) {
+        const projected = pixel[axis] + offsets.play[i] + (offsets.wall[i] - offsets.play[i]) * z / WALL_Z
+        assert.ok(Math.abs(projected - Math.round(projected)) < 1e-8)
+        assert.ok(Math.abs(shown[axis] - [x, y][i]) * zoom * planeScale(z) <= .501)
+      }
+    }
+  }
+})
 
 function vertices(mesh, filter = () => true) {
   const result = [], v = mesh.view

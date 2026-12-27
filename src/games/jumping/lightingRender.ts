@@ -1,3 +1,4 @@
+import { ScreenLayer } from './screenLayer.ts'
 import { GpuLightingField } from './lightingGpuField.ts'
 import { wallLettering } from './wallDoor.ts'
 import { nightModeEnabled } from './ambientLight.ts'
@@ -350,6 +351,8 @@ export class LightingRenderer {
     const visibleSources = sources.filter(source => (!onlyLight || source.id === onlyLight) && lightReachesView(source, bounds))
     const activeSources = visibleSources.filter(source => source.fade > 0)
     const nightMode = nightModeEnabled(definition)
+    const screens = ScreenLayer.current
+    screens?.begin(ctx, nightMode)
     const regionLighting = nightMode && hasRegionLighting(run.level.environment)
     if (!regionLighting) this.environmentLighting.release()
     if (this.worldLayers) this.layerFrame = !nightMode && !editor ? this.worldLayers.frame(run.level, 'terrain' in run ? run.terrain : undefined, view) : null
@@ -589,7 +592,10 @@ export class LightingRenderer {
     } else this.terrainRaster = undefined
     // Cache only a static daylight terrain mask. Worlds with other ambient
     // artwork or changing light retain the complete composition below.
-    const cacheAmbient = cacheAmbientWorld && backend === 'canvas'
+    // Cached daylight backgrounds are opaque. A lit screen needs fresh
+    // coverage as the player crosses the glass.
+    const hasGlass = screens && (run.level.courseDoors?.length || run.level.evaluationBoards?.length || run.level.texts?.some(t => t.style === 'terminal'))
+    const cacheAmbient = !hasGlass && cacheAmbientWorld && backend === 'canvas'
     const cacheCorrections = cacheDayField && backend === 'canvas'
     if (!cacheAmbient) this.dayAmbient = undefined
     if (!cacheCorrections) this.dayCorrections = undefined
@@ -636,6 +642,7 @@ export class LightingRenderer {
     }
     this.world(ctx, run, view, nightMode, paintNormally, sources, editor, 'all', true, coverage)
     this.objectArtwork = undefined
+    screens?.keepCoverage(ctx)
     ctx.save(); ctx.resetTransform(); ctx.globalCompositeOperation = 'multiply'; drawField(ctx)
     // Day's ambient exceeds the 65% readability floor. An unlit movement
     // playground has no full-exposure artwork to restore, either.
@@ -847,6 +854,7 @@ export class LightingRenderer {
       ctx.drawImage(background.canvas, 0, 0)
       ctx.restore()
     }
+    screens?.restoreCoverage(ctx)
     return { lights, edges, bufferBytes, backend, sources, dayAmbientCached: cacheAmbient, dayCorrectionsCached: cacheCorrections,
       dayBackgroundCached: !!background, objectArtworkReused, ambientReadableSkipped }
   }

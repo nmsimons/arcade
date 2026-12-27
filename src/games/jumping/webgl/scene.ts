@@ -40,6 +40,7 @@ export interface TexturePaint { source: Sized; toTexture: Matrix; repeat: boolea
 /** `plane`: the 3D renderer's plane (world3d/), when it set one. */
 interface Lit { light: Light | null; plane?: number }
 export type Pass =
+  | { kind: 'clear'; draw: Range; depth: number; box: Box; plane?: number }
   /** Triangles drawn directly: convex fills, opaque strokes, textured quads. */
   | Lit & { kind: 'direct'; draw: Range; depth: number; texture: number; box: Box }
   /** A fill whose winding is counted in the stencil, then covered. */
@@ -486,6 +487,13 @@ export class SceneBuilder {
       this.stats.ops++
       if (this.planes.length) this.usePlane(op.plane)
       switch (op.kind) {
+        case 'clear': {
+          // A transformed rectangle, with the same clip and depth as its cabinet.
+          const shape = this.shape(0, op.commands, false, true, null)
+          const draw = this.emit(shape.vertices, pack(0, 0, 0, 1), shape.dx, shape.dy, shape.ux, shape.uy)
+          this.push({ kind: 'clear', draw, depth: op.depth, box: op.box })
+          break
+        }
         case 'fill': {
           if (op.shadow) this.glow(op)
           const color = op.paint.kind === 'color' ? pack(op.paint.rgba[0], op.paint.rgba[1], op.paint.rgba[2], op.paint.rgba[3] * op.alpha) : pack(1, 1, 1, op.alpha)

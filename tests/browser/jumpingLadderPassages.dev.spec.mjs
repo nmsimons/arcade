@@ -168,7 +168,7 @@ test('3D ladder depth keeps the climber behind the whole deck face and visible o
       if (!renderer.world3d) return null
       const ctx = canvas.getContext('2d', { willReadFrequently: true })
       let reference, changed = 0
-      const cells = []
+      const frames = []
       for (const height of [700, 620, 580, 530, 480]) {
         for (let i = 0; i < 500 && run.player.y > height; i++) stepRun(run, { ...NEUTRAL_INPUT, climb: true })
         if (run.player.y > height) throw Error('climb stalled')
@@ -179,19 +179,23 @@ test('3D ladder depth keeps the climber behind the whole deck face and visible o
         const face = ctx.getImageData(92, 306, 56, 150).data
         reference ??= face
         changed += face.reduce((n, v, i) => n + Number(Math.abs(v - reference[i]) > 2), 0)
-        // The green cell on the back is visible against steel above and below the deck.
-        const pixels = ctx.getImageData(94, 0, 52, view.height).data
-        let green = 0
-        for (let i = 0; i < pixels.length; i += 4)
-          if (pixels[i + 1] - pixels[i] > 24 && pixels[i + 1] - pixels[i + 2] > 32) green++
-        cells.push(green)
+        frames.push(ctx.getImageData(94, 0, 52, view.height).data)
       }
-      return { changed, cells }
+      // At y=580 the deck hides the climber. Compare the exposed ladder above
+      // and below the deck against that empty view to locate the grey shell.
+      const visible = (frame, top, bottom) => {
+        let count = 0
+        for (let i = top * 52 * 4; i < bottom * 52 * 4; i += 4)
+          if (Math.abs(frames[frame][i] - frames[2][i]) > 24) count++
+        return count
+      }
+      const green = frames.some(pixels => pixels.some((v, i) => i % 4 === 1 && v - pixels[i - 1] > 24 && v - pixels[i + 1] > 32))
+      return { changed, green, below: visible(0, 500, 700), above: visible(4, 80, 260) }
     } finally { renderer.dispose() }
   }, throughDeckLevel())
   test.skip(!result, 'Requires hardware WebGL')
   expect(result.changed).toBe(0)
-  expect(result.cells[0]).toBeGreaterThan(5)
-  expect(result.cells[2]).toBe(0)
-  expect(result.cells[4]).toBeGreaterThan(5)
+  expect(result.green).toBe(false)
+  expect(result.below).toBeGreaterThan(100)
+  expect(result.above).toBeGreaterThan(100)
 })

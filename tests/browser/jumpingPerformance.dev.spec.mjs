@@ -59,8 +59,8 @@ test('performance monitor is opt-in, keeps gameplay focus, freezes on pause and 
   await expect(panel).toHaveCount(0)
 })
 
-test('the game draws two device pixels per art pixel by default, and the developer panel changes and keeps the size', async ({ page }) => {
-  // The suite keeps Auto (playwright.config.mjs); a player who never chose sees the default.
+test('Auto targets two CSS pixels per art pixel, and the developer panel changes and keeps the size', async ({ page }) => {
+  // The suite keeps 1× (playwright.config.mjs); a player who never chose sees the default.
   await page.addInitScript(() => { if (!sessionStorage.getItem('chosen')) localStorage.removeItem('jumping:art-pixel-size') })
   await play(page)
   const canvas = page.locator('.jumping-game > canvas[role="img"]')
@@ -68,13 +68,12 @@ test('the game draws two device pixels per art pixel by default, and the develop
   await expect.poll(async () => { const [width, device] = await backing(); return width * 2 - device }).toBeLessThanOrEqual(1)
   await page.keyboard.press('Backquote')
   const size = page.getByRole('button', { name: /^Pixel size/ })
-  await expect(size).toHaveAccessibleName('Pixel size: 2× (default)')
-  await size.click()
-  await expect(size).toHaveAccessibleName('Pixel size: 3×')
-  await expect.poll(async () => { const [width, device] = await backing(); return Math.abs(width * 3 - device) }).toBeLessThanOrEqual(2)
-  await size.click()
-  await expect(size).toHaveAccessibleName('Pixel size: Auto')
-  await expect.poll(async () => { const [width, device] = await backing(); return width - device }).toBe(0)
+  await expect(size).toHaveAccessibleName('Pixel size: Auto (default)')
+  for (const [label, step] of [['1×', 1], ['2×', 2], ['3×', 3], ['4×', 4], ['Auto (default)', 2], ['1×', 1]]) {
+    await size.click()
+    await expect(size).toHaveAccessibleName('Pixel size: ' + label)
+    await expect.poll(async () => { const [width, device] = await backing(); return Math.abs(width * step - device) }).toBeLessThanOrEqual(2)
+  }
   await page.evaluate(() => sessionStorage.setItem('chosen', '1'))
   await page.reload()
   await expect.poll(async () => { const [width, device] = await backing(); return width - device }).toBe(0)

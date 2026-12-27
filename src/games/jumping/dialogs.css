@@ -44,7 +44,8 @@
 .jumping-pause .jumping-dialog-heading { container-type: inline-size; }
 .jumping-pause h2 { margin: 13px 0 0; font-size: min(var(--jumping-type-large), 23cqi, 15dvh); font-weight: 800; letter-spacing: -.055em; line-height: 1; }
 .jumping-pause-reason { margin: 14px 0 0; font-size: var(--jumping-type-small); line-height: 1.5; color: var(--jumping-muted); }
-.jumping-pause:has(.jumping-pause-reason) { height: 660px; }
+.jumping-pause { height: 660px; }
+.jumping-pause:has(.jumping-pause-reason) { height: 700px; }
 /* In the facility, the pause screen is the robot's own system display: the
    message screens' green phosphor on a dark panel, never a facility screen. */
 .jumping-dialog-panel.jumping-pause-system {
@@ -64,6 +65,7 @@
 .jumping-start-progress ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .jumping-start-progress li { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 2px 16px; line-height: 1.5; color: var(--jumping-ink); }
 .jumping-start-progress li > span:last-child, .jumping-start-progress .jumping-start-locked { color: var(--jumping-muted); }
+.jumping-pixel-help { margin: 6px var(--dialog-button-inset) 12px; font-size: var(--jumping-type-small); line-height: 1.5; color: var(--jumping-muted); }
 .jumping-start-warning { margin: 0 0 20px; padding-inline: var(--dialog-button-inset); line-height: 1.5; color: var(--jumping-muted); }
 /* Keep a usable body when enlarged headings/footer exceed the panel height;
    the panel can then scroll too, without clipping or collapsing its actions. */
@@ -92,7 +94,7 @@
   color: var(--jumping-selection-text);
 }
 .jumping-dialog-panel button > span { flex-shrink: 0; }
-/* The pause menu's music volume: a row like a button's, the slider between its name and its value. */
+/* Music volume in Settings: a row like a button's, the slider between its name and its value. */
 .jumping-music-volume {
   container: volume / inline-size;
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 10px;

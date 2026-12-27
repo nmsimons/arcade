@@ -36,7 +36,7 @@ export function leftOutThrough(passes: readonly Pass[], i: number, plane: CullPl
   const pass = passes[i]
   switch (pass.kind) {
     case 'clip': return reachesCanvas(pass.box, plane, view) ? -1 : pass.end
-    case 'direct': case 'stencil-fill': case 'stroke-once': case 'thin-max': return reachesCanvas(pass.box, plane, view) ? -1 : i
+    case 'clear': case 'direct': case 'stencil-fill': case 'stroke-once': case 'thin-max': return reachesCanvas(pass.box, plane, view) ? -1 : i
     default: return -1
   }
 }

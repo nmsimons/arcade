@@ -1,0 +1,140 @@
+import { test, expect } from './helpers/test.mjs'
+
+// The WebGL checks include software rasterisation and synchronous pixel probes.
+test.describe.configure({ mode: 'default', timeout: 90_000 })
+
+for (const renderer of ['canvas', 'webgl-software']) test(`${renderer}: moving a paused game between displays keeps the terminal lettering and wrapping`, async ({ page }, info) => {
+  await page.addInitScript(() => {
+    localStorage.removeItem('jumping:art-pixel-size')
+    localStorage.setItem('jumping:debug-frames', '1')
+  })
+  await page.setViewportSize({ width: 1281, height: 801 })
+  await page.goto('/lab/facility?renderer=' + renderer)
+  const world = page.locator('.jumping-game > canvas[role="img"]')
+  const lines = page.locator('.jumping-screen-glass path')
+  await expect(lines).toHaveCount(3, { timeout: 30000 })
+  if (renderer === 'webgl-software') {
+    test.skip(!await page.evaluate(() => !!window.jumpingWorldFrame), 'WebGL2 unavailable')
+    await expect(page.locator('.jumping-webgl-canvas')).toBeVisible()
+  }
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: /Resume/ }).first()).toBeVisible()
+  const sizes = () => lines.evaluateAll(lines => lines.map(line => {
+    const { width, height } = line.getBoundingClientRect()
+    return { width, height, path: line.getAttribute('d') }
+  }))
+  const original = await sizes()
+  // The actual game canvas has an opening under the text, even in the dark.
+  const alpha = await world.evaluate(canvas => {
+    const box = document.querySelector('.jumping-screen-glass path').getBoundingClientRect()
+    const ctx = canvas.getContext('2d')
+    return ctx.getImageData((box.x + 5) * canvas.width / innerWidth, (box.y + 3) * canvas.height / innerHeight, 1, 1).data[3]
+  })
+  expect(alpha).toBeLessThan(20)
+  expect(original[0].height).toBeGreaterThan(7)
+  for (const [density, step] of [[1, 2], [1.25, 3], [1.5, 3], [1.75, 4], [2, 4], [3, 6]]) {
+    await page.evaluate(value => Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value }), density)
+    await expect(world).toHaveJSProperty('width', Math.round(1281 * density / step))
+    await expect(world).toHaveJSProperty('height', Math.round(801 * density / step))
+    const current = await sizes()
+    for (const [i, line] of current.entries()) {
+      expect(line.path).toBe(original[i].path)
+      expect(line.width).toBeCloseTo(original[i].width, 2)
+      expect(line.height).toBeCloseTo(original[i].height, 2)
+    }
+  }
+  await page.keyboard.press('Escape')
+  await page.screenshot({ path: info.outputPath('orientation.png') })
+})
+
+test('3D keeps the evaluation board and placards on the same display grid through quality changes', async ({ page }, info) => {
+  await page.goto('/tests/fixtures/jumping/lighting-prototype.json')
+  const result = await page.evaluate(async () => {
+    const load = name => import('/src/games/jumping/' + name + '.ts')
+    const { WorldRenderer } = await load('worldRenderer'), { LightingRenderer } = await load('lightingRender')
+    const { lightingForLevel } = await load('lightingDefinition'), { parseLevel } = await load('level')
+    const { createActiveRun } = await import('/tests/helpers/jumping-active-run.mjs')
+    const { createHubState } = await load('hub'), { ScreenLayer } = await load('screenLayer')
+    const level = parseLevel(await (await fetch('/levels/jumping/Boot%20Camp%20wing.jump-level.json')).json())
+    const run = createActiveRun(level)
+    run.hub = createHubState()
+    run.hub.placards.set(level.evaluationBoards[0].id, ['EVALUATION 14 / 33', 'BOOT CAMP 8/8', 'FREIGHT 5/6', 'CONSTRUCTION 1/4', 'GRAVITY SEALED', 'SECURITY SEALED', 'PUZZLES SEALED', 'ASSESSMENT SEALED'])
+    for (const door of level.courseDoors) run.hub.placards.set(door.id, ['TIME 1:23.45', 'GRADE A', 'ATTEMPTS 12'])
+    document.body.innerHTML = '<svg preserveAspectRatio="none" style="background:#090f0c"></svg><canvas></canvas>'
+    const ink = document.querySelector('svg'), canvas = document.querySelector('canvas')
+    const screens = new ScreenLayer(ink), world = new WorldRenderer(new LightingRenderer(), canvas, 'software')
+    if (!world.world3d) return null
+    const gl = canvas.nextElementSibling
+    for (const el of [ink, gl]) Object.assign(el.style, { position: 'absolute', inset: '0', width: '1280px', height: '800px', imageRendering: 'pixelated' })
+    const probe = document.createElement('canvas').getContext('2d')
+    const frames = []
+    for (const step of [1, 4, 2]) {
+      const width = canvas.width = probe.canvas.width = 1280 / step, height = canvas.height = probe.canvas.height = 800 / step
+      const view = { x: 200, y: 40, zoom: 1 / step, restZoom: 1 / step, width, height }
+      const stats = screens.frame(width, height, () => world.render(canvas.getContext('2d'), run, lightingForLevel(level), view, 0))
+      probe.globalCompositeOperation = 'copy'
+      probe.drawImage(gl, 0, 0)
+      const alpha = (x, y) => probe.getImageData(x / step, y / step, 1, 1).data[3]
+      frames.push({ renderer: stats.renderer, board: alpha(540, 150), placard: alpha(535, 500), wall: alpha(415, 140),
+        sizes: [...ink.querySelectorAll('path')].map(el => el.getBoundingClientRect().height) })
+    }
+    return frames
+  })
+  test.skip(!result, 'WebGL2 unavailable')
+  for (const frame of result) {
+    expect(frame.renderer).toBe('3d')
+    expect(frame.board).toBeLessThan(10)
+    expect(frame.placard).toBeLessThan(10)
+    expect(frame.wall).toBe(255)
+    expect(frame.sizes.length).toBeGreaterThan(16)
+    for (const size of frame.sizes) expect(size).toBeCloseTo(9.67, 1)
+  }
+  await page.screenshot({ path: info.outputPath('wing.png') })
+})
+
+for (const renderer of ['canvas', 'webgl-software', '3d']) test(`${renderer}: subpixel motion keeps a fixed pose on the same art pixels`, async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('jumping:debug-frames', '1'))
+  await page.goto('/tests/fixtures/jumping/lighting-prototype.json?renderer=' + renderer)
+  const samples = await page.evaluate(async renderer => {
+    const load = name => import('/src/games/jumping/' + name + '.ts')
+    const { WorldRenderer } = await load('worldRenderer'), { LightingRenderer } = await load('lightingRender')
+    const { lightingForLevel } = await load('lightingDefinition'), { blankTrial } = await load('level')
+    const { createActiveRun } = await import('/tests/helpers/jumping-active-run.mjs')
+    const { presentedAthletePose, withPresentedPose } = await load('athletePose')
+    const level = blankTrial(), run = createActiveRun(level)
+    const pose = presentedAthletePose(run.player)
+    const view = { x: 640, y: 760, width: 160, height: 100, zoom: .5 }
+    const canvas = document.body.appendChild(document.createElement('canvas'))
+    canvas.width = view.width; canvas.height = view.height
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    const world = new WorldRenderer(new LightingRenderer(), canvas, renderer === 'canvas' ? 'off' : 'software')
+    if (renderer === '3d' ? !world.world3d : renderer !== 'canvas' && !world.webgl) return null
+    let root
+    window.addEventListener('jumping-head', ({ detail }) => { if (detail.canvas === canvas) root = [detail.body.e, detail.body.f] })
+    // Prime the retained backdrop before comparing pixels. Chrome can rasterize
+    // the wall grid slightly differently on the first draw and on reuse.
+    world.render(ctx, run, lightingForLevel(level), view, 0)
+    // Keep the same pose and camera. The last position crosses one art-pixel boundary.
+    const frames = []
+    for (const [dx, dy] of [[0, 0], [.78, -.68], [-.8, .72], [1.3, 0]]) {
+      run.player.x = 800 + dx; run.player.y = 920 + dy
+      root = null
+      const stats = withPresentedPose(run.player, pose, () => world.render(ctx, run, lightingForLevel(level), view, 0))
+      if (renderer === '3d' && stats.renderer !== '3d' || renderer === 'webgl-software' && stats.backend !== 'webgl') throw Error('Unexpected fallback')
+      if (run.player.x !== 800 + dx || run.player.y !== 920 + dy) throw Error('Snapping moved the simulation')
+      // Inspect the shell above the ground, excluding the independent floor shadow.
+      const pixels = ctx.getImageData(68, 44, 24, 32).data
+      frames.push({ root, pixels: [...pixels] })
+    }
+    world.dispose()
+    return frames
+  }, renderer)
+  test.skip(!samples, 'WebGL2 unavailable')
+  const [still, right, left, moved] = samples
+  for (const frame of [still, right, left]) {
+    expect(frame.root).toEqual([80, 80])
+    expect(frame.pixels).toEqual(still.pixels)
+  }
+  expect(moved.root).toEqual([81, 80])
+  expect(moved.pixels).not.toEqual(still.pixels)
+})

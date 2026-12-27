@@ -116,7 +116,7 @@ const PLACARD = { id: 'door', x: 382, y: 840, w: 135, h: 70 }
 const placard = (lines, passed, scale = 1) => {
   const r = recorder(scale); drawPlacard(r.ctx, PLACARD, lines, passed, r.paint); return r.calls
 }
-const cabinet = (scale = 1, lines = []) => placardCabinet(recorder(scale).ctx, PLACARD, lines)
+const cabinet = (lines = []) => placardCabinet(PLACARD, lines)
 const WORDS = ['TIME 1:23.45', 'GRADE A', 'ATTEMPTS 12', 'TIME --', 'GRADE --', 'ATTEMPTS 0', 'EXTRA']
 
 test('a placard shows its course\'s lines on its glass, and its lamp is green once passed, amber while open, dark while the door is', () => {
@@ -143,41 +143,24 @@ test('a placard shows three lines at its full size, never shrinking to fit more,
 })
 
 test('a placard letters at the evaluation board\'s size, its glass fitted round its lines with the same margin on every side', () => {
-  // The play camera's usual scales: a level wider than the window at about 2.1 device pixels a unit on a Retina
-  // laptop, a hub a little narrower at about 2.25, a narrow one at about 2.5, and about 1.05 on a 1x display.
-  for (const [scale, pixels] of [[2.1, 3], [2.25, 3], [2.53, 4], [1.05, 1]]) {
+  for (const scale of [.3, .5, .6, 1.05, 1.37, 2.1, 2.25, 2.53, 3.2]) {
     const passed = ['TIME 1:23.45', 'GRADE A', 'ATTEMPTS 12'], fresh = ['TIME --', 'GRADE --', 'ATTEMPTS 0']
     const read = [...lettering(placard(passed, true, scale), WORDS), ...lettering(placard(fresh, false, scale), WORDS)]
     assert.deepEqual(read.map(line => line[0]), [...passed, ...fresh])
-    const px = v => Math.round(v * scale * 1000) / 1000
-    assert.deepEqual([...new Set(read.map(line => px(line[3])))], [pixels], `${pixels} device pixels a dot on every placard at ${scale}`)
+    const fit = cabinet(passed), { glass, dot } = fit
+    assert.ok(Math.abs(dot - 1.4) < 1e-9)
+    assert.ok(read.every(line => line[3] === dot))
     const r = recorder(scale); drawEvaluationBoard(r.ctx, BOARD, LINES, r.paint)
-    assert.equal(px(lettering(r.calls, [])[0][3]), pixels, `the board's dots match at ${scale}`)
-    const fit = cabinet(scale, passed), { glass } = fit, [first, , last] = read, margin = PLACARD_MARGIN * pixels
-    assert.ok(Number.isInteger(px(glass.x)) && Number.isInteger(px(glass.y)) && Number.isInteger(px(glass.w)) && Number.isInteger(px(glass.h)), `the glass on whole pixels at ${scale}`)
-    assert.deepEqual([px(first[5] - glass.x), px(first[4] - glass.y), px(glass.x + glass.w - (first[5] + 71 * first[3])), px(glass.y + glass.h - (last[4] + 7 * last[3]))],
-      [margin, margin, margin, margin], `left, top, right and bottom margins at ${scale}`)
-    assert.ok(fit.w <= PLACARD.w && fit.h <= PLACARD.h, `inside the placard's room at ${scale}`)
+    assert.equal(lettering(r.calls, [])[0][3], dot, `the board's dots match at ${scale}`)
+    assert.equal(glass.w, (71 + 2 * PLACARD_MARGIN) * dot)
+    assert.equal(glass.h, (27 + 2 * PLACARD_MARGIN) * dot)
+    assert.ok(fit.w <= PLACARD.w && fit.h <= PLACARD.h)
   }
-  // Where the room is short, the dot shrinks a pixel at a time and the cabinet stays inside it.
-  const tight = placardCabinet(recorder(2.1).ctx, { x: 0, y: 0, w: 110, h: 70 })
-  assert.ok(tight.w <= 110 && Math.round(tight.dot * 2.1) === 2)
+  const tight = placardCabinet({ x: 0, y: 0, w: 110, h: 70 })
+  assert.ok(tight.w <= 110 && tight.dot < 1.4)
 })
 
-test('the level studio sizes a placard as the game does, at any zoom of its own', async () => {
-  const { withDotReferenceScale } = await import('../src/games/jumping/dotText.ts')
-  // The game at 1.05 canvas pixels a unit (a Retina laptop at the 2x art pixel); the studio zoomed out and in.
-  const game = cabinet(1.05, ['BOOT CAMP', 'TIME 0:42.17'])
-  for (const studio of [.3, .55, 1.7, 3.2]) {
-    const drawn = withDotReferenceScale(1.05, () => cabinet(studio, ['BOOT CAMP', 'TIME 0:42.17']))
-    assert.equal(drawn.dot, game.dot, `dot at studio zoom ${studio}`)
-    assert.ok(Math.abs(drawn.w - game.w) < 1 && Math.abs(drawn.h - game.h) < 1, `cabinet at studio zoom ${studio}: ${drawn.w}x${drawn.h} against ${game.w}x${game.h}`)
-  }
-  // Without it, the studio's own zoom picks the dot, and the cabinet's size with it.
-  assert.notEqual(cabinet(.3).w, game.w)
-})
-
-test('where whole pixels make the board\'s dots bigger than its rows ask, the rows make room for them', () => {
+test('the board keeps every row clear at coarse and fine scales', () => {
   // December 10, 2026: rounded up (to one pixel far out, on a 1x screen at the 2x art pixel, or to two at 1.07 and
   // above on a Retina one), the board's dots outgrew its row spacing and its rows ran into each other.
   const rows = scale => {

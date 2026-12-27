@@ -701,7 +701,7 @@ export class Gl3D {
       flat: this.program(FLAT_VERTEX, FLAT_FRAGMENT, [...planeUniforms, 'paint', 'image', 'placement'], slots),
       cover: this.program(FLAT_VERTEX, COVER_FRAGMENT, [...planeUniforms, 'coverage', 'tone'], slots),
       mesh: this.program(MESH_VERTEX, MESH_FRAGMENT, ['vanishing', 'view', 'size', 'zoom', 'roundCut', 'roundPlay', 'roundWall', 'meshShare', 'meshWedge', 'meshGround', 'meshThing', 'meshFade',
-        'markings', 'bones', 'helmetPos', 'helmetBasis', 'bodySpine', 'bodyFace', 'cellInk', ...LIGHT_UNIFORMS], slots),
+        'markings', 'bones', 'helmetPos', 'helmetBasis', 'bodySpine', 'bodyFace', 'bodyMark', ...LIGHT_UNIFORMS], slots),
       air: this.program(QUAD_VERTEX, AIR_FRAGMENT, ['size', 'air', 'bulbs', 'lampA', 'lampB', 'lampCount', 'masks', 'maskRect', 'room', 'beam', 'ambient', 'mode', 'day'], slots),
     }
   }
@@ -1272,7 +1272,7 @@ export class Gl3D {
       gl.uniform4fv(u.helmetBasis, a.u)
       gl.uniform4fv(u.bodySpine, a.spine)
       gl.uniform4fv(u.bodyFace, a.faceColor)
-      gl.uniform4fv(u.cellInk, a.cell)
+      gl.uniform4fv(u.bodyMark, a.mark)
       // The same bounded texture lifetime and context restoration as other artwork.
       this.texture({ source: faceMask(a), repeat: false, smooth: true })
       gl.uniform1i(u.markings, 0)
@@ -1299,10 +1299,13 @@ export class Gl3D {
     const light = 'light' in pass ? pass.light ?? inherited : inherited
     const depth = pass.depth + offset
     switch (pass.kind) {
+      case 'clear':
       case 'direct':
-        this.useFlat(0, textures, pass.texture, light, plane)
+        this.useFlat(0, textures, pass.kind === 'clear' ? -1 : pass.texture, light, plane)
         this.st.stencilMask(0); this.st.stencilFunc(gl.EQUAL, depth << 4, 0xf0); this.st.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP)
+        if (pass.kind === 'clear') this.st.blendFunc(gl.ZERO, gl.ZERO)
         this.draw(pass.draw)
+        if (pass.kind === 'clear') this.st.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
         break
       case 'stencil-fill':
         this.useStencil(textures, light, plane)

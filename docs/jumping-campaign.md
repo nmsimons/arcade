@@ -119,44 +119,23 @@ campaign does not use them. Course progress is shown where the courses are.
 
 Terminals (message screens), door placards and the evaluation board letter in
 lit 5-by-7 dots (`dotText.ts`), like a character display, not in a smooth font.
-On an upright screen each dot is a whole number of device pixels on the pixel
-grid, so the lettering stays sharp and even under the game's unsmoothed pixel
-scaling; a long line steps its dots down a pixel at a time to fit. A message
-screen steps its dots down until its whole message fits, and where even one
-pixel a dot is too big for the window, its housing grows evenly about its centre
-until it does: a terminal never cuts off its message. Rounding to
-whole pixels makes the lettering a little bigger or smaller than its size asks,
-by window: at the 2x art pixel a dot is only one or two pixels, so a 13-inch
-Retina laptop letters at one pixel a dot and a 16-inch one at two. The evaluation
-board spaces its rows for dots rounded up, cutting off any that then run past
-its glass rather than overlapping them. Lowercase shows as capitals. Add any new
-character a screen needs to the font: a missing one shows as a solid block.
+Layout uses world units. A dot is one tenth of the authored font size,
+or 1.4 units for a standard evaluation board or door placard. The board
+fits its widest row and a terminal fits its message inside its authored
+area. The studio uses the same measurements at every zoom. Lowercase shows
+as capitals. Add any new character a screen needs to the font. A missing
+one shows as a solid block.
 
-The play camera's zoom changes only with the window or the level, so a
-screen's lettering keeps its size throughout play. On December 10, 2026 the owner
-weighed the alternatives. Keeping each dot's world size exactly made its pixels
-uneven (some one pixel, some two). Snapping the camera to zooms where the dot is
-whole pixels would move the framing by up to about 40%, because those zooms are
-twice apart. Whole-pixel dots with the camera as it was won, and the opening's
-pod close-up, the one zoom during play, was dropped so the lettering never
-changes size mid-level.
+A door placard reserves three lines as wide as a best time with a four-dot
+margin on all sides. Its cabinet stays the same size when it goes dark.
+`placardBounds` limits how much room the cabinet can take.
 
-Door placards letter at the evaluation board's dot (`PLACARD_DOT`, the board's
-`BOARD_DOT`), so the facility's screens read alike. Each cabinet is fitted to its
-lettering (`placardCabinet`): glass for three lines as wide as a best time, with
-the same 4-dot margin on every side, on whole device pixels. Every placard is
-sized for that line, so a wall of them matches whatever each shows.
-`placardBounds` is the most room one takes; only an unusually small window
-shrinks the dots to stay in it.
-
-Because the dot is whole pixels at the scale it is drawn, a placard's size, a
-screen's lettering and where a message wraps all follow that scale. The level
-studio, zoomed in or out, would otherwise show them at its own. Since December 9
-it letters every screen at the game's scale for the level in the current window
-instead (`playWorldScale`: the play camera's zoom times the backing scale at the
-art pixel size; dotText.ts `withDotReferenceScale`), so a placard is the size the
-game will draw it. In the studio those dots fall between its pixels, so the
-lettering can look uneven there; only its size has to be right.
+During play, `screenLayer.ts` uses SVG paths for the same dot runs, projected
+through the wall transform behind the world canvas. The world opens the
+glass in drawing order, so a robot or platform in front of a screen covers
+the lettering. Display density and Performance mode can change the world's
+pixel grid without resizing the cabinets, changing the type or moving a
+word to a different line. Camera zoom still scales each display with its wall.
 
 The lasting exceptions are the pause screen, the controls reference, storage
 notices and arcade navigation. Present the pause screen as the robot's own

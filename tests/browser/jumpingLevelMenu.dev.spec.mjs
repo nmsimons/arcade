@@ -93,7 +93,7 @@ test('pause selection stays distinct for keyboard, controller and forced colors 
   await page.mouse.move(0, 0)
   const button = name => page.getByRole('button', { name, exact: true })
   // Development adds the level studio beside the way back to the arcade.
-  const names = ['Resume', 'Restart level', 'Level menu', 'Controls', 'Level studio', 'Back to arcade']
+  const names = ['Resume', 'Restart level', 'Level menu', 'Controls', 'Settings', 'Level studio', 'Back to arcade']
   for (const name of names) {
     await expectAccessibleSelection(button(name))
     await page.keyboard.press('Tab')
@@ -106,7 +106,7 @@ test('pause selection stays distinct for keyboard, controller and forced colors 
   // Controller input after a pointer click must restore visible focus even if
   // the browser would not give programmatic focus :focus-visible styling.
   await page.clock.runFor(64); await tap(page, 13)
-  await expectAccessibleSelection(button('Level studio'))
+  await expectAccessibleSelection(button('Settings'))
   await expect(button('Controls')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   expect(await button('Controls').evaluate(el => el.getAnimations().length)).toBe(0)
   await page.screenshot({ path: info.outputPath('accessible-selection.png') })
@@ -140,7 +140,7 @@ test('pause and controls reflow at double text size with every action reachable'
     await page.setViewportSize(size)
     const bounds = await panel.boundingBox()
     await page.keyboard.press('Home')
-    for (const name of ['Resume', 'Restart level', 'Level menu', 'Controls', 'Level studio', 'Back to arcade']) {
+    for (const name of ['Resume', 'Restart level', 'Level menu', 'Controls', 'Settings', 'Level studio', 'Back to arcade']) {
       const button = page.getByRole('button', { name, exact: true })
       await expect(button).toBeFocused()
       await expect(button).toBeInViewport({ ratio: 1 })

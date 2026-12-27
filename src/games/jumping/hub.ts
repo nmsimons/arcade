@@ -56,9 +56,8 @@ export const hubDoorBounds = entranceDoor
 export const hubDoorFits = (door: Pick<CourseDoor, 'x' | 'y'>, terrain: readonly Platform[], width: number, height: number) => entranceFits(door, terrain, width, height)
 /**
  * A placard, the screen of the level's data, hangs on the wall to the right of its level door. The Exit has none:
- * whether it is open says everything. This is the most room it takes: its cabinet fits its three lines
- * (facilityScreens.ts `placardCabinet`), this size at a narrow hub's closer camera and about 120 by 63 at the usual
- * one, short of the next door 240 units on and, at the Gravity hub's camera, of its rooms' walls.
+ * whether it is open says everything. This is the most room it takes. Its cabinet fits its three lines
+ * (facilityScreens.ts `placardCabinet`) in about 119 by 62 world units at every zoom.
  */
 export const placardBounds = (door: Pick<CourseDoor, 'x' | 'y'>) => ({ x: door.x + 32, y: door.y - 80, w: 135, h: 70 })
 /** A bulkhead's destination is lettered on the wall above its striped lintel, centered on the doorway. */

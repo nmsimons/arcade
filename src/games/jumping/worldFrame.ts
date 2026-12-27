@@ -23,6 +23,7 @@
  * studio, artwork the recorder cannot reproduce) is left to Canvas, which draws
  * it as before.
  */
+import { ScreenLayer } from './screenLayer.ts'
 import { drawLevelBackdrop, drawTerrain } from './render.ts'
 import { wallLettering } from './wallDoor.ts'
 import { clipOpenAir, drawLandscape, hasRegionLighting } from './environment.ts'
@@ -153,6 +154,7 @@ export class WebGLWorldFrame {
     // As LightingRenderer.world draws a run: night inks the player and keeps it readable, and changes the wall's wiring and text.
     const night = nightModeEnabled(lighting), environment = level.environment, regions = night && hasRegionLighting(environment)
     if (!regions) this.environment.release()
+    ScreenLayer.current?.begin(ctx, night)
     const ink = night ? regions ? this.environment.playerMaterials(run) : NIGHT_PLAYER_COLOR : level.lighting ? '#303c36' : '#686b6e', playerExposure = night ? .65 : 0
     const bounds = { x: view.x, y: view.y, w: view.width / view.zoom, h: view.height / view.zoom }
     const sky = (draw: () => void) => { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, level.width, levelHeight(level)); ctx.clip(); draw(); ctx.restore() }

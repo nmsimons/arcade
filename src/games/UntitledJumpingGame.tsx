@@ -1,5 +1,7 @@
 import { LightingRenderer, lightingPixelRatio } from './jumping/lightingRender'
-import { DEFAULT_ART_PIXEL_SIZE, artPixelRatio, crispPixelRatio, forcedPixelRatio, parseArtPixelSize, snapCamera, type ArtPixelSize } from './artPixels'
+import { artPixelRatio, crispPixelRatio, displayPixelSize, snapCamera, DISPLAY_PIXEL_SIZES } from './artPixels'
+import { storedArtPixelSize, storeArtPixelSize } from './jumping/playScale'
+import { ScreenLayer } from './jumping/screenLayer'
 import { WorldRenderer, worldRendererSetting } from './jumping/worldRenderer'
 import type { WebGLWorldFrame } from './jumping/worldFrame'
 import { castsOnThings, compare3d, PREVIEW_SAVE, showing3d, switch3d, switchCastOnThings } from './jumping/world3d/compare'
@@ -178,6 +180,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
   const [playingFile, setPlayingFile] = useState({ collection: 'built-in', fileName: initialCatalog.files[0]?.fileName ?? '' })
   const [editorFile, setEditorFile] = useState<{ file: LevelFile; key: number } | null>(null)
   const [recordKey, setRecordKey] = useState(initialCatalog.files[0]?.level.id ?? '')
+  const glassRef = useRef<SVGSVGElement>(null)
   const rootRef = useRef<HTMLDivElement>(null), canvasRef = useRef<HTMLCanvasElement>(null)
   const [initialRun] = useState(() => createRun(blankTrial()))
   const run = useRef<Run | null>(initialRun)
@@ -211,7 +214,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
     performanceMonitor?.reset(); setPerformanceSnapshot(null)
     try { localStorage.setItem('jumping:lighting-performance-mode', String(value)) } catch { /* Keep the choice for this visit. */ }
   }
-  // The player's music volume and mute, from the pause menu (music/musicSettings.ts), kept on this device. Offered only
+  // The player's music volume and mute, from Settings (music/musicSettings.ts), kept on this device. Offered only
   // where the game plays music.
   const [hasMusic] = useState(() => gameMusicBase() !== null)
   const [musicSettings, setMusicSettings] = useState<MusicSettings>(() => loadMusicSettings(MUSIC_SETTINGS_KEY))
@@ -221,17 +224,18 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
     audio.current?.setMusicVolume(musicGain(next))
     saveMusicSettings(MUSIC_SETTINGS_KEY, next)
   }
-  // Device pixels per art pixel (lightingBudget.ts DEFAULT_ART_PIXEL_SIZE); the developer panel changes it. 0 is Auto.
-  const [artPixelSize, setArtPixelSize] = useState<ArtPixelSize>(() => {
-    try { return parseArtPixelSize(localStorage.getItem('jumping:art-pixel-size')) } catch { return DEFAULT_ART_PIXEL_SIZE }
-  })
+  const [artPixelSize, setArtPixelSize] = useState(storedArtPixelSize)
   const artPixelSizeRef = useRef(artPixelSize)
-  function changeArtPixelSize(value: ArtPixelSize) {
-    if (!import.meta.env.DEV) return
+  function cycleArtPixelSize() {
+    const value = DISPLAY_PIXEL_SIZES[(DISPLAY_PIXEL_SIZES.indexOf(artPixelSizeRef.current) + 1) % DISPLAY_PIXEL_SIZES.length]
     artPixelSizeRef.current = value; setArtPixelSize(value)
     performanceMonitor?.reset(); setPerformanceSnapshot(null)
-    try { localStorage.setItem('jumping:art-pixel-size', String(value)) } catch { /* Keep the choice for this visit. */ }
+    storeArtPixelSize(value)
     paintFrame.current()
+  }
+  const settings = {
+    pixelSize: artPixelSize, cyclePixelSize: cycleArtPixelSize,
+    music: hasMusic ? { ...musicSettings, onChange: changeMusicSettings } : undefined,
   }
   const [performanceSnapshot, setPerformanceSnapshot] = useState<PerformanceSnapshot | null>(null)
   function changePerformance(value: boolean) {
@@ -1090,6 +1094,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
   useEffect(() => {
     const canvas = canvasRef.current!, ctx = lightingRenderer.drawingContext(canvas)
     // WebGL draws the frames it covers on its own canvas over this one; Canvas draws the rest.
+    const screens = new ScreenLayer(glassRef.current!)
     const worldRenderer = new WorldRenderer(lightingRenderer, canvas, webglSetting)
     // Probes read how many frames WebGL drew and why any were left to Canvas.
     const frameWindow = window as Window & { jumpingWorldFrame?: WebGLWorldFrame; jumpingWorld3D?: WorldRenderer['world3d'] }
@@ -1119,8 +1124,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
     const blend = renderBlendEnabled() ? new RenderBlend() : null
     let lightingStats: PerformanceSnapshot['lighting'] = null
     const gameCamera = new GameCamera()
-    // The view sits on whole canvas pixels, as the canvas is shown unsmoothed (crispPixelRatio): the world is never
-    // resampled half a pixel off, and screens' dot lettering (dotText.ts) lands exactly on the pixel grid.
+    // Snap only the rendered camera. The screen lettering follows the same wall transform.
     const onPixelGrid = <T extends { x: number; y: number; zoom: number }>(camera: T, scale: number): T => {
       const z = camera.zoom * scale
       return { ...camera, x: snapCamera(camera.x, z), y: snapCamera(camera.y, z) }
@@ -1129,42 +1133,42 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
       if (!width || !height || screenRef.current === 'building' || screenRef.current === 'menu') return
       const level = run.current?.level ?? activeLevel.current
       const dpr = window.devicePixelRatio || 1
-      // WebGL draws the art at the screen's density with a smaller light field; Canvas keeps its lighting budget
-      // (worldRenderer.ts). A bus ending after another goal, and the playground, are Canvas's.
+      // Keep each renderer's own ceiling, including the Canvas-only playground and endings.
       const canvasEnding = !!endingScene.current && level.goal?.kind !== 'bus'
-      const nextRatio = forcedPixelRatio(!canvasEnding && worldRenderer.drawsWebGL(run.current)
+      const budget = !canvasEnding && worldRenderer.drawsWebGL(run.current)
         ? artPixelRatio(width, height, dpr, adaptiveLighting.reduced)
-        : crispPixelRatio(lightingPixelRatio(width, height, dpr, adaptiveLighting.reduced, usesRegionLighting(level)), dpr), dpr, artPixelSizeRef.current)
-      if (ratio !== nextRatio) { ratio = nextRatio; canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio) }
+        : crispPixelRatio(lightingPixelRatio(width, height, dpr, adaptiveLighting.reduced, usesRegionLighting(level)), dpr)
+      ratio = dpr / displayPixelSize(budget, dpr, artPixelSizeRef.current)
+      const w = Math.max(1, Math.round(width * ratio)), h = Math.max(1, Math.round(height * ratio))
+      if (canvas.width !== w) canvas.width = w
+      if (canvas.height !== h) canvas.height = h
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
-      // Fractional render scales round the backing dimensions to whole pixels.
-      // Frame against the drawable area so rounding cannot shift the view.
-      const viewWidth = canvas.width / ratio, viewHeight = canvas.height / ratio
+      const withScreens = <T,>(draw: () => T) => screens.frame(width * ratio, height * ratio, draw)
       if (endingScene.current && run.current) {
         const world = run.current
         // The bus leaving the level is the level itself, through the camera the ending holds.
         if (level.goal?.kind === 'bus') {
           const camera = endingScene.current.camera
-          lightingStats = worldRenderer.render(ctx, world, lightingForLevel(level),
-            { ...camera, width: canvas.width, height: canvas.height, zoom: camera.zoom * ratio }, 0)
+          lightingStats = withScreens(() => worldRenderer.render(ctx, world, lightingForLevel(level),
+            { ...camera, width: canvas.width, height: canvas.height, zoom: camera.zoom * ratio }, 0))
           return
         }
         // A bus ending after another goal is its own scene, on Canvas.
         worldRenderer.showCanvas()
-        drawBusEnding(ctx, endingScene.current, level, viewWidth, viewHeight, camera => {
-          lightingRenderer.render(ctx, world, lightingForLevel(level),
-            { ...camera, width: canvas.width, height: canvas.height, zoom: camera.zoom * ratio }, 0)
+        drawBusEnding(ctx, endingScene.current, level, width, height, camera => {
+          withScreens(() => lightingRenderer.render(ctx, world, lightingForLevel(level),
+            { ...camera, width: canvas.width, height: canvas.height, zoom: camera.zoom * ratio }, 0))
         })
         return
       }
       const world = run.current ?? playgroundLightingWorld(level, player.current, playgroundEntrance.current), key = run.current ?? player.current
       // The camera and every renderer read the blended state; the exact current state is back before anything else runs.
       const draw = () => {
-        const camera = gameCamera.view(viewWidth, viewHeight, player.current, level, !!run.current, dt)
+        const camera = gameCamera.view(width, height, player.current, level, !!run.current, dt)
         lastCamera.current = camera
         if (renderPauses) { skippedDt += dt; return }
-        lightingStats = worldRenderer.render(ctx, world, lightingForLevel(level),
-          { ...onPixelGrid(camera, ratio), width: canvas.width, height: canvas.height, zoom: camera.zoom * ratio, restZoom: camera.zoom * ratio }, dt + skippedDt)
+        lightingStats = withScreens(() => worldRenderer.render(ctx, world, lightingForLevel(level),
+          { ...onPixelGrid(camera, ratio), width: canvas.width, height: canvas.height, zoom: camera.zoom * ratio, restZoom: camera.zoom * ratio }, dt + skippedDt))
         skippedDt = 0
       }
       if (blend) blend.draw(key, world, clock.steps, clock.shown, draw)
@@ -1185,8 +1189,6 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
     paintFrame.current = paint
     const resize = () => {
       const rect = canvas.getBoundingClientRect(); width = rect.width; height = rect.height
-      ratio = Math.min(window.devicePixelRatio || 1, 2)
-      canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio)
       if (endingScene.current?.cameraLocked) endingScene.current.camera = gameCamera.view(width, height, player.current, run.current?.level ?? activeLevel.current, !!run.current, 0)
       paint()
       const focused = document.activeElement
@@ -1330,6 +1332,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
   }, [audioState, lightingRenderer, performanceMonitor, adaptiveLighting, touch, webglSetting, keys])
 
   return <MenuDevice device={device}><div className={`jumping-game${screen === 'playing' && !devOpen ? ' jumping-playing' : ''}`} ref={rootRef} aria-busy={busy || undefined} onPointerDownCapture={() => audio.current?.unlock()} onKeyDownCapture={() => audio.current?.unlock()}>
+    <svg className="jumping-screen-glass" aria-hidden="true" ref={glassRef} preserveAspectRatio="none" />
     <canvas ref={canvasRef} tabIndex={0} role="img" aria-label={challenge ? isHubLevel(trial) ? trial.name : `${trial.name}: reach the exit` : `${LAB_NAME} movement playground`}
       onPointerDown={event => { if (event.pointerType === 'mouse' && event.button === 0 && screenRef.current === 'playing') { touch.gadgetAction('use'); canvasRef.current?.focus() } }} />
     {screen === 'playing' && <>
@@ -1374,16 +1377,16 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
       testing={testing} saveError={saveError} onNext={libraryRun && !testing && result.grade !== 'F' && campaignIndex >= 0 && nextFile && unlocked.has(nextFile.fileName) ? () => playFile(nextFile) : undefined}
       onRetry={startChallenge} onBuilder={openBuilder} canEdit={devEditing} onExit={onExit} onDownloadRecording={recordingDownload}
       {...facilityWhere === 'route' ? { onLevels: leaveCourse, levelsLabel: 'Return to the facility' } : { onLevels: showMenu, levelsLabel }} />}
-    {!preparing && screen === 'paused' && startScreen && <JumpingStartDialog name={challenge ? trial.name : activeLevelName} reason={pauseReason}
+    {!preparing && screen === 'paused' && startScreen && <JumpingStartDialog settings={settings} name={challenge ? trial.name : activeLevelName} reason={pauseReason}
       fresh={startScreen === 'fresh'} opening={levelsById.get(campaign?.start ?? '')?.name ?? 'the facility'} progress={menuProgress}
       connected={connected} touchControls={touchAvailable} canEdit={devEditing} onContinue={continueFromStart}
       onRestart={restartGame} onBuilder={openBuilder} onExit={onExit} />}
-    {!preparing && screen === 'paused' && !startScreen && <JumpingPauseDialog name={challenge ? trial.name : activeLevelName}
+    {!preparing && screen === 'paused' && !startScreen && <JumpingPauseDialog settings={settings} name={challenge ? trial.name : activeLevelName}
       reason={[pauseReason, records.unsaved && 'Some progress is kept for this visit only.'].filter(Boolean).join(' ')}
       connected={connected} touchControls={touchAvailable} testing={testing} challenge={challenge} onResume={() => changeScreen(pauseReturn.current)}
       facility={facilityWhere ? { where: facilityWhere, onLeave: leaveCourse } : undefined} progress={menuProgress}
       onRestart={() => { resetPosition(); changeScreen('playing') }} onBuilder={openBuilder} canEdit={devEditing} onLevels={showMenu} levelsLabel={levelsLabel} onExit={onExit}
-      onDownloadRecording={recordingDownload} music={hasMusic ? { ...musicSettings, onChange: changeMusicSettings } : undefined} />}
+      onDownloadRecording={recordingDownload} />}
     {!preparing && !holding && screen === 'menu' && !libraryRoute && !facilityError && <GameLoading onExit={onExit}
       facility={{ connected, checkingCloud, openLibrary: import.meta.env.DEV ? () => visit(JUMPING_LIBRARY) : undefined }} />}
     {!preparing && !holding && screen === 'menu' && !libraryRoute && facilityError && <KeyboardDialog label="Facility unavailable" focusKey="jumping-facility-status"
@@ -1492,6 +1495,6 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
     {import.meta.env.DEV && devOpen && <JumpingDevelopmentPanel onClose={() => changeDevOpen(false)}
       showPerformance={showPerformance} onPerformanceChange={changePerformance} snapshot={performanceSnapshot}
       performanceMode={performanceMode} onPerformanceModeChange={changePerformanceMode} reducedResolution={lightingReduced}
-      artPixelSize={artPixelSize} onArtPixelSizeChange={changeArtPixelSize} />}
+      artPixelSize={artPixelSize} onArtPixelSizeChange={cycleArtPixelSize} />}
   </div></MenuDevice>
 }

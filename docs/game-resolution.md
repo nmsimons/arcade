@@ -1,6 +1,6 @@
 # Game resolution and pixels
 
-**Use L.A.B.’s 2 × 2 device pixels per art pixel for shaded game worlds.**
+**Draw shaded game worlds on a whole device-pixel grid.**
 Keep the camera’s field of view, input coordinates, simulation and interface
 independent of that choice. The same window should show the same play area
 when a player changes displays or lowers graphics quality.
@@ -13,18 +13,34 @@ when a player changes displays or lowers graphics quality.
 | Vector displays and line art | Keep antialiased curves, narrow strokes and glow continuous. | Hard Vacuum, Final Approach, No Exit, Sling Load, Hello World |
 | Scalable illustrations and interface elements | Keep SVG and DOM elements at browser resolution. | Dish Jam, menus, garage previews and editors |
 | Scores, instruments, tactical maps and player prompts | Lay out in CSS pixels. Give text its own layer when reducing the scene would obscure it. | Urban Fire’s map and Bumper Ball’s scoreboard |
-| Signs attached to scenery | Draw on the world grid so the lettering moves with its surface. | L.A.B.’s wall displays |
+| Signs attached to scenery | Keep their geometry in world units. Use a separate layer for fine lettering that must stay readable. | L.A.B.’s wall displays |
 
 The renderer alone does not determine the style. Hard Vacuum uses WebGL for
 vector strokes. Bumper Ball draws a shaded arena with Canvas paths.
 
-### Chopper Valley
+### Chopper Valley and L.A.B.
 
-[Flight Auto](../src/games/chopperValley/resolution.ts) targets two CSS pixels
+Both games default to [Auto](../src/games/artPixels.ts), which targets two CSS pixels
 per art pixel. Round twice the display's DPR to the nearest whole device-pixel
 step, rounding ties up. At 100%, 125%, 150%, 175% and 200% scaling this gives
 2×, 3×, 3×, 4× and 4×. The normal and reduced budgets can require a larger
-step. Auto shows the resulting size and follows display changes even on pause.
+step. Both games follow display changes even on pause. Other games using
+`worldSize` default to two device pixels per art pixel.
+
+In L.A.B., choose **Settings → Pixel size** from the start or pause menu to
+cycle Auto and 1×–4×. The browser remembers this choice, which the developer
+panel also uses. Snap each android's projected origin to the art grid after
+solving the pose. Move the whole figure together, keeping physics, contacts
+and joint positions at full precision. In 3D, account for the figure's depth
+and the same projection offsets as the solid geometry.
+
+Terminals, door placards and evaluation boards use [display-resolution lettering](../src/games/jumping/screenLayer.ts)
+behind openings in the world. Use the wall transform for positioning and
+world units for layout, including in the level studio.
+
+### Chopper Valley
+
+[Flight Auto](../src/games/chopperValley/resolution.ts) shows the resulting size.
 Press **V** or choose **Pause → Settings → Pixel size** to cycle Auto and 1×–4×.
 The game remembers the choice in this browser. Instruments keep their own scale.
 

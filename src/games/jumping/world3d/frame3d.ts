@@ -18,6 +18,7 @@
  * The studio's editor is today's renderer's. A playing level is drawn here whole; with no WebGL it is left to today's
  * renderer, which says why, once, in the console.
  */
+import { ScreenLayer } from '../screenLayer.ts'
 import { drawLevelBackdrop, drawTerrain, drawAthlete, drawRopes, drawMovementEffects } from '../render.ts'
 import { drawWallWiring } from '../wallWiring.ts'
 import { drawWallTexts } from '../wallText.ts'
@@ -89,7 +90,7 @@ import { SceneBuilder, ShapeCache, buildScene } from '../webgl/scene.ts'
 import type { Scene } from '../webgl/scene.ts'
 import { SpriteCache } from '../webgl/sprites.ts'
 import type { Matrix } from '../webgl/artPath.ts'
-import { CUT_Z, DEPTH_RANGE, FIGURE_SELF, MATTER_SELF, WALL_Z, planeBounds, planeDevice, planeScale, rounding, vanishingPoint } from './space.ts'
+import { CUT_Z, DEPTH_RANGE, FIGURE_SELF, MATTER_SELF, WALL_Z, planeBounds, planeDevice, planeScale, rounding, snapBodyOrigin, vanishingPoint } from './space.ts'
 import type { View3D } from './space.ts'
 import { sampleWaterSurface, WATER_STEP } from '../waterSurface.ts'
 import { drawWallPipeRust } from '../wallPipes.ts'
@@ -536,6 +537,7 @@ export class World3DFrame {
     // The browser tests' frame reports (debugFrames.ts) name the game's canvas, as today's renderer's do.
     reportAs(recorder.canvas, this.reportCanvas)
     const ctx = recorder.asContext()
+    ScreenLayer.current?.begin(ctx, night)
     const planeOf = (spec: PlaneSpec) => {
       const key = `${spec.z}:${spec.depthZ ?? spec.z}:${spec.share}:${spec.anySide}:${spec.self}:${!!spec.glass}`
       let index = planeIndex.get(key)
@@ -689,25 +691,30 @@ export class World3DFrame {
     meshes.set('props', { buffer: 'loose', range: loose.range(propsStart), share: 1, thing: true })
     // A body is a single depth-tested draw. During a grapple the solved arms
     // straddle the other body, replacing the interleaved 2D drawing passes.
+    const offsets = rounding(view)
     let bodyIndex = 0
     const drawBody = (actor: Player, pose: AthletePose, colors: AndroidMaterials, z: number, floor: number, clinch: boolean, powered?: boolean, step?: Passage) => {
       if (step?.opacity === 0) return
+      const lift = step?.lift ?? 0
+      const origin = snapBodyOrigin(view, offsets, actor.x, actor.y - lift, z)
+      // Both the solid and its heel contacts apply the pod lift themselves.
+      const shown = { ...actor, x: origin.x, y: origin.y + lift }
       if (framesReported) {
         const size = bodySize(actor)
-        reportHead(ctx.canvas, () => ctx.getTransform().translate(actor.x, actor.y - (step?.lift ?? 0)).rotate(wallFrameAngle(actor.wall) * 180 / Math.PI)
+        reportHead(ctx.canvas, () => ctx.getTransform().translate(origin.x, origin.y).rotate(wallFrameAngle(actor.wall) * 180 / Math.PI)
           .scale(actor.facing * size, (actor.inverted ? -1 : 1) * size), pose.head, step?.opacity ?? 1, colors.face)
       }
       const name = 'android' + bodyIndex++
       if (step || Math.abs(z) < .5) {
         const contact = loose.start()
-        heelContacts(loose, actor, pose, step)
+        heelContacts(loose, shown, pose, step)
         if (loose.start() > contact) {
           meshes.set(name + 'Contact', { buffer: 'loose', range: loose.range(contact), glass: true, share: 1 })
           recorder.mesh(name + 'Contact')
         }
       }
       const start = loose.start()
-      const android = androidSolid(loose, actor, pose, colors, z, floor, clinch, powered, view.restZoom ?? view.zoom, step)
+      const android = androidSolid(loose, shown, pose, colors, z, floor, clinch, powered, view.restZoom ?? view.zoom, step)
       meshes.set(name, { buffer: 'loose', range: loose.range(start), share: 1, thing: true, android })
       recorder.mesh(name)
     }
@@ -1129,12 +1136,12 @@ export class World3DFrame {
       region = { source, changed: this.environment.changed, revision: this.environment.revision, rect: [r.x, r.y, width / r.zoom, height / r.zoom] }
     } else this.regionRect = undefined
     const lampAmbient = night ? ambientExposure(lighting.ambient) : DAY_AMBIENT_EXPOSURE
-    const v = vanishingPoint(view), r = rounding(view)
+    const v = vanishingPoint(view)
     const plan: Frame3DPlan = {
       passes: builder.passes, textures: builder.textures, vertices: builder.vertexView, planes, meshes,
       loose: loose.view, structure: this.structure.vertices, structureRevision: this.structure.revision,
       lamps, unmasked, mask, ambient: Math.round(lampAmbient * 255) / 255, lampAmbient, day: !night, beam: night ? beamHazeStrength(lighting.ambient) * BEAM_SHARE : 0,
-      room, region, vanishing: v, rounding: r, air: { scale: air.a, e: air.e, f: air.f }, glow: { scale: glow.a, e: glow.e, f: glow.f }, daylight,
+      room, region, vanishing: v, rounding: offsets, air: { scale: air.a, e: air.e, f: air.f }, glow: { scale: glow.a, e: glow.e, f: glow.f }, daylight,
     }
     const built = performance.now()
     try { gl.render(plan, retained.scenes, view) } catch (error) { return this.failed(error) }
@@ -1197,7 +1204,7 @@ export class World3DFrame {
       for (const door of level.courseDoors ?? []) if (!door.dispatch) {
         const placard = { id: door.id, ...placardBounds(door) }, lines = screen(door)
         drawPlacard(ctx, placard, lines, coursePassed(hub?.grades.get(door.course) ?? null), paint)
-        const cabinet = placardCabinet(ctx, placard, lines.slice(0, 3))
+        const cabinet = placardCabinet(placard, lines.slice(0, 3))
         plates.push({ x: placard.x, y: placard.y, w: cabinet.w, h: cabinet.h })
       }
     })

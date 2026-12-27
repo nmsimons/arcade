@@ -65,7 +65,8 @@ plays the new version on its next load.
   December 9 the level was 0.02, set for the demos; with main theme that left
   the music near -59, too quiet to follow. 0.1 was about right and the owner
   asked for a little more. Tune by ear.
-- **The player's volume.** The pause menu has **Music volume**, a slider from
+- **The player's volume.** Open **Settings** from the start or pause menu for
+  **Music volume**, a slider from
   0 to 100% in tens (left and right on the keys or a controller's D-pad), and
   **Mute music**, which keeps the volume for when it is turned off again;
   moving the slider brings muted music back. The volume scales `MUSIC_LEVEL`

@@ -60,15 +60,16 @@ test('LAB android shell follows the existing poses while remaining separate from
         }
         const plate = [...tones].reduce((best, entry) => entry[1] > best[1] ? entry : best, [0, 0])[0]
         const apart = i => Math.max(...[16, 8, 0].map((shift, c) => Math.abs((plate >> shift & 255) - art.pixels[i + c]))) > 12
-        let outside = 0, changedInterior = 0
+        let outside = 0, changedInterior = 0, green = 0
         for (let i = 0; i < art.pixels.length; i += 4) {
+          if (art.pixels[i + 1] - art.pixels[i] > 24 && art.pixels[i + 1] - art.pixels[i + 2] > 32) green++
           if (art.pixels[i + 3] > 10 && mask.pixels[i + 3] === 0) outside++
           if (art.pixels[i + 3] === 255 && apart(i)) changedInterior++
         }
         ctx.drawImage(art.canvas, col * 140, row * 250 + 30)
         ctx.fillStyle = row ? '#e5e7e6' : '#526659'; ctx.font = '12px monospace'
         ctx.fillText(name, col * 140 + 10, row * 250 + 24)
-        stats.push({ name, outside, changedInterior, unchanged: JSON.stringify(player) === before })
+        stats.push({ name, outside, changedInterior, green, unchanged: JSON.stringify(player) === before })
       }
     }
     document.body.replaceChildren(sheet)
@@ -80,6 +81,8 @@ test('LAB android shell follows the existing poses while remaining separate from
   expect(result.hanging).toBe(true); expect(result.climbing).toBe(true); expect(result.ladder).toBe(true)
   for (const pose of result.stats) {
     expect(pose.unchanged, pose.name).toBe(true)
+    if (pose.name === 'Ladder') expect(pose.green, 'neutral back').toBe(0)
+    if (pose.name === 'Standing') expect(pose.green, 'green eye').toBeGreaterThan(0)
     expect(pose.outside, `${pose.name}: cosmetic shell can extend beyond the physical skin`).toBeGreaterThan(40)
     expect(pose.changedInterior, pose.name).toBeGreaterThan(40)
   }

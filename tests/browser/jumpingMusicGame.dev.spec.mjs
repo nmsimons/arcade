@@ -145,7 +145,7 @@ test('a change of song crossfades once the new one has loaded; a missing one lea
     playingAfter: true, none: null, silentAfter: 0 })
 })
 
-test('the pause menu turns the music down in steps and mutes it, and the setting is kept', async ({ page }) => {
+test('Settings turns the music down in steps and mutes it, and the setting is kept', async ({ page }) => {
   await setup(page, '&music=1')
   const song = page.waitForResponse(response => response.url().endsWith(`/music/songs/${GAME_SONG}`) && response.ok())
   await page.getByRole('button', { name: 'Play Music test', exact: true }).click(); await finishJumpingEntrance(page)
@@ -155,6 +155,7 @@ test('the pause menu turns the music down in steps and mutes it, and the setting
   await expect.poll(async () => (await music())?.gain ?? 0, { timeout: 15_000 }).toBeGreaterThan(MUSIC_LEVEL * .95)
   await page.keyboard.press('Escape')
   const paused = page.getByRole('dialog', { name: 'Game paused' })
+  await paused.getByRole('button', { name: 'Settings' }).click()
   const volume = paused.getByRole('slider', { name: 'Music volume' }), mute = paused.getByRole('switch', { name: 'Mute music' })
   await expect(volume).toHaveValue('1')
   // Down the menu to the slider, then left: one press, one step of a tenth.
@@ -170,6 +171,7 @@ test('the pause menu turns the music down in steps and mutes it, and the setting
   await expect(mute).toBeChecked()
   await expect(volume).toHaveAttribute('aria-valuetext', '80%, muted')
   await expect.poll(async () => (await music()).gain).toBeLessThan(MUSIC_LEVEL * .001)
+  await page.keyboard.press('Escape')
   await page.getByRole('button', { name: /^Resume/ }).click()
   await page.waitForTimeout(600)
   expect((await music()).gain).toBeLessThan(MUSIC_LEVEL * .001)
@@ -177,17 +179,19 @@ test('the pause menu turns the music down in steps and mutes it, and the setting
   await page.goto('/lab/library?renderControl=1&music=1')
   await page.getByRole('button', { name: 'Play Music test', exact: true }).click(); await finishJumpingEntrance(page)
   await page.keyboard.press('Escape')
+  await paused.getByRole('button', { name: 'Settings' }).click()
   await expect(mute).toBeChecked()
   await mute.click()
   await expect(mute).not.toBeChecked()
   await expect(volume).toHaveValue('0.8')
 })
 
-test('without music, the pause menu offers no music controls', async ({ page }) => {
+test('without music, Settings offers no music controls', async ({ page }) => {
   await setup(page, '')
   await page.getByRole('button', { name: 'Play Music test', exact: true }).click(); await finishJumpingEntrance(page)
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog', { name: 'Game paused' })).toBeVisible()
+  await page.getByRole('button', { name: 'Settings' }).click()
   await expect(page.getByRole('slider', { name: 'Music volume' })).toHaveCount(0)
   await expect(page.getByRole('switch', { name: 'Mute music' })).toHaveCount(0)
 })

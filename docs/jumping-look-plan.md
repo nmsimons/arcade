@@ -301,14 +301,14 @@ ending after another goal) keep the capped crisp scale.
 
 December 7, 2026. Playing EVA on a Retina Mac, Performance mode dropped the run
 to its reduced budget (each art pixel 3×3 device pixels), and the owner found it
-looked better: full density "feels too polished". The game now draws each art
+looked better: full density "feels too polished". The game initially drew each art
 pixel two device pixels wide by default (`DEFAULT_ART_PIXEL_SIZE`,
 `forcedPixelRatio` in `lightingBudget.ts`): one art pixel per point on a Retina
 screen, half the screen's pixels on a DPR 1 one. The size never draws sharper
 than the budgets allow, and Performance mode can still make a run coarser. The
-developer panel's Pixel size cycles Auto (the full density above), 1×, 2× and 3×
-and keeps the choice in `jumping:art-pixel-size`; the browser specs pin Auto
-(`playwright.config.mjs`), which their pixel probes were written for.
+current [Auto setting](game-resolution.md) instead targets two CSS pixels.
+Settings and the developer panel share Auto or a 1×–4× override in `jumping:art-pixel-size`.
+Browser probes written for native density pin 1× in `playwright.config.mjs`.
 
 November 13, 2026. Review sheets are in `.local/look/`: `baseline/` and `after/`
 captures, `compare/` (before and after, every scene), `compare-brackets/` (D5),

@@ -3,7 +3,7 @@
  * IDs 0..10 index the helmet, torso, hips and eight limb plates. The joint
  * frame and grips receive shadows without contributing extra occluders. */
 export const ANDROID_LIGHT = `
-uniform vec4 bones[22],helmetPos,helmetBasis,bodySpine,bodyFace,cellInk;
+uniform vec4 bones[22],helmetPos,helmetBasis,bodySpine,bodyFace,bodyMark;
 uniform sampler2D markings;
 vec2 shellDirection() {
   return day > .5 ? mix(-SUN_DIR * (.54 + .46 * actorSun), actorLamp, min(1., length(actorLamp))) : actorLamp;
@@ -26,7 +26,7 @@ vec3 bodyShading(int id) {
   vec2 toward=shellDirection();
   float energy=min(1.,length(toward));
   vec3 n=normalize(facing),l=normalize(vec3(toward,-.38)),albedo=tint.rgb;
-  float size=cellInk.w;
+  float size=bodyMark.w;
   bool robot=bodyFace.w>.5;
   float emitter=0.,faceArea=0.;
   if(id==0){
@@ -42,14 +42,9 @@ vec3 bodyShading(int id) {
     vec2 axis=bodySpine.zw-bodySpine.xy,off=world.xy-bodySpine.xy;
     float along=dot(off,axis)/max(.001,dot(axis,axis));
     float across=abs(dot(off,vec2(axis.y,-axis.x)))/max(.001,length(axis)*size);
-    float cell=cellInk.z;
     float lengthUnits=length(axis)/size;
     float mark=length(vec2(across,max(0.,abs(along-.47)-.11)*lengthUnits));
-    float housing=length(vec2(across,max(0.,abs(along-.46)-.20)*lengthUnits));
-    float signal=length(vec2(across,max(0.,abs(along-.46)-.12)*lengthUnits));
-    if(cell>.02&&housing<1.9*cell)
-      albedo=signal<1.05*cell?vec3(.66,.94,.51):vec3(cellInk.y);
-    else if(mark<.70)albedo=robot?vec3(.8,.678,.447):vec3(cellInk.x);
+    if(mark<.70)albedo=bodyMark.rgb;
   }
   // Approximate the other parts by the current pose's tapered capsules.
   // Distance to a ray towards the strongest visible source gives a soft shadow.

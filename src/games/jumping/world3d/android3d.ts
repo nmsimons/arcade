@@ -35,7 +35,7 @@ export interface AndroidLighting {
   u: number[]
   spine: number[]
   faceColor: number[]
-  cell: number[]
+  mark: number[]
   bot: boolean
   visor: boolean
   back: number
@@ -145,7 +145,6 @@ export function androidSolid(
   const H = vec(head, -0.42),
     S = vec(shoulder, 0),
     W = vec(waist, 0)
-  const t = colors.accent ? Math.max(0, Math.min(1, ((pose.backView ?? 0) - 0.3) / 0.4)) : 0
   const figure = {
     opacity: passage?.opacity ?? 1,
     occ,
@@ -154,7 +153,7 @@ export function androidSolid(
     bot,
     faceColor: [...rgb(colors.face), Number(bot)],
     spine: [S[0], S[1], W[0], W[1]],
-    cell: [rgb(colors.mark)[0], rgb(colors.joint)[0], t * t * (3 - 2 * t), scale],
+    mark: [...rgb(colors.mark), scale],
     back: pose.backView ?? 0,
     front: pose.faceView ?? 0,
     visor: !!powered && !p.climbing && (pose.backView ?? 0) < 0.5,

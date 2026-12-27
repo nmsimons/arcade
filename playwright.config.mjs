@@ -8,11 +8,11 @@ import { readdirSync, readFileSync } from 'node:fs'
 // GPU, so it is a local check, not CI's.
 const webgl = process.env.JUMPING_WEBGL === '1'
 // LAB's pixel probes and backing-size checks were written at the screen's own density, so every project keeps the
-// Auto pixel size rather than the game's default 2× (lightingBudget.ts DEFAULT_ART_PIXEL_SIZE).
+// 1× setting. The pixel-size spec clears this preference to exercise the player default.
 const ORIGINS = ['http://127.0.0.1:4175', 'http://127.0.0.1:4176']
-const autoPixels = { name: 'jumping:art-pixel-size', value: '0' }
-const storage = (...extra) => ({ cookies: [], origins: ORIGINS.map(origin => ({ origin, localStorage: [autoPixels, ...extra] })) })
-const autoStorage = storage()
+const nativePixels = { name: 'jumping:art-pixel-size', value: '1' }
+const storage = (...extra) => ({ cookies: [], origins: ORIGINS.map(origin => ({ origin, localStorage: [nativePixels, ...extra] })) })
+const nativeStorage = storage()
 const canvasStorage = storage({ name: 'jumping:renderer', value: 'canvas' })
 const edge = { channel: 'msedge', launchOptions: { args: ['--enable-gpu'] } }
 // Specs that watch the drawing by patching Canvas 2D calls (directly, or through the water-performance
@@ -36,7 +36,7 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:4175',
     browserName: 'chromium',
     viewport: { width: 1280, height: 800 },
-    storageState: autoStorage,
+    storageState: nativeStorage,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },

@@ -762,10 +762,13 @@ export class GlFrame {
     const light = 'light' in pass ? pass.light ?? inherited : inherited
     const depth = pass.depth + offset
     switch (pass.kind) {
+      case 'clear':
       case 'direct':
-        this.useMain(view, 0, textures, pass.texture, light)
+        this.useMain(view, 0, textures, pass.kind === 'clear' ? -1 : pass.texture, light)
         gl.stencilMask(0); gl.stencilFunc(gl.EQUAL, depth << 4, 0xf0); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP)
+        if (pass.kind === 'clear') gl.blendFunc(gl.ZERO, gl.ZERO)
         this.draw(pass.draw)
+        if (pass.kind === 'clear') gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
         break
       case 'stencil-fill':
         this.useMain(view, 0, textures, pass.texture, light)

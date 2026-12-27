@@ -4,10 +4,8 @@ import { REPULSOR_BOT_WINDUP, repulsorBotHand } from './repulsorBot.ts'
 import { repulsorBotPresentation } from './repulsorBotRig.ts'
 import { robotHeadlightPose } from './robotHeadlight.ts'
 import { ROBOT_PALETTE } from './equipmentPalette.ts'
-import { drawAthlete, type AthleteLayers } from './athleteDraw.ts'
+import { drawAthlete, placeAthlete, type AthleteLayers } from './athleteDraw.ts'
 import { turnAndroidFace } from './androidArtwork.ts'
-import { bodySize } from './sizeFrame.ts'
-import { wallFrameAngle } from './wallFrame.ts'
 
 /** The visor slit across Rbot's face, in its head's own units, in profile and full face, and its repulsor's amber. */
 const VISOR = { profile: [1.2, 5.8], front: [-3.1, 3.1], y: -2.2, h: 1.9, color: '#ffd27a' }
@@ -25,9 +23,8 @@ export function drawRepulsorBot(ctx: CanvasRenderingContext2D, robot: RobotState
   if (layers === 'near-arm') return
   // A lit visor, so the robot reads at night, as long as it has power and its face is turned toward us.
   if (powered && !actor.climbing && (pose.backView ?? 0) < .5) paint(ctx, 1, () => {
-    const size = bodySize(actor)
-    ctx.save(); ctx.globalAlpha *= opacity; ctx.translate(actor.x, actor.y); ctx.rotate(wallFrameAngle(actor.wall))
-    ctx.scale(actor.facing * size, (actor.inverted ? -1 : 1) * size); ctx.translate(...pose.head); ctx.rotate(pose.headTilt ?? 0)
+    ctx.save(); ctx.globalAlpha *= opacity; placeAthlete(ctx, actor)
+    ctx.translate(...pose.head); ctx.rotate(pose.headTilt ?? 0)
     ctx.scale(pose.headScale ?? 1, pose.headScale ?? 1); ctx.scale(pose.headWidth ?? 1, 1)
     paintVisor(ctx, pose.faceView ?? 0, pose.backView ?? 0)
     ctx.restore()

@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { MusicControls, type MusicControlsProps } from '../../music/MusicControls'
+import type { DisplayPixelSize } from '../artPixels'
 import { KeyboardDialog } from '../hardVacuum/KeyboardDialog'
 import { MenuGuide } from '../dialogs/MenuGuide'
 import { openPanel, type MenuBindings } from '../dialogs/menuNavigation'
@@ -112,13 +113,15 @@ function ProgressReport({ progress }: { progress: StartProgress }) {
   </section>
 }
 
+type GameSettings = { pixelSize: DisplayPixelSize; cyclePixelSize: () => void; music?: MusicControlsProps }
+
 type SystemMenuMode =
-  | { mode: 'start'; fresh: boolean; opening: string; onContinue: () => void; onRestartGame: () => void }
-  | { mode: 'pause'; onResume: () => void; restartLabel: string; onRestart: () => void; leave?: { label: string; onLeave: () => void }; onDownloadRecording?: () => void; music?: MusicControlsProps }
+  | { mode: 'start'; settings: GameSettings; fresh: boolean; opening: string; onContinue: () => void; onRestartGame: () => void }
+  | { mode: 'pause'; settings: GameSettings; onResume: () => void; restartLabel: string; onRestart: () => void; leave?: { label: string; onLeave: () => void }; onDownloadRecording?: () => void }
   | { mode: 'ending'; onReturn: () => void }
 /**
  * The robot's system menu, opening L.A.B. and pausing it alike: the place's
- * name and status, Progress, Controls and the other destinations. As a title
+ * name and status, Progress, Controls, Settings and the other destinations. As a title
  * screen (`titleScreen`) it fills the view over the place, as the start screen
  * always does and a pause in the facility does; otherwise it is a panel over
  * the paused game. Only the start screen restarts the whole game, erasing the
@@ -130,13 +133,13 @@ function SystemMenu(props: SystemMenuMode & {
   progress: StartProgress | null; builderLabel: string; onBuilder: () => void; onExit: () => void
 }) {
   const { mode, name, reason, connected, touchControls, canEdit, titleScreen, progress, builderLabel, onBuilder, onExit } = props
-  const [view, setView] = useState<'menu' | 'progress' | 'controls' | 'restart'>('menu')
+  const [view, setView] = useState<'menu' | 'progress' | 'controls' | 'settings' | 'restart'>('menu')
   const touchReference = !!touchControls && !connected, back = () => setView('menu')
   const reference = view === 'progress' || view === 'controls'
   const primary = props.mode === 'start' ? props.onContinue : props.mode === 'ending' ? props.onReturn : props.onResume
   const label = mode === 'pause' ? 'Game paused' : mode === 'ending' ? 'Game complete' : view === 'restart' ? 'Restart the game' : 'Game start'
-  const focusKey = mode !== 'pause' ? `jumping-${mode}-${view}` : view === 'menu' ? 'jumping-paused' : view === 'controls' ? 'jumping-controls' : 'jumping-pause-progress'
-  const heading = view === 'progress' ? 'Progress.' : view === 'controls' ? 'Controls.' : view === 'restart' ? 'Restart?' : mode === 'start' ? 'Online.' : mode === 'ending' ? 'Released.' : 'Paused.'
+  const focusKey = mode !== 'pause' ? `jumping-${mode}-${view}` : view === 'menu' ? 'jumping-paused' : `jumping-pause-${view}`
+  const heading = view === 'progress' ? 'Progress.' : view === 'controls' ? 'Controls.' : view === 'settings' ? 'Settings.' : view === 'restart' ? 'Restart?' : mode === 'start' ? 'Online.' : mode === 'ending' ? 'Released.' : 'Paused.'
   const panel = titleScreen ? `jumping-pause-system jumping-start${mode === 'ending' ? ' jumping-ending' : ''}` : 'jumping-pause'
   const guide: MenuBindings = { linear: true, reading: reference }
   if (reference) {
@@ -153,6 +156,7 @@ function SystemMenu(props: SystemMenuMode & {
   }
   const backAction = view === 'restart' ? 'Cancel' : view !== 'menu' ? 'Back' : mode === 'start' ? 'Arcade' : mode === 'ending' ? 'Return' : 'Resume'
   const shortcuts = <MenuGuide {...guide} back={backAction} scroll={reference} />
+  const settingsButton = <button data-menu-id="settings" onClick={() => setView('settings')}>Settings</button>
   const destinations = view === 'menu' && <nav className="jumping-dialog-actions jumping-pause-destinations" aria-label="Other destinations">
     {canEdit && <button onClick={onBuilder}>{builderLabel}</button>}
     <button onClick={onExit}>Back to arcade</button>
@@ -182,7 +186,14 @@ function SystemMenu(props: SystemMenuMode & {
           <nav className="jumping-dialog-actions jumping-controls-actions" aria-label={view === 'progress' ? 'Progress actions' : 'Controls actions'}>
             <button data-initial-focus onClick={back}>Back</button>
           </nav>
-        </> : view === 'restart' && props.mode === 'start' ? <>
+        </> : view === 'settings' && props.mode !== 'ending' ? <nav className="jumping-dialog-actions" aria-label="Settings">
+          <button data-initial-focus data-menu-id="pixels" aria-describedby="jumping-settings-pixels" onClick={props.settings.cyclePixelSize}>
+            Pixel size <span aria-live="polite">{props.settings.pixelSize ? `${props.settings.pixelSize}×` : 'Auto'}</span>
+          </button>
+          <p id="jumping-settings-pixels" className="jumping-pixel-help">Auto adapts to your display. Select again to cycle through 1× to 4×.</p>
+          {props.settings.music && <MusicControls {...props.settings.music} rowClassName="jumping-music-volume" />}
+          <button onClick={back}>Back</button>
+        </nav> : view === 'restart' && props.mode === 'start' ? <>
           <p className="jumping-start-warning">Every passed course, every best time and the robot’s place will be erased. The robot wakes again in {props.opening}.</p>
           <nav className="jumping-dialog-actions" aria-label="Restart actions">
             <button data-initial-focus onClick={back}>Cancel</button>
@@ -196,13 +207,14 @@ function SystemMenu(props: SystemMenuMode & {
           {!props.fresh && progress && <button data-menu-id="progress" onClick={() => setView('progress')}>Progress</button>}
           {!props.fresh && <button onClick={() => setView('restart')}>Restart <RestartIcon /></button>}
           <button data-menu-id="controls" onClick={() => setView('controls')}>Controls</button>
+          {settingsButton}
         </nav> : <nav className="jumping-dialog-actions" aria-label="Pause actions">
           <button data-initial-focus onClick={props.onResume}>Resume <kbd aria-hidden="true">{connected ? 'Menu' : 'Esc'}</kbd></button>
           <button onClick={props.onRestart}>{props.restartLabel} <RestartIcon /></button>
           {props.leave && <button onClick={props.leave.onLeave}>{props.leave.label}</button>}
           {progress && <button data-menu-id="progress" onClick={() => setView('progress')}>Progress</button>}
           <button data-menu-id="controls" onClick={() => setView('controls')}>Controls</button>
-          {props.music && <MusicControls {...props.music} rowClassName="jumping-music-volume" />}
+          {settingsButton}
           {props.onDownloadRecording && <button onClick={props.onDownloadRecording} title="Save this run's controls from the entrance, for a regression test">Download recording</button>}
         </nav>}
       </div>
@@ -225,21 +237,20 @@ function SystemMenu(props: SystemMenuMode & {
  * does, with Progress; elsewhere, as in the library and studio tests, it is a
  * panel. A facility area restarts where the robot came in: its door, or the start's pod.
  */
-export function JumpingPauseDialog({ name, reason, connected, touchControls, testing, challenge, canEdit, facility, progress = null, onResume, onRestart, onBuilder, onLevels, levelsLabel = 'Level menu', onExit, onDownloadRecording, music }: {
+export function JumpingPauseDialog({ settings, name, reason, connected, touchControls, testing, challenge, canEdit, facility, progress = null, onResume, onRestart, onBuilder, onLevels, levelsLabel = 'Level menu', onExit, onDownloadRecording }: {
+  settings: GameSettings
   name: string; reason: string; connected: boolean; touchControls?: boolean; testing: boolean; challenge: boolean; canEdit: boolean
   facility?: FacilityPauseActions; progress?: StartProgress | null
   onResume: () => void; onRestart: () => void; onBuilder: () => void; onLevels: () => void; levelsLabel?: string; onExit: () => void
   /** Development playtests: save the run's input recording. */
   onDownloadRecording?: () => void
-  /** The music's volume and mute, where the game plays music. */
-  music?: MusicControlsProps
 }) {
   const restartLabel = facility ? facility.where === 'course' ? 'Restart course' : facility.where === 'hub' ? 'Restart area' : 'Restart from entrance' : challenge ? 'Restart level' : 'Reset position'
   const leave = !facility ? { label: levelsLabel, onLeave: onLevels }
     : facility.where === 'hub' ? undefined : { label: facility.where === 'route' ? 'Return to the facility' : 'Leave course', onLeave: facility.onLeave }
-  return <SystemMenu mode="pause" name={name} reason={reason} connected={connected} touchControls={touchControls} canEdit={canEdit}
+  return <SystemMenu mode="pause" settings={settings} name={name} reason={reason} connected={connected} touchControls={touchControls} canEdit={canEdit}
     titleScreen={!!facility} progress={facility ? progress : null} builderLabel={testing ? 'Return to builder' : 'Level studio'}
-    onBuilder={onBuilder} onExit={onExit} onResume={onResume} restartLabel={restartLabel} onRestart={onRestart} leave={leave} onDownloadRecording={onDownloadRecording} music={music} />
+    onBuilder={onBuilder} onExit={onExit} onResume={onResume} restartLabel={restartLabel} onRestart={onRestart} leave={leave} onDownloadRecording={onDownloadRecording} />
 }
 
 /**
@@ -262,11 +273,12 @@ export function JumpingEndingDialog({ name, reason, progress, connected, touchCo
  * Continue from there, see the evaluation so far, or restart, which erases the
  * save. A new save only starts.
  */
-export function JumpingStartDialog({ name, reason, fresh, opening, progress, connected, touchControls, canEdit, onContinue, onRestart, onBuilder, onExit }: {
+export function JumpingStartDialog({ settings, name, reason, fresh, opening, progress, connected, touchControls, canEdit, onContinue, onRestart, onBuilder, onExit }: {
+  settings: GameSettings
   name: string; reason: string; fresh: boolean; opening: string; progress: StartProgress | null; connected: boolean; touchControls?: boolean; canEdit: boolean
   onContinue: () => void; onRestart: () => void; onBuilder: () => void; onExit: () => void
 }) {
-  return <SystemMenu mode="start" name={name} reason={reason} connected={connected} touchControls={touchControls} canEdit={canEdit} titleScreen
+  return <SystemMenu mode="start" settings={settings} name={name} reason={reason} connected={connected} touchControls={touchControls} canEdit={canEdit} titleScreen
     progress={progress} builderLabel="Level studio" onBuilder={onBuilder} onExit={onExit} fresh={fresh} opening={opening} onContinue={onContinue} onRestartGame={onRestart} />
 }
 

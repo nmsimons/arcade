@@ -703,10 +703,9 @@ level adds space above it. Older files may omit `texts`.
 **Back wall → Message screen** mounts a small dark terminal with softly glowing
 green monospace lettering. It is a text area with `style: "terminal"`, using the
 same content, font size, alignment, rotation, resize, copy, and undo controls.
-Explicit newlines and wrapping work inside a small inset. A message that fits at
-its authored size always shows whole: in a window whose pixels round its dots up
-too far, the dots shrink and then the housing grows a little about its centre.
-Text too long for the area at its authored size is clipped.
+Explicit newlines and wrapping work inside a small inset. The lettering
+fits the authored box in world units, so the same words appear on each
+line in play and in the studio. Very long messages shrink and can clip.
 The message is static and immediately visible. Its lettering retains at least
 65% exposure in Night mode, like clock digits; the frame follows room lighting.
 It illuminates no surrounding surfaces, casts no shadow, and has no collision

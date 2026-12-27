@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { DOT_ADVANCE, dotSize, dotTextLines, dotTextSupported, dotTextWidth, drawDotText } from '../src/games/jumping/dotText.ts'
+import { DOT_ADVANCE, dotTextLines, dotTextSupported, dotTextWidth, drawDotText } from '../src/games/jumping/dotText.ts'
 
-// Dot-matrix lettering for screens (dotText.ts): square dots on whole device pixels when the screen is upright.
+// Dot-matrix lettering for screens (dotText.ts): layout is independent of the raster scale.
 function context(m = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }) {
   const rects = []
   const ctx = { beginPath() {}, fill() {}, rect: (x, y, w, h) => rects.push([x, y, w, h]), getTransform: () => m }
@@ -11,25 +11,17 @@ function context(m = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }) {
 const device = (m, [x, y, w, h]) => [m.a * x + m.e, m.d * y + m.f, m.a * w, m.d * h]
 const whole = v => Math.abs(v - Math.round(v)) < 1e-6
 
-test('upright, every dot is a whole number of device pixels on the pixel grid, whatever the zoom and camera fraction', () => {
-  for (const scale of [.6, .89, 1.05, 1.33, 2.1]) for (const e of [0, 13.37, -401.5]) {
+test('a line starts on the pixel grid and keeps its authored dot size across scales', () => {
+  for (const scale of [.3, .6, .89, 1.05, 1.33, 2.1]) for (const e of [0, 13.37, -401.5]) {
     const m = { a: scale, b: 0, c: 0, d: scale, e, f: e / 3 }, { ctx, rects } = context(m)
-    const dot = dotSize(ctx, 1.2)
-    assert.ok(whole(dot * scale) && dot * scale >= 1, `dot ${dot * scale} px at ${scale}`)
-    drawDotText(ctx, 'BEST 0:31.20 B', 17.3, 40.7, dot)
+    drawDotText(ctx, 'BEST 0:31.20 B', 17.3, 40.7, 1.2)
     assert.ok(rects.length > 20)
-    for (const r of rects) assert.ok(device(m, r).every(whole), `${device(m, r)} at ${scale}, ${e}`)
+    assert.ok(device(m, rects[0]).slice(0, 2).every(whole))
+    for (const [, , width, height] of rects) {
+      assert.equal(height, 1.2)
+      assert.ok(whole(width / height))
+    }
   }
-})
-
-test('a dot shrinks a whole pixel at a time to fit its line, never below one pixel', () => {
-  const { ctx } = context({ a: 2, b: 0, c: 0, d: 2, e: 0, f: 0 })
-  assert.equal(dotSize(ctx, 1.5), 1.5, '3 px')
-  assert.equal(dotSize(ctx, 1.5, 100, dotTextWidth('ABCDEFGHIJKLMNO')), 1, 'down to 2 px to fit 89 dots in 100 units')
-  assert.equal(dotSize(ctx, 1.5, 10, 89), .5, 'never below a pixel')
-  // Rotated, dots keep their world size and only fit.
-  const turned = context({ a: .7, b: .7, c: -.7, d: .7, e: 0, f: 0 })
-  assert.equal(dotSize(turned.ctx, 1.2), 1.2)
 })
 
 test('alignment: right-aligned lettering ends at its x, centred is centred', () => {

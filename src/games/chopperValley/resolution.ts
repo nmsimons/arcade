@@ -1,11 +1,11 @@
 import {
-  ART_PIXEL_SIZES,
+  DISPLAY_PIXEL_SIZES,
   artPixelRatio,
   crispPixelRatio,
-  forcedPixelRatio,
+  displayPixelSize,
 } from '../artPixels.ts'
 
-export const FLIGHT_PIXEL_SIZES = [...ART_PIXEL_SIZES, 4] as const
+export const FLIGHT_PIXEL_SIZES = DISPLAY_PIXEL_SIZES
 type FlightPixelSize = (typeof FLIGHT_PIXEL_SIZES)[number]
 const pixelSizeKey = 'chopper-valley:art-pixel-size'
 const auto = 0
@@ -58,8 +58,8 @@ export function flightCanvasSizer(world: HTMLCanvasElement, instruments: CanvasR
     const budget = reduced ? artPixelRatio(width, height, dpr, true) : crispPixelRatio(hudScale, dpr)
     // Aim for two CSS pixels per block. Both budgets already use whole
     // device-pixel steps, so Auto can report the actual step even in reduced mode.
-    const autoSize = Math.max(Math.round(2 * dpr), Math.round(dpr / budget))
-    const scale = size === auto ? dpr / autoSize : forcedPixelRatio(budget, dpr, size)
+    const autoSize = displayPixelSize(budget, dpr)
+    const scale = dpr / (size === auto ? autoSize : displayPixelSize(budget, dpr, size))
     resize(world, width, height, scale)
     resize(hud, width, height, hudScale)
     instruments.setTransform(hud.width / width, 0, 0, hud.height / height, 0, 0)

@@ -80,7 +80,8 @@ test('a head turned away shows only the back of its skull, and one turned to the
       draw(ctx, [0, 0], 0, palette, 1, 1, back, front)
       return colors
     }
-    assert.ok(player.eye && player.accent && !mask.eye && !mask.accent, 'only the player carries eye lights and a signal colour')
+    assert.equal(player.eye, '#a9ef82')
+    assert.equal(mask.eye, undefined)
     assert.deepEqual(fills(drawAndroidHead, player, 0, 0), [player.cranial, player.face, player.eye])
     assert.equal(ellipses.length, 1, 'profile shows the near eye')
     assert.ok(ellipses[0][2] < ellipses[0][3], 'edge-on, as an oval')

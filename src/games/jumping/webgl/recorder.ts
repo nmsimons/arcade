@@ -41,6 +41,7 @@ export interface StrokeStyle { width: number; cap: CanvasLineCap; join: CanvasLi
 /** `plane`, set only by the 3D renderer (world3d/), is the index of the plane in the room the artwork lies on. */
 interface Drawn { alpha: number; depth: number; light: Light | null; shadow: Shadow | null; plane?: number }
 export type DrawOp =
+  | { kind: 'clear'; commands: number[]; box: Box; depth: number; plane?: number }
   | Drawn & { kind: 'fill'; commands: number[]; box: Box; rule: CanvasFillRule; paint: Paint }
   /** With `matrix`, a stroke drawn through a stretched transform: `commands` and `style` are in the space it was drawn in, and `matrix` takes it to the world, as Canvas strokes. */
   | Drawn & { kind: 'stroke'; commands: number[]; box: Box; style: StrokeStyle; paint: Paint; matrix?: Matrix }
@@ -437,7 +438,15 @@ export class GlRecorder {
   createLinearGradient() { this.fail('gradient'); return new RecordedGradient() as unknown as CanvasGradient }
   createRadialGradient() { this.fail('gradient'); return new RecordedGradient() as unknown as CanvasGradient }
   createConicGradient() { this.fail('gradient'); return new RecordedGradient() as unknown as CanvasGradient }
-  clearRect() { this.fail('clearRect') }
+  clearRect(x: number, y: number, w: number, h: number) {
+    const saved = this.path
+    this.path = []
+    this.rect(x, y, w, h)
+    const commands = this.path
+    this.path = saved
+    const box = this.box(commands)
+    if (box && this.seen(box, null)) this.ops.push({ kind: 'clear', commands, box, depth: this.state.clips.length, plane: this.plane })
+  }
 
   // Text: drawn by Canvas into sprites the renderer places, so its shapes and hinting are Canvas's own.
   private text(text: string, x: number, y: number, maxWidth: number | undefined, stroke: boolean) {

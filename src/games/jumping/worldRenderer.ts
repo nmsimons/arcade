@@ -5,7 +5,7 @@
  * failed run's power-down run on whichever draws. WebGL draws on its own canvas,
  * placed over the Canvas one when WebGL starts and shown only while it draws.
  *
- * WebGL draws its artwork at the screen's full density (lightingBudget.ts `artPixelRatio`) with a smaller light
+ * WebGL budgets artwork independently (artPixels.ts `artPixelRatio`) from its light
  * field; Canvas, which keeps several full-size lighting buffers, stays within the lighting budget. The game asks
  * `drawsWebGL` which applies before it sizes the canvas. A frame WebGL turns down at a size beyond Canvas's budget is
  * drawn by Canvas at a whole fraction of it and scaled up, for the frame until the game sizes the canvas again.
@@ -57,6 +57,7 @@ export class WorldRenderer {
   readonly webgl: WebGLWorldFrame | null
   /** The 3D world renderer (world3d/frame3d.ts), unless another renderer is asked for by name (world3d/compare.ts); it shares WebGL's canvas. */
   readonly world3d: World3DFrame | null = null
+  private readonly canvas: HTMLCanvasElement | null
   private readonly glCanvas: HTMLCanvasElement | null
   private shown = false
   private failed3d: JumpLevel | null = null
@@ -72,6 +73,7 @@ export class WorldRenderer {
    * when WebGL starts; without WebGL, or with the setting off, every frame is Canvas's.
    */
   constructor(lighting: LightingRenderer, canvas: HTMLCanvasElement | null, setting: WorldRendererSetting) {
+    this.canvas = canvas
     this.lighting = lighting
     let webgl: WebGLWorldFrame | null = null, glCanvas: HTMLCanvasElement | null = null
     if (canvas && setting !== 'off') {
@@ -152,12 +154,15 @@ export class WorldRenderer {
 
   private show(webgl: boolean) {
     if (!this.glCanvas || webgl === this.shown) return
+    // The inactive Canvas frame must not show through WebGL's glass.
+    if (this.canvas) this.canvas.style.opacity = webgl ? '0' : ''
     this.shown = webgl; this.glCanvas.style.visibility = webgl ? 'visible' : 'hidden'
     // Canvas's lighting buffers and layers wait unused while WebGL draws; they come back if Canvas draws again.
     if (webgl) { this.lighting.release(); this.lighting.releaseWorldLayers() }
   }
 
   dispose() {
+    this.show(false)
     this.listening.abort()
     this.world3d?.dispose()
     this.webgl?.dispose()

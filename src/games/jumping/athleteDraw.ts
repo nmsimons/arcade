@@ -1,4 +1,5 @@
 // Athlete artwork: skin outlines and Canvas drawing of a solved pose.
+import { PIXEL_TOLERANCE } from './pixelGrid.ts'
 import { wallFrameAngle } from './wallFrame.ts'
 import { ArtPath } from './webgl/artPath.ts'
 import { bodySize } from './sizeFrame.ts'
@@ -217,15 +218,26 @@ export const NIGHT_PLAYER_COLOR = '#e5e7e6'
 /** What of a body one call draws. Two bodies with their hands on each other are drawn a layer at a time, so each has
  * an arm in front of the other and one behind it (clinch.ts `heldRobot`): the far arm, the body, the near arm. */
 export type AthleteLayers = 'all' | 'far-arm' | 'body' | 'near-arm' | 'without-near-arm'
+/** Shift the whole solved figure once, including separate arm, eye and visor passes.
+ * Leave the joints and the actor used by the simulation at full precision. */
+export function placeAthlete(ctx: CanvasRenderingContext2D, p: Player) {
+  ctx.translate(p.x, p.y)
+  const m = ctx.getTransform()
+  if (m && !m.b && !m.c && m.a && m.d) {
+    ctx.translate((Math.round(m.e + PIXEL_TOLERANCE) - m.e) / m.a, (Math.round(m.f + PIXEL_TOLERANCE) - m.f) / m.d)
+  }
+  const size = bodySize(p)
+  if (p.wall) ctx.rotate(wallFrameAngle(p.wall))
+  ctx.scale(p.facing * size, (p.inverted ? -1 : 1) * size)
+}
+
 /** The android shell follows the original solved joints and contact rig. */
 export function drawAthlete(ctx: CanvasRenderingContext2D, p: Player, body: AndroidAppearance = '#686b6e', solved = presentedAthletePose(p), layers: AthleteLayers = 'all') {
   const far = layers === 'all' || layers === 'far-arm' || layers === 'without-near-arm', near = layers === 'all' || layers === 'near-arm'
   const trunk = layers === 'all' || layers === 'body' || layers === 'without-near-arm'
   const pose = withAndroidBuild(solved)
   const { hip, waist, shoulder, head, frontArm, backArm, frontLeg, backLeg, backView = 0, headTilt } = pose
-  // The pose is in the body's own units; a larger body draws its artwork at its size (sizeFrame.ts).
-  const size = bodySize(p)
-  ctx.save(); ctx.translate(p.x, p.y); if (p.wall) ctx.rotate(wallFrameAngle(p.wall)); ctx.scale(p.facing * size, (p.inverted ? -1 : 1) * size)
+  ctx.save(); placeAthlete(ctx, p)
   const materials = androidMaterials(body), shell = materials.shell
   const sleeve = (arm: Limb) => {
     const tool = p.heldTool
@@ -316,8 +328,7 @@ export function drawAthleteLights(ctx: CanvasRenderingContext2D, p: Player, body
       if (centre[0] >= line && Math.min(segmentDistance(centre, arm.root, arm.joint), segmentDistance(centre, arm.joint, arm.end), segmentDistance(centre, arm.end, hand)) < eye.ry * scale + reach) return
     }
   }
-  const size = bodySize(p)
-  ctx.save(); ctx.translate(p.x, p.y); if (p.wall) ctx.rotate(wallFrameAngle(p.wall)); ctx.scale(p.facing * size, (p.inverted ? -1 : 1) * size)
+  ctx.save(); placeAthlete(ctx, p)
   drawAndroidEyes(ctx, pose.head, tilt, materials, width, scale, backView, pose.faceView)
   ctx.restore()
 }

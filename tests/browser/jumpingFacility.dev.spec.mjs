@@ -86,7 +86,7 @@ test('a new save wakes in Orientation, an untimed facility area', async ({ page 
   // It is a title screen: the L.A.B. mark, over the whole view.
   await expect(start.getByRole('img', { name: 'L.A.B. Experiments', exact: true })).toBeVisible()
   expect(await start.locator('.jumping-start').boundingBox()).toEqual({ x: 0, y: 0, ...page.viewportSize() })
-  await expect(start.getByRole('button')).toHaveText(['Start Esc', 'Controls', 'Level studio', 'Back to arcade'])
+  await expect(start.getByRole('button')).toHaveText(['Start Esc', 'Controls', 'Settings', 'Level studio', 'Back to arcade'])
   await expect(start.getByRole('button', { name: 'Start', exact: false })).toBeFocused()
   await page.screenshot({ path: info.outputPath('start-new-save.png') })
   await page.keyboard.press('Enter')
@@ -103,7 +103,7 @@ test('a new save wakes in Orientation, an untimed facility area', async ({ page 
   await page.keyboard.press('Escape')
   // Pausing opens the start screen's system menu, full screen over the place, with Progress but no way to erase the save.
   const paused = page.getByRole('dialog', { name: 'Game paused' })
-  await expect(paused.getByRole('button')).toHaveText(['Resume Esc', 'Restart area', 'Progress', 'Controls', 'Level studio', 'Back to arcade'])
+  await expect(paused.getByRole('button')).toHaveText(['Resume Esc', 'Restart area', 'Progress', 'Controls', 'Settings', 'Level studio', 'Back to arcade'])
   await expect(page.locator('.jumping-title-screen .jumping-start'), 'the title screen layout').toBeVisible()
   await expect(paused.getByRole('heading', { level: 2 })).toHaveText('Paused.')
   await expect(page.locator('.jumping-start-logo'), 'the L.A.B. mark stays on the start screen').toHaveCount(0)
@@ -129,7 +129,7 @@ test('reloading the opening keeps its hunter asleep, and before Start it is stil
   await expect(start.getByRole('button', { name: 'Start', exact: false })).toBeVisible()
   expect([await saved(page), await areas()], 'nothing is saved at the start screen').toEqual([null, {}])
   await page.clock.resume(); await page.reload()
-  await expect(start.getByRole('button')).toHaveText(['Start Esc', 'Controls', 'Level studio', 'Back to arcade'], { timeout: 30000 })
+  await expect(start.getByRole('button')).toHaveText(['Start Esc', 'Controls', 'Settings', 'Level studio', 'Back to arcade'], { timeout: 30000 })
   await page.keyboard.press('Enter')
   await expect(start).toHaveCount(0)
   expect(await saved(page), 'Start saves the place').toEqual({ place: { kind: 'hub', level: 'lab-orientation', arrival: { kind: 'entrance' } } })
@@ -184,7 +184,7 @@ test('a returning save resumes at its autosaved bulkhead, where locked doors sta
 test('a returning save opens on the start screen, which shows the evaluation so far and continues in place', async ({ page }, info) => {
   test.setTimeout(120000)
   const start = await openFacility(page, { ...returning, stop: true })
-  await expect(start.getByRole('button')).toHaveText(['Continue Esc', 'Progress', 'Restart', 'Controls', 'Level studio', 'Back to arcade'])
+  await expect(start.getByRole('button')).toHaveText(['Continue Esc', 'Progress', 'Restart', 'Controls', 'Settings', 'Level studio', 'Back to arcade'])
   await expect(start.locator('.jumping-dialog-kicker')).toHaveText(firstWing.name)
   await page.screenshot({ path: info.outputPath('start-returning.png') })
 
@@ -224,7 +224,7 @@ test('a returning save opens on the start screen, which shows the evaluation so 
   await walkTo(page, secondDoor.x)
   await page.goBack()
   await expect(page).toHaveURL(/\/lab\?/)
-  await expect(start.getByRole('button')).toHaveText(['Continue Esc', 'Progress', 'Restart', 'Controls', 'Level studio', 'Back to arcade'])
+  await expect(start.getByRole('button')).toHaveText(['Continue Esc', 'Progress', 'Restart', 'Controls', 'Settings', 'Level studio', 'Back to arcade'])
   await expect(page.locator('.jumping-game[aria-busy="true"]')).toHaveCount(0)
   await start.getByRole('button', { name: 'Continue', exact: false }).click()
   await expect(page).toHaveURL(/\/lab\/facility\?/)

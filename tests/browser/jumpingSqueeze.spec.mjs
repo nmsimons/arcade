@@ -74,11 +74,10 @@ test('a shovebot cannot squeeze the player inside two balls, and jumping remains
       }
       return arc.apply(this, args)
     }
-    window.addEventListener('jumping-athlete-head', ({ detail: { canvas, body } }) => {
+    window.addEventListener('jumping-athlete-head', ({ detail: { canvas, origin } }) => {
       if (canvas.squeezeCamera) {
-        const root = canvas.squeezeCamera.multiply(body)
         canvas.squeezeFrames ??= []
-        canvas.squeezeFrames.push({ x: root.e, y: root.f, balls: canvas.squeezeBalls })
+        canvas.squeezeFrames.push({ ...origin, balls: canvas.squeezeBalls })
       }
     })
   })

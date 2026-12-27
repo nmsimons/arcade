@@ -109,8 +109,8 @@ for (const renderer of ['canvas', 'webgl-software', '3d']) test(`${renderer}: su
     const ctx = canvas.getContext('2d', { willReadFrequently: true })
     const world = new WorldRenderer(new LightingRenderer(), canvas, renderer === 'canvas' ? 'off' : 'software')
     if (renderer === '3d' ? !world.world3d : renderer !== 'canvas' && !world.webgl) return null
-    let root
-    window.addEventListener('jumping-head', ({ detail }) => { if (detail.canvas === canvas) root = [detail.body.e, detail.body.f] })
+    let report
+    window.addEventListener('jumping-head', ({ detail }) => { if (detail.canvas === canvas) report = detail })
     // Prime the retained backdrop before comparing pixels. Chrome can rasterize
     // the wall grid slightly differently on the first draw and on reuse.
     world.render(ctx, run, lightingForLevel(level), view, 0)
@@ -118,19 +118,21 @@ for (const renderer of ['canvas', 'webgl-software', '3d']) test(`${renderer}: su
     const frames = []
     for (const [dx, dy] of [[0, 0], [.78, -.68], [-.8, .72], [1.3, 0]]) {
       run.player.x = 800 + dx; run.player.y = 920 + dy
-      root = null
+      report = null
       const stats = withPresentedPose(run.player, pose, () => world.render(ctx, run, lightingForLevel(level), view, 0))
       if (renderer === '3d' && stats.renderer !== '3d' || renderer === 'webgl-software' && stats.backend !== 'webgl') throw Error('Unexpected fallback')
       if (run.player.x !== 800 + dx || run.player.y !== 920 + dy) throw Error('Snapping moved the simulation')
       // Inspect the shell above the ground, excluding the independent floor shadow.
       const pixels = ctx.getImageData(68, 44, 24, 32).data
-      frames.push({ root, pixels: [...pixels] })
+      frames.push({ root: [report.body.e, report.body.f], origin: report.origin, pixels: [...pixels] })
     }
     world.dispose()
     return frames
   }, renderer)
   test.skip(!samples, 'WebGL2 unavailable')
   const [still, right, left, moved] = samples
+  expect(right.origin).toEqual({ x: 800.78, y: 919.32 })
+  expect(left.origin).toEqual({ x: 799.2, y: 920.72 })
   for (const frame of [still, right, left]) {
     expect(frame.root).toEqual([80, 80])
     expect(frame.pixels).toEqual(still.pixels)

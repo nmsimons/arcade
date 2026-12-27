@@ -9,16 +9,9 @@ async function open(page, level = blankTrial()) {
   await useLevelFixtures(page, [level])
   await installAthleteHeadObserver(page)
   await page.addInitScript(() => {
-    // The renderer reports the wall, and with it the camera (src/games/jumping/debugFrames.ts).
-    window.addEventListener('jumping-wall', ({ detail: { canvas, transform } }) => {
-      canvas.touchCamera = transform
-    })
-    window.addEventListener('jumping-athlete-head', ({ detail: { canvas, body } }) => {
-      if (canvas.touchCamera) {
-        const camera = canvas.touchCamera
-        window.touchPlayer = { x: (body.e - camera.e) / camera.a, y: (body.f - camera.f) / camera.d }
-        window.touchMinY = Math.min(window.touchMinY ?? Infinity, window.touchPlayer.y)
-      }
+    window.addEventListener('jumping-athlete-head', ({ detail: { origin } }) => {
+      window.touchPlayer = origin
+      window.touchMinY = Math.min(window.touchMinY ?? Infinity, origin.y)
     })
   })
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })

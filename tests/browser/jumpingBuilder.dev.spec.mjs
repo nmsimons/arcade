@@ -41,11 +41,8 @@ async function open(page, level, { renderControl = true } = {}) {
       if (this.fillStyle === '#c65231') this.canvas.builderHandles?.push({ x: args[0], y: args[1] })
       return arc.apply(this, args)
     }
-    window.addEventListener('jumping-athlete-head', ({ detail: { canvas, body } }) => {
-      if (canvas.jumpCamera) {
-        const camera = canvas.jumpCamera
-        window.jumpPlayer = { x: (body.e - camera.e) / camera.a, y: (body.f - camera.f) / camera.d }
-      }
+    window.addEventListener('jumping-athlete-head', ({ detail: { canvas, origin } }) => {
+      if (canvas.jumpCamera) window.jumpPlayer = origin
     })
     const recordWallText = (canvas, value, x, y, color, baseFont, t) => {
       const local = canvas.jumpCamera?.inverse().multiply(t) ?? t

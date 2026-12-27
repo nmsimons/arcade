@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { test, expect } from './helpers/test.mjs'
+import { installAthleteHeadObserver } from './helpers/athleteHead.mjs'
+import { ROBOT_PALETTE } from '../../src/games/jumping/equipmentPalette.ts'
 import { useLevelFixtures, openLevelLink } from './helpers/jumpingLevels.mjs'
 
 test('Waterline II: Rbot swims out of the right pool at normal speed', async ({ page }, info) => {
@@ -7,24 +9,15 @@ test('Waterline II: Rbot swims out of the right pool at normal speed', async ({ 
   await page.setViewportSize({ width: 2500, height: 800 })
   const level = JSON.parse(readFileSync(new URL('../fixtures/jumping/waterline-ii-rbot-water.json', import.meta.url), 'utf8'))
   await useLevelFixtures(page, [level])
+  await installAthleteHeadObserver(page, [ROBOT_PALETTE.body])
   await page.addInitScript(() => {
-    const proto = CanvasRenderingContext2D.prototype, rect = proto.fillRect, fill = proto.fill
-    proto.fillRect = function (...args) {
-      if (this.canvas.matches?.('.jumping-game > canvas') && args[0] === 0 && args[1] === 0 && this.fillStyle === '#f1f1ed') {
-        this.canvas.botCamera = this.getTransform(); this.canvas.botDrawn = false
-      }
-      return rect.apply(this, args)
-    }
-    proto.fill = function (...args) {
-      if (this.canvas.matches?.('.jumping-game > canvas') && args[0] instanceof Path2D && this.fillStyle === '#b66d65'
-        && this.canvas.botCamera && !this.canvas.botDrawn) {
-        const t = this.getTransform(), camera = this.canvas.botCamera
-        this.canvas.botFrames ??= []
-        this.canvas.botFrames.push({ x: (t.e - camera.e) / camera.a, y: (t.f - camera.f) / camera.d })
-        this.canvas.botDrawn = true
-      }
-      return fill.apply(this, args)
-    }
+    window.addEventListener('jumping-wall', ({ detail: { canvas, transform } }) => {
+      canvas.botCamera = transform
+    })
+    window.addEventListener('jumping-athlete-head', ({ detail: { canvas, origin } }) => {
+      canvas.botFrames ??= []
+      canvas.botFrames.push(origin)
+    })
   })
   const errors = []; page.on('pageerror', error => errors.push(error.message))
   await openLevelLink(page)

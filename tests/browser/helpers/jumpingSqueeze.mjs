@@ -18,12 +18,18 @@ export async function observeGapHead(page) {
     window.addEventListener('jumping-wall', ({ detail: { canvas, transform } }) => {
       canvas.gapCamera = transform.inverse()
     })
-    window.addEventListener('jumping-athlete-head', ({ detail: { canvas, body, head: args } }) => {
+    window.addEventListener('jumping-athlete-head', ({ detail: { canvas, origin, body, head: args } }) => {
       if (canvas.gapCamera) {
         const transform = canvas.gapCamera.multiply(body)
         const head = transform.transformPoint(new DOMPoint(args[0], args[1]))
         canvas.gapFrames ??= []
-        canvas.gapFrames.push({ time: performance.now(), headX: head.x, headY: head.y, x: transform.e, y: transform.f })
+        // Compare the solved pose across clock schedules, but keep the actual
+        // drawn head for the frame-to-frame stability check in jumpingSqueeze.
+        canvas.gapFrames.push({
+          time: performance.now(), x: origin.x, y: origin.y,
+          offsetX: head.x - transform.e, offsetY: head.y - transform.f,
+          headX: head.x, headY: head.y,
+        })
       }
     })
   })

@@ -17,11 +17,11 @@ for (const gap of [24, 18]) test(`a pull-up beside a box uses available space ($
     window.addEventListener('jumping-wall', ({ detail: { canvas, transform } }) => {
       canvas.climbCamera = transform.inverse()
     })
-    window.addEventListener('jumping-athlete-head', ({ detail: { canvas, body, head: args } }) => {
+    window.addEventListener('jumping-athlete-head', ({ detail: { canvas, origin, body, head: args } }) => {
       if (canvas.climbCamera) {
         const transform = canvas.climbCamera.multiply(body)
         const head = transform.transformPoint(new DOMPoint(args[0], args[1]))
-        const sample = { time: performance.now(), x: head.x, y: head.y, rootX: transform.e, rootY: transform.f }
+        const sample = { time: performance.now(), x: head.x, y: head.y, rootX: origin.x, rootY: origin.y }
         canvas.climbFrames ??= []
         canvas.climbFrames.push(sample)
       }
@@ -73,15 +73,8 @@ for (const start of ['below', 'narrow landing']) test(`a pinned ball allows pull
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
   await installAthleteHeadObserver(page)
   await page.addInitScript(() => {
-    // The renderer reports the wall, and with it the camera (src/games/jumping/debugFrames.ts).
-    window.addEventListener('jumping-wall', ({ detail: { canvas, transform } }) => {
-      canvas.ledgeCamera = transform.inverse()
-    })
-    window.addEventListener('jumping-athlete-head', ({ detail: { canvas, body } }) => {
-      if (canvas.ledgeCamera) {
-        const transform = canvas.ledgeCamera.multiply(body)
-        canvas.ledgePlayer = { x: transform.e, y: transform.f }
-      }
+    window.addEventListener('jumping-athlete-head', ({ detail: { canvas, origin } }) => {
+      canvas.ledgePlayer = origin
     })
   })
   await openLevelLink(page, { pauseAt: new Date('2026-01-01T01:00:00Z') }); await finishJumpingEntrance(page)

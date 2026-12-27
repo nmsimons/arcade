@@ -702,7 +702,7 @@ export class World3DFrame {
       if (framesReported) {
         const size = bodySize(actor)
         reportHead(ctx.canvas, () => ctx.getTransform().translate(origin.x, origin.y).rotate(wallFrameAngle(actor.wall) * 180 / Math.PI)
-          .scale(actor.facing * size, (actor.inverted ? -1 : 1) * size), pose.head, step?.opacity ?? 1, colors.face)
+          .scale(actor.facing * size, (actor.inverted ? -1 : 1) * size), pose.head, step?.opacity ?? 1, colors.face, actor)
       }
       const name = 'android' + bodyIndex++
       if (step || Math.abs(z) < .5) {

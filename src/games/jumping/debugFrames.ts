@@ -30,8 +30,15 @@ export function reportAs(recording: object | null, canvas: HTMLCanvasElement | n
 
 /** Detail of `jumping-wall`: the course wall was drawn, with the world's transform (the camera, in device pixels). */
 export interface WallReport { canvas: HTMLCanvasElement | OffscreenCanvas; transform: DOMMatrix }
-/** Detail of `jumping-head`: a head was drawn, `head` in the body's space, `body` its transform. */
-export interface HeadReport { canvas: HTMLCanvasElement | OffscreenCanvas; body: DOMMatrix; head: [number, number]; alpha: number; ink: string }
+/** Use the full-precision world origin for contacts and the drawn body transform for pixel checks. */
+export interface HeadReport {
+  canvas: HTMLCanvasElement | OffscreenCanvas
+  origin: { x: number; y: number }
+  body: DOMMatrix
+  head: [number, number]
+  alpha: number
+  ink: string
+}
 
 /** Once per drawn world: the course wall fills the level, so its transform is the camera.
  * A recording for the WebGL renderer has no canvas and reports nothing; that
@@ -41,8 +48,12 @@ export function reportWall(canvas: WallReport['canvas'] | null, transform: () =>
 }
 
 /** A robot or the player's head, where the browser tests locate the drawn figure. */
-export function reportHead(canvas: HeadReport['canvas'], body: () => DOMMatrix, head: readonly [number, number], alpha: number, ink: string) {
-  if (enabled) window.dispatchEvent(new CustomEvent<HeadReport>('jumping-head', { detail: { canvas: named(canvas), body: body(), head: [head[0], head[1]], alpha, ink } }))
+export function reportHead(canvas: HeadReport['canvas'], body: () => DOMMatrix, head: readonly [number, number], alpha: number, ink: string, actor: HeadReport['origin']) {
+  if (!enabled) return
+  const origin = { x: actor.x, y: actor.y }
+  window.dispatchEvent(new CustomEvent<HeadReport>('jumping-head', {
+    detail: { canvas: named(canvas), origin, body: body(), head: [head[0], head[1]], alpha, ink },
+  }))
 }
 
 /** Detail of `jumping-display`: a digital display was drawn, `transform` at its corner, `color` that of its lit face. */

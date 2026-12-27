@@ -29,13 +29,8 @@ async function setup(page, lesson = 0, levels = CAMPAIGN) {
       if (this.fillStyle === '#000000' && args[3] === 80) window.goalDoor = { x: args[0], y: args[1], w: args[2], h: args[3] }
       return rect.apply(this, args)
     }
-    window.addEventListener('jumping-athlete-head', ({ detail: { canvas, body } }) => {
-      // Lighting replays the same head into cropped offscreen canvases. Only
-      // the canvas that painted this camera owns a world-position observation.
-      if (canvas.levelCamera) {
-        const camera = canvas.levelCamera
-        window.levelPlayer = { x: (body.e - camera.e) / camera.a, y: (body.f - camera.f) / camera.d }
-      }
+    window.addEventListener('jumping-athlete-head', ({ detail: { canvas, origin } }) => {
+      if (canvas.levelCamera) window.levelPlayer = origin
     })
   })
   // Fixtures sit outside the campaign, so each lesson opens straight from its link.

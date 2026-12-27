@@ -24,11 +24,10 @@ test('contact turns the bot toward its rider, who can stand, crouch and jump fro
       }
       return rect.apply(this, args)
     }
-    window.addEventListener('jumping-athlete-head', ({ detail: { canvas, body } }) => {
-      if (canvas.riderCamera) {
-        const t = canvas.riderCamera.inverse().multiply(body)
-        canvas.rider = { x: t.e, y: t.f }
-      }
+    window.addEventListener('jumping-athlete-head', ({ detail: { canvas, origin, body } }) => {
+      if (!canvas.riderCamera) return
+      canvas.rider = origin
+      canvas.drawnY = body.f
     })
     proto.arc = function (...args) {
       if (args[2] === 9 && this.fillStyle === '#68736e' && this.canvas.riderCamera) {
@@ -41,13 +40,18 @@ test('contact turns the bot toward its rider, who can stand, crouch and jump fro
   await openLevelLink(page, { query: '?motionDebug=1', pauseAt: new Date('2026-01-01T01:00:00Z') }); await finishJumpingEntrance(page)
   const canvas = page.getByRole('img', { name: 'Bot rider: reach the exit' })
   await expect(canvas).toBeFocused()
-  const state = () => canvas.evaluate(c => ({ player: c.rider, bot: c.bot, eye: c.botEye, facing: c.botFacing, roof: c.botRoof }))
+  const state = () => canvas.evaluate(c => ({
+    player: c.rider, bot: c.bot, eye: c.botEye, facing: c.botFacing, roof: c.botRoof,
+    drawnGap: c.drawnY - c.riderCamera.transformPoint({ x: c.rider.x, y: c.botRoof }).y,
+  }))
   const expectSupported = async () => {
     const sample = await page.evaluate(() => window.jumpingMotion.read().recent.at(-1))
     expect(sample.signals.grounded).toBe(true)
     expect(sample.signals.support).toBe('robot:0:0')
     const pose = await state()
     expect(pose.player.y).toBeCloseTo(pose.roof, 1)
+    // The drawn feet should be within half an art pixel of the roof.
+    expect(Math.abs(pose.drawnGap)).toBeLessThanOrEqual(.501)
     expect(Math.abs(pose.player.x - pose.bot.x)).toBeLessThan(24)
   }
   await page.clock.runFor(64)

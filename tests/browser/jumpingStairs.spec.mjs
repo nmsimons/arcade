@@ -17,16 +17,9 @@ for (const [tread, template] of [[20, false], [40, false], [40, true]]) test(`${
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
   await installAthleteHeadObserver(page)
   await page.addInitScript(() => {
-    // The renderer reports the wall, and with it the camera (src/games/jumping/debugFrames.ts).
-    window.addEventListener('jumping-wall', ({ detail: { canvas, transform } }) => {
-      canvas.stairCamera = transform.inverse()
-    })
-    window.addEventListener('jumping-athlete-head', ({ detail: { canvas, body } }) => {
-      if (canvas.stairCamera) {
-        const root = canvas.stairCamera.multiply(body)
-        canvas.stairFrames ??= []
-        canvas.stairFrames.push({ x: root.e, y: root.f })
-      }
+    window.addEventListener('jumping-athlete-head', ({ detail: { canvas, origin } }) => {
+      canvas.stairFrames ??= []
+      canvas.stairFrames.push(origin)
     })
   })
   await openLevelLink(page, { pauseAt: new Date('2026-01-01T01:00:00Z') }); await finishJumpingEntrance(page)

@@ -1,4 +1,5 @@
 // Athlete artwork: skin outlines and Canvas drawing of a solved pose.
+import { reportHead } from './debugFrames.ts'
 import { PIXEL_TOLERANCE } from './pixelGrid.ts'
 import { wallFrameAngle } from './wallFrame.ts'
 import { ArtPath } from './webgl/artPath.ts'
@@ -271,6 +272,7 @@ export function drawAthlete(ctx: CanvasRenderingContext2D, p: Player, body: Andr
     const neck = new ArtPath(); traceNeckArtwork(neck, pose); fillShape(ctx, neck, materials.joint)
     drawAndroidTorso(ctx, pose, backPose, materials)
     drawLeg(ctx, frontLeg, shell, materials, pose)
+    reportHead(ctx.canvas, () => ctx.getTransform(), head, ctx.globalAlpha, materials.face, p)
     drawAndroidHead(ctx, head, headTilt ?? 0, materials, pose.headWidth, pose.headScale, backView, pose.faceView)
   }
   if (front > 0 && near) {

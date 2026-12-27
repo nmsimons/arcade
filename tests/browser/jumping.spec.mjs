@@ -29,15 +29,17 @@ async function setup(page, controller = false, level = DEFAULT_LEVEL) {
       window.testPad = { index: 0, id: 'Jump test controller', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }
       Object.defineProperty(navigator, 'getGamepads', { value: () => [window.testPad] })
     }
-    // Measure the rendered athlete against the rendered wall, as the renderer reports them; no simulation backdoor.
+    // Use the actor for movement and camera tracking, and the drawn transform for the head.
     window.addEventListener('jumping-wall', ({ detail }) => { window.jumpCamera = detail.transform })
-    window.addEventListener('jumping-athlete-head', ({ detail: { canvas, body, head: args } }) => {
+    window.addEventListener('jumping-athlete-head', ({ detail: { canvas, origin, body, head: args } }) => {
       if (window.jumpCamera) {
         const camera = window.jumpCamera
-        window.jumpPlayer = { x: (body.e - camera.e) / camera.a, y: (body.f - camera.f) / camera.d }
+        window.jumpPlayer = origin
         window.jumpHead = { x: (body.e + body.a * args[0] + body.c * args[1] - camera.e) / camera.a,
           y: (body.f + body.b * args[0] + body.d * args[1] - camera.f) / camera.d }
-        window.jumpScreen = { x: body.e / canvas.width, y: (body.f - Math.abs(body.d) * 31) / canvas.height }
+        // Only the camera's rounding belongs in the centering measurement.
+        const feet = camera.transformPoint(origin)
+        window.jumpScreen = { x: feet.x / canvas.width, y: (feet.y - Math.abs(body.d) * 31) / canvas.height }
       }
     })
   }, { controller })

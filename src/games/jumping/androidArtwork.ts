@@ -1,7 +1,6 @@
 import { ArtPath } from './webgl/artPath.ts'
 import type { AthleteOutline } from './athleteDraw.ts'
 import type { AndroidBuild, AthletePose } from './athleteRig.ts'
-import { reportHead } from './debugFrames.ts'
 
 type Point = readonly [number, number]
 type Limb = { root: Point; joint: Point; end: Point }
@@ -268,7 +267,6 @@ export function paintHead(ctx: CanvasRenderingContext2D, head: Point, tilt: numb
 /** `back` turns the head away from the camera, where 1 shows only the back of the skull; `front` turns it to
  * face the camera, where 1 shows the whole faceplate and both eyes, and 2 the profile facing the other way. */
 export function drawAndroidHead(ctx: CanvasRenderingContext2D, head: Point, tilt: number, materials: AndroidMaterials, width = 1, scale = 1, back = 0, front = 0) {
-  reportHead(ctx.canvas, () => ctx.getTransform(), head, ctx.globalAlpha, materials.face)
   paintHead(ctx, head, tilt, materials, width, scale, back, front, false)
 }
 /** Only the eye lights of the same head, for a pass that light and shadow do not reach. */

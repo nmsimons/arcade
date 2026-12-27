@@ -59,7 +59,7 @@ for (const reverse of [false, true]) test(`bounded passive waits preserve fixed 
     frames.forEach((frame, index) => {
       const reference = traces[0].held[cycle][index]
       expect(frame.time).toBe(reference.time)
-      for (const key of ['headX', 'headY', 'x', 'y']) expect(frame[key]).toBeCloseTo(reference[key], 6)
+      for (const key of ['offsetX', 'offsetY', 'x', 'y']) expect(frame[key]).toBeCloseTo(reference[key], 6)
     })
   })
   await info.attach('schedule-proof', { body: JSON.stringify({ stages: traces[0].stages.map(stage => stage.length), held: traces[0].held.map(frames => frames.length) }), contentType: 'application/json' })

@@ -4,6 +4,7 @@ import { Mesh, type LiveMesh } from './geometry.ts'
 import { at, worldPoint } from './buildings/axes.ts'
 import { walkAt } from './buildings/walking.ts'
 import { sill } from './buildings/rooms.ts'
+import { supperTonight } from './summerCalendar.ts'
 import type { Flight } from './flight.ts'
 import type { View } from './view.ts'
 
@@ -50,12 +51,15 @@ function display(f: Flight, birthday: boolean, preview = false) {
   const uri = (preview ? f.day?.shift?.ceremony?.photo :
     birthday ? morning && morning.number >= 31 ? weddingPrint(f) ?? morning.season?.keepsakes?.birthday : undefined :
     morning?.season?.postcard)?.image
+  return cachedPrint(uri, preview ? 2 : Number(birthday))
+}
+
+function cachedPrint(uri: string | undefined, index: number) {
   if (!uri || typeof Image === 'undefined') return
-  const index = preview ? 2 : Number(birthday)
   const copy = copies[index]
   if (copy?.uri !== uri) {
     const paper: Copy = { uri, image: new Image() }
-    if (!preview) paper.image.onload = () => { paper.mesh = mount(paper.image, birthday) }
+    if (index < 2) paper.image.onload = () => { paper.mesh = mount(paper.image, index === 1) }
     paper.image.src = uri
     copies[index] = paper
     return paper
@@ -76,6 +80,17 @@ export function readPostcard(c: CanvasRenderingContext2D, f: Flight, v: View) {
     if (preview?.image.naturalWidth) showPrint(c, f, v, preview, Math.min(1, (photo.at + 6 - f.time) * 2), true, true)
     return
   }
+  if (f.day && supperTonight(f.day.morning) && f.rooms?.cut?.lot.household === 'hart') {
+    // Turn the page with Fran. The first print keeps the place Val
+    // saved for Jason. A photo he didn't join stays a single print.
+    const turn = f.day.shift?.firstWeek?.turn
+    const portrait = weddingPrint(f)
+    if (turn?.near !== 'fran' || !portrait?.image) return
+    const first = turn.index === 0 && portrait.first
+    const paper = cachedPrint(first || portrait.image, first ? 3 : 2)
+    if (paper?.image.naturalWidth) showPrint(c, f, v, paper, 1, true, false, !!first)
+    return
+  }
   if (!f.day?.morning.season || f.rooms?.cut?.lot !== mainStreet.hotel.lot || f.rooms.level || f.rooms.name !== 'Lounge' ||
       f.conversation || f.pilot.mode !== 'walking' || f.pilot.travel.mode !== 'ground') return
   const card = f.day.morning.season.postcard
@@ -89,8 +104,9 @@ export function readPostcard(c: CanvasRenderingContext2D, f: Flight, v: View) {
   showPrint(c, f, v, print, amount, birthday)
 }
 
-function showPrint(c: CanvasRenderingContext2D, f: Flight, v: View, print: Copy, amount: number, birthday: boolean, preview = false) {
+function showPrint(c: CanvasRenderingContext2D, f: Flight, v: View, print: Copy, amount: number, birthday: boolean, preview = false, first = false) {
   const wedding = preview ? f.day?.shift?.ceremony?.photo : birthday && weddingPrint(f)
+  const withJason = wedding && wedding.withJason && !first
   const card = f.day?.morning.season?.postcard
   const portrait = v.h > v.w * 1.08
   const s = portrait ? Math.min(.82, v.w / 386, (v.h * .37 - 87) / 268) :
@@ -118,11 +134,11 @@ function showPrint(c: CanvasRenderingContext2D, f: Flight, v: View, print: Copy,
   c.textAlign = 'right'
   c.font = 'bold 14px "Archivo", sans-serif'
   c.fillStyle = '#ac4f2e'
-  c.fillText(wedding ? 'DAY 42  ·  ' + (wedding.withJason ? 'VAL' : 'JASON') : birthday ? 'DAY 3  ·  SYLVIE' : 'DAY ' + card!.day + '  ·  ' + card!.score + '/100', 299, 229)
+  c.fillText(wedding ? 'DAY 42  ·  ' + (withJason ? 'VAL' : 'JASON') : birthday ? 'DAY 3  ·  SYLVIE' : 'DAY ' + card!.day + '  ·  ' + card!.score + '/100', 299, 229)
   c.textAlign = 'left'
   c.fillStyle = '#355d55'
   c.font = 'italic 16px Georgia, serif'
-  c.fillText(wedding ? (wedding.withJason ? 'There. Now that’s everybody.  — Nate' : 'Canyon camp, down by the pier') :
+  c.fillText(wedding ? (withJason ? 'There. Now that’s everybody.  — Nate' : 'Canyon camp, down by the pier') :
     birthday ? 'I poured that bit on the left.  — Dad' : 'I kept one for the lounge.   — Evie', 15, 253, 284)
   c.restore()
 }

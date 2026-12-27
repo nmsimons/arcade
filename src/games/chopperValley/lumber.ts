@@ -1,3 +1,9 @@
+// Yard locations in world coordinates. The same measurements place
+// the crew, the valve and the arc of water over each pile.
+export const heaps = [{ x: -9, y: -103 }, { x: -45, y: -96 }]
+export const nozzleAt = (pile: typeof heaps[number]) => ({ x: pile.x, y: pile.y + 8.6 })
+export const valveAt = (pile: typeof heaps[number]) => ({ x: pile.x + 1.65, y: pile.y + 12.35 })
+
 // Metres from the centre of Cole Timber. The floor plan, operator,
 // spotter and trolley all use these same stations.
 export const craneDesk = { x: 5.47, y: 5.255 }

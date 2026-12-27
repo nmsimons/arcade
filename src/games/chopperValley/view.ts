@@ -8,12 +8,15 @@ import { brink, sink } from './canyon.ts'
 import { rockHeight } from './valley.ts'
 import { tunnel } from './blackwood.ts'
 import { ease } from './gait.ts'
+import { homeLot, movedIn } from './home.ts'
+import { workbench } from './tableLeaf.ts'
 import { clamp, clearance, cruiseSpeed } from './flight.ts'
 import type { Flight } from './flight.ts'
 import { cameraDrop, cameraFocal, cameraTilt, type Camera as AerialCamera } from './aerial.ts'
 import { riverside } from './district.ts'
 import { highLine, platformView, sections } from './lineSurvey.ts'
 import { surveyAreas, type SurveyKind } from './fieldSurvey.ts'
+import { smokeSource } from './sawdust.ts'
 
 export const fixedRotation = Math.PI / 4
 export const behind = (yaw: number) => -Math.PI / 2 - yaw
@@ -327,6 +330,7 @@ export function framing(
   followGround?: ReturnType<typeof groundFollow>,
   look?: { rotation: number; tilt: number; elevation?: number; close?: number; cruise?: number; trim?: number },
   eye?: Eye | null,
+  listening = false,
 ) {
   if (eye && eye.blend >= 0.5) return eyeView(f, eye, w, h)
   const baseRotation = follow ?? fixedRotation
@@ -371,6 +375,9 @@ export function framing(
   // let the room and vehicle take over on their existing blends.
   const reveal = f.rooms?.focus ?? 0
   const room = followGround ? followGround.room(reveal) : reveal
+  const speaker = listening && f.rooms?.cut && f.day?.shift?.firstWeek?.turn?.near
+  const guest = speaker && f.staff.find(a => a.profile.id === speaker)
+  const talk = followGround?.room(guest ? 1 : 0, 4) ?? 0
   const shaft = inChimney(pilot)
   const depthBelow = shaft ? chimney.z - pilot.z : 0
   const stride = wide ? 0 : walking * (1 - room) * (1 - overhead)
@@ -415,7 +422,7 @@ export function framing(
   const lift = winch ? stride * ease(winch.rig / 1.65) * (winch.phase === 'board' ? 1 - ease((winch.time - .6) / 1.41) : 1) : 0
   const zoom =
     (1 + .58 * insideShaft * stride + lift * (.34 - .19 * insideShaft)) * (1 + work * (wide ? .36 : .85)) *
-    (1 + close * 1.17) * (passenger ? 4.9 ** passenger : 1) * push *
+    (1 + close * 1.17 + .32 * talk) * (passenger ? 4.9 ** passenger : 1) * push *
     ((1 + focus * 0.94 + .81 * stride) / (roadScale + 0.083 * sprint)) *
     (flightScale * (1 - focus) + scale * focus)
   // Keep the cruise field of view through braking too. A sudden
@@ -456,7 +463,10 @@ export function framing(
   // on a long arc, then ease back to the usual framing on release.
   const ride = pilot.travel.mode === 'rappel' && pilot.travel.ride
   const line = pilot.rappel
-  let x = roomX * bias, y = roomY * bias
+  // Center a conversation on the people, even at the far wall of the kiln.
+  // The same springs bring the whole floor back as Jason starts walking.
+  let x = guest ? (guest.x - pilot.x) * .5 : roomX * bias
+  let y = guest ? (guest.y - pilot.y) * .5 : roomY * bias
   if (ride && line) {
     const span = .13 * Math.min(w, h) / zoom
     const sway = .61 * span / Math.hypot(span, ride.away, ride.lateral)
@@ -611,6 +621,23 @@ export function fieldView(w: number, h: number, kind: SurveyKind): View {
   return surveyView(w, h, x, y, z, 0, kind === 'smoke' ? .94 : 1.42, Math.min(w / 96, space / 52))
 }
 
+// Jason asks Fran to find Ruth. A pilot who answers and stays in a
+// settled hover gets a closer look through the survey camera. Dropping
+// out of hover leaves the conversation on the headset.
+export function hoseView(f: Flight, w: number, h: number) {
+  const day = f.day, turn = day?.shift?.firstWeek?.turn
+  if (!day?.morning.season || !turn || (turn.scene !== 'tin' && turn.scene !== 'pump') ||
+      !turn.index || turn.until <= f.time || !f.autoHover || !f.hoverAnchor || f.pilot.mode !== 'seated' ||
+      day.jobs[day.selected]?.smokeMarked === undefined) return
+  const { x, y } = smokeSource(day)
+  if (Math.hypot(x - f.x, y - f.y) > 112) return
+  // Look across the hose from the open side of the yard, away from the
+  // kiln and the log stacks. Follow Fran's eye toward the valve.
+  const close = turn.index === 2 ? ease((f.time - turn.until + 3.5) / 1.85) : 0
+  return surveyView(w, h, x + .7, y + 6.7 + 4.2 * close, 1, x < -27 ? 1.07 : -1.07, .66,
+    Math.min(w / 18.7, h / 14) * (1 + 1.42 * close))
+}
+
 function surveyView(w: number, h: number, x: number, y: number, z: number, yaw: number, pitch: number, zoom: number): View {
   const radius = Math.hypot(w / 2, h * .72) / zoom + 45
   return { ...projection({
@@ -640,6 +667,46 @@ export function photoView(f: Flight, w: number, h: number, eye: { x: number; y: 
     radius: Math.min(skyRadius(f), 180 + Math.max(0, f.z) * Math.max(2, w / h)),
     shadowRadius: Math.max(48, f.z * 1.3), sin, cos, rotation, c, s,
   })
+}
+
+export function kitchenView(f: Flight, w: number, h: number) {
+  const start = f.day?.shift?.sanding
+  if (typeof start !== 'number') return
+  const bench = workbench(f)
+  if (!bench) return
+  const c = Math.cos(bench.yaw), s = Math.sin(bench.yaw)
+  const lower = ease((f.time - start - .88) / 2.25)
+  const wide = ease((f.time - start - 4.08) / 1.61)
+  const x = 1.52 - lower * .52 + wide * .91, y = .77 - lower * .13 + wide * .14, z = 1.61 - lower * .43 + wide * .25
+  const dx = .33 + lower * .14 + wide * .25 - x, dy = .04 - y, dz = z - (1.22 - lower * .23 + wide * .18)
+  const view = photoView(f, w, h, {
+    x: bench.x + x * c - y * s, y: bench.y + x * s + y * c, z: bench.z + z,
+    yaw: bench.yaw + Math.atan2(dy, dx), tilt: Math.atan2(dz, Math.hypot(dx, dy)),
+  })
+  view.includePilot = true
+  return view
+}
+
+export function tailgateView(f: Flight, w: number, h: number, time: number): View {
+  const d = f.truck
+  const lower = ease((time - 1.44) / 1.28)
+  const x = -4.36 + .8 * lower, y = -2.93 + 1.38 * lower, z = 1.12 - .68 * lower
+  const dx = -3.02 - x, dy = -.08 - y, dz = z - (.94 - .57 * lower)
+  const view = photoView(f, w, h, { x: d.x + x, y: d.y + y, z: d.z + z,
+    yaw: Math.atan2(dy, dx), tilt: Math.atan2(dz, Math.hypot(dx, dy)) })
+  view.includePilot = true
+  return view
+}
+
+export function starlitView(f: Flight, w: number, h: number, watch: { start: number; next: number }): View {
+  const lot = homeLot(f.day)
+  const elapsed = f.time - watch.start
+  const porch = movedIn(f.day) ? { x: lot.x - 6.3, y: lot.y - 8.6, yaw: 1.98 }
+    : { x: lot.x + 3, y: lot.y - 7.3, yaw: -Math.PI / 2 + .22 }
+  const view = photoView(f, w, h, { ...porch, z: lot.z + 1.67, tilt: -.19 - .26 * ease(elapsed / 1.5) })
+  const second = f.time >= watch.next
+  view.meteor = { second, time: second ? f.time - watch.next : elapsed - 1.55 }
+  return view
 }
 
 // Look down the cables far enough to judge depth without a reticle.
@@ -728,7 +795,10 @@ export function nextZoom(f: Flight, current: number, seconds: number) {
 }
 // During a doorway dissolve the same camera sees two sets of doors and
 // occupants. Only the second view exposes the occupied floor.
-export type View = ReturnType<typeof projection> & { cutaway?: boolean; mill?: boolean; survey?: boolean; photographer?: 'jason' | 'val' }
+export type View = ReturnType<typeof projection> & {
+  cutaway?: boolean; mill?: boolean; survey?: boolean; photographer?: 'jason' | 'val'; includePilot?: boolean
+  meteor?: { time: number; second: boolean }
+}
 
 export function footCamera(rotation: number) {
   return {
@@ -743,6 +813,8 @@ export function footCamera(rotation: number) {
     lift: 0,
     followRate: 0,
     steppingOut: false,
+    conversation: false,
+    framed: false,
   }
 }
 
@@ -801,6 +873,15 @@ export function orbitPilot(
   const moving = Math.hypot(input.x, input.y) > 0.01
   const driving = p.mode === 'driving'
   const manual = input.orbit !== 0 || (!driving && input.tilt !== 0)
+  const exchange = f.day?.shift?.firstWeek?.turn
+  const partner = exchange?.near
+  // Hold the two people in view between lines. Moving leaves the shot,
+  // and a manual orbit takes precedence until the player moves again.
+  if (moving || p.mode !== 'walking') {
+    camera.conversation = false
+    camera.framed = false
+  } else if (partner && follow && !wide) camera.conversation = true
+  if (camera.conversation && manual) camera.framed = true
   const damping = 1 - Math.exp(-dt / 0.105)
   camera.orbit += (-input.orbit * 2.62 - camera.orbit) * damping
   if (driving) camera.lift = 0
@@ -891,10 +972,25 @@ export function orbitPilot(
     const weight = moving ? clamp((2.96 - Math.abs(angle)) / 0.85, 0, 1) : 1
     const desired = moving ? clamp(angle + excursion, -0.63, 0.63) - excursion : angle
     let rate = clamp(desired * (moving ? 1.08 : 0.67), -0.85, 0.85) * weight
+    if (camera.conversation) {
+      const other = partner && !camera.framed && f.staff.find(a => a.profile.id === partner)
+      // Move only far enough to clear Jason’s shoulder. Choose the
+      // nearer side and leave an already clear view alone.
+      // In the bakery the two speakers are facing each other, not Jason.
+      const reunion = exchange?.scene === 'atBakery'
+      const aim = other ? arc(behind(reunion ? other.yaw : Math.atan2(other.y - p.y, other.x - p.x)) - camera.rotation) : 0
+      // In the cutaway either person can obscure the other. A smaller
+      // turn is enough to separate them without turning the room around.
+      const delta = f.rooms?.cut ? aim - Math.round(aim / Math.PI) * Math.PI : aim
+      const margin = reunion ? 1.3 : f.rooms?.cut ? .66 : 1.12
+      const offset = delta - (delta < 0 ? -margin : margin)
+      rate = other && Math.abs(delta) < margin ? clamp(offset * 2.6, -1.02, 1.02) : 0
+    }
     // A pilot facing out from the step would turn the automatic
     // camera straight back through the cabin if left standing still.
     if (moving || !f.grounded || Math.hypot(p.x - f.x, p.y - f.y) > 3) camera.steppingOut = false
-    if (f.rooms?.cut || f.kit.transfer || !free || p.turn || (!moving && (camera.steppingOut || camera.neutral < 0.38))) rate = 0
+    if ((f.rooms?.cut && !camera.conversation) || f.kit.transfer || !free || p.turn ||
+        (!moving && (camera.steppingOut || camera.neutral < 0.38))) rate = 0
     camera.followRate += (rate - camera.followRate) * (1 - Math.exp(-dt / 0.16))
     camera.rotation += camera.followRate * dt
     camera.tilt *= Math.exp(-dt / 1.45)

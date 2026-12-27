@@ -1,5 +1,11 @@
 import { instrumentScale } from './instrumentScale.ts'
 
+// Rotate a horizontal bearing into the player's view. Projecting the ground
+// into screen pixels would foreshorten the forward distance at low pitch.
+export function finderAngle(rotation: number, dx: number, dy: number) {
+  return Math.atan2(dy, dx) + rotation
+}
+
 // One place for the way to the next stop: the bottom right, on foot, at the
 // wheel and in the air. It never moves with the camera.
 export function finderPlace(w: number, h: number, flying: boolean) {
@@ -15,6 +21,7 @@ export function finderPlace(w: number, h: number, flying: boolean) {
 export type Finding = {
   name: string
   range?: string
+  cue?: string
   angle: number
   color: string
   slot?: 'A' | 'B'
@@ -46,12 +53,19 @@ export function wayFinder(c: CanvasRenderingContext2D, w: number, h: number, fly
   }
   c.font = '600 13px system-ui, sans-serif'
   c.fillStyle = '#fff7df'
-  c.fillText(to.name, centre, to.range ? short ? -3 : -6 : 5, to.slot ? 118 : 144)
+  const width = to.slot ? 118 : 144
+  const title = short && to.cue && to.range ? to.name + ' · ' + to.range : to.name
+  c.fillText(title, centre, to.range ? short ? -3 : to.cue ? -14 : -5 : 5, width)
+  if (to.cue && !short) {
+    c.fillStyle = to.color
+    c.fillText(to.cue, centre, 3, width)
+  }
   if (to.range) {
     c.font = '600 11px system-ui, sans-serif'
-    c.fillStyle = '#a9bdb5'
-    const detail = to.switchKey ? to.range + '  ·  ' + to.switchKey + ' switch' : to.range
-    c.fillText(detail, centre, short ? 13 : 15, 118)
+    c.fillStyle = short && to.cue ? to.color : '#a9bdb5'
+    const range = short && to.cue ? to.cue : to.range
+    const detail = to.switchKey ? range + '  ·  ' + to.switchKey + ' switch' : range
+    c.fillText(detail, centre, short ? 13 : 19, width)
   }
   c.translate(-73, 0)
   c.rotate(to.angle)

@@ -1,5 +1,9 @@
-import { supperDay } from './summerCalendar.ts'
-import { breadStop } from './bread.ts'
+import { supperDay, supperTonight } from './summerCalendar.ts'
+import { atWedding, camera as weddingSpot } from './wedding.ts'
+import { pads } from './valley.ts'
+import { roadStops } from './roadStops.ts'
+import { breadPrompt, breadStop } from './bread.ts'
+import { breadStops } from './summerStories.ts'
 import { lastStop } from './lastRoad.ts'
 import { activeCall, fuelBudget, offDuty, wakeTime } from './daybook.ts'
 import { currentPhoto, inCharge, orderClock, serviceDue } from './extraWork.ts'
@@ -8,7 +12,7 @@ import { atControls, controls, inMill, millClosed, millDoor } from './millStatio
 import { roadManifest } from './dispatchHelp.ts'
 import { collection } from './consignments.ts'
 import { atTurnoff, homeLot, movedIn, tinSite, yard } from './home.ts'
-import { cabinClearing, cabinPad, riverside, turnoff } from './district.ts'
+import { cabinClearing, cabinPad, mainStreet, riverside, turnoff } from './district.ts'
 import { local, worldPoint } from './buildings/axes.ts'
 import { walkAt } from './buildings/walking.ts'
 import type { WorkingFlight } from './workingDay.ts'
@@ -40,9 +44,37 @@ function visit(f: WorkingFlight, person: WorkingFlight['staff'][number], pad: st
 
 function dinnerHost(f: WorkingFlight) {
   const { morning } = f.day
-  if (!morning.season?.winterWeek || morning.number !== supperDay ||
+  if (!supperTonight(morning) ||
       f.memories?.nate?.met === supperDay || f.memories?.fran?.met === supperDay) return
   return f.staff.find(a => a.profile.id === 'nate')
+}
+
+// Visiting is optional. Once inside, don't draw a route straight back
+// out of the house. A new job or a walk outside restores navigation.
+export function visitingFriends(f: WorkingFlight) {
+  const { rooms, day } = f
+  if (!day.shift || day.shift.orders.active || activeCall(day)) return
+  if (atWedding(f)) return 'wedding'
+  if (!rooms?.name) return
+  const lot = rooms.cut?.lot
+  if (lot?.household === 'hart' && supperTonight(day.morning)) return 'dinner'
+  if (day.morning.number === 49 && lot === mainStreet.bakery.lot &&
+      (day.selected < 0 || day.jobs[day.selected]?.paid) && day.jobs.some(j => j.id === 'park-sisters' && j.paid))
+    return 'bakery'
+}
+
+function invitationOpen({ day, rooms }: WorkingFlight) {
+  return day.shift?.ceremony && !day.shift.alarm && !day.shift.ceremony.photo && day.finished !== null &&
+    day.dusk === null && rooms?.cut?.lot !== homeLot(day)
+}
+
+function walkingWithHana({ day, pilot }: WorkingFlight) {
+  const visit = day.shift?.firstWeek
+  const shop = mainStreet.bakery.lot
+  return day.morning.number === 49 && day.dusk === null && pilot.mode === 'walking' &&
+    visit?.answered.includes('sister') && !visit.seen.includes('atBakery') &&
+    day.jobs.some(j => j.id === 'park-sisters' && j.paid) &&
+    Math.hypot(pilot.x - shop.x, pilot.y - shop.y) < 130
 }
 
 export function shiftMark(f: WorkingFlight, extra = false): Guide | undefined {
@@ -84,7 +116,11 @@ export function shiftMark(f: WorkingFlight, extra = false): Guide | undefined {
     return { ...photo, label: photo.name, pad: photo.site, flyover: true, radius: 16 }
   }
   const bread = !extra && breadStop(f)
-  if (bread) return { ...bread, label: bread.pad, favour: true, radius: 6, vehicles: 'truck' }
+  if (bread) {
+    if (pilot.mode === 'driving') return { ...bread, favour: true, radius: 6, vehicles: 'truck' }
+    if (bread.parked) return visit(f, bread.person, bread.pad, bread.person.profile.name, bread.label)
+    return { x: truck.x, y: truck.y, z: truck.z, pad: bread.pad, label: 'SUV', favour: true, vehicles: 'truck' }
+  }
   if (!extra && day.dusk === null && shift.cabin?.stage === 'search') {
     const guide = { pad: 'South muster', favour: true }
     if (pilot.mode === 'seated') return { ...guide, ...cabinClearing, radius: 6, label: 'Clearing' }
@@ -97,6 +133,19 @@ export function shiftMark(f: WorkingFlight, extra = false): Guide | undefined {
   if (!extra && day.dusk === null && shift.cabin?.stage === 'photos') {
     const ruth = f.staff.find(a => a.profile.id === 'ruth')
     if (ruth) return visit(f, ruth, 'Mill yard', 'Ruth')
+  }
+  if (visitingFriends(f)) return
+  if (!extra && invitationOpen(f)) {
+    const pad = 'Canyon camp'
+    const site = pilot.mode === 'walking' ? { ...weddingSpot, z: 0 } :
+      pilot.mode === 'driving' ? roadStops[pad] : pads.find(p => p.name === pad)!
+    return { ...site, pad, label: 'Wedding', favour: true, radius: pilot.mode === 'walking' ? 1 : 6 }
+  }
+  if (!extra && walkingWithHana(f)) {
+    const door = mainStreet.bakery.lot
+    const { entry } = walkAt(door)(0).floor
+    if (f.rooms?.showing?.lot !== door)
+      return { ...worldPoint(door, entry.x, entry.y), z: door.z, door, pad: 'Town green', label: 'June’s Bakery', favour: true }
   }
   const host = !extra && dinnerHost(f)
   if (host) return visit(f, host, 'Town green', 'Nate', 'Hart House')
@@ -120,7 +169,7 @@ export function shiftHint(f: WorkingFlight, pad: boolean, extra = false) {
   const action = pad ? 'X / □' : 'E'
   const board = pad ? 'D-pad ↑' : 'J'
   const end = lastStop(f)
-  if (end) return end.hint + ' · ' + board + ' Return to the call'
+  if (end) return Math.abs(f.truck.speed) < .4 ? end.hint + ' · ' + board + ' Return to the call' : ''
   const { orders, recovery } = shift
   if (f.hose.place === 'connected' && !f.engine.refuelling && !fuelBudget(day))
     return 'Pump stopped · ' + board + ' for Dispatch help'
@@ -147,14 +196,20 @@ export function shiftHint(f: WorkingFlight, pad: boolean, extra = false) {
       (f.pilot.mode === 'seated' && !f.grounded ? ' · ' + (pad ? 'A / ×' : 'Space') + ' for camera' : '') +
       (orders.practice ? ' · Practice' : ' · Orders ' + orderClock(orders))
   }
+  if (shift.bread && breadStops.some(stop => stop[3] === shift.firstWeek?.turn?.scene)) return ''
   const bread = !extra && breadStop(f)
-  if (bread) return bread.task + ' · Park the SUV at ' + bread.pad
+  if (bread) {
+    if (breadPrompt(f)) return ''
+    if (bread.parked) return f.pilot.mode === 'driving' ? 'Parked · Step out to see ' + bread.person.profile.name : bread.task
+    return bread.task + ' · Take the SUV to ' + bread.label
+  }
   if (day.finished !== null && f.pilot.mode === 'seated') {
     const via = jobVia(f)
     if (via && passBearing(via)) return passHint(via, f.z)
   }
-  if (!extra && shift.ceremony && !shift.alarm && !shift.ceremony.photo && day.finished !== null && day.dusk === null)
-    return 'Fran & Nate · Wedding at Canyon camp · Walk past the tents to the pier'
+  if (visitingFriends(f)) return ''
+  if (!extra && invitationOpen(f)) return 'Wedding at Canyon camp · Walk past the tents to the pier'
+  if (!extra && walkingWithHana(f)) return 'Hana · Walk with her to June’s Bakery'
   if (day.finished !== null || offDuty(day)) {
     if (f.rider) return 'See your passenger off before bed'
     if (!f.grounded) return 'Land and shut down before bed'

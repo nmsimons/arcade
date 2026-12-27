@@ -17,6 +17,40 @@ const doorDepth = .032, lining = width - doorDepth, trim = .84 - doorDepth
 const { rear, front, halfTrack } = chassis.pickup
 const axles = [-rear, front]
 const radius = .431
+
+// Jason arrives with everything he owns. Keep the sunroof, cargo doors
+// and rear step free. The bedroll and suitcase come down the first night
+// and only go back up if he takes the job with Eddie.
+export function luggage(m: Mesh) {
+  const z = suv.roof + .054, leather = 0x593623, brass = 0xffb844
+  for (const x of [-1.76, -.64]) m.box(x, -.6, z - .06, .085, 1.2, .062, steel)
+  m.box(-1.91, -.56, z, 1.46, 1.12, .044, steel)
+  // Canvas roll, dark webbing and the folded edge of the blanket.
+  const roll = (x: number, length: number, r: number, color: number) =>
+    m.tube([x, -.29, z + .28], [x + length, -.29, z + .28], r, color, 12)
+  roll(-1.86, 1.33, .24, 0x488274)
+  roll(-1.876, .019, .191, 0x8db2a1)
+  roll(-1.89, .016, .143, 0x376358)
+  roll(-1.905, .02, .079, 0x739c87)
+  m.box(-1.82, -.005, z + .044, 1.2, .546, .29, 0xa95728)
+  m.box(-1.836, -.018, z + .25, 1.232, .569, .084, 0xd8833d)
+  for (const x of [-1.64, -.89]) {
+    roll(x, .066, .249, leather)
+    m.box(x, -.024, z + .04, .066, .582, .305, leather)
+    m.box(x - .01, .555, z + .191, .086, .02, .072, brass)
+  }
+  for (const y of [.06, .416]) m.box(-1.85, y, z + .2, .03, .06, .082, brass)
+  m.box(-1.865, .172, z + .145, .033, .19, .046, leather)
+  // A red tool chest and the last two boxes visible through the glass.
+  m.box(-2.015, -.688, .95, .64, .78, .5, 0xbb864b)
+  m.box(-2.016, -.358, .95, .642, .089, .502, 0xffd894)
+  m.box(-2.028, -.606, 1.453, .46, .618, .191, 0xa62b1c)
+  m.box(-2.04, -.62, 1.64, .49, .645, .071, 0xe24f2c)
+  m.box(-2.05, -.345, 1.57, .019, .084, .086, steel)
+  m.box(-1.97, .11, .95, .52, .56, .61, 0xd59d5a)
+  return m
+}
+
 const arch = [
   [-.498, sill], [-.478, .791], [-.39, .918], [-.261, .971],
   [.261, .971], [.39, .918], [.478, .791], [.498, sill],

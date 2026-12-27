@@ -1,12 +1,13 @@
 import { breadDone } from './summerStories.ts'
-import { breakfastMorning } from './mina.ts'
+import { breakfastMorning, meetingMina } from './mina.ts'
 import { movedIn } from './home.ts'
 import type { Day } from './daybook.ts'
 import { story } from './story/book.ts'
 import { itinerary } from './story/itinerary.ts'
 import type { Mission, Period } from './story/schema.ts'
 import type { Activity } from './story/stations.ts'
-import { roster, seasonLength, supperDay } from './summerCalendar.ts'
+import { gateRepair, roster, seasonLength, supperTonight } from './summerCalendar.ts'
+import { watchStation } from './sawdust.ts'
 import { isVisitor, occupant, visitors, type VisitorId } from './visitors.ts'
 
 // Most summer visitors have no editor pose. Give them the thing they
@@ -47,6 +48,8 @@ function guestDay(day: Day, id: VisitorId, period: Period): Activity[] | undefin
   if (booking?.id === 'film-case') return [{ at: 'southWall', motion: 'photo', action: 'Checking the light on the wall' }]
   if (booking?.id === 'paddle-kit') return [{ at: 'eastJetty', motion: 'repair', action: 'Mending a split paddle' }]
   const hotel = lodging === 'sylvie' || lodging === 'robin'
+  if (id === 'mina' && period === 'afternoon' && meetingMina(day))
+    return [{ at: 'green', motion: 'look', action: 'Waiting for the bus' }]
   if (period === 'morning') {
     const stop: Activity = id === 'mina' && breakfastMorning(day)
       ? { at: 'green', action: 'Having breakfast on Town green', motion: 'eat' } : home
@@ -65,7 +68,7 @@ function guestDay(day: Day, id: VisitorId, period: Period): Activity[] | undefin
   }
   if (lodging === 'lou') return [{ at: 'rapids', motion: 'watch', action: 'Watching the river' }]
   if (lodging === 'doug') return [{ at: 'picnic', motion: 'eat', action: 'Eating lunch' }]
-  if (id === 'hana') return [{ at: 'pastry', motion: 'talk', meet: 'june', action: 'Catching up with June' }]
+  if (id === 'hana') return [{ at: date === 49 ? 'bakeryAisle' : 'pastry', motion: 'talk', meet: 'june', action: 'Catching up with June' }]
   return lodging === 'sylvie'
     ? [{ at: 'pictures', motion: 'look', action: 'Looking at the photographs' }]
     : [{ at: 'library', motion: 'read', action: 'Choosing a walk' }]
@@ -159,7 +162,7 @@ export function runningPace(day: Day, id: string) {
   if (job?.id === 'photo-finish') return id === 'sam' ? 3.85 : 3.92
 }
 
-export const visitingJo: Activity = { at: 'waitingRoom', motion: 'talk', meet: 'jo', action: 'Keeping Jo company' }
+export const visitingJo: Activity = { at: 'waitingRoom', motion: 'letter', meet: 'jo', action: 'Reading Jo the delivery list' }
 export const kitHome: Activity = { at: 'kitCabin', motion: 'letter', action: 'Reading the mail back home' }
 
 // A passenger's onward plans belong to the journey, even when that
@@ -170,15 +173,33 @@ export function activitiesFor(day: Day, id: string, period: Period, authoredOnly
     if (id === 'jo') return [{ at: 'patient', motion: 'rest', action: 'Resting her arm at Riverside' }]
     if (id === 'june') return [breadDone(day) ? visitingJo :
       { at: 'bread', motion: 'list', action: 'Checking off Jo’s bread orders' }]
+    if (id === 'art') return [{ at: 'stock', motion: 'list', action: 'Counting heads for breakfast' }]
+    if (id === 'sal') return [{ at: 'hospitalDoor', motion: 'look', action: 'Getting some air after the night shift' }]
+    if (id === 'ruth') return [{ at: 'signal', motion: 'list', action: 'Checking the lunch orders' }]
   }
   if (shift?.alarm && morning.number === 42 && (id === 'fran' || id === 'nate'))
     return [{ at: id === 'fran' ? 'pictures' : 'library', motion: 'talk', action: 'Staying up late at the Switchback' }]
   if (shift && morning.number === 42 && id === 'ken' && !shift.alarm)
     return [{ at: 'watchRadio', motion: 'radio', action: 'Covering the lookout for Fran and Nate' }]
+  // The usual path to Lou's fishing pier runs straight down the aisle.
+  if (shift?.ceremony && !shift.alarm && id === 'lou' && period === 'afternoon') return [
+    { at: 'rapids', motion: 'watch', action: 'Watching for kingfishers', seconds: 43 },
+    { at: 'larch', motion: 'list', action: 'Recording the sightings' },
+  ]
   if (!shift) return itinerary(story, morning.number, id, period, authoredOnly)
-  if (morning.season?.winterWeek && morning.number === supperDay) {
-    if (id === 'fran') return [{ at: 'hartTable', motion: 'read', action: 'Looking through the wedding pictures' }]
-    if (id === 'nate') return [{ at: 'hartKitchen', motion: 'pour', action: 'Making a pot of chili' }]
+  const mill = watchStation(day, id)
+  if (mill) return [{ at: mill, motion: 'look', action: id === 'ruth' ? 'Working the standpipe' :
+    morning.number === 7 ? 'Running the smoke drill' : 'On the hose at Cole Timber' }]
+  if (gateRepair(morning) && period !== 'evening') {
+    if (id === 'art') return [{ at: 'gateHinge', motion: 'rest', action: 'Holding the gate steady' }]
+    if (id === 'joy') return [{ at: 'gateLatch', motion: 'repair', action: 'Replacing the wire with a latch' }]
+  }
+  if (supperTonight(morning)) {
+    if (id === 'fran') return [morning.season?.keepsakes?.portrait?.image
+      ? { at: 'hartTable', motion: 'letter', action: 'Looking through the wedding pictures' }
+      : { at: 'hartTable', motion: 'talk', action: 'Catching up with Mel' }]
+    if (id === 'nate') return [{ at: 'hartKitchen', motion: 'work', action: 'Making a pot of chili' }]
+    if (id === 'mel') return [{ at: 'hartSeat', motion: 'talk', action: 'Catching up with Fran' }]
   }
   const local = otherPlans(day, id)
   if (local) return period === 'evening' ? undefined : [local]
@@ -216,8 +237,10 @@ export function activitiesFor(day: Day, id: string, period: Period, authoredOnly
     return repeat(page)
   }
   const has = (mission: string) => day.jobs.some(j => j.id === mission && !j.closed)
-  if (id === 'june' && has('park-sisters') && period === 'afternoon')
-    return [{ at: 'bread', motion: 'talk', meet: 'hana', action: 'Saving the last bun for Hana' }]
+  if (id === 'june' && has('park-sisters')) {
+    if (period === 'morning') return [{ at: 'bread', motion: 'work', action: 'Filling the bread case' }]
+    if (period === 'afternoon') return [{ at: 'bakeryCase', motion: 'talk', meet: 'hana', action: 'Catching up with Hana' }]
+  }
   if (id === 'robin' && has('hiking')) return repeat(9)
   if (id === 'sal' && has('rounds')) return repeat(8)
   if (id === 'sal' && has('clinic')) return repeat(9)
@@ -230,7 +253,7 @@ export function activitiesFor(day: Day, id: string, period: Period, authoredOnly
     if (has('crag')) return repeat(2)
     if (has('return')) return repeat(4)
     const yesterday = roster(morning.season!.seed, morning.number - 1, morning.season!.winterWeek)
-    if (yesterday === 'climb' || yesterday === 'kayak') return repeat(3)
+    if (yesterday === 'climb' || yesterday === 'pitch' || yesterday === 'kayak') return repeat(3)
     if (morning.number === 54 || morning.number === 55)
       return [{ at: 'highCamp', motion: period === 'morning' ? 'coil' : 'camp', action: 'Waiting for the rock to dry' }]
   }
@@ -257,6 +280,10 @@ export function activitiesFor(day: Day, id: string, period: Period, authoredOnly
 }
 
 export function beforeHandOff(day: Day, id: string): Activity[] | undefined {
+  // The original six-day page starts Fran in town. In the summer she
+  // hands the tower over to Nate. Respect older saves with the town pickup.
+  if (id === 'fran' && day.shift && day.jobs.some(j => j.id === 'smoke-test' && j.terms?.from === 'Fire lookout'))
+    return [{ at: 'watchRadio', motion: 'radio', action: 'Keeping watch until Nate arrives' }]
   if (day.shift?.page !== 0) return
   if (day.jobs.some(j => j.terms?.hitch && j.terms.client === id))
     return id === 'art' ? [{ at: 'flock', motion: 'watch', action: 'Counting the last mob through the gate' }] :
@@ -267,8 +294,6 @@ export function beforeHandOff(day: Day, id: string): Activity[] | undefined {
     const local = lodging === 'sylvie' || lodging === 'robin' ? 'Town green' : 'Canyon camp'
     if (job?.terms?.from === local && job.priority !== 'rescue') return [guestrooms[lodging]]
   }
-  if (id === 'fran' && day.jobs.some(j => j.id === 'watch'))
-    return [{ at: 'watchRadio', motion: 'radio', action: 'Keeping watch until Nate arrives' }]
   if (id === 'nate' && day.jobs.some(j => j.id === 'last-watch' || j.id === 'relief'))
     return [{ at: 'fireMap', motion: 'list', action: 'Closing the fire log' }]
 }

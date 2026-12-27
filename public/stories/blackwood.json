@@ -3544,7 +3544,7 @@
         },
         "ken": {
           "morning": {
-            "note": "Estimates the lake has risen by two centimetres.",
+            "note": "Estimates the lake has risen by two centimeters.",
             "steps": [
               {
                 "at": "eastMeter",
@@ -3573,7 +3573,7 @@
       }
     },
     {
-      "title": "Two centimetres",
+      "title": "Two centimeters",
       "note": "Miho needs a lake reading. Sylvie needs a quiet ride to the hospital. Once Sal has seen her, one last request comes in from town.",
       "jobs": [
         "survey"
@@ -3620,12 +3620,12 @@
             ]
           },
           "evening": {
-            "note": "Gives Ken the two centimetres.",
+            "note": "Gives Ken the two centimeters.",
             "steps": [
               {
                 "at": "lakeSeat",
                 "motion": "talk",
-                "action": "Giving Ken his two centimetres",
+                "action": "Giving Ken his two centimeters",
                 "meet": "ken"
               }
             ]
@@ -3670,7 +3670,7 @@
               {
                 "at": "lakeTable",
                 "motion": "talk",
-                "action": "Discussing two centimetres over soup"
+                "action": "Discussing two centimeters over soup"
               }
             ]
           }
@@ -5243,7 +5243,7 @@
       "side": -1,
       "plan": "Reviewing the gauge readings",
       "arrival": "Checking the level of the lake",
-      "request": "The lake level’s changed by two centimetres since breakfast. Miho wants to check it against the mark on the jetty.",
+      "request": "The lake level’s changed by two centimeters since breakfast. Miho wants to check it against the mark on the jetty.",
       "waitingPose": "read",
       "arrivalPose": "watch",
       "contacts": [

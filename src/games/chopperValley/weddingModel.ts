@@ -1,7 +1,50 @@
 import { weddingArch, weddingChairs } from './district.ts'
+import { supperBowls } from './tableLeaf.ts'
+import { ease } from './gait.ts'
+import type { BoardingPose } from './crew.ts'
+import type { Ceremony } from './wedding.ts'
+import type { Exchanges } from './exchanges.ts'
+import type { ResidentId } from './residents.ts'
 import type { Mesh } from './geometry.ts'
+import type { Floor } from './buildings/interiors.ts'
 
 const ivory = 0xfff3d5, gold = 0xffb733, rose = 0xd96554, cedar = 0x96552e, leaf = 0x286047
+
+// On Thursday the Harts use the front burner and the worktop beside it.
+export function chili(m: Mesh, floor: Floor) {
+  const range = floor.props.find(p => p.item === 'range')!
+  const counter = floor.props.find(p => p.item === 'prep')!
+  const x = range.x + .14, y = range.y + .11
+  const enamel = 0x983628
+  m.cone(x, y, .931, .187, .22, .254, enamel, 14)
+  m.cone(x, y, 1.185, .226, .226, .023, ivory, 14)
+  m.cone(x, y, 1.208, .2, .2, .004, 0x9b3b17, 14)
+  for (const s of [-1, 1]) m.box(x + s * .254 - .055, y - .034, 1.105, .11, .068, .042, 0x344246)
+  m.tube([x + .08, y, 1.211], [x + .21, y + .09, 1.49], .024, cedar, 6)
+  supperBowls(m, counter.x - .16, counter.y, .942)
+}
+
+export function weddingPose(id: ResidentId, wedding: Ceremony, time: number, pose: BoardingPose, turn?: Exchanges['turn']) {
+  if (id === 'kit') {
+    // Keep the radio on her wrist, even walking over to talk to Mel.
+    const reach = wedding.mingling && wedding.photo ? ease((time - wedding.photo.at - 4) / .7) : 0
+    pose.prop = 'purse'
+    pose.hand = () => [.17 + .18 * reach, -.36 + .17 * reach, .94 + .3 * reach]
+    pose.gripWeight = side => side < 0 ? 1 : 0
+    pose.elbowDown = .86
+  } else if (id === 'gus' && (!wedding.mingling || turn?.scene === 'pocket')) {
+    // He checks the rings during the vows. The habit lasts past the
+    // exchange, right into the photograph of his empty breast pocket.
+    const check = wedding.mingling && turn ? turn.until - time : time % 13
+    const hold = wedding.mingling || wedding.cameraAt === undefined ? 0 : ease((time - wedding.cameraAt) / .68)
+    const pat = Math.max(hold, ease(check / .6) * ease((2.45 - check) / .7))
+    pose.look = -.22 * pat * (1 - hold)
+    pose.hand = () => [.222, -.102, 1.35]
+    pose.gripWeight = side => side > 0 ? pat : 0
+    pose.elbowDown = .94
+  }
+  return pose
+}
 
 function flowers(m: Mesh, x: number, y: number, z: number) {
   for (let i = 0; i < 7; i++) {

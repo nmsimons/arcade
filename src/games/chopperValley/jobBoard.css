@@ -520,6 +520,76 @@
   gap: 14px;
 }
 
+.valley-scrap {
+  display: grid;
+  align-self: center;
+  gap: 6px;
+  margin: 3px 0;
+  width: min(100%, 265px);
+  box-sizing: border-box;
+  padding: 12px 14px;
+  background: #fffdf3;
+  box-shadow: 0 2px 5px #30261124;
+  font-size: 13px;
+  color: #314946;
+  transform: rotate(-1.4deg);
+}
+.valley-scrap figcaption {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 750;
+}
+.valley-scrap[data-paper='receipt'] {
+  font-family: ui-monospace, monospace;
+  border-block: 1px dashed #b9ac90;
+}
+.valley-scrap[data-paper='form'] { background: repeating-linear-gradient(#fffae8 0 27px, #d2dece 27px 28px); }
+.valley-scrap i, .valley-scrap[data-paper='print'] figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: italic 600 16px/1.25 'Bradley Hand', 'Segoe Print', Georgia, serif;
+  color: #234f83;
+}
+.valley-scrap[data-paper='print'] { padding: 8px; background: #fffcf5; transform: rotate(1.5deg); }
+.valley-scrap[data-paper='invitation'] {
+  justify-items: center;
+  background: #fffaec;
+  border: 4px double #b99764;
+}
+.valley-scrap[data-paper='invitation'] figcaption { font: italic 700 24px Georgia, serif; color: #81462f; }
+.valley-scrap[data-paper='tape'] span {
+  justify-self: start;
+  background: #f6e8bd;
+  border-left: 12px solid #ac4124;
+  padding: 3px 12px;
+  font: 700 13px ui-monospace, monospace;
+}
+.valley-scrap[data-paper='tape'] span:last-child { transform: rotate(2deg); border-color: #edb42f; }
+.valley-scrap[data-paper='bag'] { background: #f3d5a1; border-top: 6px double #aa7d51; }
+.valley-scrap img { width: 100%; }
+.valley-scrap[data-paper='guide'] {
+  border-left: 7px double #d4c694;
+  background: #244f41;
+  color: #f9deb3;
+  border-radius: 3px 6px 6px 3px;
+}
+.valley-calling-card {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  margin: 4px 5px 1px;
+  padding: 5px;
+  background: #fffef7;
+  border: 1px solid #d5ccb5;
+  box-shadow: 1px 2px 3px #322c181f;
+  color: #173d3b;
+  font-weight: 750;
+  transform: rotate(3deg);
+}
+.valley-calling-card s { text-decoration: line-through 2px #234f83; }
+
 .valley-book dl {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

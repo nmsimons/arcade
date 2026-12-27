@@ -499,10 +499,14 @@ function millShift(f: Flight, a: Flight['staff'][number], dt: number) {
 
 export function updateStaff(f: Flight, dt: number) {
   const period = dailyPeriod(f.day)
+  const turn = f.day?.shift?.firstWeek?.turn
+  const listener = turn?.scene === 'atBakery' ? undefined : turn?.near
   const checkFuel = !f.region && Math.floor(f.time) !== Math.floor(f.time - dt)
   if(f.dog)updateDog(f,f.dog,dt,period!=='morning')
   for (const a of f.staff) {
-    if (f.conversation?.id === a.profile.id) {
+    // A patient can answer on the way to the cot. Sal must still be
+    // able to finish the admission while the pilot listens.
+    if (f.conversation?.id === a.profile.id || (listener === a.profile.id && !a.injury && a.trip)) {
       a.attention = Math.min(1, a.attention + dt * 3.6)
       if (a.trip?.motion === 'cot') continue
       // Only this person's errand waits. Turn on the planted feet and

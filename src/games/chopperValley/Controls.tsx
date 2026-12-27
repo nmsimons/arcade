@@ -153,6 +153,7 @@ export function Controls({
       tip = 'Look below the choices for shortcuts. Browsing with the bumpers keeps your current route.'
   }
   if (topic !== 'Menus') {
+    if (working && topic !== 'Climbing') rows.push(['Reply when prompted', 'Tap X', 'Tap ' + action])
     rows.push(['Map', 'Hold C', 'Hold ' + map.label], ['Next landing site', 'M', map.short + ' + Y'])
     if (working || training) rows.push([training ? 'Pilot logbook' : 'Job board', 'J', 'D-pad ↑'])
     if (working) rows.push(['Switch tracked job', 'T', 'D-pad →'])

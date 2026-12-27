@@ -1,4 +1,5 @@
 import { test, expect } from './helpers/test.mjs'
+import dialogue from '../../src/games/chopperValley/dialogue.json' with { type: 'json' }
 import { advanceFlight, installFlightClock, pauseFlight, simulateFlight } from './helpers/chopperValley.mjs'
 
 test('Jason walks into the wedding photo without changing the real summer', async ({ page }, info) => {
@@ -28,20 +29,20 @@ test('Jason walks into the wedding photo without changing the real summer', asyn
   await page.keyboard.press('e')
   await advanceFlight(page, 1100)
   await page.screenshot({ path: info.outputPath('vows.png') })
-  await expect(page.locator('body')).toContainText('first night')
+  await expect(page.locator('body')).toContainText(dialogue.wedding.firstNight)
   for (let i = 0; i < 7; i++) {
     await page.keyboard.press('e')
     await simulateFlight(page, 920)
   }
   await advanceFlight(page, 120)
-  await expect(page.locator('body')).toContainText('one of everybody')
+  await expect(page.locator('body')).toContainText(dialogue.wedding.switchback)
   await page.screenshot({ path: info.outputPath('camera.png') })
   await page.keyboard.press('e')
   await advanceFlight(page, 350)
   await page.clock.runFor(40)
   await advanceFlight(page, 420)
   await page.screenshot({ path: info.outputPath('first.png') })
-  await expect(page.locator('body')).toContainText('next to Nate')
+  await expect(page.locator('body')).toContainText(dialogue.wedding.gap)
   for (const [key, ms] of [['w', 5450], ['d', 665]]) {
     await page.keyboard.down(key)
     await simulateFlight(page, ms)
@@ -53,7 +54,7 @@ test('Jason walks into the wedding photo without changing the real summer', asyn
   await page.clock.runFor(40)
   await advanceFlight(page, 420)
   await page.screenshot({ path: info.outputPath('group.png') })
-  await expect(page.locator('body')).toContainText('Now that’s everybody')
+  await expect(page.locator('body')).toContainText(dialogue.wedding.everybody)
   await advanceFlight(page, 7300)
   await page.screenshot({ path: info.outputPath('mingling.png') })
   const photos = await page.evaluate(() => window.weddingPrints)

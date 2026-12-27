@@ -5,6 +5,7 @@ import { serviceDue } from './extraWork.ts'
 import { takeWalk } from './dailyLife.ts'
 import { pause, trail } from './errands.ts'
 import { startTransfer } from './supplies.ts'
+import { beginScene } from './exchanges.ts'
 import type { WorkingFlight } from './workingDay.ts'
 import type { Flight } from './flight.ts'
 
@@ -61,7 +62,9 @@ export function stepService(f: WorkingFlight, handoff: boolean) {
       trail(person.x, person.y, person.z), trail(1.64, y), trail(4.38, y),
       pause(trail(7.25, 4.5), 'Signing off the service sheet', Infinity, -2.75, 'list'),
     ], 'arrival')
-    notify(day, time, 'Bo · All clear. Listen to her on the next start.')
+    if (day.morning.number === 48 && nearBo(f) && !day.shift?.firstWeek?.turn)
+      beginScene(f, 'winterList', { near: 'bo' })
+    else notify(day, time, 'Service complete · Cleared for flight')
     if (dayClear(day)) day.finished = time
     return
   }
@@ -83,7 +86,6 @@ export function stepService(f: WorkingFlight, handoff: boolean) {
   service.since = time
   person.trip!.motion = 'list'
   person.trip!.action = 'Checking the part number'
-  notify(day, time, 'Bo · That’s the right ' + service.part + '. Give me a moment.')
 }
 
 export function serviceHint(f: WorkingFlight) {

@@ -13,10 +13,32 @@ import { offerPaw } from './stanley.ts'
 import { fuelHandle } from './fillingStation.ts'
 
 type Actor = Flight['staff'][number]
-export type HandProp = 'map'|'clipboard'|'mug'|'sandwich'|'glasses'|'radio'|'ratchet'|'letter'|'coil'|'camera'|'basket'
+export type HandProp = 'map'|'clipboard'|'mug'|'sandwich'|'glasses'|'radio'|'ratchet'|'letter'|'coil'|'camera'|'basket'|'purse'
 
 // The examiner's hand and the seated patient's gaze share one rhythm.
 const eyeTest = (t: number) => Math.sin(1.62*t)
+
+// Mirror the last step from either end of the bakery aisle. Each takes
+// the other's left shoulder, one hand high and one low. Keep the soles
+// planted through the squeeze and reverse the steps on the way out.
+export function embrace(a: Actor, time: number): BoardingPose {
+  const { foot, ...rest } = pilotPose(a)
+  const close = ease((time - 2.55) / .85) * ease((7.06 - time) / .94)
+  const arms = ease((time - 2.18) / .73) * ease((7.19 - time) / .92)
+  return {
+    ...rest, hipX: .38 * close, shift: .115 * close, duck: .087 * close,
+    look: -.19 * close, twist: -.08 * close, elbowOut: .78 * arms, elbowDown: .9 * (1 - arms),
+    gripWeight: () => arms,
+    hand: side => [.51 + .42 * close, side * (.43 - .25 * close) - .09 * close, side > 0 ? 1.46 : 1.2],
+    foot(side) {
+      const delay = side > 0 ? 0 : .38
+      const step = ease((time - 2.4 - delay) / .47) * ease((7.16 - time - delay) / .5)
+      const at = foot(side)
+      return { ...at, x: at.x + (.32 + .053 * side) * step, y: at.y + .072 * step,
+        clearance: at.clearance + .25 * step * (1 - step) }
+    },
+  }
+}
 
 // Both the assisted transfer and the examination end up on the same
 // mattress edge. A walking patient starts from a mark in the aisle.
@@ -404,6 +426,7 @@ export const eyepiece = { x: .214, y: .1065, z: .112 }
 export function propGrip(prop: HandProp, amount: number, tilt: number): Grip | undefined {
   if (prop === 'ratchet' || prop === 'basket') return { axis: [1, 0, 0], amount }
   if (prop === 'camera') return { axis: [0, 0, 1], amount: .78 * amount }
+  if (prop === 'purse') return { axis: [1, 0, 0], amount }
   if (prop === 'radio' || prop === 'mug') return { axis: [-Math.sin(tilt), 0, Math.cos(tilt)], amount }
 }
 
@@ -470,6 +493,14 @@ function buildProp(prop:HandProp) {
       }
       break
     }
+    case 'purse':
+      m.box(-.135, -.052, -.26, .27, .11, .16, 0xd89a21)
+      m.box(-.138, -.06, -.173, .276, .12, .069, 0xffcd5a)
+      for (const d of [-1, 1]) m.tube([0, 0, .016], [.112 * d, 0, -.13], .014, 0xffd478, 5)
+      m.box(.028, -.108, -.21, .08, .066, .176, 0x213e47)
+      m.box(.081, -.088, -.036, .016, .015, .159, 0x203444)
+      m.box(.043, -.111, -.085, .046, .008, .028, 0x80d3b9)
+      break
     case 'radio':
       m.box(-.037,-.028,-.102,.078,.058,.205,0x26414e)
       m.box(.012,.009,.095,.016,.014,.119,0x26414e)

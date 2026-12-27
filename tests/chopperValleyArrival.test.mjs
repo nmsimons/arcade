@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import dialogue from '../src/games/chopperValley/dialogue.json' with { type: 'json' }
 import test from 'node:test'
 import { summerSession } from '../src/games/chopperValley/autosave.ts'
 import { currentNotice, earnedToday, isNight, recordDamage, sunlightLost, wakeTime } from '../src/games/chopperValley/daybook.ts'
@@ -16,6 +17,7 @@ import { track } from '../src/games/chopperValley/roadSurvey.ts'
 import { shiftHint, shiftMark } from '../src/games/chopperValley/shiftGuide.ts'
 import { summerPlan } from '../src/games/chopperValley/summerSchedule.ts'
 import { stepArrival } from '../src/games/chopperValley/arrival.ts'
+import { exchange } from '../src/games/chopperValley/exchanges.ts'
 import { atDesk, atHome, bedtimeBlocker } from '../src/games/chopperValley/workingDay.ts'
 import { referenceLeg } from '../scripts/blackwood-reference-flight.mjs'
 
@@ -51,12 +53,12 @@ function arrival(value = null) {
       assert.equal(s.warning, '')
       assert.ok(s.resumed)
     },
-    drive() {
+    drive(throttle = .8) {
       const stop = roadStops.Riverside
       game.until(90, f => f.truck.y < 40, ({ truck: d }) => {
         const ahead = Math.max(20, d.y - 12)
         const e = Math.atan2(ahead - d.y, track(ahead) + 1.6 - d.x) - Math.atan2(d.s, d.c)
-        return { walk: { x: 0, y: 0, throttle: d.y > 90 ? .8 : d.speed > 7 ? -.6 : .3, across: Math.max(-1, Math.min(1, 3 * Math.atan2(Math.sin(e), Math.cos(e)))) } }
+        return { walk: { x: 0, y: 0, throttle: d.y > 90 ? throttle : d.speed > 7 ? -.6 : .3, across: Math.max(-1, Math.min(1, 3 * Math.atan2(Math.sin(e), Math.cos(e)))) } }
       })
       game.until(30, f => gap(f.truck, stop) < 7.5, ({ truck: d }) => {
         const e = Math.atan2(stop.y - d.y, stop.x - d.x) - Math.atan2(d.s, d.c)
@@ -103,7 +105,7 @@ function arrival(value = null) {
     },
     // The cyclic and collective do the flying. Only the tick is ours, so
     // the evening is saved and recorded as it is for a player.
-    fly() {
+    fly(askKit = false) {
       const f = s.flight, site = name => jobSites().find(p => p.name === name)
       game.walk(trail(f.x - 2.4, f.y - .5), .3)
       game.until(12, () => f.pilot.mode === 'seated', (_, i) => ({ vehicle: f.pilot.mode === 'walking' && i % 60 === 30 }))
@@ -111,6 +113,11 @@ function arrival(value = null) {
       game.run(2)
       game.run(.1, { power: true })
       game.until(12, () => f.engine.stage === 'running')
+      if (askKit) {
+        game.until(12, () => exchange(f)?.text === 'Kit · ' + dialogue.firstLook.six, { collectiveTarget: .75 })
+        game.tick({ reply: true, collectiveTarget: .65 })
+        assert.equal(exchange(f).text, 'Jason · ' + dialogue.firstLook.howMany)
+      }
       for (const name of ['Town green', 'Fire lookout', 'Riverside']) referenceLeg(f, site(name), name !== 'Riverside', false)
       game.run(1.4, { collectiveTarget: 0 })
       // The evening ends here, so nobody is asked to leave the turbine at idle.
@@ -149,7 +156,14 @@ test('an evening plays from the tunnel to bed with ordinary controls, then day 1
   const game = arrival()
   game.settleIn()
   assert.ok(atHome(game.f))
-  assert.match(game.heard.join('|'), /Welcome to Blackwood, Jason!.*I’m Kit\. And this must be Pepper.*where you’re sleeping.*This is my place.*yours for the summer.*valley needed a pilot.*Evie.*couch.*Want to see/s)
+  const lines = dialogue.arrival
+  let last = -1
+  for (const text of [lines.welcome.replace('{pilot}', 'Jason'), lines.greet,
+    'Come on, I’ll show you where you’re sleeping.', lines.summer, lines.couch, lines.light]) {
+    const index = game.heard.indexOf(`Kit · ${text}`, last + 1)
+    assert.ok(index > last, text)
+    last = index
+  }
   assert.equal(shiftHint(game.f), 'Meet Kit at the helicopter')
   assert.equal(atDesk(game.f), undefined)
   game.board()
@@ -173,7 +187,10 @@ test('an evening plays from the tunnel to bed with ordinary controls, then day 1
   assert.equal(atDesk(game.f), 'bed')
   assert.equal(bedtimeBlocker(game.f), '')
   game.run(14)
-  assert.match(game.heard.join('|'), /She could be yours.*\$12,000.*60 days/s)
+  const price = game.heard.indexOf('Kit · ' + lines.price.replace('{price}', '$12,000'))
+  assert.ok(price > last)
+  assert.match(game.heard.slice(price + 1).join('|'), /60 days/)
+  assert.ok(!game.heard.some(line => line.startsWith('Jason · ') || line === 'Kit · Four.'))
   const { x, y } = game.f.truck
   const next = game.s.sleep()
   assert.equal(next, game.f)
@@ -191,6 +208,68 @@ test('an evening plays from the tunnel to bed with ordinary controls, then day 1
   assert.equal(day.dusk, null)
   game.reload()
   assert.equal(game.f.day.arrival, undefined)
+})
+
+test('each reply to the price takes a fresh tap, and Kit remembers the earlier flight after a save', () => {
+  const game = arrival()
+  game.settleIn()
+  game.board()
+  game.fly(true)
+  game.until(1, () => game.stage === 'bed')
+  game.until(15, f => f.day.shift.firstWeek?.turn?.scene === 'price')
+  game.tick({ reply: true })
+  assert.equal(exchange(game.f).text, 'Jason · ' + dialogue.firstLook.wrong)
+  game.reload()
+  game.until(8, f => exchange(f)?.text === 'Kit · ' + dialogue.firstLook.door)
+  game.run(1, { interact: true })
+  assert.ok(exchange(game.f).reply)
+  game.tick({ reply: true })
+  assert.equal(exchange(game.f).text, 'Jason · ' + dialogue.firstLook.fifteen)
+  game.until(30, f => exchange(f)?.text === 'Kit · Four.')
+  game.tick({ reply: true })
+  assert.equal(exchange(game.f).text, 'Jason · ' + dialogue.firstLook.four)
+  game.until(7, f => exchange(f)?.text === 'Kit · ' + dialogue.firstLook.fly)
+})
+
+test('the tunnel drive leaves time to hear the parking cue even with a late reply at full speed', () => {
+  for (const [speed, reply] of [[.4, true], [.8, false], [1, true]]) {
+    const game = arrival()
+    const { tick, f } = game
+    const welcome = 'Kit · ' + dialogue.arrival.welcome.replace('{pilot}', 'Jason')
+    const parking = 'Kit · Park beside Dispatch. Leave the pad clear.'
+    let end, cue
+    game.tick = input => {
+      const line = exchange(f)
+      if (line) end = line.until
+      tick({ ...input, reply: reply && line?.reply && line.until - f.time < .1 })
+      if (game.heard.at(-1) === parking && !cue) {
+        cue = f.time
+        assert.ok(cue - end >= 2, 'let the conversation finish before giving directions')
+        assert.ok((f.truck.y - roadStops.Riverside.y) / f.truck.speed >= 5, 'enough road left to park')
+      }
+    }
+    game.drive(speed)
+    assert.deepEqual(game.heard, [welcome, ...reply ? ['Jason · ' + dialogue.firstLook.how,
+      'Kit · ' + dialogue.firstLook.wool] : [], parking])
+  }
+})
+
+test('resuming a retired call keeps earlier replies and still gives parking directions', () => {
+  const game = arrival()
+  game.run(9, { walk: { x: 0, y: 0, throttle: .8 } })
+  game.s.save()
+  const save = JSON.parse(game.store.value)
+  const { day } = save.state
+  day.arrival.line = 2
+  day.notice = 'Kit · Old line'
+  day.until = 15
+  day.shift.firstWeek = { seen: ['road', 'coffee'], answered: ['road'], turn: { scene: 'coffee', index: 0, until: 15 } }
+  const back = arrival(JSON.stringify(save))
+  assert.equal(back.s.warning, '')
+  assert.deepEqual(back.f.day.shift.firstWeek, { seen: ['road'], answered: ['road'] })
+  assert.equal(currentNotice(back.f.day, back.f.time), '')
+  back.drive()
+  assert.deepEqual(back.heard, ['Kit · Park beside Dispatch. Leave the pad clear.'])
 })
 
 test('the evening can be skipped at any point, and a crash goes back to the helicopter', () => {

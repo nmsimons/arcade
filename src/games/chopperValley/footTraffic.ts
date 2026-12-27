@@ -288,6 +288,18 @@ function detour(a: Walker, j: Journey, objects: Obstacle[]) {
         const point = offset(o, x, y)
         if (!objects.some((o) => blocks(point, o))) points.push(point)
       }
+  const bends = clearBends(points, (p, q) => objects.every((o) => avoids(p, q, o)) &&
+    openWalk(trail(p.x, p.y, a.z), trail(q.x, q.y, a.z)))
+  if (bends) {
+    j.passing = bends
+    j.next = i
+  }
+}
+
+// The first two points are the start and finish. Test the other corners
+// only as needed, returning just the intervening bends on the shortest walk.
+export function clearBends<T extends XY>(points: T[], open: (a: T, b: T) => boolean) {
+  const end = points[1]
   const via = points.map(() => -1)
   const cost = points.map(() => Infinity)
   const todo = new Set([0])
@@ -303,19 +315,16 @@ function detour(a: Walker, j: Journey, objects: Obstacle[]) {
       }
     }
     if (best === 1) {
-      const path: XY[] = []
+      const path: T[] = []
       for (let index = via[1]; index > 0; index = via[index]) path.push(points[index])
-      j.passing = path.reverse()
-      j.next = i
-      return
+      return path.reverse()
     }
     todo.delete(best)
     const p = points[best]
     for (let n = 1; n < points.length; n++) {
       const q = points[n],
         length = cost[best] + distance(p, q)
-      if (length >= cost[n] || !objects.every((o) => avoids(p, q, o))) continue
-      if (!openWalk(trail(p.x, p.y, a.z), trail(q.x, q.y, a.z))) continue
+      if (length >= cost[n] || !open(p, q)) continue
       cost[n] = length
       via[n] = best
       todo.add(n)

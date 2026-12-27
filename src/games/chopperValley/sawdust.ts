@@ -1,9 +1,43 @@
 import type { Cell } from './geometry.ts'
+import type { Booking, Day } from './daybook.ts'
+import { draw } from './summerCalendar.ts'
+import { heaps } from './lumber.ts'
 
 // Two sawdust heaps stand north of the log rows, even on a quiet day.
 // The fire watch, the drawing and the pilot's footing use the same tops.
-export const heaps = [{ x: -9, y: -103 }, { x: -45, y: -96 }]
+export { heaps }
 const radius = 3.35, crown = .67, height = 1.65, aspect = .83
+
+export function smokeSource(day: Day) {
+  return heaps[draw(day.morning.season!.seed, day.morning.number, 74, heaps.length)]
+}
+
+export function millWatch(day: Day) {
+  return day.shift && day.morning.season && (day.morning.number === 7 || day.morning.number === 54)
+    ? day.jobs.find(j => j.terms?.pass === 'smoke') : undefined
+}
+
+// A successful mark opens the valve. A restored, completed job from
+// before the response was timed has already put out the fire.
+export function watchTime(job: Booking, now: number) {
+  return !job.visits ? 0 : job.smokeMarked === undefined ? Infinity : Math.max(0, now - job.smokeMarked)
+}
+
+export const waterTravel = .75
+export const waterOn = .64
+export const waterOff = 8.7
+export const sweep = (time: number) => .68 * Math.sin(time * 1.74)
+
+export function savedTin(day: Day) {
+  const stage = day.shift?.cabin?.stage
+  return stage === 'offered' || stage === 'key' || stage === 'home'
+}
+
+export function watchStation(day: Day, id: string) {
+  if ((id !== 'ray' && id !== 'ruth') || (id === 'ruth' && day.morning.number !== 54) || !millWatch(day)) return
+  const east = smokeSource(day) === heaps[0]
+  return id === 'ray' ? east ? 'eastHose' : 'westHose' : east ? 'eastValve' : 'westValve'
+}
 
 export function sawdustHeight(x: number, y: number) {
   const p = heaps[x > -27 ? 0 : 1]

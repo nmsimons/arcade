@@ -143,6 +143,17 @@ test('a charter will not board the nearby SUV or pay for a drive, and an optiona
     const job = f.day.jobs[0], task = order(job), bo = actor(f, 'bo')
     Object.assign(f.truck, { x: bo.x + 4, y: bo.y, z: bo.z, speed: 4 })
     assert.equal(pickupVehicle(f, bo, task), charter ? undefined : 'truck')
+    for (const mode of ['driving', 'walking']) {
+      Object.assign(f.pilot, { x: bo.x + 2, y: bo.y, z: bo.z, mode })
+      f.rooms.resume(f, 0)
+      const mark = waypoint(f)
+      if (charter) {
+        assert.equal(mark.label, 'Heli')
+        assert.deepEqual([mark.x, mark.y], [f.x, f.y])
+        assert.equal(jobGoal(f, bo).vehicles, 'helicopter')
+        assert.match(jobHint(f, job), /helicopter/)
+      } else assert.equal(mark.subject, bo)
+    }
     const [guest] = f.staff.splice(f.staff.indexOf(bo), 1)
     f.rider = { person: guest, truck: true, mode: 'riding', side: 1 }
     f.pilot.mode = 'driving'

@@ -1,6 +1,10 @@
+import { stageWork } from '../src/games/chopperValley/dailyLife.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { afterWork, afterMeeting, restoreMemories } from '../src/games/chopperValley/story/runtime.ts'
+import { greetingTarget, startConversation } from '../src/games/chopperValley/conversation.ts'
+import { newSummer } from '../src/games/chopperValley/season.ts'
+import { summerPlan } from '../src/games/chopperValley/summerSchedule.ts'
 import { sentiment, upset } from '../src/games/chopperValley/sentiment.ts'
 import { workingSession, saveKey } from '../src/games/chopperValley/autosave.ts'
 import { startDay, stepDay, firstMorning, atDesk } from '../src/games/chopperValley/workingDay.ts'
@@ -179,12 +183,81 @@ test('a story follows the pilot across saves and mornings, but only the current 
   assert.equal(f.conversation.repeated, false)
 })
 
-test('greetings, actual deliveries and repeat visits never award the fare twice', () => {
+test('every active booking reserves its passengers, contacts and treatment team, including unfocused jobs', () => {
+  const summer = newSummer(7)
+  const roles = new Set()
+  for (let day = 1; day <= 63; day++) {
+    const plan = summerPlan(summer, day)
+    const f = startDay({ ...firstMorning(), number: day, season: { ...summer, plan } })
+    for (const job of f.day.jobs) delete job.offer
+    f.day.selected = 0
+    for (const { id, terms: m } of plan.jobs) {
+      const people = [m.client, ...m.companions ?? []]
+      for (const contact of m.contacts ?? []) {
+        people.push(contact.person)
+        roles.add(contact.role)
+      }
+      if (m.injury) people.push('sal', 'anita')
+      for (const who of people) {
+        const person = resident(f, who)
+        assert.ok(person, who)
+        assert.equal(greetingTarget(f, person), undefined, [day, id, who].join(' '))
+      }
+    }
+  }
+  assert.deepEqual(roles, new Set(['caller', 'crew', 'sender', 'receiver', 'witness']))
+})
+
+test('favors and personal visits keep their own actions without a generic greeting', () => {
+  const f = startDay({ ...firstMorning(), number: 43, season: newSummer(7) })
+  f.day.jobs = []
+  const { shift } = f.day
+  const greeting = id => greetingTarget(f, resident(f, id))
+  shift.bread = { stop: 1 }
+  for (const id of ['jo', 'june', 'art', 'sal', 'ruth']) assert.equal(greeting(id), undefined, id)
+  shift.bread.stop = 5
+  assert.equal(greeting('june'), undefined, 'June has not left the bakery yet')
+  assert.equal(greeting('jo'), undefined)
+  stageWork(f, resident(f, 'june'), 'afternoon')
+  for (let i = 0; i < 150; i++) tick(f)
+  const jo = resident(f, 'jo'), june = resident(f, 'june')
+  for (const who of [jo, june]) assert.ok(who.trip.path.at(-1).chair)
+  assert.equal(june.trip.company, 'present')
+  assert.match(greeting('jo').prompt, /deliveries/)
+  assert.match(greeting('june').prompt, /deliveries/)
+  assert.ok(greeting('art'))
+  shift.recovery = { stops: 1, total: 0 }
+  for (const id of ['ken', 'bo']) assert.equal(greeting(id), undefined, id)
+  shift.recovery.stops = 4
+  assert.ok(greeting('ken'))
+  const visit = startDay({ ...firstMorning(), number: 30, season: newSummer(7) })
+  const eddie = resident(visit, 'eddie')
+  assert.match(greetingTarget(visit, eddie).prompt, /coffee/)
+  visit.day.shift.eddie = { talk: 'offer' }
+  assert.equal(greetingTarget(visit, eddie), undefined)
+})
+
+test('a queued call leaves residents alone until it comes in, and a closed booking lets them go', () => {
+  const f = startDay(firstMorning(), false, [])
+  const job = { id: 'tour', offer: 'standby', paid: false }
+  const robin = resident(f, 'robin')
+  f.day.jobs = [job]
+  assert.ok(greetingTarget(f, robin))
+  job.offer = 'radio'
+  assert.equal(greetingTarget(f, robin), undefined)
+  job.closed = 'declined'
+  assert.ok(greetingTarget(f, robin))
+})
+
+test('a delivery reserves the sender, then allows ordinary visits to the client after the job', () => {
   const f = startDay(firstMorning(), false, ['relay'])
   f.time = 3
-  visit(f, 'kit')
+  const kit = visit(f, 'kit')
+  assert.equal(greetingTarget(f, kit), undefined)
+  assert.equal(startConversation(f), false)
+  visit(f, 'martin')
   tick(f, use)
-  assert.equal(f.conversation.id, 'kit')
+  assert.equal(f.conversation.id, 'martin')
   assert.equal(f.conversation.mood, 'happy')
   tick(f, use)
   assert.equal(f.conversation, undefined)

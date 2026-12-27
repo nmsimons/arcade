@@ -34,6 +34,9 @@ export const ruthsFavour = (day: Day) => {
 }
 
 export const movedIn = (day?: Day) => day?.shift?.cabin?.stage === 'home'
+export function ruthVisiting(day: Day) {
+  return day.morning.number === 51 && movedIn(day) && day.shift?.cabin?.swing
+}
 export const homeLot = (day?: Day) => movedIn(day) ? turnoff : neighbours.pilot.lot
 // Profiles are shared between games. Change only this summer’s copy.
 export function returnCabinKey(f: Flight) {

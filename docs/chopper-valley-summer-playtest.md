@@ -44,9 +44,11 @@ The following `?practice=` starts require the local development build. They are 
 | Day | Value | Check |
 | --- | --- | --- |
 | 19 | `ridge` | Give Beck enough distance to fit the summit. A slow offset pass should work. |
+| 23 | `mina` | Have breakfast with Mina. Leave a question unanswered, then come back to the table for the next subject. |
 | 23 | `two-banks` | Let Jo and June see Box Canyon. Check the chart, land on either bank and let both out together. Compare the walks. |
 | 23 | `warm-rolls` | Begin on foot on the bridge. Let June pass and follow her to Ray. |
 | 29 | `mail-train` | Climb into the pass with Abe and Ivy. Show them the engine, then the trestle to the west. |
+| 29, 30 | `eddie`, `eddie-porch` | Watch for Eddie’s all-clear. Over coffee, ask about the job and help hang the swing. |
 | 31 | `kestrels` | Join Ed and Lou on Fox ridge. Hold **B**, look just above the horizon with **↑** and tap **Space** to watch the pair. |
 | 33 | `first-to-notice` | Fly the line solo. Settle in hover near a span. Inspect with **Space** or **A / ×**. A wrong position leaves you free to keep looking. |
 | 37 | `mine-trail` | Climb both walls, rappel from a corner and climb back out along the seam. Test an unprotected fall and dream restart. Explore the broken siding and the gold ladder. Look behind the falls for the quartz grotto. |
@@ -54,21 +56,26 @@ The following `?practice=` starts require the local development build. They are 
 | 37 | `mine-rim` | Rappel to the summit and descend on foot from the rim. Bring Sam under the chimney. Watch the loose end clear the rock and descend. Cancel before it arrives and confirm the helicopter returns to the original hover. |
 | 40 | `postcards` | Hover over the engine. Open **J → Extra work** and take Evie’s order. Frame the train, the trestle and the optional springs print. |
 | 42, 54 | `dark-pier`, `dark-bank` | Switch on the searchlight with **L**. Check the two flashes and radio reply. Try lifting the patient beside the pilot line from a steady hover. |
-| 43 | `bread` | Volunteer on the board. Park at each stop, bring back the trays and follow June to Riverside. |
+| 42 | `wedding` | Stay for the vows. Take one picture, then walk into Val’s shot. Watch where the guests go. Try talking to Nate. |
+| 43 | `bread` | Volunteer on the board. Walk to each handoff, bring back the trays and follow June to Riverside. Check both chairs. |
 | 46 | `one-last-photo` | Scout the two clearings. Try the tight landing and the longer carry. Look at the middle of the bridge on foot. |
 | 47 | `pressed-fern` | Give Ines a view of the pools. Land at the station and follow her down to the bathhouse. |
 | 47, 53 | `broken-bridge`, `bridge` | Compare the same crossing before and after a successful delivery. Test the surface at walking speed. Watch for a walker. |
 | 48 | `plant-press` | Bo has finished the repair. Land in either clearing, meet Ines at the bathhouse and invite her to come back with you. |
 | 49 | `first-map`, `new-map` | Mark both matching piers with the free sight in either order. Try marking the same one twice. Compare the pencil marks. |
-| 49 | `sisters` | Catch Hana and June talking across the counter at the town bakery. |
+| 49 | `sisters` | Follow Hana into the bakery. Watch what June does when she recognizes her. |
+| 51 | `porch-swing` | Find Ruth on the swing. Give her time to answer before walking away. |
 | 52 | `washout` | Get the timber off the mill apron, carry the load to North bank and release over the circle. |
-| 54 | `wrong-smoke` | Open the sight and report the source of the smoke. The stack is still running. |
+| 7, 54 | `smoke-drill`, `wrong-smoke` | Mark the orange plume with Nate. Ask him what he bet. Later, with Fran, mark the darker plume and tap **X** during the hover to look for Ruth. Watch for the red tin, the hose and the last smoke. Release hover during the reply or fly on without answering. |
+| 55 | `stars` | Look up from the porch. Let the first streak pass, then try again and answer Omar late. |
 | 57 | `mill-whistle` | Land at the station and let Vera check the ledger. Pick her up and fly over Mill yard. |
 | 59 | `breakfast-bag` | Walk to the kitchen chart in the pilot’s cabin. |
 | 60 | `last-watch` | Take Nate down, settle the final $75 and compare both winter offers. |
-| 60 | `winter`, `winter-hired` | Compare cabin and Riverside endings. Call Eddie, try the last drive, then check the report or Tuesday’s board. |
+| 60 | `winter`, `winter-hired` | Compare cabin and Riverside endings. Try each offer with and without replies. Call Eddie, take the last drive, then check the report or Tuesday’s board. |
+| 63 | `supper` | Walk into Hart House and talk to Fran and Nate. Look for both photographs beside the bowls. |
+| 63 | `table` | After inviting the Harts, go back to the kitchen. Sand the table leaf. Walk away mid-stroke and try again. |
 
-For the two surveys on days 49 and 54, keep the correct job selected. Engage **H** or **LB / L1** 32–100 m above the site. **Space** or **A / ×** opens the sight and reports a mark. Move with arrows or the left stick. Use keyboard **B** or **D-pad left** to leave. For Ken’s spans, use left and right to inspect the three positions. Toggle the searchlight on night calls with **D-pad down** or **L**.
+For the surveys on days 7, 49 and 54, keep the correct job selected. Engage **H** or **LB / L1** 32–100 m above the site. **Space** or **A / ×** opens the sight and reports a mark. Move with arrows or the left stick. Use keyboard **B** or **D-pad left** to leave. For Ken’s spans, use left and right to inspect the three positions. Toggle the searchlight on night calls with **D-pad down** or **L**.
 
 ## Repeatable checks
 
@@ -80,7 +87,7 @@ Run the following from the repository root for longer trips with the simulation 
 | `node scripts/review-blackwood-views.mjs --summer` | Follow two summers through the first owner shift. People walk to pickups, board, fly and leave the helicopter. Reload on board, after each job and overnight. The second pilot works through available jobs in reverse order. This stages repositioning, pilot walks, fuel, service and specialist jobs, so use the separate budget comparison for costs. |
 | `node scripts/review-blackwood-views.mjs --detours` | Decline all but two outings. Test five crashes after safe stops, including reloading during the crash. Meet Jo and June for the first time on day 58. Check each daily share, keep the cash and return the helicopter. This uses the same staging as `--summer`. |
 | `node scripts/review-blackwood-night.mjs` | Each night call twice from the cabin. Try the light and escort, then the carry route. |
-| `node scripts/review-blackwood-service.mjs` | Parts runs on days 14, 35 and 48 and an owner service on day 84. |
+| `node scripts/review-blackwood-service.mjs` | Parts runs on days 14 and 48 and an owner service on day 84. |
 | `node scripts/benchmark-chopper-valley.mjs --1080p --summer` | Twelve fixed summer views, including walkers, the old piers, timber and the double plume. Omit `--summer` for the 41 standard views. Use the same GPU and window size for both builds. The timed batches include GPU readback and exclude setup. Measure perceived frame pacing separately during play. |
 
 Run `node --test tests/chopperValley*.test.mjs` for the simulation and save checks. Run `npm run build` followed by `npm run test:browser -- chopperValley --workers=2` to exercise the production and development routes. The [budget comparison](chopper-valley-ownership.md#testing-a-60-day-season) covers 32 summers with six strategies. Keep real play times and controller feedback alongside these checks.

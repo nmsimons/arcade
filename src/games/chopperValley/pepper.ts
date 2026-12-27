@@ -1,4 +1,5 @@
 import { dogBedCentre, homeLot } from './home.ts'
+import { camera, gap as weddingGap } from './wedding.ts'
 import type { Controls, Flight } from './flight.ts'
 import {
   dogAt,
@@ -33,7 +34,7 @@ import { walkingHeight } from './valley.ts'
 import { waterLevel } from './lake.ts'
 import { chaseBall, fetchPath, passesPilot, swimPath, visitShore, waterContact, whistleRange } from './fetch.ts'
 import { ballRadius } from './ball.ts'
-import { playAlong, skirtPeople, type Hello } from './pepperCompany.ts'
+import { occupiedStep, passPeople, playAlong, skirtPeople, type Hello } from './pepperCompany.ts'
 
 const footprintRadius = 0.068
 const spot = ({ x, y, z }: Track): Track => ({ x, y, z })
@@ -72,6 +73,7 @@ export function pepper(home = neighbours.pilot.lot) {
     hello: undefined as Hello | undefined,
     lastHello: undefined as number | undefined,
     retry: 0,
+    checkPass: undefined as number | undefined,
     jump: undefined as { from: Track; to: Track; time: number; duration: number } | undefined,
     ride: undefined as DogRide | undefined,
   }
@@ -201,7 +203,7 @@ function dodge(f: Flight, d: Pepper, x: number, y: number, vx: number, vy: numbe
       const step = reach * off - side
       const next = { x: d.x - dy * step - dx * lead, y: d.y + dx * step - dy * lead, z: d.z }
       if (
-        !clearStep(f, d, next) ||
+        !clearStep(f, d, next) || occupiedStep(f, next) ||
         distance(f.pilot, next) < 0.63 ||
         (f.dog && Math.abs(f.dog.z - d.z) < 0.7 && distance(f.dog, next) < 0.78)
       )
@@ -253,6 +255,7 @@ function shareStairs(f: Flight, d: Pepper, dt: number) {
 
 function giveWay(f: Flight, d: Pepper, dt: number) {
   if (d.pet || d.trail[0]?.arc) return false
+  if (d.sidestep && occupiedStep(f, d.sidestep)) d.sidestep = undefined
   const p = f.pilot
   if (!d.sidestep && p.mode === 'walking' && shareStairs(f, d, dt)) return true
   if (
@@ -284,7 +287,7 @@ function giveWay(f: Flight, d: Pepper, dt: number) {
 // and takeoffs, and never cut across a fence or a parked vehicle.
 function nextFootprint(f: Flight, d: Pepper) {
   const trail = d.trail
-  if (trail.length < 2 || d.speed < 0.7 || f.rooms?.cut || d.lost) return trail[0]
+  if (trail.length < 2 || trail[0].passing || d.speed < 0.7 || f.rooms?.cut || d.lost) return trail[0]
   const reach = Math.min(1.15, 0.18 + d.speed * 0.156)
   let i = 0,
     length = distance(d, trail[0])
@@ -576,7 +579,13 @@ function follow(f: Flight, d: Pepper, dt: number) {
     !other.paw &&
     Math.abs(other.z - d.z) < 1 &&
     distance(other, d) < 2.42
-  const look = hello ? Math.atan2(other.y - d.y, other.x - d.x) : facing
+  // Once Jason joins the group, follow Val's camera with everyone
+  // else. Only turn after catching up. Never move a distant dog here.
+  const ceremony = f.day?.shift?.ceremony
+  const posing = ceremony?.photo && !ceremony.mingling && !f.day?.shift?.alarm && !d.pet &&
+    close && Math.hypot(p.x - weddingGap.x, p.y - weddingGap.y) < 1.12
+  const look = posing ? Math.atan2(camera.y - d.y, camera.x - d.x) :
+    hello ? Math.atan2(other.y - d.y, other.x - d.x) : facing
   if (!chasing)
     attention(
       d,
@@ -656,6 +665,7 @@ function follow(f: Flight, d: Pepper, dt: number) {
   if (!d.lost && p.mode === 'walking' && p.travel.mode === 'ground') length += distance(trail.at(-1) ?? d, p)
   if (p.travel.mode === 'vault' && Number.isFinite(approach)) length = Math.max(gap, near + 0.15)
   const walk = length > goal + (d.speed > 0.12 ? 0.012 : 0.24)
+  if (walk && !d.pet) passPeople(f, d, clearStep)
   const move = d.pet ? side || p : walk && nextFootprint(f, d)
   const reach = side ? distance(d, side) : gap
   if (move && (d.pet ? reach > goal + 0.026 : walk)) {
@@ -664,6 +674,7 @@ function follow(f: Flight, d: Pepper, dt: number) {
     const speed = d.lost ? 0 : p.speed
     const pace = d.pet ? 2.7 : Math.min(12.4, speed * 0.78 + remaining * (3.35 + 4 * ease(1 - speed)))
     let brake = Math.min(approach, Math.max(launch, arrival(remaining)))
+    if ('passing' in move && move.passing) brake = Math.min(brake, 3.3, arrival(distance(d, move), 1.25))
     if (!d.pet && trail.length === 1 && (p.travel.mode !== 'ground' || d.lost))
       brake = Math.min(brake, arrival(distance(d, move)))
     trot(
@@ -678,7 +689,7 @@ function follow(f: Flight, d: Pepper, dt: number) {
     settle(f, d, dt)
     d.idle += dt
     if (owner && (gap > 0.43 || d.pet)) {
-      const turn = delta(facing + (hello && d.idle < 1.78 ? 0.48 * delta(look, facing) : 0), d.yaw)
+      const turn = delta(posing ? look : facing + (hello && d.idle < 1.78 ? 0.48 * delta(look, facing) : 0), d.yaw)
       if (Math.abs(turn) > 0.83) d.sit = Math.max(0, d.sit - dt * 3.4)
       turnDog(d, turn, d.pet ? 6.5 : 4.9, dt)
     } else turnDog(d, 0, 4.9, dt)

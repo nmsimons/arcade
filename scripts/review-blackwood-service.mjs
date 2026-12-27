@@ -82,5 +82,5 @@ function service(number) {
   return { day: number, part: part.part, seconds: Math.round(f.time), fuel: f.engine.fuel }
 }
 
-// Three parts runs during the summer and the first in seed 7's owner weeks.
-console.table([14, 35, 48, 84].map(service))
+// Two summer runs, then the first in seed 7's owner weeks.
+console.table([14, 48, 84].map(service))

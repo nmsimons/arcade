@@ -1,4 +1,6 @@
 import { shutterSample } from './cameraSound.ts'
+import { penSample } from './ballpoint.ts'
+import { sandingStroke } from './tableLeaf.ts'
 import type { Spoken } from './speech.ts'
 import { greetingSounds, speaking } from './voices.ts'
 import { pilotSounds } from './pilotAudio.ts'
@@ -128,11 +130,12 @@ export function flightMix(ctx: BaseAudioContext, blades = 4) {
     band.frequency.value = frequency
     source.connect(band).connect(gain)
     source.start()
-    return { level: gain.gain, frequency: band.frequency }
+    return { level: gain.gain, frequency: band.frequency, source }
   }
   const rush = air(300, 0.89),
     wash = air(600, 1.1),
     river = air(1450, 0.77)
+  let sanding: ReturnType<typeof air> | undefined
   // Start these voices on the first drive. Keep the tread separate from
   // engine speed so braking and coasting have their own sound.
   const motor = motors(ctx)
@@ -260,6 +263,7 @@ export function flightMix(ctx: BaseAudioContext, blades = 4) {
     tap(when,hz*1.29,vol*.71,duration)
   }
   let called: number | undefined, heard: number | undefined
+  let birdCall: number | undefined
   let callingPepper = false
   let lastWoof = -Infinity
   const pilot = pilotSounds(ctx, master)
@@ -354,6 +358,19 @@ export function flightMix(ctx: BaseAudioContext, blades = 4) {
       if (operating) tap(t + .055, 1080, .068, .083)
     }
     switchedOn = operating
+    // The noise follows the speed of the block. Feeling for a scratch
+    // with the other hand and each change of direction fall quiet.
+    const start = f.day?.shift?.sanding
+    if (active && typeof start === 'number') {
+      const { speed } = sandingStroke(f.time - start)
+      sanding ??= air(1500, .96)
+      sanding.level.setTargetAtTime(.087 * Math.abs(speed), t, .016)
+      sanding.frequency.setTargetAtTime(1560 + 410 * speed, t, .03)
+    } else if (sanding) {
+      sanding.level.setTargetAtTime(0, t, .02)
+      sanding.source.stop(t + .1)
+      sanding = undefined
+    }
     if (lifting || operating) craneSounds(f, active, t)
     const service = f.day?.shift?.service
     const ratchetTurn = active && service?.stage === 'fitting' && f.kit.delivered ?
@@ -422,6 +439,15 @@ export function flightMix(ctx: BaseAudioContext, blades = 4) {
     }
     called=search?.lastCall
     heard=search?.answer
+    // Lou's bird is much higher and faster than the two human whistles.
+    // Wait for the rescue signal to finish and never replay it on load.
+    const turn = f.day?.shift?.firstWeek?.turn
+    const wren = turn?.scene === 'found' && turn.index === 0 ? turn.until : undefined
+    if (wren !== undefined && wren !== birdCall && active && live && f === previous) {
+      for (const [offset, hz] of [[0, 4180], [.12, 5760], [.23, 4400], [.53, 5340], [.64, 5580], [.76, 4580]])
+        whistle(t + offset, hz, .005, .148, -.34)
+    }
+    birdCall = wren
     const flowing = active && f.engine.refuelling
     // The same muted rush carries a few metres from a neighbour's
     // tank. Keep it separate from the pilot's hose and fuel accounting.
@@ -630,18 +656,21 @@ export function rotorSound(ctx = new AudioContext(), blades = 4) {
     tone.start(t)
     tone.stop(t + 0.43)
   }
-  let click: AudioBuffer | undefined
-  function shutter() {
-    if (!click) {
-      const sample = shutterSample(ctx.sampleRate)
-      click = ctx.createBuffer(1, sample.length, ctx.sampleRate)
-      click.getChannelData(0).set(sample)
+  function playSample(buffer: AudioBuffer | undefined, create: (rate: number) => Float32Array) {
+    if (!buffer) {
+      const sample = create(ctx.sampleRate)
+      buffer = ctx.createBuffer(1, sample.length, ctx.sampleRate)
+      buffer.getChannelData(0).set(sample)
     }
     const sound = ctx.createBufferSource()
-    sound.buffer = click
+    sound.buffer = buffer
     sound.connect(ctx.destination)
     sound.start()
+    return buffer
   }
+  let click: AudioBuffer | undefined
+  const shutter = () => { click = playSample(click, shutterSample) }
+  const pen = () => { playSample(undefined, penSample) }
   const mix = flightMix(ctx, blades)
   const talk = speaking(ctx, ctx.destination)
   function update(f: Flight, active: boolean) {
@@ -655,5 +684,5 @@ export function rotorSound(ctx = new AudioContext(), blades = 4) {
     // With a menu open nothing else asks for the next phrase.
     if (!f) while (talk.pending) talk.update()
   }
-  return { update, say, hush: () => talk.stop(ctx.currentTime), signal, radio, shutter, resume: () => void ctx.resume(), dispose: () => void ctx.close() }
+  return { update, say, hush: () => talk.stop(ctx.currentTime), signal, radio, shutter, pen, resume: () => void ctx.resume(), dispose: () => void ctx.close() }
 }

@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import dialogue from '../src/games/chopperValley/dialogue.json' with { type: 'json' }
+import { exchange } from '../src/games/chopperValley/exchanges.ts'
 import { practiceSession, workingSession } from '../src/games/chopperValley/autosave.ts'
+import { greetingTarget } from '../src/games/chopperValley/conversation.ts'
+import { nearbyPerson } from '../src/games/chopperValley/staff.ts'
 import { campPaths } from '../src/games/chopperValley/camp.ts'
 import { dam, walks } from '../src/games/chopperValley/lake.ts'
 import { workingPose } from '../src/games/chopperValley/chores.ts'
@@ -21,6 +25,13 @@ import { landing } from '../src/games/chopperValley/canyon.ts'
 import { chartRoute } from '../src/games/chopperValley/heldChart.ts'
 import { lastSeen, liftHint, northBank, rescueAction, rescueHint, rescueStart, shelf } from '../src/games/chopperValley/rescue.ts'
 import { fishingPier, nearbyTrees, walkingHeight } from '../src/games/chopperValley/valley.ts'
+import { roadStops } from '../src/games/chopperValley/roadStops.ts'
+import { roadDirections } from '../src/games/chopperValley/roadDirections.ts'
+import { walkingDirections } from '../src/games/chopperValley/walkingDirections.ts'
+import { bridge } from '../src/games/chopperValley/roadSurvey.ts'
+import { truckStep } from '../src/games/chopperValley/pickup.ts'
+import { steerToward } from './helpers/chopper-valley-pilot.mjs'
+import { missionRange, trackedJobs } from '../src/games/chopperValley/trackedJobs.ts'
 import { surface, trunkClearance } from '../src/games/chopperValley/traversal.ts'
 
 const padAtHome = jobSites().find(s => s.name === 'Riverside')
@@ -348,9 +359,10 @@ for (const [practice, day, patient, injury, motion, path] of [
     assert.equal(state().day.finished, null)
     assert.equal(state().memories[patient].helped[job().id], day)
     walk([clinic(-5.52, -3.37)], .23)
+    assert.equal(nearbyPerson(state()), guest())
+    assert.equal(greetingTarget(state(), guest()), undefined)
     use()
-    assert.equal(state().conversation?.id, patient)
-    assert.equal(state().conversation.mood, 'anxious')
+    assert.equal(state().conversation, undefined, 'the patient on the cot stays in Treatment')
     tick(150)
     assert.equal(state().conversation, undefined)
     assert.equal(state().day.earnings, order(job()).fare)
@@ -509,8 +521,16 @@ test('the pilot can take over an invitation and a seated patient waits by an ope
   assert.equal(state().day.earnings, 0)
 })
 
+const trailFromPack = [
+  [64, -519],
+  [73, -530],
+  [86, -533],
+  [96.13, -543.12],
+]
+
 test('a whistle gives a bearing, not a precise fix, and Lou walks the turns back to camp', () => {
   const { state, job, guest, walk, place, tick, use, reload, airlift } = route(5, camp)
+  assert.equal(state().wildlife.calf, undefined)
   assert.equal(guest().injury, undefined)
   const goal = () => waypoint(state())
   place(lastSeen.x, lastSeen.y)
@@ -526,13 +546,7 @@ test('a whistle gives a bearing, not a precise fix, and Lou walks the turns back
   assert.equal(goal().label, 'Whistle')
   assert.match(state().day.notice, /faint whistle · northeast/)
   assert.notEqual(near(goal(), guest()), 0)
-  const points = [
-    [64, -519],
-    [73, -530],
-    [86, -533],
-    [96.13, -543.12],
-  ]
-  walk(points)
+  walk(trailFromPack)
   assert.equal(passengerAction(state()), undefined)
   assert.equal(rescueAction(state()), 'Lead Lou back')
   tick(1, {}, { carry: true })
@@ -564,6 +578,141 @@ test('a whistle gives a bearing, not a precise fix, and Lou walks the turns back
   assert.equal(guest().trip.action, 'Checking in with Sal')
   const sal = state().staff.find((a) => a.profile.id === 'sal')
   assert.ok(near(sal, padAtHome) < 13)
+})
+
+test('Willa leads the calf out by the same trail, leaves her with Ray and lets the name slip at Riverside', () => {
+  const { state, guest, place, tick, walk, use, reload, airlift } = route(50, camp, undefined, {})
+  const calf = () => state().wildlife.calf
+  place(111.9, -529)
+  tick(1)
+  assert.ok(near(calf(), guest()) < 1.5)
+  assert.equal(rescueAction(state()), 'Lead Willa back')
+  use()
+  assert.equal(exchange(state()).text, 'Willa · ' + dialogue.fence.sale)
+  tick(90)
+  assert.equal(exchange(state()).reply, true)
+  tick(1, {}, { reply: true })
+  reload()
+  assert.equal(exchange(state()).text, 'Jason · ' + dialogue.fence.name)
+  tick(160)
+  assert.equal(exchange(state()).text, 'Willa · ' + dialogue.fence.sell)
+  let last = { ...calf() }
+  const check = () => {
+    assert.ok(near(calf(), last) <= 5.4 * dt + 1e-6)
+    assert.ok(near(calf(), guest()) < 5)
+    for (const tree of nearbyTrees(calf().x, calf().y))
+      assert.ok(Math.hypot(calf().x - tree.x, calf().y - tree.y) > .3)
+    last = { ...calf() }
+  }
+  walk([[98, -531], [86, -533], [73, -530]], .55, { check })
+  reload()
+  check()
+  walk([[64, -519], [54, -511], [46, -505], [35, -495]], .55, { check })
+  tick(200)
+  assert.ok(near(calf(), state().staff.find(a => a.profile.id === 'ray')) < 1.3)
+  assert.equal(calf().trail.length, 0)
+  airlift()
+  assert.equal(state().day.notice, 'Willa · ' + dialogue.handoff.willa)
+  assert.equal(calf().speed, 0)
+  assert.equal(calf().trot, 0)
+  assert.ok(near(calf(), camp) < 10)
+})
+
+test('Willa can start back immediately even when Jason leaves the question unasked', () => {
+  const { state, place, tick, use, walk } = route(50, camp, undefined, {})
+  place(111.9, -529)
+  use()
+  walk([[98, -531], [86, -533]], .6)
+  tick(440)
+  assert.equal(exchange(state()), undefined)
+  assert.deepEqual(state().day.shift.firstWeek.answered, [])
+  assert.ok(state().wildlife.calf.x < 90)
+})
+
+test('Lou can be found on foot and driven back from camp while the helicopter stays at Riverside', () => {
+  const { state, job, guest, place, tick, use, walk } = route(5, padAtHome, undefined, {})
+  const f = state(), p = f.pilot, car = f.truck
+  function follow(to, radius, pace) {
+    for (let i = 0; i < 2200 && near(p, to) > radius; i++) {
+      const point = waypoint(f)
+      const aim = walkingDirections(f, point)?.aim ?? point
+      const k = pace / Math.max(.2, Math.hypot(aim.x - p.x, aim.y - p.y))
+      tick(1, { x: (aim.x - p.x) * k, y: (aim.y - p.y) * k })
+    }
+    assert.ok(near(p, to) <= radius)
+  }
+  const pickup = roadStops['Logging camp']
+  Object.assign(car, pickup, { c: 1, s: 0, speed: 0 })
+  place(lastSeen.x - 90, lastSeen.y + 32)
+  assert.equal(rescueAction(f), 'Whistle')
+  assert.equal(jobGoal(f, camp).subject, lastSeen)
+  assert.equal(waypoint(f).label, 'Pack')
+  assert.doesNotMatch(jobHint(f, job()), /helicopter|chopper/i)
+  const door = truckStep(car, -1)
+  place(door.x, door.y, 0, door.yaw)
+  follow(lastSeen, 2.5, .5)
+  assert.equal(rescueAction(f), 'Whistle')
+  use()
+  tick(64)
+  assert.equal(waypoint(f).label, 'Whistle')
+  assert.equal(jobGoal(f, camp), undefined)
+  walk(trailFromPack)
+  assert.equal(rescueAction(f), 'Lead Lou back')
+  use()
+  assert.equal(job().rescue.stage, 'guide')
+  assert.ok(near(guest(), pickup) > 45)
+  assert.equal(waypoint(f).label, 'SUV')
+  assert.match(jobHint(f, job()), /Lead Lou back to the SUV/)
+  assert.equal(jobGoal(f, camp).vehicles, 'truck')
+  follow(car, 5, .35)
+  tick(65)
+  assert.equal(passengerAction(f)?.label, 'Invite into SUV')
+  use()
+  walk([[door.x, door.y]])
+  for (let i = 0; i < 36 && f.rider?.mode !== 'riding'; i++) tick(60)
+  assert.equal(f.rider?.mode, 'riding')
+  assert.ok(f.rider.truck)
+  tick(1, {}, { vehicle: true })
+  for (let i = 0; i < 300 && f.pilot.mode !== 'driving'; i++) tick(1)
+  assert.equal(f.pilot.mode, 'driving')
+  assert.equal(waypoint(f).label, 'Riverside')
+  assert.match(jobHint(f, job()), /Drive Lou to Riverside/)
+  for (let i = 0; i < 80 / dt && near(car, roadStops.Riverside) > 4.5; i++) {
+    const target = waypoint(f)
+    const guide = roadDirections(car, target)
+    const pace = near(car, target) < 35 || i < 120 ? 5 : guide?.cue ? 7 : 14
+    tick(1, steerToward(car, guide?.aim ?? target, pace))
+    if (Math.abs(car.y - bridge.y) < bridge.length / 2) assert.ok(car.x < bridge.x, 'keep right on the bridge')
+  }
+  assert.ok(near(car, roadStops.Riverside) < 4.6)
+  tick(55, { jump: true })
+  tick(420)
+  assert.equal(job().transport, 'truck')
+  assert.ok(job().paid)
+  assert.equal(f.day.earnings, order(job()).fare)
+  assert.equal(f.engine.stage, 'off')
+  assert.ok(near(f, padAtHome) < 1)
+})
+
+test('a second tracked job cannot put a pin over the forest while Jason listens for Lou', () => {
+  const { state, place } = route(5, camp, undefined, {})
+  const f = state()
+  place(camp.x + 4, camp.y)
+  f.day.shift.recovery = { stops: 0, total: 0 }
+  const active = () => trackedJobs(f).find(r => r.focused)
+  assert.equal(active().point.name, 'Pack')
+  Object.assign(f.pilot, lastSeen)
+  assert.ok(active().point.mapOnly)
+  assert.equal(missionRange(active(), f.pilot), 'Listen')
+  const r = f.day.jobs[f.day.selected].rescue
+  f.time = 10
+  Object.assign(r, { lastCall: 8, answer: 9, bearing: -.78 })
+  assert.equal(active().point.name, 'Whistle')
+  assert.ok(active().directionOnly)
+  assert.equal(missionRange(active(), f.pilot), 'Listen')
+  f.time += 4
+  assert.ok(active().point.mapOnly)
+  assert.equal(jobGoal(f, camp), undefined)
 })
 
 test('an unanswered call still gives the search party a way to find the pack', () => {

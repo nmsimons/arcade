@@ -2,6 +2,28 @@
 
 Open [the story editor](/chopper-valley/story) on the local Arcade development server. Start with a job someone needs done. Write the brief, put the job on a day and decide how the pilot hears about it. Use the timeline to see where the people involved will be. The editor and the game share [one versioned story file](../public/stories/blackwood.json).
 
+## Write a scene with Jason
+
+Open [The Turnoff](/dev/chopper-valley/teleplay/) on the same local server, or choose **Season one teleplay** from the Chopper Valley developer panel. The eight short episodes follow one possible summer. Each scene names its day and the missions behind it. **Story choices** lets you change the aircraft payment and the winter decision independently.
+
+Select any speech. Edit the words, change the speaker, add a direction, cut the line or add a new speech. **Enter** finishes and **Esc** cancels. **My edits** lists changes in the current cut. The draft saves in this browser. **Export → Back up draft** keeps both endings, including edits to scenes outside the current cut. Export an episode or the season as Fountain, or print it to PDF.
+
+To see a line in the game, choose **Game lines**, find Fran’s first night in the tower and edit it. Open **Game edits**, compare the current wording and check only what you want to apply. This writes the checked lines to [dialogue.json](../src/games/chopperValley/dialogue.json) in this checkout. Reload [the wedding rehearsal](/chopper-valley/blackwood?practice=wedding) and walk up the aisle. Previously accepted jobs can keep the wording they started with. New speeches, cuts, speaker changes and directions stay in the teleplay. To undo a game change, **Restore** the original in the script, review it and explicitly check it for application.
+
+When a rehearsal is available, a link opens it with a temporary save after you apply the edit. If someone has already changed a line in Blackwood, it starts unchecked. To bring that wording back into the script, open the speech and choose **Use game wording**.
+
+The [episode masters](../dev/chopper-valley/teleplay/episodes/) are Fountain files. A scene note records its stable ID, day, outline title and mission. A note like `[[wedding.firstNight]]` after a speech links it to a game key. Keep those keys intact. Run `node dev/chopper-valley/teleplay/offline.mjs` for a self-contained HTML copy. Take a JSON backup from that copy to the local editor to apply dialogue to the game.
+
+## Play “One Spare Seat”
+
+A new [Blackwood summer](/chopper-valley/blackwood) opens in the tunnel the evening before Day 1. Play through the evening report on Day 5. For a rehearsal that leaves your summer alone, start at [the tunnel](/chopper-valley/blackwood?practice=one-spare-seat) or jump to [Day 1](/chopper-valley/blackwood?practice=opening-1), [Day 2](/chopper-valley/blackwood?practice=opening-2), [Day 3](/chopper-valley/blackwood?practice=opening-3), [Day 4](/chopper-valley/blackwood?practice=opening-4) or [Day 5](/chopper-valley/blackwood?practice=opening-5).
+
+Tap **X** on the keyboard or **X / □** on the controller when **Reply** appears. Each tap gives Jason one line. Leave it alone to carry on in silence. In either vehicle, holding the controller button still opens the map. On foot, look just above the controls for the conversation.
+
+Give each line a job. Reveal something new about the speaker or move the story forward. Time the exchange on the actual route, both in silence and with a late reply at full speed. Leave room to look around and hear the next direction before the player needs to act.
+
+To check a callback, ask Kit how many of her six pilots could fly, then listen after landing. On Day 4, try circling back over Box Canyon with Jo and June. Stay near June after landing and see what she makes of Jason’s business card. At the logging camp, carry the filter carton over to Mel in the mess hall. Reply to compare packing slips or go straight to the bench by the sink. On Day 5, follow Ray into the waiting room after the second job. Check the papers tucked into the evening accounts. The jobs pay the same either way.
+
 ## Try a shift in a minute
 
 1. Open [day 9, In pencil](/chopper-valley/story#days/9). Sal needs to get back to the hospital. Robin wants a one-way trip into Box Canyon. **Day plan** shows the paid distance and the gross fares if the pilot finishes everything.

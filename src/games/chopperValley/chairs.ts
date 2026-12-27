@@ -17,6 +17,7 @@ const tableSide: Partial<Record<StationId, 0 | 2>> = {
   rayBed: 0,
   coleDinner: 0,
   hartTable: 0,
+  hartSeat: 2,
   farmHead: 2,
   farmDinner: 0,
   solisDinner: 0,
@@ -28,6 +29,8 @@ const tableSide: Partial<Record<StationId, 0 | 2>> = {
   room11: 0,
   room12: 0,
   room14: 0,
+  patient: 0,
+  waitingRoom: 0,
 }
 const access = new Map<StationId, Point>()
 const sitting = new Set<Activity['motion']>(['eat', 'pour', 'talk', 'list', 'read', 'letter'])
@@ -42,7 +45,7 @@ export function chairFor({ at, motion }: Activity, previous: Point) {
     place.face = yaw
     return place
   }
-  if (!sitting.has(motion)) return
+  if (!sitting.has(motion) && !(at === 'patient' && motion === 'rest')) return
   if (at === 'here') return previous.chair ? previous : undefined
   const turn = tableSide[at]
   if (turn === undefined) return
@@ -55,7 +58,10 @@ export function chairFor({ at, motion }: Activity, previous: Point) {
     .filter((p) => p.item === 'chair' && p.turn === turn && distance(p) < 1.8)
     .sort((a, b) => distance(a) - distance(b))[0]
   if (!chair) return
-  const here = { x: chair.x + 0.67 * Math.sign(x - chair.x), y: chair.y }
+  // At the hospital the chairs touch. Approach from the aisle in front.
+  const here = at === 'patient' || at === 'waitingRoom'
+    ? { x: chair.x, y: chair.y + .78 }
+    : { x: chair.x + 0.67 * Math.sign(x - chair.x), y: chair.y }
   if (!room.clear(here)) return
   const place = localPoint(lot, level, here)
   place.chair = worldPoint(lot, chair.x, chair.y)

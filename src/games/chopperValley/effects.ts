@@ -7,7 +7,7 @@ import { flues } from './district.ts'
 import { waterLevel } from './lake.ts'
 import type { View } from './view.ts'
 import { drawTracks, drawTyreSpray } from './tyreTracks.ts'
-import { smokeSource } from './fieldSurvey.ts'
+import { smokeSource, sweep, watchTime, waterOff, waterOn, waterTravel } from './sawdust.ts'
 
 const identity = (p: Point) => p
 const corners = [
@@ -118,17 +118,30 @@ export function atmosphere(m: LiveMesh, f: Flight, v: View, wind: number) {
       )
     }
   }
-  if (f.day?.morning.season && Math.abs(v.centerX + 27) < v.radius + 32 &&
+  const watch = f.day?.morning.season && Math.abs(v.centerX + 27) < v.radius + 32 &&
       Math.abs(v.centerY + 89) < v.radius + 24 &&
-      f.day.jobs.some(j => j.terms?.pass === 'smoke' && !j.closed && !j.visits && !j.paid)) {
+      f.day.jobs.find(j => j.terms?.pass === 'smoke' && !j.closed && !j.paid)
+  if (watch && f.day && watchTime(watch, f.time) < 13) {
     const { x, y } = smokeSource(f.day)
     const top = ground(x, y)
     const drill = f.day.morning.number === 7
-    puff(m, v, x, y, top + .1, 1.13, drill ? 0xde6719 : 0xff8129, .86)
+    const since = watchTime(watch, f.time)
+    // Stop feeding the plume at the base. The last smoke still has
+    // to travel up the column after the first water hits the pile.
+    const out = Math.max(0, since - (drill ? 0 : waterOn + waterTravel))
+    puff(m, v, x, y, top + .1, 1.13, drill ? 0xde6719 : 0xff8129, .86 - out)
     for (let i = 0; i < 25; i++) {
       const k = (f.time * .094 + i / 25) % 1
+      const fade = clamp(1 + k / .094 - out, 0, 1)
       puff(m, v, x + (11 + wind * 2.8) * k + Math.sin(i * 13) * k, y + Math.cos(i * 5) * k,
-        top + .27 + 21 * k, 1.45 + (4.8 + 1.3 * Math.sin(i * 3)) * k, drill ? 0xe87930 : i % 2 ? 0x383839 : 0x423935, .88 * (1 - k))
+        top + .27 + 21 * k, 1.45 + (4.8 + 1.3 * Math.sin(i * 3)) * k, drill ? 0xe87930 : i % 2 ? 0x383839 : 0x423935, .88 * (1 - k) * fade)
+    }
+    if (!drill && out > 0) for (let i = 0; i < 19; i++) {
+      const age = (f.time * 1.25 + i * .618) % 1
+      if (age > out * 1.25 || since - age / 1.25 > waterOff + waterTravel) continue
+      const u = sweep(f.time - age / 1.25 - waterTravel)
+      puff(m, v, x + u + (Math.cos(i * 5) * 1.7 + wind * .36) * age, y + Math.sin(i * 5) * age * 1.6,
+        top + .15 + age * (3.2 - 3.14 * age), .18 + 1.12 * age, 0xc7edf6, .85 * (1 - age))
     }
   }
   for (const [x, y, z] of f.region ? [] : stacks) {

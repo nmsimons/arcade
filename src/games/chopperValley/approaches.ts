@@ -7,6 +7,7 @@ import { checkBoard, updateRadio, workShare, type Booking } from './daybook.ts'
 import { checkJobs, jobSites, order, selectJob, waitHere } from './jobs.ts'
 import { leaveErrand } from './passenger.ts'
 import { engine } from './engine.ts'
+import { exercise } from './exercises.ts'
 import { stand } from './footwork.ts'
 import { cottageRooms } from './lakeBuildings.ts'
 import { searching, sections, station } from './lineSurvey.ts'
@@ -66,7 +67,7 @@ function onFoot(f: WorkingFlight, job: Booking, name: string) {
     if (name === 'kestrels') updateWildlife(f, dt)
   }
   const [x, y, yaw] = bank ? [footbridge.x - .52, footbridge.y - 2, Math.PI / 2] :
-    name === 'kestrels' ? [598.25, -594.43, 2.36] : [296, 105.88, -.87]
+    name === 'kestrels' ? [598.25, -594.43, 2.36] : [296.54, 107.32, -.77]
   Object.assign(f.pilot, { x, y, z: name === 'sisters' ? sill : ground(x, y), yaw })
   stand(f.pilot)
   f.rooms?.resume?.(f, 0)
@@ -79,7 +80,8 @@ const rehearsals = {
   'line-patrol': [13, 'line-patrol'], 'missing-marker': [34, 'missing-marker'], 'hot-connection': [55, 'hot-connection'],
   'window-seat': [3, 'tour'], 'empty-hook': [29, 'generator'],
   ridge: [19, 'negatives'], washout: [52, 'washout'], 'first-to-notice': [33, ''],
-  'first-map': [49, 'first-map', 3], 'new-map': [49, 'new-map', 7], 'wrong-smoke': [54, 'smoke-test'],
+  'first-map': [49, 'first-map', 3], 'new-map': [49, 'new-map', 7],
+  'smoke-drill': [7, 'relief'], 'wrong-smoke': [54, 'smoke-test'],
   'dark-pier': [42, 'pier'], 'dark-bank': [54, 'cove'],
   'two-banks': [23, 'two-rolls'], 'one-last-photo': [46, 'ledge'], hoist: [46, 'ledge'],
   'warm-rolls': [23, 'two-rolls'], kestrels: [31, 'kestrels'], sisters: [49, 'park-sisters'],
@@ -100,9 +102,13 @@ export function approach(name: string) {
   if (name === 'two-banks' || name === 'warm-rolls') season.keepsakes = { breakfasts: 2 }
   if (name === 'one-last-photo') season.keepsakes = { timber: true }
   if (name === 'plant-press') season.keepsakes = { fernView: true }
+  if (name === 'wrong-smoke') season.cabin = { stage: 'home', roof: 'fixed', stove: 'fixed' }
   if (name === 'last-watch') season.owing = workShare
   season.plan = summerPlan(season, date)
   const f = startDay(morning)
+  // A logbook exercise starts mid-flight. Keep the passenger's directions
+  // and leave the morning call and optional banter in the regular summer.
+  if (exercise(name)) f.day.shift!.exercise = true
   f.time = 3
   checkBoard(f.day, f.time)
   if (name === 'one-last-photo') updateRadio(f.day, f.time + 60)

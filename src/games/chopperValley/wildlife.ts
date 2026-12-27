@@ -30,6 +30,12 @@ const roosts = [
 ]
 
 export type Pasture = (typeof pens)[number] & { stock: { x: number; y: number; heading: number }[] }
+type Trace = { x: number; y: number; z: number }
+export type CattlePose = {
+  x: number; y: number; heading: number; coat: number; seed: number
+  speed: number; turning: number; trot: number; stride: number; grazing: number; alert: number
+}
+type Calf = CattlePose & Trace & { trail: Trace[]; waiting?: true }
 
 export function createWildlife(pastures?: Pasture[], date = 0) {
   const herds = (pastures ?? pens).map((pen, index) => ({
@@ -90,7 +96,7 @@ export function createWildlife(pastures?: Pasture[], date = 0) {
   })
   const flocks = pastures ? [] : roosts.map(roost => group(roost))
   if (!pastures) flocks.push(date >= 22 && date <= 36 ? group(ridgePair, true) : group(northern))
-  return { herds, flocks }
+  return { herds, flocks, calf: undefined as Calf | undefined }
 }
 
 type Wildlife = ReturnType<typeof createWildlife>
@@ -102,7 +108,7 @@ export const strideLength = (trot: number) => 1.48 + 0.92 * trot
 // Measure from the closest point on the bed, steps or bumpers, in metres.
 const turningRoom = 1.55
 type Truck = Flight['truck']
-function truckGap(b: Cow, d: Truck) {
+function truckGap(b: Pick<Cow, 'x' | 'y'>, d: Truck) {
   const x = b.x - d.x, y = b.y - d.y
   const u = x * d.c + y * d.s, v = y * d.c - x * d.s
   const a = Math.abs(u) - 2.25, h = Math.abs(v) - 1
@@ -123,9 +129,57 @@ function nearPen(d: Truck, pen: Herd['pen']) {
 }
 
 export function truckMeetsHerd(wildlife: Wildlife, d: Truck) {
+  if (wildlife.calf && truckGap(wildlife.calf, d).gap < -.55) return true
   for (const { pen, cows } of wildlife.herds)
     if (nearPen(d, pen) && cows.some((b) => truckGap(b, d).gap < 0)) return true
   return false
+}
+
+// Keep to Willa's actual turns through the trees. The calf never needs
+// a separate invitation and stays with Ray when Willa leaves by road or air.
+export function leadCalf(f: Flight, willa: Trace, walking: boolean, dt: number) {
+  const calf: Calf = f.wildlife.calf ??= {
+    x: willa.x + .96, y: willa.y + .84, z: willa.z, heading: -2.42, coat: 3, seed: 9,
+    speed: 0, turning: 0, trot: 0, stride: 0, grazing: 0, alert: .3, trail: [],
+  }
+  const path = calf.trail
+  const end = path.at(-1) ?? calf
+  if (walking && !calf.waiting && path.length < 96 && Math.hypot(willa.x - end.x, willa.y - end.y) > .13)
+    path.push({ x: willa.x, y: willa.y, z: willa.z })
+  const ray = walking && f.staff.find(a => a.profile.id === 'ray' && a.trip?.period === 'pickup' &&
+    Math.hypot(a.x - calf.x, a.y - calf.y) < 3.2)
+  if (ray && ray.trip) {
+    ray.trip.facing = Math.atan2(calf.y - ray.y, calf.x - ray.x)
+    ray.trip.motion = 'look'
+    ray.trip.action = 'Watching the calf'
+  }
+  const parked = truckGap(calf, f.truck).gap < -.2 ||
+    (f.grounded && Math.hypot(f.x - calf.x, f.y - calf.y) < 6)
+  if (!walking || ray || parked) {
+    if (walking) calf.waiting = true
+    // Boarding can end the guide stage on this very tick.
+    if (!walking) calf.speed = calf.trot = 0
+    path.length = 0
+  }
+  const next = parked ? undefined : ray || path[0]
+  const leader = ray || willa
+  const gap = Math.hypot(calf.x - leader.x, calf.y - leader.y)
+  const pace = next ? clamp(3.8 * (gap - (ray ? 1.18 : 1.42)), 0, ray ? 1.8 : 5.4) : 0
+  calf.speed += limit(pace - calf.speed, dt * 10)
+  calf.trot = clamp((calf.speed - 1) / 2.5, 0, 1)
+  calf.grazing += limit((calf.waiting && !ray ? 1 : 0) - calf.grazing, dt)
+  calf.alert = (.32 + .22 * Math.sin(f.time * 2.4)) * (1 - calf.grazing)
+  if (!next || calf.speed < .001) return
+  const dx = next.x - calf.x, dy = next.y - calf.y
+  calf.heading += limit(angle(Math.atan2(dy, dx) - calf.heading), dt * 7)
+  const d = Math.hypot(dx, dy)
+  const step = Math.min(d, calf.speed * dt * Math.max(0, Math.cos(Math.atan2(dy, dx) - calf.heading)))
+  const k = d ? step / d : 1
+  calf.x += k * dx
+  calf.y += k * dy
+  calf.z += k * (next.z - calf.z)
+  calf.stride = (calf.stride + step / (.7 * strideLength(calf.trot))) % 1
+  if (step === d) path.shift()
 }
 
 // A cow can roll along a fence, never through it. Round the ends of the
@@ -336,6 +390,8 @@ export function updateWildlife(f: Aircraft & Pick<Flight, 'wildlife' | 'truck' |
 }
 
 export function cattleHeight(wildlife: Wildlife, x: number, y: number, margin: number) {
+  const calf = wildlife.calf
+  if (calf && Math.hypot(x - calf.x, y - calf.y) < .48 + margin) return calf.z + .96
   for (const { pen, cows } of wildlife.herds) {
     if (x < pen.west - 3 || x > pen.east + 3 || y < pen.north - 3 || y > pen.south + 3) continue
     for (const b of cows) {

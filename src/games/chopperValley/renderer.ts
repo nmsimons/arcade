@@ -780,6 +780,7 @@ export function createRenderer(gl: WebGL2RenderingContext, region?: Region, ligh
       sunSlope: u('sunSlope'),
       evening: u('evening'),
       dusk: u('dusk'),
+      meteor: u('meteor'),
       roomLights: u('roomLights'),
       projection: u('projection'),
       lens: u('lens'),
@@ -1630,7 +1631,7 @@ void main(){
       const mode = v.firstPerson || v.mill || f.crash ? '' : f.pilot.mode
       const interior = v.firstPerson || v.mill || !f.rooms?.showing ? 1 : f.rooms.interior
       const crossing = interior < 1
-      const room = f.rooms?.showing
+      const room = v.meteor ? undefined : f.rooms?.showing
       if (night) {
         occupiedFloors(f, occupied)
         if (room) {
@@ -1754,7 +1755,10 @@ void main(){
       function drawSky(view: View, width = gl.drawingBufferWidth, height = gl.drawingBufferHeight) {
         gl.useProgram(sky.program)
         gl.uniform1f(sky.clock, f.time)
-        if (night) gl.uniform1f(sky.dusk, dusk)
+        if (night) {
+          gl.uniform1f(sky.dusk, dusk)
+          gl.uniform2f(sky.meteor, view.meteor?.time ?? -1, view.meteor?.second ? 1 : 0)
+        }
         gl.uniform2f(sky.elevation, view.sin, view.cos)
         gl.uniform2f(sky.azimuth, view.c, view.s)
         const scale = 2 * v.zoom / lens
@@ -2057,7 +2061,7 @@ void main(){
         const skipStart = upstairs ? stream.storeyStart : stream.storeyEnd
         const startSolid = upstairs ? stream.storeyEnd : stream.upperStoreyEnd
         if (startSolid) drawRuns(actorRuns, 0, skipStart / 5, test, stream.parts, separate)
-        if (!depth && ((v.firstPerson && v.photographer !== 'val') || crop)) {
+        if (!depth && ((v.firstPerson && !v.includePilot) || crop)) {
           // Keep the pilot in the sun pass without drawing the inside of the helmet.
           gl.drawArrays(gl.TRIANGLES, startSolid / 5, (stream.bodyStart - startSolid) / 5)
           gl.drawArrays(gl.TRIANGLES, stream.pilotEnd / 5, (endSolid - stream.pilotEnd) / 5)

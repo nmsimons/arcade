@@ -35,14 +35,14 @@ const directions: Record<string, string> = {
 export function directionsFor(f: WorkingFlight) {
   const { day } = f
   const job = day.jobs[day.selected]
-  if (!job || job.offer || !pending(job) || job.rescue || job.terms?.line || job.terms?.pass || job.terms?.eitherBank ||
-      day.shift?.orders.active || activeCall(day) || serviceDue(day) || order(job).kind === 'sling') return
+  if (!job || job.offer || !pending(job) || job.rescue || job.terms?.line ||
+      activeCall(day) || serviceDue(day) || order(job).kind === 'sling') return
   const name = destination(f, job)
   const site = jobSites().find(s => s.name === name)
   if (!site || !directions[name]) return
   const task = order(job)
   const aboard = task.kind === 'passenger' && riderFor(f, task.client)?.mode === 'riding'
-  const sight = aboard && task.sights?.[job.visits] === name
+  const sight = !!(aboard && task.sights?.[job.visits] === name)
   return { job, site, clue: directions[name], sight, voice: aboard ? client(job).name.split(' ')[0] : 'Kit' }
 }
 
@@ -53,16 +53,22 @@ const enRoute = (f: WorkingFlight, site: { x: number; y: number }) => Math.hypot
 // last approach is always marked, so it can't cost the pilot a tip.
 export function noteDirections(f: WorkingFlight) {
   const job = f.day.jobs[f.day.selected]
-  if (!f.day.shift || !job || job.guide === 'route' || f.grounded || f.pilot.mode !== 'seated') return
+  if (!f.day.shift || !job || f.grounded || f.pilot.mode !== 'seated') return
   const leg = directionsFor(f)
   if (!leg || !enRoute(f, leg.site)) return
+  if (f.day.shift.landmarks && !leg.sight && job.clue?.place !== leg.site.name)
+    job.clue = { place: leg.site.name, until: f.time + 6 }
+  // Special assignments and concurrent bookings keep their existing fares.
+  if (job.guide === 'route' || job.terms?.pass || job.terms?.eitherBank) return
   job.guide = f.day.shift.landmarks && !pins(f.day) ? 'landmarks' : 'route'
 }
 
-// A view has no pad to line up on. Leave it to the passenger to say when
-// it's in sight, instead of drawing the area on the ground.
-export function findingView(f: WorkingFlight) {
-  return !!f.day.shift?.landmarks && !f.grounded && f.pilot.mode === 'seated' && !pins(f.day) && !!directionsFor(f)?.sight
+// Marker visibility must survive quiet stretches, special passenger views
+// and a second booking. Only a real landing gets a final approach marker.
+export function unmarkedFlight(f: WorkingFlight) {
+  if (!f.day.shift?.landmarks || f.pilot.mode !== 'seated') return false
+  const leg = directionsFor(f)
+  return !!leg && (leg.sight || enRoute(f, leg.site))
 }
 
 export function repeatDirections(f: WorkingFlight) {
@@ -79,6 +85,8 @@ export function repeatDirections(f: WorkingFlight) {
 export function landmarkHint(f: WorkingFlight, pad: boolean) {
   if (!f.day.shift?.landmarks || f.grounded || f.pilot.mode !== 'seated') return
   const leg = directionsFor(f)
-  if (!leg || !enRoute(f, leg.site)) return
-  return leg.voice + ' · ' + (leg.sight ? leg.site.name + ', please. ' : '') + leg.clue + ' · Hold ' + (pad ? 'X / □' : 'C') + ' for chart'
+  // A tour has its own request, corrections and window cues.
+  if (!leg || leg.sight || !enRoute(f, leg.site)) return
+  if (leg.job.clue?.place === leg.site.name && f.time > leg.job.clue.until) return
+  return leg.voice + ' · ' + leg.clue + ' · Hold ' + (pad ? 'X / □' : 'C') + ' for chart'
 }

@@ -10,7 +10,7 @@ import { inFrame, localScale } from './visibility.ts'
 import { cargoOpening } from './supplies.ts'
 import { cabDoor, cabVisit } from './pickup.ts'
 import { cabClock, carVisit } from './serviceRoad.ts'
-import { expedition } from './suv.ts'
+import { expedition, luggage } from './suv.ts'
 import { pickupCab, drawDriver, drawTruckGuest } from './truckCab.ts'
 import { dogOnSeat } from './dogs.ts'
 import { riding } from './dogRide.ts'
@@ -110,6 +110,7 @@ export function fleetModels(MeshType: new () => Mesh) {
   })
   const pickup = { ...expedition(MeshType), ...pickupCab(MeshType, true) }
   let tired: typeof pickup | undefined
+  let packed: Mesh | undefined
   let service: (ReturnType<typeof fitDoors> & ReturnType<typeof pickupCab> & { gear: ReturnType<typeof runningGear> }) | undefined
   // A valley with no scheduled road traffic should pay nothing for
   // clipping a coach or a lorry into doors, windows and moving gear.
@@ -129,6 +130,7 @@ export function fleetModels(MeshType: new () => Mesh) {
     },
     pickup,
     get tired() { return tired ??= { ...pickup, ...expedition(MeshType, true) } },
+    get luggage() { return packed ??= luggage(new MeshType()) },
     parked,
     cows: cattleModels(MeshType),
     get bus() { return traffic.bus ??= road(9, 0xe59a22) },
@@ -298,7 +300,8 @@ export function movement(m: LiveMesh, f: Flight, v: View, models: ReturnType<typ
       m.stamp(truck.interior)
       m.stamp(truck.closed)
     }
-    if (f.day?.shift?.cabin?.roof === 'loaded') roofLoad(m)
+    if (f.day?.arrival || (driving && f.day?.shift?.winter?.choice === 'north')) m.stamp(models.luggage)
+    else if (f.day?.shift?.cabin?.roof === 'loaded') roofLoad(m)
     if (d.headlights) lenses(m, d)
     m.truckEnd = m.length
     if (!driving) m.part(shell, d, m.length)

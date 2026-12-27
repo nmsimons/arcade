@@ -5,37 +5,52 @@ import { join } from 'node:path'
 import type { Plugin } from 'vite'
 import { validateStory } from '../src/games/chopperValley/story/validate.ts'
 import type { Story } from '../src/games/chopperValley/story/schema.ts'
+import { patchLines, type Lines } from '../dev/chopper-valley/teleplay/gameLines.ts'
 
 const limit = 2 * 1024 * 1024
-const endpoint = '/__arcade/blackwood-story'
+const files = {
+  story: 'public/stories/blackwood.json',
+  dialogue: 'src/games/chopperValley/dialogue.json',
+}
+type Book = keyof typeof files
 const revision = (text: string) => createHash('sha256').update(text).digest('hex')
 const failure = (status: number, message: string) => Object.assign(new Error(message), { status })
 
-// Only the local web dev server can revise this one book. A second tab
-// or an external text editor may have saved since this editor opened.
+// Two fixed books, both local only. A second tab or an external text
+// editor may have saved since the writer last reviewed the changes.
 export function devStoryMiddleware(project: string) {
   const token = randomUUID()
   let queue = Promise.resolve()
-  async function read() {
-    const path = join(await realpath(project), 'public/stories/blackwood.json')
+  async function read(kind: Book) {
+    const path = join(await realpath(project), files[kind])
     const stats = await lstat(path)
     if (!stats.isFile() || stats.nlink !== 1 || stats.size > limit || (await realpath(path)) !== path)
       throw failure(400, 'Expected a local Blackwood story file.')
     const text = await readFile(path, 'utf8')
-    return { path, revision: revision(text), story: JSON.parse(text) as Story }
+    return { path, revision: revision(text), data: JSON.parse(text) as Story | Lines }
   }
-  async function save(request: { revision: string; story: unknown }) {
-    const book = await read()
+  async function save(kind: Book, request: { revision: string; story?: unknown; changes?: unknown }) {
+    const book = await read(kind)
     if (book.revision !== request?.revision)
-      throw failure(409, 'The story changed on disk. Your draft is safe. Review the new version before saving.')
-    const problem = validateStory(request.story, book.story)[0]
-    if (problem) throw failure(400, problem.message)
-    const text = JSON.stringify(request.story, null, 2) + '\n'
+      throw failure(409, `The ${kind} changed on disk. Your draft is safe. Review the new version before saving.`)
+    let data
+    if (kind === 'dialogue') {
+      try {
+        data = patchLines(book.data as Lines, request.changes)
+      } catch (error) {
+        throw failure(400, error instanceof Error ? error.message : 'Invalid changes.')
+      }
+    } else {
+      const problem = validateStory(request.story, book.data as Story)[0]
+      if (problem) throw failure(400, problem.message)
+      data = request.story
+    }
+    const text = JSON.stringify(data, null, 2) + '\n'
     if (Buffer.byteLength(text) > limit) throw failure(413, 'The story file is too large.')
     const temp = book.path + '.' + randomUUID() + '.tmp'
     await writeFile(temp, text, { flag: 'wx' })
     try {
-      if ((await read()).revision !== book.revision) throw failure(409, 'The story changed during the save.')
+      if ((await read(kind)).revision !== book.revision) throw failure(409, `The ${kind} changed during the save.`)
       await rename(temp, book.path)
     } catch (error) {
       await unlink(temp).catch(() => {})
@@ -44,7 +59,10 @@ export function devStoryMiddleware(project: string) {
     return revision(text)
   }
   return (req: IncomingMessage, res: ServerResponse, next: () => void) => {
-    if (req.url?.split('?')[0] !== endpoint) {
+    const endpoint = req.url?.split('?')[0]
+    const kind = endpoint === '/__arcade/blackwood-story' ? 'story' :
+      endpoint === '/__arcade/blackwood-dialogue' ? 'dialogue' : undefined
+    if (!kind) {
       next()
       return
     }
@@ -67,8 +85,8 @@ export function devStoryMiddleware(project: string) {
       )
         throw failure(403, 'The editor is only available on this computer.')
       if (req.method === 'GET') {
-        const { story, revision } = await read()
-        send(200, { story, revision, token })
+        const { data, revision } = await read(kind)
+        send(200, { [kind]: data, revision, token })
         return
       }
       if (req.method !== 'POST') throw failure(405, 'Use GET or POST.')
@@ -85,7 +103,7 @@ export function devStoryMiddleware(project: string) {
         if (bytes > limit) throw failure(413, 'The story file is too large.')
         chunks.push(chunk)
       }
-      const result = queue.then(() => save(JSON.parse(Buffer.concat(chunks).toString('utf8'))))
+      const result = queue.then(() => save(kind, JSON.parse(Buffer.concat(chunks).toString('utf8'))))
       queue = result.then(
         () => {},
         () => {},
@@ -94,7 +112,7 @@ export function devStoryMiddleware(project: string) {
     })().catch((error) => {
       if (error.status) send(error.status, { error: error.message })
       else if (error instanceof SyntaxError) send(400, { error: 'The story contains invalid JSON.' })
-      else send(500, { error: 'Could not access blackwood.json in this checkout.' })
+      else send(500, { error: `Could not access ${files[kind]} in this checkout.` })
     })
   }
 }

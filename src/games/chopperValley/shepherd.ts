@@ -238,6 +238,19 @@ function collar() {
   return m
 }
 
+function dandelion() {
+  const m = part()
+  m.tube([.126, -.173, -.098], [.171, -.162, .018], .012, 0x629234, 5)
+  for (let i = 0; i < 9; i++) {
+    const a = 2 * Math.PI * i / 9
+    const r = .046 * Math.cos(a)
+    m.tube([.172, -.164, .016], [.19 + r, -.187 + r, .016 + .063 * Math.sin(a)],
+      .024, i % 2 ? 0xffd32a : 0xffed46, 5)
+  }
+  m.tube([.18, -.178, .015], [.215, -.212, .016], .041, 0xffad16, 7)
+  return m
+}
+
 function scarf(colour = orange, fold = 0xe44b18) {
   const m = part()
   m.transform = ([x, y, z]) => [x, y, z - 0.169 * x + 0.095 * y]
@@ -281,6 +294,7 @@ export function shepherd() {
     bib: bib(),
     scarf: scarf(),
     collar: collar(),
+    dandelion: dandelion(),
     jaw: piece(
       [
         [-0.012, 0, 0.004, 0.036, 0.028],

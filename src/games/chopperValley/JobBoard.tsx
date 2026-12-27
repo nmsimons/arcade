@@ -1,11 +1,12 @@
 import { breadAvailable } from './bread'
-import { breadDone, breadStops } from './summerStories'
+import dialogue from './dialogue.json' with { type: 'json' }
+import { breadDone, breadStops, meteorShower } from './summerStories'
 import { invitation } from './wedding'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
-  ArrowRight, Binoculars, BookOpen, Cable, Check, ChevronLeft, CircleCheck, Clock3,
+  ArrowRight, Binoculars, Bird, BookOpen, Cable, Check, ChevronLeft, CircleCheck, Clock3, Fish,
   Cross, Fuel, Helicopter, Moon, Navigation, NotebookText, Package, Radio, RotateCcw,
-  Sun, Sunrise, Sunset, TriangleAlert, UserRound, Wind, Wrench, X,
+  Stars, Sun, Sunrise, Sunset, TriangleAlert, UserRound, Wind, Wrench, X,
 } from 'lucide-react'
 import { KeyboardDialog } from '../hardVacuum/KeyboardDialog'
 import { useControlHints } from '../hardVacuum/controlHints'
@@ -17,8 +18,9 @@ import {
 import { favourTitle, movedIn, ruthsFavour } from './home'
 import { roadGrace } from './flyingRules'
 import { eddieNote } from './eddie'
-import { minaNote } from './mina'
+import { meetingMina, minaNote } from './mina'
 import { cabinNote } from './turnoff'
+import { pilotName } from './pilotName'
 import { caller, passengerNames, introduction, jobHint, jobRoute, order } from './jobs'
 import { forecasts } from './story/schema'
 import { callPremium } from './story/rates'
@@ -196,6 +198,87 @@ function WorkLog({ jobs }: { jobs: Booking[] }) {
   )
 }
 
+// Tucked into the evening accounts. These are mementos of actual jobs,
+// never another task to acknowledge before turning in.
+function TuckedAway({ day }: { day: Day }) {
+  const { shift, morning } = day
+  if (!shift || day.arrival) return null
+  const paid = (id: string) => day.jobs.some(j => j.id === id && j.paid)
+  const replied = shift.firstWeek?.answered
+  const past = morning.season?.keepsakes
+  if (paid('registered') && ((morning.number === 11 && replied?.includes('mail')) ||
+      (morning.number === 61 && replied?.includes('forwarding')))) return (
+    <figure className="valley-scrap" data-paper="form">
+      <figcaption>Change of address</figcaption>
+      <span>Forward to {morning.number === 11 ? '________________' : 'Turnoff Cabin, Blackwood'}</span>
+      <span>End date ________________</span>
+    </figure>
+  )
+  if (morning.number === 12 && paid('provisions')) return (
+    <figure className="valley-scrap" data-paper="tape">
+      <figcaption>Off the lunch tins</figcaption>
+      <span>RED IS NATE’S</span><span>YELLOW IS FRAN’S</span>
+    </figure>
+  )
+  if (morning.number === 37 && paid('relief')) return (
+    <figure className="valley-scrap" data-paper="invitation">
+      <figcaption>Fran &amp; Nate</figcaption>
+      <span>Canyon camp · Day 42</span>
+      <i>For Jason and Pepper</i>
+    </figure>
+  )
+  if (morning.number === 45 && past?.portrait?.image) return (
+    <figure className="valley-scrap" data-paper="print">
+      <img src={past.portrait.image} alt="Fran and Nate at the pier on their wedding day" />
+      <figcaption>{past.portrait.withJason ? 'One for you, Jason. — Val' : 'Photo by Jason · Canyon camp'}</figcaption>
+    </figure>
+  )
+  if (morning.number === 57 && past?.winterList) return (
+    <figure className="valley-scrap" data-paper="receipt">
+      <figcaption><Wrench size={16} /> Bo’s winter list</figcaption>
+      <span>1. Straighten two lower hinges.</span>
+      <i>{past.hinges ? 'I left those for you.' : 'That’s the whole list. — Bo'}</i>
+    </figure>
+  )
+  if (morning.number === 58 && past?.bread && past.breakfasts && paid('two-rolls')) return (
+    <figure className="valley-scrap" data-paper="bag">
+      <figcaption>Under the string · For Jason</figcaption>
+      <i>I got to sit with her till she fell asleep. — June</i>
+    </figure>
+  )
+  if (morning.number === 1 && checkFlight(day)) return (
+    <figure className="valley-scrap" data-paper="receipt">
+      <figcaption>Bo’s check flight</figcaption>
+      <span>Blackwood Hydro → Riverside</span>
+      <i>Rattle traced to lunch box.</i>
+    </figure>
+  )
+  if (morning.number === 2 && paid('pier') && replied?.includes('form')) return (
+    <figure className="valley-scrap" data-paper="form">
+      <figcaption>Riverside · Patient comments</figcaption>
+      <i>FISH STILL THERE. <Fish size={28} /></i>
+      <span>Lucia Solis</span>
+    </figure>
+  )
+  if (morning.number === 3 && paid('tour') && shift.birthday?.image) return (
+    <figure className="valley-scrap" data-paper="print">
+      <img src={shift.birthday.image} alt="The spillway from Sylvie’s window" />
+      <figcaption>Dad’s pour. Third one in. — Sylvie</figcaption>
+    </figure>
+  )
+  const guide = morning.number === 5 && paid('lost') && paid('field-notes')
+  if (!guide && !(morning.number === 4 && paid('two-rolls') && replied?.includes('name'))) return null
+  return (
+    <figure className="valley-scrap" data-paper={guide ? 'guide' : 'card'}>
+      <figcaption>{guide ? <><Bird size={19} /> Lou’s field guide · Pacific wren</> : 'In June’s handwriting'}</figcaption>
+      <span className="valley-calling-card">
+        <Helicopter size={29} strokeWidth={1.65} />
+        {guide ? <><s>555-0148</s><i>Riverside · 555-0162</i></> : <>555-0148<i>{pilotName}</i></>}
+      </span>
+    </figure>
+  )
+}
+
 function Accounts({ flight, recover, offer, report }: { flight: WorkingFlight; recover: boolean; offer: boolean; report: boolean }) {
   const { day } = flight
   const { repairs } = day
@@ -251,6 +334,7 @@ function Accounts({ flight, recover, offer, report }: { flight: WorkingFlight; r
         <dt><Sunrise size={19} /> {report ? 'After bills' : 'Estimated after bills'}</dt>
         <dd>{money(afterBills, true)}</dd>
       </dl>
+      {report && <TuckedAway day={day} />}
       <FlightLog flight={flight} />
     </aside>
   )
@@ -286,6 +370,7 @@ export function JobBoard({
   desk,
   close,
   say,
+  clickPen,
   fromPause,
   track,
   confirm,
@@ -300,6 +385,7 @@ export function JobBoard({
   rehearsal?: boolean
   close: () => void
   say?: (name: string, words: string) => void
+  clickPen?: () => void
   fromPause: boolean
   track: (index: number) => void
   confirm: (recover: boolean, choice?: Settlement, restart?: boolean) => void
@@ -348,7 +434,7 @@ export function JobBoard({
   const [refuse, setRefuse] = useState(false)
   const [decline, setDecline] = useState<Booking>()
   const call = activeCall(day)
-  if (day.shift?.final) return <SeasonEnd flight={flight} warning={warning} keep={keep} leave={leave} startOver={rehearsal ? undefined : startOver} />
+  if (day.shift?.final) return <SeasonEnd flight={flight} warning={warning} keep={keep} clickPen={clickPen} leave={leave} startOver={rehearsal ? undefined : startOver} />
   if (print) return <KeyboardDialog className="valley-book valley-prints" globalMenu label="Aerial photographs"
     focusKey="prints" onClose={() => showPrint(undefined)}>
     <Postcards day={day} initial={print} close={() => showPrint(undefined)} />
@@ -485,7 +571,7 @@ export function JobBoard({
         <p>{eddie}</p>
       </div></div>}
       {mina && !call && <div className="summer-note"><NotebookText size={21} /><div>
-        <b>{day.shift?.mina === 'race' ? 'Next June' : 'Breakfast on the green'}</b>
+        <b>{meetingMina(day) ? 'The noon bus' : day.shift?.mina === 'race' ? 'Next June' : 'Breakfast on the green'}</b>
         <p>{mina}</p>
       </div></div>}
       {day.shift && morning.number === 43 && !call && <div className="summer-note"><NotebookText size={21} /><div>
@@ -493,10 +579,10 @@ export function JobBoard({
         {breadDone(day) ? <p>Empty trays back at the bakery. June’s on her way to see Jo.</p> : day.dusk !== null
           ? <p>June’s finished the rounds for today.</p> : <>
             <p>June · I’ve got the oven going and Jo’s still at Riverside. I wish I could be in two places at once.</p>
-            <p>No fare · Pick up trays in town. Stop at Stockyard, Riverside and Mill yard. Bring the empties back to Town green.</p>
+            <p>No fare · Take the SUV to June’s Bakery. Hand off the bread at Stockyard, Riverside and Mill yard. Bring the trays back to June.</p>
             <div className="summer-presets">
               <button data-slot="button" disabled={!breadAvailable(flight)} onClick={() => send('bread')}>
-                {day.shift.bread ? 'Resume · ' + breadStops[day.shift.bread.stop][1] : 'I can take the bread'}
+                {day.shift.bread ? 'Resume · ' + breadStops[day.shift.bread.stop][1] : dialogue.bread.volunteer}
               </button>
             </div>
           </>}
@@ -515,7 +601,7 @@ export function JobBoard({
           <Navigation size={20} />
           <div>
             <b>Kit’s directions</b>
-            <p>Find your own way on routine flights with one job. Fly the whole job like this and the customer adds {100 * localRate}%. Landing markers return on approach, and the chart still shows the route.</p>
+            <p>Fly without sky markers until you turn the full route back on. The chart still shows the route, and landing markers return on approach. Fly one routine job at a time this way for a {100 * localRate}% tip.</p>
             <div className="summer-presets">
               <button data-slot="button" aria-pressed={!!day.shift.landmarks} onClick={() => send('landmarks', true)}>
                 {day.shift.landmarks ? 'Restore full route' : 'Fly by landmarks'}
@@ -623,6 +709,8 @@ export function JobBoard({
               </button>
               {day.shift && !blocked && day.dusk === null && <button data-slot="button" onClick={() => send('sunset')}>
                 <Sunset size={17} /> Watch the sunset</button>}
+              {!blocked && meteorShower(day) && <button data-slot="button" onClick={() => send('stars')}>
+                <Stars size={17} /> Watch the stars</button>}
               {!blocked && (
                 <button data-slot="button" data-bedtime className={losing ? 'summer-risk' : 'valley-accept'}
                   data-initial-focus={!unfinished && !losing || undefined} onClick={() => losing ? setEnd(true) : confirm(recover, draft)}>

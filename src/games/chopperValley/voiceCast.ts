@@ -7,7 +7,8 @@ export type Voice = { pitch: number; mouth: number; breath: number; lilt: number
 const voice = (pitch: number, mouth: number, breath: number, lilt: number, pace: number, gravel = 0): Voice =>
   ({ pitch, mouth, breath, lilt, pace, gravel })
 
-const voiceCast: Record<ResidentId, Voice> = {
+const voiceCast: Record<ResidentId | 'jason', Voice> = {
+  jason: voice(114, .99, .95, .82, .98, .19), // Quiet, dry, close to the headset.
   // Riverside
   kit: voice(204, 1.06, 1, 1.15, 1.05), // Warm and quick. The voice of the valley.
   bo: voice(144, .95, .9, 1.35, .95, .15), // An easy drawl with a smile in it.
@@ -74,4 +75,5 @@ const voiceCast: Record<ResidentId, Voice> = {
 }
 
 // Kit runs dispatch, so any other call over the radio sounds like her.
-export const voiceOf = (id: string): Voice => Object.hasOwn(voiceCast, id) ? voiceCast[id as ResidentId] : voiceCast.kit
+export const hasVoice = (id: string): id is keyof typeof voiceCast => Object.hasOwn(voiceCast, id)
+export const voiceOf = (id: string): Voice => hasVoice(id) ? voiceCast[id] : voiceCast.kit

@@ -1,4 +1,5 @@
 import { test, expect } from './helpers/test.mjs'
+import dialogue from '../../src/games/chopperValley/dialogue.json' with { type: 'json' }
 import { advanceFlight, installFlightClock, pauseFlight, simulateFlight } from './helpers/chopperValley.mjs'
 
 test.describe.configure({ timeout: 60_000 })
@@ -20,7 +21,7 @@ test('a new summer drives out of the tunnel, keeps the evening on reload and can
   await page.keyboard.up('w')
   await advanceFlight(page, 100)
   await page.screenshot({ path: info.outputPath('arrival.png') })
-  await expect(page.locator('body')).toContainText('Kit · Welcome to Blackwood, Jason!')
+  await expect(page.locator('body')).toContainText('Kit · ' + dialogue.arrival.welcome.replace('{pilot}', 'Jason'))
   // North is down the map.
   expect(Number(await hud.getAttribute('data-truck-y'))).toBeLessThan(start - 30)
   await page.keyboard.press('Escape')

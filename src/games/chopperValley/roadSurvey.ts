@@ -118,6 +118,7 @@ export const turnouts = [
 lanes.push(villageRoad, receivingLane)
 export const roadStart = -479,
   roadEnd = 640
+export const trunkLaneOffset = 1.35
 export const trunk = Array.from({ length: roadEnd - roadStart + 1 }, (_, i) => [track(roadStart + i), roadStart + i])
 lanes.push(trunk)
 // Through roads carry two streams of traffic. Spur tracks serve one yard.

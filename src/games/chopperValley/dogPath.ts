@@ -4,7 +4,7 @@ import type { Flight } from './flight.ts'
 import { deckHeight, fences, nearbyTrees, walkingHeight } from './valley.ts'
 import { waterLevel } from './lake.ts'
 
-export type Track = { x: number; y: number; z: number; arc?: number }
+export type Track = { x: number; y: number; z: number; arc?: number; passing?: number }
 
 function occupied(f: Flight, x: number, y: number, z: number) {
   const truck = f.truck

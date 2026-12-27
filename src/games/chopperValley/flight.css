@@ -9,6 +9,9 @@
 .chopper-valley .chopper-valley-world {
   image-rendering: pixelated;
 }
+.chopper-valley canvas:is([data-homecoming], [data-sanding]) ~ header {
+  visibility: hidden;
+}
 /* Radio calls and safety warnings can still reach the pilot. Opening
    the chart restores the mission list without lowering the binoculars. */
 .chopper-valley canvas[data-binoculars]:not([data-binoculars='']) ~ header {
@@ -59,7 +62,18 @@
 }
 .valley-radio svg { flex: none; color: #ffa376; }
 .valley-radio span { text-wrap: balance; }
-.valley-radio kbd {
+.valley-dialogue {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 9px;
+  color: #fff5dd;
+  text-wrap: pretty;
+}
+.valley-dialogue > span { flex: 1 1 19ch; }
+.valley-job-note + .valley-dialogue { margin-top: 5px; }
+.valley-task[data-pair] .valley-dialogue { padding: 6px 9px; }
+.valley-radio kbd, .valley-dialogue kbd {
   margin-left: auto;
   white-space: nowrap;
   border-radius: 4px;
@@ -68,6 +82,47 @@
   font-size: 12px;
   color: #311a10;
   background: #ffb283;
+}
+.valley-dialogue kbd { background: #91f4ce; color: #0c2c25; }
+.valley-subtitles {
+  position: absolute;
+  left: 50%;
+  bottom: max(16%, 104px);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(88%, 38em);
+  padding: .65em 1em;
+  box-sizing: border-box;
+  color: #fff5dd;
+  border: 1px solid #ffffff36;
+  box-shadow: 0 2px 8px #08171026;
+  border-radius: 8px;
+  font-size: clamp(14px, 1.9vh, 26px);
+  white-space: pre-line;
+  text-wrap: pretty;
+  pointer-events: none;
+}
+.valley-subtitles .valley-dialogue { gap: .45em 1em; }
+.valley-subtitles .valley-dialogue kbd { font-size: .85em; }
+.chopper-valley .valley-subtitles ~ .chopper-valley-tip:not([data-tone='danger']) {
+  bottom: 5%;
+  max-width: min(540px, max(44%, 100% - 426px));
+}
+.chopper-valley[data-paging] .valley-subtitles,
+.chopper-valley canvas:is([data-chart='valley'], [data-binoculars]:not([data-binoculars=''])) ~ .valley-subtitles {
+  visibility: hidden;
+}
+@media (max-height: 590px), (max-width: 540px) {
+  .valley-subtitles { bottom: 76px; padding: 6px 10px; font-size: 13px; }
+  .chopper-valley .valley-subtitles ~ .chopper-valley-tip:not([data-tone='danger']) {
+    bottom: 8px;
+  }
+}
+@media (max-width: 540px) {
+  .chopper-valley .valley-subtitles ~ .chopper-valley-tip:not([data-tone='danger']) { max-width: 96%; }
+}
+@media (max-width: 540px) and (min-height: 650px) {
+  .valley-subtitles { bottom: max(27%, 205px); }
 }
 .valley-task:has(.valley-radio) {
   display: grid;

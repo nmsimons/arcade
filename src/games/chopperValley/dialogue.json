@@ -1,0 +1,460 @@
+{
+  "arrival": {
+    "welcome": "Welcome to Blackwood, {pilot}! Follow this road north, all the way to Riverside.",
+    "greet": "You made it! I’m Kit. And this must be Pepper.",
+    "summer": "This is my place. It’s yours for the summer. Bed’s over there. The job board’s on the desk.",
+    "couch": "The valley needed a pilot. My friend Evie’s putting me up on her couch till fall.",
+    "light": "We’ve got an hour of light left. Want to see what you’ll be flying?",
+    "town": "That’s town. The café’s good. Now swing past the fire lookout, up on the ridge.",
+    "home": "And that’s the sun going. Take us home, {pilot}.",
+    "price": "She could be yours, you know. Dispatch wants {price} for her by the end of the summer."
+  },
+  "handoff": {
+    "firstLook": "That’s the valley. Not bad for a first day.",
+    "lucia": "Thanks for coming right out to the end of the pier.",
+    "birthday": "Thanks for holding her steady. Dad will love that one.",
+    "lou": "Heard your whistle before I saw you. Thanks, {pilot}.",
+    "pier": "Think you can see the pier at Canyon camp from up here?",
+    "tower": "Jason, can you see the tower from the pier? Just curious.",
+    "martin": "Thanks. That descent needs a warning on the map.",
+    "joy": "I owe you one. Art can mend that gate himself.",
+    "news": "Fran and I are getting married. We told June at breakfast. By lunch the whole bakery knew.",
+    "robin": "Thank you. I couldn’t see a way down from there.",
+    "sylvie": "Thanks for keeping it quiet. I’ll call Dad.",
+    "sam": "I could hear that rotor through the rock. Thank you.",
+    "invitation": "I left you the yellow lunch tin, Jason. Your invitation’s under the sandwich.",
+    "art": "Much obliged. Tell Joy the sheep are all in.",
+    "flowers": "The dandelion’s for Pepper. See you at the pier.",
+    "jo": "Thank you. Would you let June know I’m here?",
+    "tom": "Thanks. For once I’m glad to be out of the picture.",
+    "willa": "Would you ask Ray to leave the radio on for Bonnie?",
+    "bridge": "Thanks, {pilot}. We can have the bridge open by morning.",
+    "smoke": "Ray’s put it out. Good eyes up there.",
+    "val": "Thank you. I’ll get a rail put up on those steps.",
+    "clamp": "That’s the clamp done. Thanks for the steady platform.",
+    "doug": "All that rock and it was the first step down. Thanks.",
+    "snow": "First snow on the ridge. Fran’s got a place set for you Thursday if you’re still here."
+  },
+  "cabin": {
+    "inches": "Morning, Jason. Turns out I’m about six inches longer than Evie’s couch.",
+    "board": "Ruth Cole left you a note on the job board. Something she’d like saved before the rain.",
+    "favor": "The roof’s leaking at the old place above the hayfields. Mom’s photographs are in a red tin on the kitchen table. Could you bring them to me?",
+    "directions": "Turn west at the red mailbox north of South muster. Follow the bends uphill between the hayfields.",
+    "mom": "Mom took that one. Dad built the swing.",
+    "roof": "Leon says it needs a new roof. I say it needs somebody there when it rains.",
+    "offer": "Fix the roof and get the stove going. I’ll supply the timber. You can live there rent-free.",
+    "afterSummer": "Where are you and Pepper headed after the summer?",
+    "north": "North again, probably. Eddie’s holding a spot on the survey crew.",
+    "nickel": "Found the loose change in Evie’s couch. Had a nickel stamped on my cheek till breakfast.",
+    "runner": "A runner at the Switchback asked after Pepper. Says she’ll be by the picnic table on Town green most mornings.",
+    "spring": "Evie turned the cushions over. That spring’s under my other shoulder now.",
+    "friend": "Jason, Eddie Mercer’s at Logging camp. Says you two go way back. He’s on the ground crew for Ray’s lift.",
+    "rent": "I’ll take the rent off tonight’s bill. I get my cabin back and Evie gets her couch back!",
+    "homecoming": "Morning, Jason. I stretched out and both feet stayed on the bed. I’m so glad to be back in my cabin.",
+    "ceremony": "I promised Fran I’d keep your afternoon clear.",
+    "fire": "Ray called twice about the smoke. He never calls twice.",
+    "phone": "Eddie called. I gave him the number here. I figured you’d want to tell him yourself.",
+    "only": "I’m only here through the summer.",
+    "last": "That’s more than we got out of the last roof.",
+    "cover": "Who’s covering for you?",
+    "purse": "I am. I bought a purse that’ll hold the radio."
+  },
+  "summer": {
+    "breakfast": "Look for me at the picnic table on Town green tomorrow morning. I owe you breakfast.",
+    "trays": "Jo wrote the list on the bag. Stockyard first. Watch the bottom tray.",
+    "art": "I’ll tell the guys to save one for Jo.",
+    "sal": "She’s doing fine, Jason. Tell June she can come sit with her.",
+    "ruth": "I’ve got last week’s trays here too. Take them back to June.",
+    "june": "I thought I’d be here all day. I can go see her now.",
+    "crossing": "Took a cup of tea across your new boards this morning. Didn’t spill a drop."
+  },
+  "mina": {
+    "pocket": "Pepper! You remember which pocket?",
+    "left": "She checks my left one too. Every morning.",
+    "weekend": "Still with me. Four years into that weekend.",
+    "question": "How long have you got this time?",
+    "summer": "End of summer.",
+    "morning": "I meant this morning. I was going to buy you breakfast.",
+    "table": "I kept the kitchen table after we split up.",
+    "parking": "We sanded that thing in the parking lot till two in the morning.",
+    "stairs": "Took the legs off. Three flights down, one piece at a time.",
+    "help": "I thought I’d be back to help.",
+    "answer": "So did I.",
+    "eddie": "Eddie’s got a spot for me up north again.",
+    "march": "You always knew the day you were leaving. Coming back was “sometime in March.”",
+    "race": "I’m organizing a trail race next June. I need a hand at the last water stop. Here’s the date.",
+    "list": "You’d put me on the list?",
+    "pencil": "In pencil.",
+    "still": "You still fly with Eddie?"
+  },
+  "eddie": {
+    "firstLift": "Remember our first lift?",
+    "three": "You had me set it down three times.",
+    "four": "Four. You can stay in the seat today. I’ll take the hook.",
+    "lean": "You still lean left when you’re watching my hands.",
+    "hand": "You still give me the all-clear with the wrong one.",
+    "sheets": "I picked up the sheets from Ruth. Grab the other end.",
+    "leak": "You’re standing on the leak.",
+    "roof": "Now I’m standing on your new roof.",
+    "swing": "Your end’s low.",
+    "level": "I’ve got a level in the truck.",
+    "surveyor": "You’re a surveyor, Eddie.",
+    "truck": "That’s why I’ve got a level in the truck.",
+    "rooms": "Same crew this winter. I got us the end rooms again. Heat works this year.",
+    "door": "The ones with the back doors?",
+    "yard": "Straight out to the yard for Pepper.",
+    "pay": "Ten percent raise. More if you bring your own ship.",
+    "held": "You really held that spot?",
+    "may": "You called me in May, Jay. You asked me to.",
+    "call": "Call me when the lookout closes. Either way.",
+    "answer": "I used to know what I’d say.",
+    "visit": "Yeah. That’s why I drove down.",
+    "straight": "How’s that?",
+    "promise": "I promised Kit you’d get your coffee before I mentioned the job.",
+    "start": "You want to start over?"
+  },
+  "dispatch": {
+    "westLine": "Rough night up on the west line. If you see anything on your way back, give me a call.",
+    "spareSeat": "Room for one on the way back to Riverside? I’ve got the late shift. If you’re busy, I’ll take the launch.",
+    "underground": "Bea here. Sam’s hurt his leg across the stream by the underground falls. He can’t walk.",
+    "lastBoat": "Lucia here. Jo brought supper down to the pier at Canyon camp and went over on a wet board. Her left arm is in a sling.",
+    "mail": "Morning, Jason. One envelope, one passenger. You’ve got the rest of the day to yourself.",
+    "title": "What’s the first thing you’re gonna do when you get the title?",
+    "hinges": "Take the door off. Straighten the two lower hinges.",
+    "bo": "You know Bo would do that today if you asked.",
+    "wants": "Yeah. I want to do it.",
+    "name": "What’s her name?",
+    "know": "She said you’d know.",
+    "eddie": "Tell him I’m coming. Don’t tell him what I’m flying.",
+    "books": "I’d like to see the books first.",
+    "figured": "I figured that too."
+  },
+  "wedding": {
+    "chairs": "I borrowed those chairs from three different churches. I should’ve labeled them.",
+    "cake": "Jo made a little cake for Pepper. No frosting. I put her name on it in peas.",
+    "mirror": "I practiced in front of the mirror. Got all the way through it twice without crying.",
+    "firstNight": "The first night I worked the tower, I told you I was fine.",
+    "three": "You said it three times.",
+    "blink": "Then I saw a flashlight blink twice down here. Every hour, all night.",
+    "book": "I brought a book. Didn’t get much reading done.",
+    "lookingUp": "Nate, I promise you’ll always have somebody looking up.",
+    "blinkBack": "And I promise I’ll always blink back.",
+    "married": "By the power vested in me by the county, you two are married!",
+    "switchback": "Jason, can you get one of everybody for the Switchback?",
+    "gap": "My turn, Jason. See that spot next to Nate? That’s yours.",
+    "holdStill": "Stay right there. Let me get everybody in.",
+    "everybody": "There. Now that’s everybody.",
+    "copies": "I asked Val for two copies. You’ll have to tell me where to mail yours.",
+    "here": "Just leave it at the Switchback. I’ll be here.",
+    "chart": "You know how long we’ve had your name on that seating chart? Since June.",
+    "handwriting": "We tried writing our vows down. Neither of us could read the other one’s handwriting.",
+    "view": "You really can see this pier from up there. Even in the rain.",
+    "pockets": "I can finally put my hands back in my pockets.",
+    "rings": "Gus checked his pocket for those rings every ten minutes. He’s still doing it.",
+    "quiet": "I’ve checked the batteries twice. It really is this quiet."
+  },
+  "bread": {
+    "volunteer": "I can take the bread.",
+    "price": "You got a price for something like that?",
+    "list": "Give me the list, June.",
+    "five": "Bag says five.",
+    "blue": "Leon! What’d you put that paint in?"
+  },
+  "visit": {
+    "list": "She made me read her the whole list. Had to know everybody got their bread.",
+    "trays": "June tells me you got all the trays back from the mill. I’ve been trying since Easter.",
+    "space": "See that space next to Nate? Val made us leave it open all afternoon.",
+    "sure": "He was pretty sure I’d show up.",
+    "everybody": "We all were.",
+    "thursday": "We do this every Thursday.",
+    "nextWeek": "How about my place next week?",
+    "blue": "Line the blue one with paper.",
+    "table": "You got a table?"
+  },
+  "survey": {
+    "both": "Could you mark both piers for me?",
+    "road": "There’s the old road. I’ll pencil it in."
+  },
+  "smoke": {
+    "drill": "Can you mark where the orange smoke starts?",
+    "right": "Right on it. Fran wins.",
+    "bet": "What’d you bet?",
+    "music": "She gets to pick the music.",
+    "dark": "Where’s the dark smoke coming from?",
+    "fran": "I’ll get Fran.",
+    "heap": "Sawdust pile. Ray’s got the hose.",
+    "ruth": "Can you see Ruth?",
+    "valve": "At the pump.",
+    "tin": "She brought that red tin out with her."
+  },
+  "winter": {
+    "mail": "Mail on Tuesdays. Hydro when they need us. We’ll get a few calls once the snow’s down.",
+    "sheet": "That’s a pretty empty sheet.",
+    "invitation": "It is. I’d still like to put your name on it.",
+    "stay": "Put me down for Tuesday.",
+    "closed": "Lookout closed?",
+    "newGuy": "Yeah. Give my room to the new guy, Ed. I’ve got the mail run.",
+    "howLong": "How long’s the run?",
+    "minutes": "About twenty minutes.",
+    "staying": "I meant how long are you staying?",
+    "meant": "I know what you meant.",
+    "pen": "You can use a pen.",
+    "north": "I told Eddie I’d be there.",
+    "room": "Yeah. Save me that room. We’ll be up Friday.",
+    "june": "Good. You want me to put you down for June too?",
+    "water": "Leave June open. I promised somebody I’d hand out water.",
+    "listen": "Hang on. I want you to hear it."
+  },
+  "firstLook": {
+    "how": "How’d you know it was me?",
+    "wool": "You’re two hours late and the only other thing due in is a truckload of wool.",
+    "hand": "Want a hand?",
+    "structural": "Everything after that’s structural.",
+    "where": "Where are you going?",
+    "couch": "I can sleep on a couch.",
+    "likes": "Evie likes me.",
+    "six": "I’ve been up with six guys who said they could fly.",
+    "howMany": "How many could?",
+    "down": "I’ll tell you when we’re down.",
+    "wrong": "What’s wrong with her?",
+    "door": "She’s got fifteen thousand hours on her and a door you have to swear at.",
+    "fifteen": "I’ve been flying other people’s ships fifteen years. I know that door.",
+    "math": "Two hundred a day. I can do that.",
+    "off": "You take a day off now and then.",
+    "never": "No, I don’t.",
+    "four": "Four what?",
+    "fly": "Four of you could fly."
+  },
+  "hydro": {
+    "car": "I was hoping for somebody with a car.",
+    "hear": "There. Hear it?",
+    "yes": "Uh-huh.",
+    "worried": "You worried?",
+    "lunch": "I was till you put your lunch up against it.",
+    "again": "I still want to hear it on the way back.",
+    "howFar": "How far back?",
+    "gas": "How much gas you got?",
+    "keep": "I’d keep a little on hand.",
+    "cheap": "I’m pretty cheap to feed.",
+    "her": "I was thinking about her."
+  },
+  "climb": {
+    "climb": "Ever climb?",
+    "stay": "I try to stay in the helicopter.",
+    "luck": "You got a lot of luck getting people to show up.",
+    "showed": "You showed up.",
+    "rescue": "You mind if I put your name down as my first rescue here?",
+    "choice": "Have I got a choice?",
+    "comments": "No, but there’s a little box here for comments."
+  },
+  "spillway": {
+    "third": "It’s the third one in.",
+    "where": "Third one in from where?",
+    "pour": "That’s what he said. Third one in. I’ve been hearing about that pour my whole life.",
+    "watch": "Stay on that side. Watch the shadow.",
+    "solar": "Solar keeps the radio going. Saw hasn’t turned since Tuesday. You think you can put this in that little circle for me?",
+    "circle": "What’s around the circle?",
+    "logging": "Well, it’s a logging camp.",
+    "guess": "You don’t have to tell me. I want to guess.",
+    "detour": "Could we fly by the fire lookout first?",
+    "tower": "You want a picture of the tower, too?",
+    "count": "Dad says you can count the sections of the dam from there."
+  },
+  "rolls": {
+    "another": "Is there another side to this?",
+    "coming": "Just coming to it.",
+    "pay": "He’s gonna make us pay to see out.",
+    "june": "Oh, June.",
+    "early": "I get there at four. You get there at five. I’ve wrapped up a thousand breakfasts for people to come up here.",
+    "thirty": "Four thirty.",
+    "glad": "God, I’m glad we came.",
+    "paying": "We paying for this?",
+    "wind": "Got to check the wind.",
+    "card": "Got a business card? I want to do this again.",
+    "here": "Here you go.",
+    "name": "A phone number and a little helicopter. You have a name?",
+    "jason": "Jason.",
+    "feet": "How’s she taking it?",
+    "potholder": "She puts a potholder over my feet when she goes to bed.",
+    "sink": "On the bench by the sink, please. Your slip says filters.",
+    "what": "What’s yours say?",
+    "butter": "Fifty pounds of unsalted butter.",
+    "date": "Have a look at the date on the box first.",
+    "filters": "Please be filters."
+  },
+  "whistles": {
+    "bird": "That belongs to Lou. He was looking for some little brown bird with a big voice.",
+    "whichBird": "That narrow it down?",
+    "birding": "You ever go birding with Lou?",
+    "crew": "I got twelve guys in there now. Give him one whistle. He’ll whistle twice back.",
+    "howLong": "How long’s he been out there?",
+    "long": "Long enough.",
+    "breath": "You catch your breath. I’ll call Ray.",
+    "years": "Twenty years I’ve been coming up here.",
+    "found": "We got him, Ray.",
+    "whichOne": "Which one?",
+    "both": "Both of ’em.",
+    "guide": "You come all the way down to give me that?",
+    "guy": "We got a guy who goes back and forth now.",
+    "show": "You gonna show me what cost me a morning’s work?"
+  },
+  "lookout": {
+    "end": "You can see the end of it.",
+    "land": "How about where it meets the land?",
+    "check": "I’ll have to check.",
+    "place": "Congratulations. You get a place picked out?",
+    "guess": "Take a guess.",
+    "bring": "You need me to bring anything?",
+    "shirt": "Yeah. You got a decent shirt?",
+    "thursday": "What’s Thursday?",
+    "chili": "Chili."
+  },
+  "trail": {
+    "drop": "Could you drop me where the river goes underground? I can follow it back to town.",
+    "tricky": "The part where it goes underground’s gonna be tricky.",
+    "friend": "A friend wants to run it. I’m gonna time the walk for her.",
+    "miles": "How far from that first turn up to the road?",
+    "three": "About three miles.",
+    "air": "Four and a half. Jason measures from the air."
+  },
+  "line": {
+    "book": "People ask why I come all the way out here to look at things I can see from the road.",
+    "ask": "I wasn’t gonna ask.",
+    "right": "I need to remember how it looks when it’s right.",
+    "breath": "I used to hold my breath till I got that last bolt in.",
+    "stopped": "When’d you quit?",
+    "today": "Just now."
+  },
+  "iris": {
+    "around": "Could you give me a second with the horizon level?",
+    "hold": "I can hold it right here if you like.",
+    "water": "It’s all right. I can tip the paper."
+  },
+  "hatch": {
+    "hook": "I let him go. Three years I’ve been trying to catch that fish.",
+    "keep": "Why didn’t you keep him?",
+    "visit": "Who am I gonna come up here and visit?"
+  },
+  "nell": {
+    "eddy": "Could you slow down by the bridge? I’m looking for water that runs upstream.",
+    "lou": "Lou said to try up by the dam.",
+    "water": "Lou would. That leaves the good water to Lou."
+  },
+  "bus": {
+    "hi": "Hi.",
+    "leave": "Mina’s bus leaves at twelve fifteen. Want me to tell her anything?",
+    "ten": "Could you call her now? Tell her I’ll be ten minutes late.",
+    "sure": "I’ll get her.",
+    "call": "I liked getting the call.",
+    "yeah": "Yeah?",
+    "shower": "I got to go back upstairs and take a shower.",
+    "speech": "I had a whole thing I was gonna say when I got here.",
+    "again": "Want me to walk around the table and come back?"
+  },
+  "rail": {
+    "second": "Could you give me a look at the second car? Used to sort the mail in there.",
+    "time": "How long did they give you?",
+    "bridge": "Till we got to the bridge."
+  },
+  "rain": {
+    "high": "Can you leave me and this chair on the dock? I want to see how high it gets tonight.",
+    "watch": "You’re gonna sit there and watch it come up?",
+    "chair": "Ideally I’ll move the chair."
+  },
+  "race": {
+    "mile": "I’ve run that way. I can take five minutes out of you just on the last mile.",
+    "always": "He says that to me every time.",
+    "record": "What’s the record?",
+    "close": "I’m getting closer."
+  },
+  "lights": {
+    "ribbon": "Gus, the rings are on a ribbon. They’d both have to get out together.",
+    "comfort": "That’s a comfort.",
+    "request": "Could you take us by the lookout?",
+    "nate": "You want to see where Nate works?",
+    "ken": "Ken’s up there learning the ropes so they can both have tomorrow off.",
+    "black": "Whole place went black at eleven.",
+    "faces": "Then the strings came on, one at a time. Just enough to see everybody’s face.",
+    "thanks": "I’d like to tell the fellow who did that.",
+    "works": "I’ll give you Ken’s number."
+  },
+  "lens": {
+    "wood": "Could we follow a load of logs all the way to the mill?",
+    "paint": "See the blue ends? Ray paints them before they come down the hill."
+  },
+  "fern": {
+    "pool": "There’s the pool from my book!",
+    "eyes": "You opened your eyes.",
+    "one": "One.",
+    "window": "Can I have this seat again next June?",
+    "other": "Only if I get a look at that drawing."
+  },
+  "oven": {
+    "bus": "Will you come in with me? June thinks I’m on the six o’clock bus.",
+    "surprise": "Sure. When’d you see her last?",
+    "idea": "Three years ago. We were packing up Mom’s house.",
+    "early": "You’re supposed to be on the bus.",
+    "here": "I got a ride."
+  },
+  "june": {
+    "climb": "I had a couple of things in mind for next summer. If you’re gonna be around.",
+    "down": "I can take you up. I don’t know about coming back down with you.",
+    "ask": "I was gonna ask if you wanted to climb."
+  },
+  "mill": {
+    "notice": "I’d go in to give notice and somebody’d ask me to do one little thing first. Thirty years.",
+    "glad": "You glad you stayed?",
+    "wednesday": "Wednesdays, mostly. That was payday."
+  },
+  "card": {
+    "address": "June still has your card. You ever gonna put an address on those?",
+    "form": "I’ve been carrying Evie’s form around in my pocket for weeks."
+  },
+  "service": {
+    "winter": "Want me to make a list of what she’ll need before winter?",
+    "list": "Write it down for me."
+  },
+  "bakery": {
+    "call": "I’ll call the bakery.",
+    "ring": "Let it ring. She’ll be in back with the ovens.",
+    "message": "June got your message. She’s got five trays to deliver before she can get over to see Jo."
+  },
+  "porch": {
+    "dad": "Dad made me promise to keep one foot on the boards.",
+    "high": "How high’d you get it going?",
+    "screen": "I put my feet through that screen once."
+  },
+  "fence": {
+    "sale": "All this for a calf I’m selling Thursday.",
+    "name": "What’s her name?",
+    "sell": "I don’t name the ones I sell."
+  },
+  "post": {
+    "ruth": "Heard you found Ruth’s place.",
+    "mail": "Can I get mail up there?",
+    "box": "If that red box still has a bottom. Here, you’ll need one of these.",
+    "end": "You left the end date blank.",
+    "know": "I know."
+  },
+  "roof": {
+    "room": "I’ve got a room over the lounge if you don’t get that roof fixed.",
+    "sheet": "I need somebody on the other end of a sixteen-foot sheet.",
+    "ask": "You ask anybody?"
+  },
+  "seam": {
+    "hold": "Could you give me a minute at the wall in Box Canyon? I want to draw that seam.",
+    "water": "Sure. I’ll show you where the water comes out."
+  },
+  "stars": {
+    "first": "First one. Make a wish, Jason.",
+    "howLong": "How long have I got?",
+    "next": "Till the next one.",
+    "seventeen": "I got seventeen. What’d you wish for?",
+    "two": "I had a couple. I was still picking."
+  },
+  "bells": {
+    "roof": "Could you slow down by the red roof? We grew up there.",
+    "place": "The Rhodes place?",
+    "now": "That’s what they call it now."
+  }
+}

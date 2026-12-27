@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict'
+import dialogue from '../src/games/chopperValley/dialogue.json' with { type: 'json' }
 import test from 'node:test'
 import { practiceSession, summerSession } from '../src/games/chopperValley/autosave.ts'
 import { neutral } from '../src/games/chopperValley/flight.ts'
+import { exchange, stepExchanges } from '../src/games/chopperValley/exchanges.ts'
+import { greetingTarget } from '../src/games/chopperValley/conversation.ts'
 import { canCallPepper } from '../src/games/chopperValley/pepper.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
+import { waypoint } from '../src/games/chopperValley/jobs.ts'
+import { roadStops } from '../src/games/chopperValley/roadStops.ts'
+import { shiftHint } from '../src/games/chopperValley/shiftGuide.ts'
+import { pads } from '../src/games/chopperValley/valley.ts'
 import { summerPlan } from '../src/games/chopperValley/summerSchedule.ts'
 import { validShift, validSummerPlan } from '../src/games/chopperValley/summerSave.ts'
 import { camera, gap, invitation, lastLine, weddingCameraPose, weddingGoal, weddingGreeting, weddingHint, weddingPrompt } from '../src/games/chopperValley/wedding.ts'
@@ -34,6 +41,30 @@ function place(f, spot) {
 const use = { ...neutral(), interact: true }
 const resident = (f, id) => f.staff.find(a => a.profile.id === id)
 const image = 'data:image/jpeg;base64,/9j/AA=='
+
+test('the invitation leads to camp, then the aisle, and gives the vows and pictures room', () => {
+  const s = practiceSession('wedding')
+  const f = s.flight
+  assert.equal(waypoint(f), undefined)
+  assert.equal(shiftHint(f, false), '')
+  const lou = resident(f, 'lou')
+  // Lou normally takes the pier path about twenty seconds into the
+  // afternoon. He mustn't walk through the chairs on either leg.
+  for (let i = 0; i < 100 * 60; i++) {
+    s.tick(neutral(), 0)
+    assert.ok(Math.hypot(lou.x - camera.x, lou.y - 7) > 10)
+  }
+  assert.equal(lou.trip.action, 'Recording the sightings')
+  place(f, { x: 602, y: 61 })
+  assert.equal(waypoint(f).x, camera.x)
+  assert.match(shiftHint(f, false), /Wedding/)
+  f.pilot.mode = 'driving'
+  assert.equal(waypoint(f).x, roadStops['Canyon camp'].x)
+  f.pilot.mode = 'seated'
+  assert.equal(waypoint(f).x, pads.find(p => p.name === 'Canyon camp').x)
+  f.day.dusk = f.time
+  assert.notEqual(waypoint(f)?.label, 'Wedding')
+})
 
 test('wedding practice brings Pepper along, while a distant dog is out of whistle range', () => {
   const practice = practiceSession('wedding')
@@ -92,7 +123,7 @@ test('Dispatch keeps the invitation even if Jason misses Nate or skips the flowe
   assert.equal(weddingPrompt(f), 'Join the wedding')
   assert.ok(weddingGoal(f).radius > 0)
   session.tick(use, 0)
-  assert.match(weddingHint(reload().flight), /first night/)
+  assert.equal(weddingHint(reload().flight), `Fran · ${dialogue.wedding.firstNight}`)
   assert.equal(weddingGoal(f), undefined)
   place(f, { x: 612, y: 68 })
   assert.equal(weddingHint(f), undefined)
@@ -125,21 +156,24 @@ test('Val walks around the chairs and the portrait follows the choice to step in
   session.save()
   const resumed = reload()
   const g = resumed.flight
-  assert.match(weddingHint(g), /next to Nate/)
+  assert.equal(weddingHint(g), `Val · ${dialogue.wedding.gap}`)
   assert.deepEqual(weddingGoal(g).site, { ...gap, z: 0 })
   assert.equal(resident(g, 'nate').trip.facing, Math.PI / 2)
   place(g, gap)
-  assert.match(weddingHint(g), /Stay right there/)
+  assert.equal(weddingHint(g), `Val · ${dialogue.wedding.holdStill}`)
+  assert.equal(greetingTarget(g, resident(g, 'nate')), undefined)
   for (let i = 0; i < 420; i++) resumed.tick(neutral(), 0)
   const val = resident(g, 'val')
   assert.ok(Math.hypot(val.x - camera.x, val.y - camera.y) < .15)
   assert.equal(weddingPrompt(g), 'Get in the picture')
   resumed.tick(use, 0)
   assert.equal(g.day.shift.ceremony.photo.withJason, true)
+  assert.equal(greetingTarget(g, resident(g, 'june')), undefined)
   assert.equal(g.day.shift.ceremony.photo.image, undefined)
   g.day.shift.ceremony.photo.image = image
   resumed.save()
   const after = reload()
+  assert.equal(after.flight.day.shift.ceremony.photo.first, image)
   assert.equal(weddingGoal(after.flight), undefined)
   // Leave everybody posed through the shutter, then reload mid-stride.
   for (let i = 0; i < 30; i++) after.tick(neutral(), 0)
@@ -152,7 +186,7 @@ test('Val walks around the chairs and the portrait follows the choice to step in
   const h = later.flight
   assert.equal(resident(h, 'nate').y, walking.y)
   for (let i = 0; i < 360; i++) later.tick(neutral(), 0)
-  for (const id of ['nate', 'fran', 'lena', 'gus', 'val', 'june', 'mel']) {
+  for (const id of ['nate', 'fran', 'lena', 'gus', 'val', 'june', 'mel', 'kit']) {
     const person = resident(h, id)
     const end = person.trip.path.at(-1)
     assert.ok(Math.hypot(person.x - end.x, person.y - end.y) < .1, id)
@@ -160,12 +194,33 @@ test('Val walks around the chairs and the portrait follows the choice to step in
     assert.ok(person.y > gap.y + .8)
   }
   assert.equal(weddingPrompt(h), undefined)
+  const nate = resident(h, 'nate')
+  assert.match(greetingTarget(h, nate).prompt, /wedding/)
+  Object.assign(h.pilot, { x: nate.x, y: nate.y + 1, z: nate.z })
   weddingGreeting(h, 'nate')
-  assert.match(h.day.notice, /Jason · Just leave it at the Switchback/)
+  assert.equal(exchange(h).text, 'Nate · ' + dialogue.wedding.copies)
+  stepExchanges(h, { ...neutral(), reply: true })
+  assert.equal(exchange(h).text, 'Jason · ' + dialogue.wedding.here)
+  h.time += 8
+  stepExchanges(h, neutral())
+  assert.equal(greetingTarget(h, nate), undefined)
+  const kit = resident(h, 'kit')
+  Object.assign(h.pilot, { x: kit.x, y: kit.y + 1, z: kit.z })
+  assert.match(greetingTarget(h, kit).prompt, /wedding/)
+  weddingGreeting(h, 'kit')
+  assert.equal(exchange(h).text, 'Kit · ' + dialogue.wedding.quiet)
+  h.time += 8
+  stepExchanges(h, neutral())
+  assert.equal(greetingTarget(h, kit), undefined)
   assert.ok(wakeForCall(h, {}))
   const next = tomorrow(h).season
   assert.equal(next.keepsakes.portrait.withJason, true)
   assert.match(summerPlan(next, 45).note, /Switchback lounge/)
+  assert.equal(next.keepsakes.portrait.image, image)
+  assert.equal(next.keepsakes.portrait.first, image)
+  next.keepsakes.portrait.first = 'https://example.invalid/first'
+  assert.ok(validSummerPlan(next))
+  assert.equal(next.keepsakes.portrait.first, undefined)
   assert.equal(next.keepsakes.portrait.image, image)
   next.keepsakes.portrait.image = 'https://example.invalid/photo'
   assert.ok(validSummerPlan(next))

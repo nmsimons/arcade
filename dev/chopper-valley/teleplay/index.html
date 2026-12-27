@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#1b3835">
+  <title>The Turnoff · Chopper Valley</title>
+  <link rel="stylesheet" href="./desk.css">
+</head>
+<body>
+  <svg width="0" height="0" class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M10 4v16"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m4 13 5 5L20 6"/></symbol>
+    <symbol id="pen-icon" viewBox="0 0 24 24"><path d="m15 5 4 4M4 16 17 3q1-1 2 0l2 2q1 1 0 2L8 20l-6 2z"/></symbol>
+    <symbol id="lens" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+    <symbol id="back" viewBox="0 0 24 24"><path d="M4 10h10a6 6 0 1 1 0 12h-3M9 4l-6 6 6 6" transform="translate(0 -1)"/></symbol>
+    <symbol id="save" viewBox="0 0 24 24"><path d="M12 2v13m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></symbol>
+    <symbol id="takes" viewBox="0 0 24 24"><path d="m3 8 17-3-.6-3L2.5 5zM3 8v13h18V8zM3 12h18M7 7l3-3m4 2 3-3m-9 9 3-4m4 4 3-4"/></symbol>
+    <symbol id="tree" viewBox="0 0 22 48"><path d="M10 0 5 14h3L2 25h4L0 37l9-2v13h3V35l10 1-7-12h4l-6-10h3z"/></symbol>
+    <symbol id="ship" viewBox="0 0 112 42">
+      <path d="M19 3h90v1H19zM60 5h5v8h-5zM32 8l22-1h16l8 6H46z"/>
+      <path fill-rule="evenodd" d="m8 20-3-8h6l5 7 26-1 8-7h27q6 0 10 5l9 9q2 6-8 7H57L42 22H15l-9 6 3-7zm67-5v10h16l-9-10zm-14 0v10h10V15zm-12 4 7 5v-9h-3z"/>
+      <path stroke="currentColor" d="m61 31-2 6m24-6 2 6m-36 1h42q6 0 9-4M2 15l13 10m-1-12L3 26" fill="none" stroke-width="2"/>
+    </symbol>
+  </svg>
+
+  <header>
+    <button class="icon" id="toggle-index" title="Show or hide scenes" aria-controls="outline" aria-expanded="true" aria-label="Scenes"><svg><use href="#panel"/></svg></button>
+    <div class="brand"><svg aria-hidden="true"><use href="#ship"/></svg><strong>Chopper Valley</strong><span>Teleplay</span></div>
+    <span class="grow"></span>
+    <span id="saved" title="Script changes save only in this browser"><svg><use href="#check"/></svg> <span>Saved locally</span></span>
+    <button class="icon" id="undo" aria-label="Undo" title="Undo (⌘/Ctrl Z)" disabled><svg><use href="#back"/></svg></button>
+    <button class="icon" id="redo" aria-label="Redo" title="Redo (⌘/Ctrl Shift Z)" disabled><svg class="flip"><use href="#back"/></svg></button>
+    <button id="review" title="Review game dialogue" aria-label="Review game edits"><svg><use href="#takes"/></svg><span>Game edits</span><b id="pending" hidden></b></button>
+    <div class="files">
+      <button id="file-menu" aria-expanded="false" aria-controls="file-list"><svg><use href="#save"/></svg> Export <svg class="tiny"><use href="#down"/></svg></button>
+      <div id="file-list" class="popover" hidden>
+        <strong id="episode-file">This episode</strong>
+        <button id="fountain">Screenplay <small>.fountain</small></button>
+        <button id="print-page">Print / Save PDF</button>
+        <hr>
+        <strong>Season one</strong>
+        <button id="season-fountain">All screenplays <small>.fountain</small></button>
+        <button id="season-print">Print season / Save PDF</button>
+        <hr>
+        <strong>All versions and edits</strong>
+        <button id="download">Back up draft <small>.json</small></button>
+        <button id="restore">Open backup…</button>
+        <input type="file" id="backup-file" accept=".json,application/json" hidden>
+      </div>
+    </div>
+  </header>
+
+  <div id="alert" role="alert" hidden></div>
+  <div class="desk">
+    <button id="scrim" aria-label="Close scenes" tabindex="-1"></button>
+    <aside id="outline" aria-label="Script outline">
+      <div class="poster">
+        <svg viewBox="0 0 300 145" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <rect width="300" height="145" fill="#f8e5bf"/>
+          <circle cx="242" cy="57" r="30" fill="#f29856"/>
+          <path fill="#efd2a3" d="m0 64 20-1 30-9 12 4 16-3 42 8zM150 48h125l-31-2-12-2-19 1-18-3z"/>
+          <path fill="#c2c3a2" d="m0 78 36-13 24 6 37-9 32 11 26-13 18 7 20-19 14 10 9-6 19 15 10-4 29 8 25-25 2 94H0z"/>
+          <path fill="#fbeacc" d="m173 67 20-19 14 10-12-4-5 5-2-3zM232 65l-16-13-9 6 10-2z"/>
+          <path fill="#87a292" d="M0 62 23 80 64 57l19 17 11-7 26 22 29-16 22 8 13-3 28 12 46-26 13 6 29-17v82H0z"/>
+          <path fill="#f3dfb7" d="M40 71 64 57l19 17-18-11-6 7-1-5z"/>
+          <path fill="#507d70" d="m0 66 30 8 13 9 23 2 77 14 34-5 25 2 38-15 23 1 37-23v83H0z"/>
+          <path fill="#30574e" d="M0 80q32 0 61 12t100 11q92-6 139-19v61H0z"/>
+          <path fill="#f4cc8d" d="M123 99q80 0 48 6t10 9q44 4-3 16l-1 15H99q-3-9 55-17t-5-14q-20-4 12-9t-38-6"/>
+          <path d="M0 101q40-8 136 22l18 22H0zm300-13q-44 22-103 29l-29 28h132z" fill="#1b3936"/>
+          <g fill="#1b3936">
+            <use href="#tree" x="-10" y="66" width="34" height="74"/><use href="#tree" x="20" y="69" width="27" height="59"/>
+            <use href="#tree" x="44" y="73" width="26" height="54"/><use href="#tree" x="75" y="77" width="22" height="48"/>
+            <use href="#tree" x="276" y="53" width="40" height="86"/><use href="#tree" x="253" y="52" width="33" height="74"/>
+            <use href="#tree" x="236" y="68" width="21" height="48"/><use href="#tree" x="210" y="82" width="17" height="37"/>
+          </g>
+          <g transform="rotate(-7 214 25)" color="#193634" fill="currentColor"><use href="#ship" x="206" y="11" width="72" height="28"/></g>
+          <g transform="translate(85 102) rotate(5)">
+            <path fill="#986042" d="M10 9h5v30h-5z"/><path fill="#eb6440" d="M0 13V6q0-6 6-6h17q5 0 5 6v7z"/>
+            <path fill="#a83822" d="M18 13V6q0-6 5-6t5 6v7z"/><path fill="#f8de9f" d="M9 7V-6h6v4h-4v9z"/>
+          </g>
+        </svg>
+        <div><h1>The Turnoff</h1><span>Season one</span></div>
+      </div>
+      <button class="icon" id="close-index" aria-label="Close scene list"><svg><use href="#close"/></svg></button>
+      <div class="filters">
+        <label class="search"><svg><use href="#lens"/></svg><input id="search" type="search" aria-label="Search scenes and dialogue" placeholder="Search the season"></label>
+        <div class="pair">
+          <select aria-label="Character" id="character"><option value="">All characters</option></select>
+          <select aria-label="Show" id="filter"><option value="all">Scenes</option><option value="game">Game lines</option><option value="changed">My edits</option></select>
+        </div>
+      </div>
+      <nav id="list" aria-label="Scenes and dialogue"></nav>
+      <div class="take-bar">
+        <button id="versions"><svg><use href="#takes"/></svg> <span>Story choices</span> <svg><use href="#arrow"/></svg></button>
+      </div>
+    </aside>
+    <main>
+      <div class="rail">
+        <label class="episode">
+          <select aria-label="Episode" id="episode"></select><svg class="tiny"><use href="#down"/></svg>
+        </label>
+        <div id="position"><span id="act"></span><strong id="here"></strong></div>
+        <span class="grow"></span>
+        <button id="help" aria-label="Editing help" title="Editing help"><svg><use href="#pen-icon"/></svg><span>Click dialogue to edit</span></button>
+        <button class="icon" id="previous" aria-label="Previous scene" title="Previous scene"><svg class="flip"><use href="#arrow"/></svg></button>
+        <span id="counter"></span>
+        <button class="icon" id="next" aria-label="Next scene" title="Next scene"><svg><use href="#arrow"/></svg></button>
+      </div>
+      <div id="scroll" tabindex="-1">
+        <article id="script" aria-label="The Turnoff teleplay"></article>
+      </div>
+    </main>
+  </div>
+  <dialog id="choices" aria-labelledby="choice-title">
+    <button class="icon dismiss" aria-label="Close"><svg><use href="#close"/></svg></button>
+    <small>Episode 8 · Day 60</small>
+    <h2 id="choice-title">The last watch</h2>
+    <form method="dialog">
+      <fieldset>
+        <legend>Who owns the helicopter?</legend>
+        <label><input type="radio" name="aircraft" value="dispatch"> Jason returns the key to Dispatch.</label>
+        <label><input type="radio" name="aircraft" value="owner"> Jason pays it off and gets the title.</label>
+      </fieldset>
+      <fieldset>
+        <legend>Where does Jason spend the winter?</legend>
+        <label><input type="radio" name="winter" value="stay"> Stay in Blackwood.</label>
+        <label><input type="radio" name="winter" value="north"> Go north with Eddie.</label>
+      </fieldset>
+      <p>Edits follow each scene. Switching endings keeps your changes to both versions.</p>
+      <div class="bottom"><button type="submit" value="keep">Apply here</button><button type="submit" class="primary" value="read">Read the ending</button></div>
+    </form>
+  </dialog>
+  <dialog id="guide" aria-labelledby="guide-title">
+    <button class="icon dismiss" aria-label="Close"><svg><use href="#close"/></svg></button>
+    <small>Chopper Valley · The Turnoff</small>
+    <h2 id="guide-title">Editing the script</h2>
+    <p>Select a speech to change the speaker, direction or words. Press <b>Enter</b> to finish, <b>Shift + Enter</b> for a line break or <b>Esc</b> to cancel. Use <b>+</b> for a new speech.</p>
+    <p>Choose an episode above the script. Search and character filters cover the whole season. <b>Game lines</b> finds dialogue drawn from Blackwood. The rest was written for this adaptation.</p>
+    <p><b>Story choices</b> changes the last act. <b>My edits</b> shows revisions in the current version. Select a revised line to see its original and restore it.</p>
+    <p>This draft saves in this browser only. <b>Export → Back up draft</b> keeps all your edits, including alternate endings. To update Blackwood, choose <b>Game edits</b> on the local development server. Review the lines, then apply your selection. Use a rehearsal link to play the scene with a temporary save.</p>
+    <div class="bottom"><button class="primary dismiss">Back to the script</button></div>
+  </dialog>
+  <dialog id="review-dialog" aria-labelledby="review-title">
+    <button class="icon dismiss" aria-label="Close"><svg><use href="#close"/></svg></button>
+    <small>Season one · Local game</small>
+    <h2 id="review-title">Game edits</h2>
+    <p id="review-help"></p>
+    <div id="review-list"></div>
+    <p id="review-message" role="status"></p>
+    <div class="bottom">
+      <button id="see-lines">Find game lines</button>
+      <button id="apply-lines" class="primary">Apply selected</button>
+    </div>
+  </dialog>
+  <dialog id="confirm" aria-labelledby="open-title">
+    <h2 id="open-title">Open this backup?</h2>
+    <p id="backup-message"></p>
+    <div class="bottom"><button class="dismiss">Cancel</button><button class="primary" id="replace">Open draft</button></div>
+  </dialog>
+  <div id="notice" role="status"></div>
+  <div id="pages"></div>
+  <script type="module" src="./editor.mjs"></script>
+</body>
+</html>

@@ -1,4 +1,9 @@
-import { dressPier } from './weddingModel.ts'
+import { dressPier, weddingPose } from './weddingModel.ts'
+import { gatePose, musterGate } from './musterGate.ts'
+import { fireHose, firePose } from './fireWatch.ts'
+import { millWatch, watchTime } from './sawdust.ts'
+import { gateRepair } from './summerCalendar.ts'
+import { sistersAtCounter } from './summerStories.ts'
 import { setBreakfast } from './camp.ts'
 import { atBreakfast, picnic } from './mina.ts'
 import { homeFuel, outdoorGym, turnoffRoof } from './turnoffModel.ts'
@@ -11,7 +16,7 @@ import { drawDog } from './dogs.ts'
 import { surprise } from './pepperCompany.ts'
 import { restingPose } from './carryPose.ts'
 import { flash } from './searchlight.ts'
-import { drawProp, eyepiece, propGrip, liftToMouth, workingPose, type HandProp } from './chores.ts'
+import { drawProp, embrace, eyepiece, propGrip, liftToMouth, workingPose, type HandProp } from './chores.ts'
 import { drawBallHand, drawBallTray, looseBall } from './ballPose.ts'
 import { ballsAtHome } from './ball.ts'
 import { drawRipples } from './swim.ts'
@@ -81,6 +86,9 @@ function uniform(jacket: number, i: number, far: boolean, id?: ResidentId, weddi
   }
   if (isPilot(i)) return flightSuit(Clothing)
   const fit = id ? appearances[id] : passerby(i)
+  if (wedding && id === 'kit') return clothing(Clothing, id, {
+    ...fit, style: 'blouse', smile: 'beam', jacket: 0x16825c, shirt: 0xffda82, pants: 0x14674d,
+  }, jacket, far)
   if (wedding) return clothing(Clothing, id, {
     ...fit, style: id === 'fran' ? 'blouse' : 'waistcoat', smile: 'beam',
     jacket: id === 'fran' ? 0xfff3d9 : 0x21504b, shirt: 0xfff8e8,
@@ -218,7 +226,7 @@ function worker(
   const reply = hello ? f.time - hello.started - hello.reply : -1
   const feeling = expressionFor(injury, hello, reply)
   const wave = feeling === 'happy' || feeling === 'wink' || feeling === 'laugh'
-  const wedding = !!f.day?.shift?.ceremony && !f.day.shift.alarm && (id === 'fran' || id === 'nate')
+  const wedding = !!f.day?.shift?.ceremony && !f.day.shift.alarm && (id === 'fran' || id === 'nate' || id === 'kit')
   const key = i * 2 + Number(far) + (wedding ? 10000 : 0)
   let kit = uniforms.get(key)
   if (!kit) {
@@ -345,8 +353,18 @@ function worker(
   } else m.stamp(kit.vest)
   const apron = 'apron' in kit && kit.apron?.shop === shop ? kit.apron : undefined
   if (apron) m.stamp(apron.bib)
-  if (!far && (id === 'lena' || id === 'gus') && f.day?.morning.season?.keepsakes?.wedding &&
-      (f.day.morning.number === 43 || f.day.morning.number === 44)) {
+  if (!far && id === 'ben' && f.day?.jobs.some(j => j.id === 'bell-cabin' || (j.id === 'bell-home' && !j.paid))) {
+    for (const side of [-1, 1]) {
+      m.tube([.072, side * .094, .5], [.16, side * .072, .407], .009, 0xf4442d, 5)
+      m.tube([.16, side * .072, .407], [.173, 0, .29], .009, 0xf4442d, 5)
+    }
+    m.tube([.152, 0, .285], [.173, 0, .285], .03, 0xffcb5e, 7)
+    m.tube([.161, 0, .27], [.161, 0, .195], .012, 0xe4a234, 4)
+    m.tube([.161, 0, .206], [.161, .031, .206], .013, 0xffcb5e, 4)
+  }
+  if (!far && (id === 'lena' || id === 'gus') && f.day &&
+      ((f.day.shift?.ceremony && !f.day.shift.alarm && f.day.jobs.some(j => j.id === 'flowers' && j.paid)) ||
+       (f.day.morning.season?.keepsakes?.wedding && (f.day.morning.number === 43 || f.day.morning.number === 44)))) {
     // Match the little bunch on each lapel to the turning chest.
     m.tube([.13, -.09, .29], [.139, -.122, .385], .013, 0x518043, 5)
     m.tube([.129, -.117, .38], [.168, -.117, .38], .047, 0xfff6e7, 7)
@@ -948,6 +966,11 @@ export function activity(
 ) {
   const density = m.pixelsPerMetre
   const rest = f.day?.jobs.find(j => j.rescue?.resting !== undefined)?.rescue
+  const sisters = f.day?.shift?.firstWeek?.seen.includes('atBakery') && sistersAtCounter(f)
+  const gate = f.day && !f.region && gateRepair(f.day.morning) && (!view || inFrame(view, 42, 517, 1, 3))
+  const fitted = !!gate && !!f.day?.jobs.some(j => j.id === 'shears' && j.paid)
+  const watch = f.day && !f.region && !roomsOnly && (!view || inFrame(view, -27, -94, 1, 26)) && millWatch(f.day)
+  const marked = watch ? watchTime(watch, f.time) : 0
   const reply = f.day?.shift?.alarm && f.day.jobs.find(j => j.rescue?.stage === 'search' &&
     j.rescue.torch !== undefined && f.time - j.rescue.torch < 1.77)?.rescue
   for (const person of f.staff) {
@@ -977,14 +1000,20 @@ export function activity(
     if (view) m.pixelsPerMetre = density * localScale(view, x, y, z)
     const start = m instanceof LiveMesh ? m.length : 0
     const lift = signalling(j) && millFor(f)
+    const wedding = f.day?.shift?.ceremony && !f.day.shift.alarm && f.day.shift.ceremony
     worker(
       m,
       f,
       [x, y, z, yaw, jacket],
       index,
       lift && lift.operating ? sawyer(lift, f.time) :
+      sisters && (j === sisters.hana || j === sisters.june) && j.elapsed < 7.2 ? embrace(person, j.elapsed) :
+      wedding && (person.profile.id === 'kit' || person.profile.id === 'gus') ?
+        weddingPose(person.profile.id, wedding, f.time, workingPose(person, f.time), f.day?.shift?.firstWeek?.turn) :
       reply?.id === person.profile.id ? answering(person.injury?.kind === 'arm' ? -person.injury.side : 1, f.time - reply.torch!) :
       rest?.id === person.profile.id && person.injury ? restingPose(person.injury, f.time - rest.resting!) :
+      (gate && f.conversation?.id !== person.profile.id && gatePose(person, f.time, fitted)) ||
+      (watch && f.conversation?.id !== person.profile.id && firePose(person, f.day!, marked)) ||
       (f.day && partnerPose(m,person)) || surprise(f.pepper, person, workingPose(person, f.time,
         f.conversation?.id === person.profile.id ? f.conversation : undefined)),
       person.profile.id,
@@ -1010,6 +1039,8 @@ export function activity(
     m.pixelsPerMetre = density
   }
   if (roomsOnly) return
+  if (gate) musterGate(m, f.time, fitted)
+  if (watch) fireHose(m, f.day!, f.time, marked)
   if (f.day?.shift?.ceremony && !f.day.shift.alarm && !f.region && (!view || inFrame(view, 628, 6, 1, 9)))
     dressPier(m)
   if (f.day?.shift && !f.region && (!view || inFrame(view, picnic.x, picnic.y, picnic.h, 2)) && f.staff.some(atBreakfast)) setBreakfast(m)

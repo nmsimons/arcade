@@ -1,20 +1,38 @@
+import dialogue from './dialogue.json' with { type: 'json' }
+import { draw } from './summerCalendar.ts'
 import { pilotName } from './pilotName.ts'
 import type { Exposure } from './aerial.ts'
+import type { Flight } from './flight.ts'
 import type { Day } from './daybook.ts'
 import type { Mission } from './story/schema.ts'
-import type { Summer } from './season.ts'
+import type { Shift, Summer } from './season.ts'
+
+// A resumed journey can still have the old meeting points, on opposite
+// sides of the counter. Both the greeting and the hug need the same marks.
+export function sistersAtCounter(f: Flight) {
+  const a = f.staff.find(a => a.profile.id === 'hana')
+  const b = f.staff.find(a => a.profile.id === 'june')
+  const hana = a?.trip, june = b?.trip
+  if (!a || !b || hana?.company !== 'present' || june?.company !== 'present' ||
+      hana.inside?.id !== 'bakery' || june.inside !== hana.inside || hana.level !== june.level ||
+      hana.path[hana.next - 1]?.meet !== 'june' || june.path[june.next - 1]?.meet !== 'hana') return
+  if (Math.abs(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) - 1.16) < .2) return { hana, june }
+}
 
 // The pencil marks on Jo’s list are favors, never deliveries on the
 // Dispatch account. Switch to a paid job and the trays can wait.
 export const breadStops = [
-  ['Town green', 'Pick up the trays', 'June · Jo wrote the list on the bag. Stockyard first. Watch the bottom tray.'],
-  ['Stockyard', 'Rolls for the early crew', 'Art · I’ll tell the guys to save one for Jo.'],
-  ['Riverside', 'Breakfast for the night shift', 'Sal · She’s doing fine, Jason. Tell June she can come sit with her.'],
-  ['Mill yard', 'Loaves for the lunchroom', 'Ruth · I’ve got last week’s trays here too. Take them back to June.'],
-  ['Town green', 'Return the empty trays', 'June · I thought I’d be here all day. I can go see her now.'],
+  ['Town green', 'Pick up the trays from June', 'june', 'trays'],
+  ['Stockyard', 'Give Art the rolls', 'art', 'earlyCrew'],
+  ['Riverside', 'Give Sal the night shift’s breakfast', 'sal', 'nightShift'],
+  ['Mill yard', 'Give Ruth the loaves', 'ruth', 'lastTray'],
+  ['Town green', 'Return the empty trays to June', 'june', 'empties'],
 ] as const
 
 export const breadDone = (day: Day) => day.shift?.bread?.stop === breadStops.length
+
+export const meteorShower = (day: Day) => day.morning.number === 55 && !!day.shift &&
+  !day.shift.skywatch && !day.shift.firstWeek?.seen.includes('wish') && day.jobs.some(j => j.id === 'star-party' && j.paid)
 
 // Carry the facts forward, never the dialogue. The opening record of a
 // shift stays immutable even when a pilot restarts halfway through a job.
@@ -24,6 +42,14 @@ export type Keepsakes = {
   eddie?: import('./eddie.ts').EddieVisit
   mina?: import('./mina.ts').MinaVisit
   relay?: boolean
+  lights?: boolean
+  card?: boolean
+  forwarding?: boolean
+  hinges?: boolean
+  winterList?: boolean
+  calledJune?: boolean
+  wish?: boolean
+  ink?: boolean
   beach?: Beach
   breakfasts?: number
   breakfastBank?: 'north' | 'south'
@@ -55,6 +81,12 @@ export function collectKeepsakes(day: Day): Keepsakes {
   if (date === 4 || date === 23 || date === 56) delete keepsakes.walkIn
   if (date === 53) delete keepsakes.roadLift
   const portrait = day.shift?.ceremony?.photo
+  if (date === 20 && day.shift?.firstWeek?.answered.includes('hinges')) keepsakes.hinges = true
+  if (date === 42 && day.shift?.firstWeek?.answered.includes('bakery')) keepsakes.calledJune = true
+  if (date === 43) delete keepsakes.calledJune
+  if (date === 48 && day.shift?.firstWeek?.answered.includes('winterList')) keepsakes.winterList = true
+  if (date === 55 && day.shift?.firstWeek?.answered.includes('wish')) keepsakes.wish = true
+  if (date === 56) delete keepsakes.wish
   if (breadDone(day)) keepsakes.bread = true
   if (portrait?.image) keepsakes.portrait = portrait
   if (day.shift?.eddie) keepsakes.eddie = day.shift.eddie
@@ -66,6 +98,9 @@ export function collectKeepsakes(day: Day): Keepsakes {
       if (j.id === 'quiet-water' && date === 52) keepsakes.roadLift = true
     }
     if (!j.paid) continue
+    if (date === 4 && j.id === 'two-rolls' && day.shift?.firstWeek?.answered.includes('name')) keepsakes.card = true
+    if (date === 11 && j.id === 'registered' && day.shift?.firstWeek?.answered.includes('mail')) keepsakes.forwarding = true
+    if (date === 41 && j.id === 'relay') keepsakes.lights = true
     if (j.id === 'two-rolls') {
       keepsakes.breakfasts = (keepsakes.breakfasts ?? 0) + 1
       if (j.breakfastBank) keepsakes.breakfastBank = j.breakfastBank
@@ -94,6 +129,29 @@ export function collectKeepsakes(day: Day): Keepsakes {
   return keepsakes
 }
 
+// At the desk the clock is stopped. Each reply turns one more line of
+// the conversation over, without blocking either choice or the drive.
+type Answer = { text: string; then?: string; call?: 'Mina' | 'Ruth' }
+export function winterTalk({ final, winter, winterReplies = 0 }: Shift) {
+  if (!final || winter?.arrived) return
+  const race = final.keepsakes?.mina === 'race' || final.keepsakes?.mina === 'pinned'
+  const answers: Answer[] = !winter ? [{ text: dialogue.winter.sheet, then: dialogue.winter.invitation }] :
+    winter.choice === 'north' ? [
+      { text: dialogue.winter.room, then: dialogue.winter.june },
+      { text: race ? dialogue.winter.water : 'Leave June open. I want to be back here when they open the lookout.' },
+    ] : [
+      { text: dialogue.winter.newGuy, then: dialogue.winter.howLong },
+      { text: dialogue.winter.minutes, then: dialogue.winter.staying },
+      { text: dialogue.winter.meant },
+    ]
+  if (winter?.choice === 'stay') {
+    if (race) answers.push({ call: 'Mina', text: dialogue.winter.pen, then: dialogue.winter.listen })
+    else if (final.cabin?.stage === 'home') answers.push({ call: 'Ruth', text: 'How much firewood do you go through in a winter?' })
+  }
+  return { speaker: winter ? 'Eddie' : 'Kit', first: winter ? dialogue.winter.closed : dialogue.winter.mail,
+    spoken: answers.slice(0, winterReplies), next: answers[winterReplies] }
+}
+
 // Kit tucks a couple of notes into the closing account. They can turn
 // up even if the helicopter goes back to Dispatch. Keep these separate
 // from the statements and don't assume an outing was flown on schedule.
@@ -103,7 +161,7 @@ export function summerLetters(final: Summer) {
   const letters: { from: string; text: string }[] = []
   if (m.birthday?.image) letters.push({ from: 'Sylvie', text: 'Dad put our picture up in the shed. He points out the bit he poured to everyone who comes in.' })
   if (m.mina === 'race' || m.mina === 'pinned') letters.push({ from: 'Mina', text: 'Robin painted a sign for your water stop. We left a space for your name. Pepper’s is dry already.' })
-  if (m.bridge) letters.push({ from: 'Nell', text: 'Took a cup of tea across your new boards this morning. Didn’t spill a drop.' })
+  if (m.bridge) letters.push({ from: 'Nell', text: dialogue.summer.crossing })
   if (m.fernView) letters.push({ from: 'Ines', text: 'Pressed the fern between pages 14 and 15. I drew the view from my window in the margin.' })
   if (m.bread) letters.push({ from: 'June', text: 'Jo pinned your list above the oven. First time anybody got all five trays back from the mill.' })
   else if (m.roll) letters.push({ from: 'June', text: 'Jo still gets three rolls out every morning. Come by before the butter melts.' })
@@ -154,12 +212,16 @@ function breakfast(t: Mission, count: number, date: number) {
 // itineraries intact. Apply route changes before quoting the fare.
 export function summerStory(s: Summer, date: number, id: string, t: Mission) {
   const past = s.keepsakes
+  if (date === 4 && id === 'filters') {
+    t.request = 'Pick up the water filters at the Freight depot. Bring the carton to Mel in the Logging camp mess hall.'
+    t.briefs = t.briefs?.map(b => b.after === 'generator' ? {
+      ...b, request: 'The kettle’s boiling again, but there’s gravel in the tea. ' + t.request,
+    } : b)
+  }
   if ((id === 'footing' || id === 'switchbacks') && date === 22)
     t.request += past?.mina
       ? ' Mina’s packed an extra roll for Pepper this time.'
-      : ' Mina left a note for Jason. “Look for me at the picnic table on Town green tomorrow morning. I owe you breakfast.”'
-  if (id === 'relay' && date === 12 && past?.relay)
-    t.request = 'Ken says the valves haven’t missed a beat since your first run. Take a spare yellow case from the Dispatch bench to the Hydro porch.'
+      : ` Mina left a note for Jason. “${dialogue.summer.breakfast}”`
   if (id === 'return' && past?.walkIn === date - 2) {
     t.request = 'Doug bought a lighter rope for the walk in, then packed a second lunch. Pick him up beside the descent trail on Granite crown and take him to Canyon camp.'
   }
@@ -215,10 +277,6 @@ export function summerStory(s: Summer, date: number, id: string, t: Mission) {
     t.request = 'Nate picked out Robin through the binoculars you brought up. First ledge above the bridge, twisted ankle. Climb from North bank, rope down together and fly Robin to Riverside.'
     t.clue = 'Nate · First ledge above the bridge'
   }
-  if (date === 27 && id === 'field-glasses') {
-    t.title = 'A clearer view'
-    t.request = 'Nate’s binoculars came back from Pike Hardware with two new lenses. Take the yellow case to the foot of the lookout ladder.'
-  }
   if ((date === 29 && id === 'generator') || id === 'return-motor') {
     t.lift = 'return'
     t.title = 'The empty hook'
@@ -233,9 +291,24 @@ export function summerStory(s: Summer, date: number, id: string, t: Mission) {
     t.request = 'You found the gap on span ' + (1 + Math.floor(past.reported / 3)) +
       '. Ken has the spare ready at Dam works. Collect him, line his platform up with the gap, then bring him home.'
   }
+  // Let a different question change the flight itself, without a second
+  // truck run or an empty flight back to collect another passenger.
+  if (date === 25 && id === 'banks' && draw(s.seed, date, 10, 2)) {
+    t.sights = ['Box Canyon', 'North bank']
+    t.request = 'Nell’s looking for an eddy where the water runs upstream. Follow the canyon to the bridge and come back to camp.'
+  }
+  if (date === 59 && id === 'last-song') {
+    const dam = draw(s.seed, date, 10, 2)
+    t.sights = [dam ? 'Dam works' : 'Box Canyon', 'Fire lookout']
+    t.request = 'Mae and Pip have one more verse to write. Show them ' + (dam ? 'the spillway' : 'the canyon') +
+      ' and give Nate a pass over the lookout before the show in town.'
+  }
   if (date === 45 && id === 'long-lens') {
+    const bridge = draw(s.seed, date, 10, 2)
+    if (bridge) t.sights = ['Box Canyon', 'Logging camp', 'Mill yard']
     t.request = (past?.power ? 'Ray’s been cutting since you brought the spare. ' : '') +
-      'Tom’s following one batch of timber. Start at the lookout, then give him a slow pass over the blue-marked logs at camp and the matching stack at the mill.'
+      'Tom’s following one batch of timber. Start at ' + (bridge ? 'the bridge in Box Canyon' : 'the lookout') +
+      ', then show him the blue ends on the logs at camp and the matching stack at the mill.'
   }
   if (date === 46 && id === 'ledge') {
     t.request = (past?.timber ? 'Tom went back for one last timber photo and slipped. ' : 'Tom slipped photographing the bridge. ') +

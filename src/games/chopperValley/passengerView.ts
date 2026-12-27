@@ -35,8 +35,8 @@ export function viewFloor(job: Booking, sight: string) {
 
 export function windowHint(f: Flight, job: Booking, sight: string, range: number) {
   if (job.terms?.pass === 'ridge') {
-    if (range < 26) return 'Beck · Back off 26 m so the ridge fits'
-    if (Math.hypot(f.vx, f.vy) > 9 || Math.abs(f.vz) > 2.5) return 'Beck · Easy now, under 9 m/s'
+    if (range < 26) return 'Frame the ridge from at least 26 m away'
+    if (Math.hypot(f.vx, f.vy) > 9 || Math.abs(f.vz) > 2.5) return 'Steady the camera · Under 9 m/s'
     return ''
   }
   if (job.terms?.pass !== 'birthday' || sight !== 'Dam works') return
@@ -45,11 +45,11 @@ export function windowHint(f: Flight, job: Booking, sight: string, range: number
   const angle = Math.atan2(dy, dx) - f.yaw - side * Math.PI / 2
   const turn = Math.atan2(Math.sin(angle), Math.cos(angle))
   const seat = side > 0 ? 'right' : 'left'
-  if (Math.hypot(dx, dy) < 28) return 'Sylvie · A little further back from the spillway'
-  if (Math.abs(turn) > .94) return 'Sylvie · Turn ' + (turn > 0 ? 'right' : 'left') +
-    ' ' + Math.round(Math.abs(turn) * 180 / Math.PI) + '° · I’m on the ' + seat
-  if (Math.hypot(f.vx, f.vy) > 16 || Math.abs(f.vz) > 4) return 'Sylvie · Slow to 16 m/s for the picture'
-  if (hiddenSpillway(f, side)) return 'Sylvie · I can’t see over the top. Climb a little or move east.'
+  if (Math.hypot(dx, dy) < 28) return 'Back up to frame the spillway'
+  if (Math.abs(turn) > .94) return 'Turn ' + (turn > 0 ? 'right' : 'left') +
+    ' for the ' + seat + ' window · ' + Math.round(Math.abs(turn) * 180 / Math.PI) + '°'
+  if (Math.hypot(f.vx, f.vy) > 16 || Math.abs(f.vz) > 4) return 'Slow to 16 m/s for the picture'
+  if (hiddenSpillway(f, side)) return 'Spillway hidden · Climb or move east'
   return ''
 }
 
@@ -85,35 +85,59 @@ export function outTheWindow(f: Flight, party: string[], spot: { x: number; y: n
   return Math.hypot(spot.x - f.x, spot.y - f.y) <= 14 || Math.abs(windowTurn(f, party, spot)) < 1.05
 }
 
-// The passenger talks the pilot in. Keep the numbers a new pilot needs
-// after the words, and describe the view from where the aircraft is now.
-export function passengerCue(f: Flight, who: string, party: string[], spot: { x: number; y: number; z: number; name: string },
-  state: string, floor: number, progress: number, close = false) {
-  const { name } = spot
-  const range = Math.hypot(spot.x - f.x, spot.y - f.y)
-  if (state === 'higher') return who + ' · Can you take us up a bit? · At least ' + floor + ' m above ' + name
-  if (state === 'lower') return who + ' · I can’t make it out from up here · Below 100 m above ' + name
-  if (state === 'slower') return who + ' · Slow down, I want a proper look · Under 21 m/s'
-  if (state === 'approach') {
-    // Only mention the height on the way in, and only if it needs to change.
-    const height = f.z - spot.z
-    const fits = range > 350 || (height >= floor && height <= 100)
-    const angle = Math.atan2(spot.y - f.y, spot.x - f.x) - f.yaw
-    const turn = Math.atan2(Math.sin(angle), Math.cos(angle))
-    const side = turn > 0 ? 'right' : 'left'
-    const where = Math.abs(turn) < .4 ? 'straight ahead' : Math.abs(turn) < 1.2 ? 'off to the ' + side :
-      Math.abs(turn) < 2.3 ? 'out to the ' + side : 'behind us'
-    return who + ' · ' + (range < 260 ? 'There’s ' + name + ', ' + where + '!' : name + ' is ' + where + '.') +
-      (fits ? '' : ' · Pass ' + floor + '–100 m above it')
+// A helicopter can fly sideways, or turn away briefly to climb. Judge
+// sustained progress by the ground track, not which way the nose points.
+// The request belongs to this visit, including across a mid-flight save.
+export function followSight(f: Flight, job: Booking, spot: { x: number; y: number }, approaching: boolean, dt: number) {
+  if (job.viewCall?.visit !== job.visits) {
+    job.viewCall = { visit: job.visits, until: 0, drift: 0 }
   }
-  const seen = ' · ' + Math.floor(100 * progress) + '%'
-  if (range <= 14) return who + ' · It’s right underneath us!' + seen
-  const turn = windowTurn(f, party, spot)
-  if (!close && Math.abs(turn) >= 1.05) return who + ' · There it is!' + seen
-  return who + (close ? ' · There it is! Nice and steady' : ' · There it is, right out my window!') + seen
+  const call = job.viewCall
+  const dx = spot.x - f.x, dy = spot.y - f.y
+  const speed = Math.hypot(f.vx, f.vy)
+  const closing = (dx * f.vx + dy * f.vy) / Math.max(1, Math.hypot(dx, dy))
+  if (!approaching || closing > .15 * speed) {
+    call.drift = 0
+    call.until = 0
+    return
+  }
+  if (speed < 3 || f.autoHover || f.day?.shift?.firstWeek?.turn) return
+  const before = call.drift
+  call.drift += dt * (closing < -2 ? 1 : .4)
+  if (!call.side && before < 6 && call.drift >= 6) {
+    const bearing = Math.atan2(dy, dx) - f.yaw
+    const forward = Math.cos(bearing)
+    call.side = forward < -.75 ? 'behind' : forward > .88 ? 'ahead' : Math.sin(bearing) > 0 ? 'right' : 'left'
+    call.until = f.time + 3.8
+  }
 }
 
-export function nextView(who: string, seen: string, another: string | undefined, home: boolean, to: string) {
-  if (another) return who + ' · I got a good look at ' + seen + '. ' + another + ' next, please.'
-  return who + ' · That was worth the trip. ' + (home ? 'Back to ' : 'You can set us down at ') + to + (home ? ', please.' : '.')
+export function passengerCue(f: Flight, party: string[], spot: { x: number; y: number; z: number; name: string },
+  state: string, floor: number, progress: number, close: boolean, call?: Booking['viewCall']) {
+  const { name } = spot
+  const range = Math.hypot(spot.x - f.x, spot.y - f.y)
+  if (state === 'higher') return 'Climb · At least ' + floor + ' m above ' + name
+  if (state === 'lower') return 'Descend · Below 100 m above ' + name
+  if (state === 'slower') return 'Slow down · Under 21 m/s'
+  if (state === 'approach') {
+    if (call?.side && call.until > f.time) {
+      const side = call.side
+      return name + ' · ' + (side === 'behind' ? 'Behind you' : side === 'ahead' ? 'Straight ahead' : 'On your ' + side)
+    }
+    const height = f.z - spot.z
+    const fits = range > 350 || (height >= floor && height <= 100)
+    return 'Fly over ' + name + (fits ? '' : ' · Pass ' + floor + '–100 m above it')
+  }
+  const seen = ' · ' + Math.floor(100 * progress) + '%'
+  // A pair sitting across the aisle can use either side. Naming a turn
+  // here used to flip the instruction every time the nose crossed the sight.
+  if (!close && range > 14 && !outTheWindow(f, party, spot)) {
+    const sides = party.map(id => {
+      const rider = riderFor(f, id)
+      return Math.sign(rider?.seat || rider?.side || 1)
+    })
+    const seat = sides.includes(1) && sides.includes(-1) ? 'either' : sides[0] === 1 ? 'right' : 'left'
+    return 'Side view · ' + seat + ' window' + seen
+  }
+  return 'Hold steady · ' + name + seen
 }

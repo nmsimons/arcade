@@ -31,12 +31,16 @@ export function MissionStrip({ rows, updates, pad, switchJob }: {
         </span>
       )
     })}
-    {updates.map(n => (
-      <span key={n.slot + n.until + n.message} className="valley-job-update" role="status">
-        <b style={{ color: pinColors[n.slot] }}>{n.slot}</b>
-        <span>{n.message}</span>
-        {n.paid && <Check size={16} strokeWidth={3} aria-label="Complete" />}
-      </span>
-    ))}
+    <MissionUpdates updates={updates} />
   </>
+}
+
+export function MissionUpdates({ updates }: { updates: MissionUpdate[] }) {
+  return updates.map(n => (
+    <span key={n.slot + n.until + n.message} className="valley-job-update" role="status">
+      <b style={{ color: pinColors[n.slot] }}>{n.slot}</b>
+      <span>{n.message}</span>
+      {n.paid && <Check size={16} strokeWidth={3} aria-label="Complete" />}
+    </span>
+  ))
 }

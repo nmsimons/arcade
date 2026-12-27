@@ -490,7 +490,7 @@ export function MissionDetails({ book, selected, edit }: Tools) {
               <Pick
                 label="Waiting pose"
                 value={m.waitingPose ?? 'read'}
-                options={poses}
+                options={{ ...poses, pour: 'Drinking coffee' }}
                 set={(v) => change({ waitingPose: v as Mission['waitingPose'] })}
               />
               <Pick

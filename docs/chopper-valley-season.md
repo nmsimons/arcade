@@ -13,11 +13,15 @@ Only settlement advances the date. A two-hour rescue uses the same one day as an
 | Dates | Focus | Examples |
 | --- | --- | --- |
 | 1–20 · Opening up | Meet the regulars and the first guests. | Take Ken’s relay to the dam, help Beck at the canyon and pick up the Holts for their train. |
-| 21–40 · High summer | Carry returning hikers, families and scientists. | Take the Bell cousins to a borrowed cabin, fetch them the next day and deliver a repair kit for Ravi’s paddle. |
+| 21–40 · High summer | Meet people who knew Jason before Blackwood. | Join Mina for breakfast, put Eddie on the hook or slow down for the Bell cousins over the old farmhouse. |
 | 41–59 · Coming home | Wedding trips, remote pickups and the last gigs of the summer. | Help Tom above the bridge, bring Omar back from a night under the stars and pick up the Quinns for the show. |
 | 60 · Last watch | Close the lookout and settle at the cabin. | Bring Nate down with the fire log and both lunch tins. |
 
-Days **10, 20, 30, 40 and 51** are free. Work an extra order, practise, explore or sleep in. Bills still apply. There is no automatic work share. On **14, 35 and 48**, Bo needs a starter relay, fuel filter or drive belt. He brings the vehicles back to base the previous evening without filling the tank. Drive the SUV to Receiving and bring Bo the case for a short repair beside the helicopter.
+Days **10, 20, 30, 40 and 51** are free. Work an extra order, practice, explore or sleep in. Bills still apply. There is no automatic work share. On **14 and 48**, Bo needs a starter relay and a drive belt respectively. He brings the helicopter back to Riverside without filling the tank and leaves the SUV at Jason’s cabin. Drive to Receiving and bring Bo the case for a short repair beside the helicopter.
+
+On the reference summer (seed 7) there are 104 regular bookings, including rescue calls, down from 128. Day 35 goes straight to the Bell cousins’ trip. The older schedule’s extra tour and parts run are gone. A saved morning keeps its agreed work. Winter still begins after day 60.
+
+Tap **X** or **X / □** when Reply appears to let Jason speak. He can let a question pass and keep working. On selected rides, the view, passenger, earlier work and leg of the trip determine what comes up. The player can leave a conversation by continuing on their way. See [the turnoff](chopper-valley-jason.md) for the story and [the playtest guide](chopper-valley-summer-playtest.md) for short starts.
 
 Before you decline a flexible booking, the board shows any share or clean day bonus you would give up along with the fare. On day 14 the breakfast flight is the only regular booking. Turning down a spare-seat request from Art or Anita leaves both the share and bonus intact. Check the split between payment and cash on the board once you’ve finished a booking.
 
@@ -50,7 +54,9 @@ The [returning passengers](../src/games/chopperValley/summerStories.ts) remember
 - **Night calls.** Sweep the pier for Jo or the bank for Val with the searchlight. A pair of torch flashes and the radio confirm contact. The rescue itself still needs a pickup and handoff.
 - **A quiet stretch of shore.** Play fetch in the water at the same spot a few times. Bring Pepper back with the ball on a later day and give her time to lead.
 
-After a working day, open **Jobs → Fly by landmarks** to listen to directions on ordinary legs. Hold **C** or **X / □** for the chart, ask **Say again, Kit**, or restore the full route. Close approaches, emergencies, special work and safety warnings retain their cues. A job flown entirely this way earns a 15% tip, shown on the evening work log. The tip needs one job at a time, no leg flown with the route drawn and no road trip for a passenger. Landing markers still return within 115 m, but the area around a view does not. Kit offers the mode in the evening report during the first week.
+After a working day, open **Jobs → Fly by landmarks** or take Kit up on her offer in the first week’s evening report. Your choice lasts across shifts and reloads until you select **Restore full route**. It covers passenger views, including Sylvie’s birthday flight, even with two jobs on the board. Hold **C** or **X / □** for the chart or ask **Say again, Kit**. Landing markers return within 115 m. Sightseeing stops stay unmarked. Rescue, sling load, power line and safety cues remain available.
+
+The 15% tip on the evening work log applies to routine jobs flown by landmarks from start to finish. Take one job at a time and fly every leg, including the passenger pickup.
 
 **Kit’s evening report** also says whether to take extra work. The estimate carries the pilot’s own share of each fare through the fares left on the calendar, adds the work shares and compares the total with the balance owed. It starts from an ordinary pilot’s share so a costly first day doesn’t read as a crisis. Behind means the total falls short. Kit gives the shortfall and the daily amount that would cover it. Close means less than $600 to spare.
 

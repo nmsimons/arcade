@@ -13,6 +13,8 @@ import { walkAt, inside, landing, roomAt, type Site } from './walking.ts'
 import { stairCount, type Floor, type XY } from './interiors.ts'
 import { activity } from '../crew.ts'
 import { loungeTable } from '../hotelPrint.ts'
+import { chili } from '../weddingModel.ts'
+import { supperTonight } from '../summerCalendar.ts'
 import { kitchenTable } from '../bakery.ts'
 import { drawCrane } from '../millScene.ts'
 import { millFor } from '../millStation.ts'
@@ -667,6 +669,10 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
             // last stair. Draw its occupants with the matching geometry.
             if (roomsOnly && !f.region) activity(m, f, 0, view, true, level)
             if (lot.id === 'hotel' && !level && !f.region) loungeTable(m, f)
+            if (lot.household === 'hart' && !level && f.day && supperTonight(f.day.morning)) {
+              m.material = 8
+              at(m, lot.x, lot.y, lot.z + sill, lot.turn, () => chili(m, site.base.floor))
+            }
             if ((lot.envelope?.use === 'pilot' || lot.household === 'turnoff') && !level && !f.region) kitchenTable(m, f, Mesh)
             if (lot.household === 'bell' && !level && !movedIn(f.day)) {
               const sofa = site.base.floor.props.find(p => p.item === 'sofa')!

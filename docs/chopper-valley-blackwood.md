@@ -77,7 +77,7 @@ This is a working premise for the cast and layout. It should be possible to disc
 
 ## Meeting people
 
-Walk up and press **X / □** or **E**. A glowing customer accepts an invitation, including while walking to the pickup. A highlighted rescue has its own help action. Greet anyone else to exchange gestures and wordless sounds. You can walk away whenever you like.
+Walk up and press **X / □** or **E**. A glowing customer accepts an invitation, including while walking to the pickup. A highlighted rescue has its own help action. People involved in a job offer only actions and conversations related to it. You can greet other residents to exchange gestures and wordless sounds, then walk away whenever you like.
 
 Most people are pleased to see you. Tourists can be a little awkward. Injured people sound anxious. Buzz someone’s home, throw them around on the road or land hard with them aboard and they may give you a curt reply. They soften the next day and are back to normal the morning after that.
 
@@ -93,7 +93,11 @@ Your first goal each morning is to **check the job board**. Press **D-pad up** o
 
 An extra order can take a slot too. Following a third job keeps the previous focus in view. Other accepted jobs stay on the board. Finishing one restores another route. If only new offers remain, check the board again.
 
-After your first paid day, **Fly by landmarks** on the Jobs tab lets you find your own way on routine flights. Kit describes the place, then your passenger takes over once they’re aboard. Fly the whole job like this and the customer adds 15%. On a tour the target area stays off the ground, so listen for “There it is!” Hold **C** or **X / □** to bring the route back on the chart. **Say again, Kit** gives a distance and bearing. **Restore full route** brings back your usual guidance.
+In flight, the arrow shows the bearing to the next stop. In the SUV, it follows the road and calls out turns. Miss one and it updates the route. Accept a flight at the wheel and it leads you to the parked helicopter. On foot, follow the arrow around obstacles and through doors and stairways.
+
+After your first paid day, choose **Fly by landmarks** on the Jobs tab to hide the sky markers. The setting stays on across shifts and reloads until you choose **Restore full route**. Hold **C** or **X / □** to check the chart, or ask **Say again, Kit** for a distance and bearing. Landing markers return on approach. Fly one routine job at a time this way for a 15% tip.
+
+On a tour, passengers ask for the next sight once. They’ll speak up if you fly off course for a while or if they need a better view. With landmarks on, the sight stays unmarked even when you’re directly over it.
 
 ### Dispatch radio
 
@@ -155,8 +159,8 @@ These are the opening shifts in a new summer. Later flights vary by save. The or
 | 1 | Take Ken’s yellow relay case from the Dispatch office to the porch at Blackwood Hydro. Bo calls for a ride home. Fly him back for a $100 check-flight fee on top of his fare, or save fuel and use the SUV. |
 | 2 | Fly Doug North from Town green into Box Canyon. Lucia Solis has hurt her arm at Canyon camp. Find her on the fishing pier and bring her to Riverside Hospital. |
 | 3 | Fly Sylvie and Robin past the fire tower, then show Sylvie the spillway from her own window. Turn the side she calls out toward the dam. Hold 40–100 m above Dam works at 16 m/s or less. She takes the photo. Return to town. Carry the mill’s generator to Logging camp. |
-| 4 | Fly Jo and June over Box Canyon to Granite crown. Bring Doug down to Canyon camp. Collect the filters at the freight depot and leave them beside the sink in the logging camp mess. Mel books a helicopter to get the signed waybill to the waiting tunnel truck. |
-| 5 | Find Lou Marshal in the forest northeast of the logging camp and bring him to Sal at the Riverside pad. Ray calls from camp to bring Lou’s field guide. |
+| 4 | Fly Jo and June over Box Canyon to Granite crown. Bring Doug down to Canyon camp. Take the filter carton from the freight depot to Mel in the logging camp mess hall. She’ll point out the kitchen bench. Take her and the signed waybill back to the depot by road or air. |
+| 5 | Search on foot for Lou Marshal northeast of the logging camp. Bring him back to Riverside in the SUV or helicopter. Ray calls from camp to bring Lou’s field guide. |
 | 6 | Take Nate up to the lookout and deliver the toolbox from Pike Hardware to South muster. After Nate arrives, Fran asks for a flight over the mill and lookout. |
 | 7 | Pick Nate up at the lookout and take Doug’s green bolt kit to Box Canyon. |
 | 8 | Take Sal to the lake cottages. Val calls for a lift to Town green. Once Val arrives, take Lou and Doug from Spruce hollow to Fox ridge. |
@@ -232,7 +236,7 @@ A press does whatever the job is waiting for. Anything that would interrupt it t
 
 Look for the field pack at the tree line. Whistle with **X / □** or **E**. **RT / R2** also works while searching. Lou answers with two notes if close enough. Listen for the direction and distance or read the compass bearing. Move, call again and look for the orange jacket. The clue gives a direction without placing a pin on Lou.
 
-Walk over and press **X / □** or **E** to lead Lou back. Pick a route around the trees and wait after a sprint. A guest can follow your steps over a bridge but cannot copy every jump. Return to the guest if you get separated. Invite them aboard and use the door at both ends.
+Walk over and press **X / □** or **E** to lead Lou back. Pick a route around the trees and wait after a sprint. If you get separated, go back for him. The wayfinder points to the nearer vehicle. You can drive the entire rescue with the helicopter parked at Riverside.
 
 ### The other side of the gate
 
@@ -281,7 +285,7 @@ The hospital shares the white H with Riverside Dispatch. From the pad, follow th
 
 If your patient can walk, lead them to an open rear door or invite them aboard on the way there. At Riverside, get out and open their door. Walk together or carry the patient to the covered entrance. Follow the hall to the last door on the left. In Treatment, hand over to Sal with **X / □** or **E** to earn the fare. If you’re carrying the patient, the pilot helps them onto the cot.
 
-After the handoff, Sal checks Lucia’s or Joy’s arm, Robin’s or Doug’s ankle or Sylvie’s vision. Once the examination is over, you can greet the patient from the aisle. Lou’s check takes place outside by the pad.
+After the handoff, Sal checks Lucia’s or Joy’s arm, Robin’s or Doug’s ankle or Sylvie’s vision. Stay nearby to hear what the patient has to say. Tap **X / □** when a reply appears. Lou’s check takes place outside by the pad.
 
 On a local Vite server, practice at [Canyon camp](/chopper-valley/blackwood?practice=arm), [the forest clearing](/chopper-valley/blackwood?practice=forest), [the north bank](/chopper-valley/blackwood?practice=cliff), [Granite crown](/chopper-valley/blackwood?practice=ankle) or [South cove](/chopper-valley/blackwood?practice=head). These shortcuts use isolated in-memory saves.
 

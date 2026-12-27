@@ -19,8 +19,8 @@ import {
   turnDog,
 } from './dogMotion.ts'
 import type { Pepper } from './pepper.ts'
-import { atRiverside } from './district.ts'
-import { atTurnoff } from './home.ts'
+import { atRiverside, mailbox } from './district.ts'
+import { atTurnoff, movedIn } from './home.ts'
 import { deckHeight, walkingHeight } from './valley.ts'
 import { waterLevel } from './lake.ts'
 import { footing } from './traversal.ts'
@@ -625,9 +625,13 @@ export function rideAlong(f: Flight, d: Pepper, dt: number) {
   // Let the pilot look over first. Then give him the head tilt.
   const driving = road && look && p.mode === 'driving' && f.truck.shotgun
   const answer = driving ? ease((f.truck.driverLook - 0.64) / 0.36) : 0
-  const target = driving ? lerp(glance * 0.25, 0.98, answer) : glance
-  attention(d, dt, target * (1 - 0.72 * benchSpace(r)), interest + 0.65 * answer, watching ? 0.24 : interest)
-  const tilt = listen ? 0.28 * listen.side : 0.12 * Math.sin(f.time * 1.3) + 0.33 * answer
+  // Pepper recognizes her turn even on the night Jason drives past it.
+  const home = road && look && p.mode === 'driving' && !driving && f.truck.s > .5 && f.day && movedIn(f.day) && !listen
+    ? ease((35 - Math.hypot(d.x - mailbox.x, d.y - mailbox.y)) / 22) : 0
+  const target = driving ? lerp(glance * 0.25, 0.98, answer) : lerp(glance, .88, home)
+  const alert = interest + .65 * answer + home * .77
+  attention(d, dt, target * (1 - 0.72 * benchSpace(r)), alert, watching ? 0.24 : interest + home * .77)
+  const tilt = listen ? 0.28 * listen.side : 0.12 * Math.sin(f.time * 1.3) + 0.33 * answer + home * .22
   d.tilt += (tilt - d.tilt) * dt * (listen ? 7 : 4)
   return true
 }

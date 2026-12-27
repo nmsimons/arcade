@@ -6,9 +6,12 @@ import { summerPlan } from '../src/games/chopperValley/summerSchedule.ts'
 import { acceptOffer, checkBoard, settle } from '../src/games/chopperValley/daybook.ts'
 import { checkJobs, jobSites, order, waitHere } from '../src/games/chopperValley/jobs.ts'
 import { workingPose } from '../src/games/chopperValley/chores.ts'
+import { sistersAtCounter } from '../src/games/chopperValley/summerStories.ts'
+import { exchange, stepExchanges } from '../src/games/chopperValley/exchanges.ts'
+import dialogue from '../src/games/chopperValley/dialogue.json' with { type: 'json' }
 import { updateStaff } from '../src/games/chopperValley/staff.ts'
 import { updateParking } from '../src/games/chopperValley/parking.ts'
-import { dt } from '../src/games/chopperValley/flight.ts'
+import { dt, neutral } from '../src/games/chopperValley/flight.ts'
 import { updateWildlife } from '../src/games/chopperValley/wildlife.ts'
 import { ground } from '../src/games/chopperValley/valley.ts'
 
@@ -152,12 +155,39 @@ test('Hana surprises her sister at the bakery in town whichever job flies first'
     s.walk(26)
     s.reload()
     s.walk(70)
+    assert.ok(sistersAtCounter(s.f))
     for (const id of ['hana', 'june']) {
       const a = s.person(id)
       assert.equal(a.trip.company, 'present')
       assert.match(a.trip.path.at(-1).destination, /June’s Bakery/)
     }
   }
+})
+
+test('June and Hana greet each other once, only if Jason is there and they can reach each other', () => {
+  const f = practiceSession('sisters').flight
+  const june = f.staff.find(a => a.profile.id === 'june')
+  const { hana } = sistersAtCounter(f)
+  const start = f.pilot.x
+  f.pilot.x -= 9
+  stepExchanges(f, neutral())
+  assert.equal(exchange(f), undefined)
+  f.pilot.x = start
+  june.x += 1.8
+  stepExchanges(f, neutral())
+  assert.equal(exchange(f), undefined)
+  june.x -= 1.8
+  stepExchanges(f, neutral())
+  assert.equal(exchange(f).text, 'June · ' + dialogue.oven.early)
+  assert.equal(hana.elapsed, 0)
+  assert.equal(june.trip.elapsed, 0)
+  f.time = exchange(f).until
+  stepExchanges(f, neutral())
+  assert.equal(exchange(f).text, 'Hana · ' + dialogue.oven.here)
+  f.time = exchange(f).until
+  stepExchanges(f, neutral())
+  stepExchanges(f, neutral())
+  assert.equal(exchange(f), undefined)
 })
 
 test('on-foot previews open in the actual meeting, with the paid party clear of the helicopter', () => {

@@ -47,6 +47,7 @@ export type Controls = {
   // E (and saved E presses) can also board. X and Y stay independent.
   interact?: boolean
   action?: boolean
+  reply?: boolean
   actionHeld?: boolean
   camera?: boolean
   closeLens?: boolean
@@ -91,6 +92,8 @@ export const initialFlight = (region?: import('./region.ts').Survey, start = 0, 
   dog: undefined as import('./stanley.ts').Dog | undefined,
   pepper: undefined as import('./pepper.ts').Pepper | undefined,
   ball: undefined as Ball | undefined,
+  // A few seconds at the tailgate on the optional last drive.
+  homecoming: undefined as number | undefined,
   x: (region?.pads ?? pads)[start].x,
   y: (region?.pads ?? pads)[start].y,
   z: (region?.pads ?? pads)[start].z,
@@ -235,11 +238,12 @@ function heldBack(f: Flight) {
 // There's no more height to gain in the thin air under the ceiling.
 const climbRoom = (f: Flight) => clamp(((f.region?.ceiling ?? ceilingStart) - f.z) / 6, 0, 1)
 
-// Stopped by the mountain and not yet climbing out.
+// Only warn when the ceiling rules out crossing here. A lower ridge
+// in front of the nose may have nothing to do with the current leg.
 export function rimWarning(f: Flight) {
-  if (f.grounded || f.autoHover || f.crash || f.pilot.mode !== 'seated' || f.engine.stage !== 'running' ||
+  if (climbRoom(f) > 0.5 || f.grounded || f.autoHover || f.crash || f.pilot.mode !== 'seated' || f.engine.stage !== 'running' ||
       f.discPitch <= maxTilt * 0.3 || f.vz >= 1.5 || Math.hypot(f.vx, f.vy) >= 8 || heldBack(f) <= 0.6) return ''
-  return climbRoom(f) > 0.5 ? 'Mountain ahead · Climb to clear it' : 'Mountain too high to cross here · Turn back'
+  return 'Mountain too high to cross here · Turn back'
 }
 
 type Impact = {

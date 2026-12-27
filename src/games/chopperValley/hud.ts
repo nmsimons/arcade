@@ -1,6 +1,5 @@
 import { weddingPrompt } from './wedding.ts'
-import { eddieExchange } from './eddie.ts'
-import { minaExchange } from './mina.ts'
+import { breadPrompt } from './bread.ts'
 import { cabinPrompt } from './turnoff.ts'
 import { wreck } from './lostTimber.ts'
 import { onFinal, type SchoolMark } from './training.ts'
@@ -14,7 +13,7 @@ import { readyToTravel, rightDoorsBusy } from './boarding.ts'
 import { jobSites, passengerNames, waypoint } from './jobs.ts'
 import { missionRange, pinColors, type Objectives } from './trackedJobs.ts'
 import { deliverySurface } from './consignments.ts'
-import type { WorkingFlight } from './workingDay.ts'
+import { boardGoal, type WorkingFlight } from './workingDay.ts'
 import { atHolds, tower } from './gym.ts'
 import { atLine, lineEnd, lineLength } from './rappel.ts'
 import { mineChart } from './mineChart.ts'
@@ -25,11 +24,14 @@ import { passengerAction } from './passenger.ts'
 import { interruption } from './holdActions.ts'
 import { flightLesson, heightHint } from './flightHints.ts'
 import { instrumentScale } from './instrumentScale.ts'
-import { wayFinder } from './wayFinder.ts'
+import { finderAngle, wayFinder } from './wayFinder.ts'
+import { roadDirections } from './roadDirections.ts'
+import { exchange } from './exchanges.ts'
+import { walkingDirections } from './walkingDirections.ts'
 import { neighbour, nearbyPerson } from './staff.ts'
 import { inMill, millClosed } from './millStation.ts'
 import { millDesk } from './extraWork.ts'
-import { available } from './conversation.ts'
+import { greetingTarget } from './conversation.ts'
 import { nearTruck, slidesAcross } from './pickup.ts'
 import { chassis, oneMph } from './driving.ts'
 import { atCargoDoors, bagAction, payload, parcels } from './supplies.ts'
@@ -287,18 +289,25 @@ export function instruments(
     return danger ? { text: danger, tone: 'danger' } : undefined
   }
   const observed = f.pilot.mode === 'seated' ? f : f.pilot
-  function find(to: { x: number; y: number }, name: string, range?: string, color = goalColor) {
-    // Bearing is measured on the map plane. Height must not turn the arrow.
-    const { x, y } = v.groundVector(to.x - observed.x, to.y - observed.y)
-    wayFinder(c, w, h, f.pilot.mode === 'seated', { name, range, angle: Math.atan2(y, x), color, slot, switchKey })
+  function find(to: { x: number; y: number; z: number }, name: string, range?: string, color = goalColor, bearingOnly = false) {
+    const guide = f.day && !bearingOnly && !overview
+    const road = guide && f.pilot.mode === 'driving' ? roadDirections(f.truck, to) : undefined
+    const walk = guide && f.pilot.mode === 'walking' ? walkingDirections(f, to) : undefined
+    const aim = road?.aim ?? walk?.aim ?? to
+    if (road) range = Math.round(road.meters) + ' m'
+    const angle = finderAngle(v.rotation, aim.x - observed.x, aim.y - observed.y)
+    wayFinder(c, w, h, f.pilot.mode === 'seated', { name, range, cue: road?.cue ?? walk?.cue, angle, color, slot, switchKey })
   }
   // The mine has its own chart, and leaves its passages unmarked.
   if (f.day && (!overview || (leg && w >= 870 && h >= 490)) && !f.stopped && !f.mine.inside) {
-    if (leg && !leg.point.mapOnly) find(leg.point, leg.point.name, missionRange(leg, observed), leg.color)
+    if (leg && !leg.point.mapOnly) find(leg.point, leg.point.name, missionRange(leg, observed), leg.color, leg.directionOnly)
     else if (!routes && observed !== f && (f.day.selected >= 0 || f.day.shift)) {
-      const point = waypoint(f as WorkingFlight)
+      const work = f as WorkingFlight
+      const mark = waypoint(work)
+      const indoors = mark?.label === 'Home' && f.rooms?.name ? boardGoal(work) : undefined
+      const point = indoors?.subject ? { ...indoors.site, label: 'Bed', bearing: false } : mark
       if (point?.label) find(point, point.label, point.bearing ? undefined :
-        Math.round(Math.hypot(point.x - observed.x, point.y - observed.y)) + ' m')
+        Math.round(Math.hypot(point.x - observed.x, point.y - observed.y)) + ' m', goalColor, point.bearing)
     }
   }
   // The rings still mark the course in the world. Keep the label out
@@ -345,11 +354,15 @@ export function instruments(
       load: 'Loading',
       unload: 'Unloading',
     }
+    const talking = f.day?.shift?.firstWeek?.turn
+    const reply = talking && exchange(f)?.reply
     const cargo = f.kit.freight ? ' ' + parcels[f.kit.freight].name : ' medical bag'
     const bagHint = task
       ? progress[task.action] + cargo
       : kit === 'put' && deliverySurface(f)
         ? action + '  Leave' + cargo + ' beside sink'
+      : controller && kit === 'put' && talking?.scene === 'waybill' && reply
+        ? '' // X answers Mel here. The kitchen bench always keeps its own action.
       : kit === 'unload' && cockpitStep(f)
         ? door + '  Board    ' + (controller ? action : 'X') + '  Unload' + cargo
       : kit
@@ -371,13 +384,16 @@ export function instruments(
           : player.mode === 'toTruck' || player.mode === 'mounting'
             ? 'Getting in'
             : entryHint
-    const rider = passengerAction(f)
+    // After drop-off the pilot is still beside the empty slider. Let X
+    // answer the passenger there. Boarding and occupied doors stay usable.
+    const passenger = passengerAction(f)
+    const rider = reply && passenger?.side && !passenger.person ? undefined : passenger
     const latch = rider?.side && near && !controller && !rider.person ? 'X' : action
     const board = rider?.side && near && readyToTravel(f) && (controller || !rider.person)
       ? '    ' + door + '  Board' : ''
     const person = nearbyPerson(f)
-    const speaker = available(f, person)
-    const greet = speaker && action + '  ' + (eddieExchange(f, speaker)?.prompt ?? minaExchange(f, speaker)?.[0] ?? 'Greet ' + (neighbour(f, speaker) ?? speaker.profile.name))
+    const speaker = greetingTarget(f, person)
+    const greet = speaker && action + '  ' + (speaker.prompt ?? 'Greet ' + (neighbour(f, speaker.person) ?? speaker.person.profile.name))
     const rope = player.rappel
     const winch =
       player.mode === 'walking' && motion === 'rappel' && rope
@@ -389,7 +405,8 @@ export function instruments(
     const mine = mineHint(f, action, jump, controller ? chartButton(true).short : 'C')
     const transfer = winch && mine && motion === 'ground' && !f.region && rappelEdge(player)
     const interaction = rescue || mine
-    const repair = weddingPrompt(f) ?? cabinPrompt(f)
+    const repair = controller && talking?.scene === 'rent' && reply ? undefined :
+      weddingPrompt(f) ?? breadPrompt(f) ?? cabinPrompt(f)
     const message =
       danger ||
       (repair && action + '  ' + repair) ||
@@ -427,16 +444,16 @@ export function instruments(
       ((controller || (!near && !truckHint)) && greet) ||
       (f.truck.cargoHandle && (f.truck.cargoOpen ? 'Closing cargo doors' : 'Opening cargo doors')) ||
       (atCargoDoors(f) && action + (f.truck.cargoOpen ? '  Close cargo doors' : '  Open cargo doors')) ||
-      ballHint(f,controller ? action : 'X',drop) ||
+      (!talking && ballHint(f, controller ? action : 'X', drop)) ||
       truckHint ||
       (near && greet && door + '  Board') ||
-      neighbour(f, person ?? null) ||
-      (!near && !greet && player.speed < .45 && canPetPepper(f) &&
+      (!talking && neighbour(f, person ?? null)) ||
+      (!talking && !near && !greet && player.speed < .45 && canPetPepper(f) &&
         (controller ? action : 'X') + '  Pet Pepper') ||
       (motion === 'ground' && line?.ladder &&
         (player.z >= line.top - .22 ? 'Walk into the ladder to descend' : 'Walk into the ladder to climb')) ||
       (f.rooms?.cut && f.rooms.name) ||
-      (player.mode !== 'walking'
+      (player.mode === 'driving' ? '' : player.mode !== 'walking'
         ? player.mode === 'exiting'
           ? 'Stepping out'
           : 'Boarding'
@@ -724,9 +741,7 @@ export function instruments(
       dy = target.y - observer.y,
       dist = Math.hypot(dx, dy)
     if (dist > 8 || overview) {
-      // Bearing is measured on the map plane. Height must not turn the arrow.
-      const bearing = v.groundVector(dx, dy)
-      const angle = Math.atan2(bearing.y, bearing.x)
+      const angle = finderAngle(v.rotation, dx, dy)
       const short = h < 520 && !portrait
       // Keep the compact destination clear of the height tape throughout
       // the climb. The full chart needs the left side while held open.

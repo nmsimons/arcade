@@ -8,7 +8,7 @@ import { local, worldPoint } from '../src/games/chopperValley/buildings/axes.ts'
 import { landing, walkAt } from '../src/games/chopperValley/buildings/walking.ts'
 import { activity } from '../src/games/chopperValley/crew.ts'
 import { canPetPepper, updatePepper } from '../src/games/chopperValley/pepper.ts'
-import { mainStreet, neighbours } from '../src/games/chopperValley/district.ts'
+import { mainStreet, neighbours, riverside } from '../src/games/chopperValley/district.ts'
 import { aussieScale, gait, pawArc } from '../src/games/chopperValley/dogMotion.ts'
 import { reconnect } from '../src/games/chopperValley/dogPath.ts'
 import { seatPose } from '../src/games/chopperValley/dogRide.ts'
@@ -178,6 +178,51 @@ function company(offset, stage = 'guide') {
   f.rooms.resume(f, 0)
   return { f, d, guest, session }
 }
+
+test('Pepper slips through the treatment aisle and catches up before Jason leaves the hospital', () => {
+  const { f, d } = company(0, 'treated')
+  const { lot } = riverside.surgery
+  const nav = walkAt(lot, f.day)(0)
+  const at = (x, y) => ({ ...worldPoint(lot, x, y), z: lot.z + .075 })
+  // The cot, first aid box and staff leave no room for the usual wide berth.
+  const place = (id, x, y) => Object.assign(f.staff.find(a => a.profile.id === id), at(x, y), { trip: undefined })
+  f.staff = [place('sal', -6.18, -3.83), place('anita', -5.5, -2.92), place('lucia', -7.29, -3.66)]
+  Object.assign(f.pilot, at(-4.5, -3.32))
+  Object.assign(d, at(-6.12, -3.05), { yaw: lot.turn })
+  f.rooms.resume(f, 0)
+  const hall = at(0, -3.25)
+  for (let i = 0; i < 270; i++) {
+    if (i > 60 && f.pilot.x > hall.x) f.pilot.x -= 2.4 * dt
+    const before = local(lot, d.x, d.y)
+    f.time += dt
+    updatePepper(f, dt)
+    const after = local(lot, d.x, d.y)
+    assert.ok(nav.clear(after) && nav.direct(before, after))
+    assert.ok(gap(before, after) < .2)
+    for (const a of f.staff) assert.ok(gap(d, a) >= .49)
+  }
+  assert.equal(f.rooms.showing.lot, lot)
+  assert.ok(gap(d, hall) < 1.5)
+})
+
+test('Pepper runs around a stationary group outside, including a passenger waiting to board', () => {
+  const { f, d, guest } = company(0, 'treated')
+  const others = f.staff.filter(a => a !== guest).slice(0, 2)
+  f.staff = others
+  f.riders = [{ person: guest, mode: 'waiting' }]
+  const people = [others[0], guest, others[1]]
+  for (const [i, a] of people.entries()) Object.assign(a, { x: 4, y: 10 + (i - 1) * 1.1, z: 0, trip: undefined })
+  Object.assign(f.pilot, { x: 7, y: 10 })
+  d.trail = Array.from({ length: 28 }, (_, i) => ({ x: 1.6 + i * .2, y: 10, z: 0 }))
+  for (let i = 0; i < 240; i++) {
+    const before = { x: d.x, y: d.y }
+    f.time += dt
+    updatePepper(f, dt)
+    assert.ok(gap(d, before) < .23)
+    for (const a of people) assert.ok(gap(d, a) > .73)
+  }
+  assert.ok(gap(d, f.pilot) < 1.5)
+})
 
 test('Pepper passes an escort on both sides, turns at the fence and never walks through their legs', () => {
   for (const offset of [0, .3, -.3, .8, -1]) {

@@ -27,9 +27,18 @@ function morning(number, seed) {
   m.season.plan = summerPlan(m.season, number)
   return m
 }
-function open(number, seed = 1) {
+// A previously saved marker day can still have the Bell cousins booked.
+// Exercise the dual wayfinder and switching the survey lens in that save.
+function pairedDay(seed) {
+  const m = morning(34, seed)
+  const [bells] = summerPlan(m.season, 35).jobs
+  m.season.plan.jobs.unshift({ ...bells, id: 'cousins', priority: 'outing',
+    terms: { ...bells.terms, type: 'tour', title: 'The Bell cousins', sights: ['South muster', 'Mill yard'], to: 'Riverside', weather: 'calm' } })
+  return m
+}
+function open(number, seed = 1, start = morning(number, seed)) {
   const store = {
-    value: JSON.stringify({ morning: morning(number, seed) }),
+    value: JSON.stringify({ morning: start }),
     getItem() { return this.value },
     setItem(k, v) { this.value = v },
   }
@@ -103,7 +112,7 @@ function finish(s) {
   assert.equal(f.staff.filter(a => a.profile.id === 'ken').length, 1)
 }
 
-test('the summer adds one hydro job per act without touching the regular passengers or rotating owner weeks', () => {
+test('Hydro keeps the marker repair clear and stays out of rotating owner weeks', () => {
   const wanted = [[13, 'line-patrol'], [34, 'missing-marker'], [55, 'hot-connection']]
   for (let seed = 0; seed < 24; seed++) {
     const season = newSummer(seed), found = []
@@ -111,7 +120,7 @@ test('the summer adds one hydro job per act without touching the regular passeng
       const plan = summerPlan(season, date)
       for (const row of plan.jobs.filter(j => j.terms.line)) {
         found.push([date, row.id])
-        assert.equal(plan.jobs.length, 3)
+        assert.deepEqual(plan.jobs.map(j => j.id), date === 34 ? [row.id] : [date === 13 ? 'gauge-home' : 'star-party', row.id])
         assert.equal(row.priority, 'duty')
         assert.equal(row.offer, 'board')
         assert.ok(order(row).charter)
@@ -157,7 +166,7 @@ test('a patrol needs the inspector, ordered stable holds, and the trip home befo
 test('all 24 possible gaps share exactly the same unsolved chart, bearings, fee and hints', () => {
   const gaps = new Set(), instructions = new Set()
   for (let seed = 0; seed <= 80; seed++) {
-    const f = startDay(morning(34, seed))
+    const f = startDay(pairedDay(seed))
     const job = jobOf(f)
     selectJob(f, 0)
     selectJob(f, f.day.jobs.indexOf(job))
@@ -537,7 +546,7 @@ test('each repair has a calm manual descent and room for a stationary hold', () 
 })
 
 test('the survey lens cannot steer the aircraft or report an adjacent span, even after switching jobs', () => {
-  const { s } = open(34, 1)
+  const { s } = open(34, 1, pairedDay(1))
   const f = s.flight, job = jobOf(f)
   hover(f, { ...sections[0], z: 42 })
   const anchor = { ...f.hoverAnchor }

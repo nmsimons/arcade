@@ -1,7 +1,7 @@
 import { inFrame, localScale } from './visibility.ts'
 import type { Flight, Point } from './flight.ts'
 import type { View } from './view.ts'
-import { type Cow, strideLength } from './wildlife.ts'
+import { type CattlePose, strideLength } from './wildlife.ts'
 import type { Mesh } from './geometry.ts'
 import { form } from './forms.ts'
 
@@ -179,13 +179,15 @@ function writeQuad(m: Mesh, a: Point, b: Point, c: Point, d: Point, color: numbe
 
 function legs(
   m: Mesh,
-  b: Cow,
+  b: CattlePose,
   kit: Models[number],
   bob: number,
   move: number,
   trot: number,
   c: number,
   s: number,
+  size: number,
+  base: number,
 ) {
   // At a walk the hind hoof leads the fore on its own side. At speed the
   // opposite pairs land together and the shorter stance leaves a suspension.
@@ -216,8 +218,9 @@ function legs(
       for (const p of row) {
         const x = p[0],
           y = p[1]
-        p[0] = b.x + x * c - y * s
-        p[1] = b.y + x * s + y * c
+        p[0] = b.x + (x * c - y * s) * size
+        p[1] = b.y + (x * s + y * c) * size
+        p[2] = base + p[2] * size
       }
     for (let k = 1; k < 6; k++) {
       const low = rings[k - 1],
@@ -233,73 +236,79 @@ function legs(
   }
 }
 
+function drawCow(m: Mesh, f: Flight, v: View, models: Models, b: CattlePose, drink: boolean, size = 1, base = 0) {
+  const density = m.pixelsPerMetre * size * localScale(v, b.x, b.y, base + .8)
+  // At this size the entire body is three or four pixels long.
+  // Stagger neighbours so a whole herd never changes in one frame.
+  const far = density < 1.91 + .24 * Math.sin(b.seed)
+  // Keep the back longer than it is broad, even in a subpixel overhead view.
+  const width = Math.max(1, 1.62 / density)
+  const length = Math.max(1, 0.96 / density)
+  if (!inFrame(v, b.x, b.y, base + 0.8, 2 + width)) return
+  const kit = models[b.coat]
+  const c = Math.cos(b.heading),
+    s = Math.sin(b.heading)
+  const move = Math.min(1, (b.speed + 0.29 * b.turning) / 0.65),
+    trot = b.trot
+  const pulse = Math.cos(b.stride * 2 * tau + 0.72)
+  const bob = move * (0.017 + trot * 0.045) * pulse
+  const roll = move * (0.075 - 0.049 * trot) * Math.sin(b.stride * tau)
+  const place = (x: number, y: number, z: number): Point => [
+    b.x + (x * c * length - y * s * width) * size,
+    b.y + (x * s * length + y * c * width) * size,
+    base + z * size,
+  ]
+  m.transform = ([x, y, z]) => place(x, y - (z - 1) * roll, z + bob + y * roll)
+  m.stamp(far ? kit.distant : kit.body)
+  const time = f.time + b.seed
+  if (!far) {
+    const flick = Math.max(0, Math.sin(time * 1.1)) ** 3
+    const swish = 0.05 * Math.sin(time * 1.4) + (0.32 * flick + 0.085 * move) * Math.sin(time * 5.2)
+    m.transform = ([x, y, z]) => place(x - trot * (1.37 - z) * 0.33, y + (1.37 - z) * swish, z + bob)
+    m.stamp(kit.tail)
+  }
+  const bite = -1.22 + 0.038 * Math.cos(time * 3.1) + 0.36 * Math.max(0, Math.sin(time * 1.26)) ** 6
+  const sweep = b.grazing * 0.23 * Math.sin(time * 1.9)
+  // Reach forward while grazing, keeping the neck rooted in the shoulders.
+  const reach = drink ? 0 : 0.26 * b.grazing
+  const water = (f.region ? 0.335 : 0.415) + 0.035 * Math.sin(time * 2.1)
+  const pitch =
+    -0.12 +
+    b.grazing * (drink ? water : bite + 0.12) +
+    b.alert * 0.44 +
+    move * 0.075 * pulse
+  const up = Math.sin(pitch),
+    flat = Math.cos(pitch)
+  m.transform = ([x, y, z]) =>
+    place(
+      shoulder + (x - shoulder) * (flat + reach / neckLength) - (z - 1.11) * up,
+      y + sweep * (x - shoulder),
+      1.11 + bob + (x - shoulder) * up + (z - 1.11) * flat,
+    )
+  if (far) {
+    m.stamp(kit.muzzle)
+    return
+  }
+  m.stamp(kit.neck)
+  // Flex at the poll as the neck lowers, keeping the nose ahead of the feet.
+  const jointX = shoulder + neckLength * flat + reach + 0.075 * up
+  const jointZ = 1.11 + bob + neckLength * up - 0.075 * flat
+  const face = -0.65 + pitch * 0.48
+  const forward = Math.cos(face), rise = Math.sin(face)
+  m.transform = ([x, y, z]) =>
+    place(jointX + x * forward - z * rise, y + sweep * (neckLength + x), jointZ + x * rise + z * forward)
+  m.stamp(kit.head)
+  legs(m, b, kit, bob, move, trot, c, s, size, base)
+}
+
 export function drawCattle(m: Mesh, f: Flight, v: View, models: Models) {
   m.material = 0
   for (const { cows, pen } of f.wildlife.herds) {
     for (const b of cows) {
-      const density = m.pixelsPerMetre * localScale(v, b.x, b.y, .8)
-      // At this size the entire body is three or four pixels long.
-      // Stagger neighbours so a whole herd never changes in one frame.
-      const far = density < 1.91 + .24 * Math.sin(b.seed)
-      // Keep the back longer than it is broad, even in a subpixel overhead view.
-      const width = Math.max(1, 1.62 / density)
-      const length = Math.max(1, 0.96 / density)
-      if (!inFrame(v, b.x, b.y, 0.8, 2 + width)) continue
-      const kit = models[b.coat]
-      const c = Math.cos(b.heading),
-        s = Math.sin(b.heading)
-      const move = Math.min(1, (b.speed + 0.29 * b.turning) / 0.65),
-        trot = b.trot
-      const pulse = Math.cos(b.stride * 2 * tau + 0.72)
-      const bob = move * (0.017 + trot * 0.045) * pulse
-      const roll = move * (0.075 - 0.049 * trot) * Math.sin(b.stride * tau)
-      const place = (x: number, y: number, z: number): Point => [
-        b.x + x * c * length - y * s * width,
-        b.y + x * s * length + y * c * width,
-        z,
-      ]
-      m.transform = ([x, y, z]) => place(x, y - (z - 1) * roll, z + bob + y * roll)
-      m.stamp(far ? kit.distant : kit.body)
-      const time = f.time + b.seed
-      if (!far) {
-        const flick = Math.max(0, Math.sin(time * 1.1)) ** 3
-        const swish = 0.05 * Math.sin(time * 1.4) + (0.32 * flick + 0.085 * move) * Math.sin(time * 5.2)
-        m.transform = ([x, y, z]) => place(x - trot * (1.37 - z) * 0.33, y + (1.37 - z) * swish, z + bob)
-        m.stamp(kit.tail)
-      }
       const drink = Math.abs(b.x - pen.trough) < 3.3 && Math.abs(b.y - pen.water) < 2.15
-      const bite = -1.22 + 0.038 * Math.cos(time * 3.1) + 0.36 * Math.max(0, Math.sin(time * 1.26)) ** 6
-      const sweep = b.grazing * 0.23 * Math.sin(time * 1.9)
-      // Reach forward while grazing, keeping the neck rooted in the shoulders.
-      const reach = drink ? 0 : 0.26 * b.grazing
-      const water = (f.region ? 0.335 : 0.415) + 0.035 * Math.sin(time * 2.1)
-      const pitch =
-        -0.12 +
-        b.grazing * (drink ? water : bite + 0.12) +
-        b.alert * 0.44 +
-        move * 0.075 * pulse
-      const up = Math.sin(pitch),
-        flat = Math.cos(pitch)
-      m.transform = ([x, y, z]) =>
-        place(
-          shoulder + (x - shoulder) * (flat + reach / neckLength) - (z - 1.11) * up,
-          y + sweep * (x - shoulder),
-          1.11 + bob + (x - shoulder) * up + (z - 1.11) * flat,
-        )
-      if (far) {
-        m.stamp(kit.muzzle)
-        continue
-      }
-      m.stamp(kit.neck)
-      // Flex at the poll as the neck lowers, keeping the nose ahead of the feet.
-      const jointX = shoulder + neckLength * flat + reach + 0.075 * up
-      const jointZ = 1.11 + bob + neckLength * up - 0.075 * flat
-      const face = -0.65 + pitch * 0.48
-      const forward = Math.cos(face), rise = Math.sin(face)
-      m.transform = ([x, y, z]) =>
-        place(jointX + x * forward - z * rise, y + sweep * (neckLength + x), jointZ + x * rise + z * forward)
-      m.stamp(kit.head)
-      legs(m, b, kit, bob, move, trot, c, s)
+      drawCow(m, f, v, models, b, drink)
     }
   }
+  const calf = f.wildlife.calf
+  if (calf) drawCow(m, f, v, models, calf, false, .7, calf.z)
 }

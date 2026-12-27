@@ -75,6 +75,7 @@ function join(p: Point) {
   const nearest = nodes
     .filter(({ point: q }) => Math.abs(q.x - p.x) < 55 && Math.abs(q.y - p.y) < 55)
     .sort((a, b) => separation(p, a.point) - separation(p, b.point))
+  if (!nearest.length) return
   let node = nearest.find(({ point: q }) => openWalk(p, q))
   let turn
   // An actual cabin exit can be behind a fence, a shed or the pump.

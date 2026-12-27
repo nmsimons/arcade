@@ -7,6 +7,7 @@ import { carryDuration, liftingGap } from './carry.ts'
 import { cotEdge, cotSeat } from './chores.ts'
 import { capturePose, mixFoot, transferPose } from './poseTransfer.ts'
 import { ease } from './gait.ts'
+import { appearances } from './cast.ts'
 
 const upright: BoardingPose = {
   hips: .953, duck: .06, reach: 0, look: -.15,
@@ -43,7 +44,7 @@ export function passengerSeat(pose: BoardingPose, person: Flight['staff'][number
 
 const mix = (a: number, b: number, u: number) => a + (b - a) * u
 
-function cradle(injury: Injury, seat: number, step: number, pace: number): BoardingPose {
+function cradle(injury: Injury, seat: number, step: number, pace: number, tuck: number): BoardingPose {
   return {
     hips: seat, duck: -.9, reach: 0, look: -.59, glance: .37, shift: 0, twist: .13, elbowDown: .72,
     // Arms stay together over the lap. The sling or the hand at the
@@ -53,7 +54,8 @@ function cradle(injury: Injury, seat: number, step: number, pace: number): Board
       const leg = injury.kind === 'leg' && injury.side === d
       const swing = .016 * Math.sin(step - .64 + .17 * d) * pace
       return {
-        x: (leg ? .508 : .322) + swing, y: .124 * d, yaw: .14 * d, pitch: (leg ? -.255 : -.73) + swing,
+        // Keep the boots clear of the pilot's stride as the hips come in.
+        x: (leg ? .508 : .322) + swing + .4 * tuck, y: .124 * d - tuck, yaw: .14 * d, pitch: (leg ? -.255 : -.73) + swing,
         clearance: seat - (leg ? .452 : .552) + .015 * d + .012 * Math.cos(2 * step) * pace,
       }
     },
@@ -142,13 +144,18 @@ export function carryPose(f: Flight, pilot: BoardingPose, seated: (side: number)
   const near = injury.kind === 'head' ? .01 : .02
   const hug = near + (injury.kind === 'head' ? .066 : injury.kind === 'arm' ? .082 : .099)
   const underKnee = injury.kind === 'leg' && injury.side > 0 ? .117 : .127
-  const x = .516 - (hug - .024 * pace) * close
+  const pack = person.outfit === 'hiker'
+  const build = appearances[person.profile.id]
+  // Fit the near shoulder to the pilot's jacket. A smaller sling needs
+  // less space than a full coat, particularly on the outside of a step.
+  const fit = build && !pack && injury.kind === 'arm' ? ease((.312 - build.shoulder - build.sleeve) / .055) * close : 0
+  const tuck = .05 * fit
+  const x = .516 - (hug - .024 * pace) * close - tuck
   const y = sway - (injury.kind === 'leg' ? .071 : .048)
   const c = Math.cos(p.yaw), s = Math.sin(p.yaw)
   const held: Point = [p.x + c * x - s * y, p.y + s * x + c * y, p.z]
   const facing = p.yaw + Math.PI / 2
-  const holding = cradle(injury, seat, step, pace)
-  const pack = person.outfit === 'hiker'
+  const holding = cradle(injury, seat, step, pace, tuck)
   const left = pack ? (injury.kind === 'head' ? -.443 : -.507) : -.39
   const fromSeat = floor && move.seated
   const extra = fromSeat
@@ -161,10 +168,13 @@ export function carryPose(f: Flight, pilot: BoardingPose, seated: (side: number)
   pilot.hipX = (pilot.hipX ?? 0) + (floor ? -.04 : door ? .326 : .105) * bend + .71 * extra + stepIn
   // Look up and away, so the bill of the cap clears the patient.
   pilot.look = (floor ? -.36 : .08) * bend + .24 * u
-  pilot.glance = -.36 * grip
+  pilot.glance = -.36 * grip + .57 * fit
   pilot.elbowDown = 1
   pilot.elbowOut = .22
-  pilot.elbowPole = side => side < 0 ? [-.4, -1.45, -.46] : [-1, .28 + .52 * release, -1]
+  // Drop the left elbow below the back as the palm wraps around the far side.
+  pilot.elbowPole = side => side < 0
+    ? [-.4 + 1.26 * fit, -1.45 + .56 * fit, -.46 - .89 * fit]
+    : [-1, .28 + .52 * release, -1]
   pilot.kneeOut = (floor ? .56 : .23) * bend
   pilot.gripWeight = () => grip
   // A broad palm against the back and the other turned up under the knees.
@@ -172,8 +182,8 @@ export function carryPose(f: Flight, pilot: BoardingPose, seated: (side: number)
   pilot.hand = side => {
     const back = side < 0
     const held: Point = back
-      ? [.365 - (.068 + near) * close, y + left, seat + .215]
-      : [.366 - (.026 + near) * close, y + .2 + .014 * close, seat - underKnee + .028 * close]
+      ? [.365 - (.068 + near) * close + .14 * fit, y + left + .019 * fit, seat + .215 - .01 * fit]
+      : [.366 - (.026 + near) * close, y + .2 + .014 * close, seat - underKnee + .028 * close - .018 * fit]
     if (!move) return held
     if (door) {
       const hand = doorGrip(held, side, move.side, pack, u, ramp)

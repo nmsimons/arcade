@@ -53,7 +53,7 @@ test('a manual skid approach can finish the clamp in stationary hover and still 
   await expect(hud).toHaveAttribute('data-hover', 'off')
   await control(160, 4)
   await expect(hud).toHaveAttribute('data-hover', 'on')
-  await expect(page.locator('.valley-task')).toContainText('Steady')
+  await expect(page.locator('.valley-task')).toContainText('Hold steady')
   // A held stick cannot move the captured hover point.
   await control(4900, -1, 1)
   await expect(page.locator('.valley-task')).toContainText('New clamp')

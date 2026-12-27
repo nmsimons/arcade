@@ -1,7 +1,8 @@
 import { cadence, type Phrase } from './cadence.ts'
 import { cast } from './cast.ts'
 import type { Flight } from './flight.ts'
-import { voiceOf } from './voiceCast.ts'
+import { hasVoice, voiceOf } from './voiceCast.ts'
+import { pilotName } from './pilotName.ts'
 
 // Everyone who speaks in text is shown as 'Name · What they say'. Give each
 // of those lines a voice, in time with its words.
@@ -18,6 +19,13 @@ export function spokenWords(text: string) {
   return { name, words: [first, ...rest.filter(part => /[.!?…]$/.test(part))].join(' ') }
 }
 
+// Receipts and place names also use a middle dot. Only a named speaker
+// gets a subtitle. Keep navigation, numbers and controls in the HUD.
+export function dialogueCaption(text: string) {
+  const line = spokenWords(text)
+  return !!line && (line.name === 'Dispatch' || hasVoice(line.name.toLowerCase()))
+}
+
 // Someone on the radio while the job board is open.
 export function radioCall(name: string, words: string): Spoken {
   const id = name.toLowerCase()
@@ -28,6 +36,7 @@ export function radioCall(name: string, words: string): Spoken {
 const firstName = (name: string) => name.split(' ')[0]
 
 function whereabouts(f: Flight, name: string) {
+  if (name === pilotName) return { id: 'jason', radio: false }
   const rider = f.riders.find(r => firstName(r.person.profile.name) === name)
   const person = rider?.person ?? f.staff.find(a => firstName(a.profile.name) === name)
   const known = person?.profile.id ?? (name.toLowerCase() in cast || name === 'Dispatch' ? name.toLowerCase() : undefined)

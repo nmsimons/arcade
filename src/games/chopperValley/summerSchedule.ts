@@ -1,3 +1,4 @@
+import dialogue from './dialogue.json' with { type: 'json' }
 import { excursions, transfers } from './touristWork.ts'
 import { dispatchNotes, recurringJob } from './summerDispatch.ts'
 import { summerStory } from './summerStories.ts'
@@ -103,7 +104,7 @@ function spareSeat(s: Summer, date: number): { after: string; terms: Mission } |
     terms: {
       type: 'ride', hitch: true, title: 'If you’re going my way', client: 'art', side: -1,
       from: 'South muster', to: 'Town green', plan: 'Closing the yards', arrival: 'Walking over to Pike Hardware',
-      request: 'Art here. Those blades you brought last time need sharpening. If you’ve got a seat, can I ride into town? I can catch the wool truck otherwise.',
+      request: 'Art here. Joy’s got her sharp blades. Can I ride into town with the dull set? I can wait for the wool truck.',
     },
   }
   if (date === 35) return {
@@ -111,7 +112,7 @@ function spareSeat(s: Summer, date: number): { after: string; terms: Mission } |
     terms: {
       type: 'ride', hitch: true, title: 'One seat going spare', client: 'anita', side: -1,
       from: 'South cove', to: 'Riverside', plan: 'Leaving the cabin to the cousins', arrival: 'Heading in for the late shift',
-      request: 'It’s Anita. Thanks for bringing my cousins up. Room for one on the way back to Riverside? I’ve got the late shift. If you’re busy, I’ll take the launch.',
+      request: `It’s Anita. Thanks for bringing my cousins up. ${dialogue.dispatch.spareSeat}`,
     },
   }
 }
@@ -132,14 +133,14 @@ function incident(s: Summer, date: number, slot: ReturnType<typeof roster>): Rec
     pier: withRoute('pier', {
       title: 'The last boat', client: 'jo', injury: { kind: 'arm', side: -1 },
       contacts: [{ role: 'caller', person: 'lucia' }], clue: 'A wave from the far end',
-      request: 'Lucia here. Jo brought supper down to the pier at Canyon camp and went over on a wet board. Her left arm is in a sling. Follow the pier north from the tents. Sal is waiting at Riverside.',
+      request: `${dialogue.dispatch.lastBoat} Follow the pier north from the tents. Sal is waiting at Riverside.`,
     }),
   }
   if (date === 50 || (owner && slot === 5)) return {
     lost: withRoute('lost', {
-      title: 'A broken fence', client: 'willa', clue: 'Orange jacket',
+      title: 'A broken fence', client: 'willa', clue: 'White hat',
       contacts: [{ role: 'caller', person: 'ray' }, { role: 'witness', person: 'art' }],
-      request: 'Willa followed some stray cattle into the timber. Ray found her pack northeast of Logging camp. Look for orange and listen for two whistles. Fly her to Riverside for a check.',
+      request: 'Willa went after a calf. Ray found her pack northeast of Logging camp. Listen for two whistles. Walk them out together, then take Willa to Riverside for a check.',
     }),
     'field-notes': withRoute('field-notes', {
       title: 'The fence line', plan: 'Marking the break on the map', arrival: 'Showing Willa the short way round',
@@ -190,18 +191,30 @@ const mineRescue: Mission = {
   type: 'mine', client: 'sam', title: 'The Old Workings', from: 'Box Canyon', to: 'Riverside',
   side: 1, plan: 'Keeping weight off his ankle', arrival: 'Having his ankle checked',
   injury: { kind: 'leg', side: 1 }, contacts: [{ role: 'caller', person: 'bea' }],
-  request: 'Bea here. Sam’s hurt his leg across the stream by the underground falls. He can’t walk. Leave the chopper hovering over the chimney, rappel down and hoist him out. Sal’s waiting at Riverside.',
+  request: `${dialogue.dispatch.underground} Leave the chopper hovering over the chimney, rappel down and hoist him out. Sal’s waiting at Riverside.`,
 }
 
 export function summerPlan(s: Summer, date: number): Plan {
   const firstTuesday = date === seasonLength + 1 && s.winterWeek
   const slot = roster(s.seed, date, s.winterWeek)
   if (slot === 'rest') {
+    if (date === 51 && s.cabin?.stage === 'home' && s.cabin.swing) return {
+      page: 0, off: true, title: 'Picnic weather', jobs: [],
+      note: 'Ruth · Don’t get up. I brought my own coffee. I’ll be out on the swing.',
+    }
     if (s.winterWeek && date === supperDay) return {
       page: 0, off: true, title: 'A place at the table', jobs: [],
       note: 'Fran · Come over to Hart House for dinner. Blue roof behind my cabin, south of Main Street. Nate’s making his chili. Bring Pepper.',
     }
-    const [title, note] = daysOff[date <= seasonLength ? restDates.indexOf(date) : draw(s.seed, date, 3, daysOff.length - 1)]
+    // Allow a quiet weekend after the gate is fixed. Don't send Joy
+    // straight back to the hospital, or draw the same day off twice.
+    if (s.winterWeek && date === seasonLength + 7) return {
+      page: 0, off: true, title: 'Monday off', jobs: [],
+      note: 'The regular schedule starts tomorrow.',
+    }
+    const winterBreak = s.winterWeek && ({ 2: 1, 5: 3, 6: 6 } as Record<number, number>)[date - seasonLength]
+    const [title, note] = daysOff[date <= seasonLength ? restDates.indexOf(date) :
+      winterBreak ?? draw(s.seed, date, 3, daysOff.length - 1)]
     return { page: 0, off: true, title, note, jobs: [] }
   }
   const night = typeof slot === 'string' && slot.endsWith('-night')
@@ -209,17 +222,14 @@ export function summerPlan(s: Summer, date: number): Plan {
   const page = typeof slot === 'number' && !change ? slot : 0
   const source = typeof slot === 'number' ? story.days[slot - 1] : undefined
   const ids = source ? [...source.jobs, ...(source.calls ?? []).map(c => c.id)].filter(id => !(slot === 7 && id === 'gate')) :
-    slot === 'parts' ? [date === 14 ? 'two-rolls' : date === 35 ? 'bell-cabin' : date === 48 ? 'plant-press' : 'registered'] :
+    slot === 'parts' ? [date === 14 ? 'two-rolls' : date === 48 ? 'plant-press' : 'registered'] :
     slot === 'gate-night' ? [date === 17 ? 'home-train' : 'tour', 'gate'] :
     slot === 'pier-night' ? [date === 42 ? 'flowers' : 'bolts', 'pier'] :
     slot === 'cove-night' ? ['smoke-test', 'cove'] : [...rounds[slot as Round]]
-  // Keep the passenger pairs and the return flights together. Swap
-  // independent freight only. Leave the rest of the mine day light.
+  // The first winter week has its own errands. Keep returning passengers
+  // and their promised rides together on the summer calendar.
   if (firstTuesday) ids.splice(0, ids.length, 'registered')
   if (s.winterWeek && date === seasonLength + 4) ids.splice(0, ids.length, 'shears')
-  if (date === 21 && draw(s.seed, date, 22, 2)) ids[1] = 'provisions'
-  if (date === 23 && roster(s.seed, 22) === 'run') ids[1] = 'bolts'
-  if (date === 33 && draw(s.seed, date, 22, 2)) ids.splice(1, 2, 'generator')
   if (date === 37) ids.splice(0, ids.length, 'old-workings', 'relief')
   if (date === 52) ids.push('washout')
   const charter = s.owned && s.charter?.date === date ? s.charter.id : undefined
@@ -230,7 +240,7 @@ export function summerPlan(s: Summer, date: number): Plan {
   // Winds from other routes overlap the high line. Schedule platform
   // work on still days so even a neighbouring fare leaves the air calm.
   const calmDay = ids.some(id => id === 'missing-marker' || id === 'hot-connection')
-  const part = slot === 'parts' ? parts[date > seasonLength ? draw(s.seed, date, 96, parts.length) : [14, 35, 48].indexOf(date)] : undefined
+  const part = slot === 'parts' ? parts[date > seasonLength ? draw(s.seed, date, 96, parts.length) : date === 14 ? 0 : 2] : undefined
   const jobs = ids.map((id, i) => {
     const original = id === 'old-workings' ? mineRescue : id === 'ride-home' ? seat!.terms : id === 'return-motor' ? story.missions.generator :
       change?.[id] ?? lineDuties[id] ?? excursions[id] ?? transfers[id] ?? alternatives[id] ?? story.missions[id]
@@ -260,7 +270,7 @@ export function summerPlan(s: Summer, date: number): Plan {
       }
       if (id === 'survey')
         terms.request = 'Miho needs a night at the lake to compare two readings. Take her from Dam works to Lake shore and bring her back tomorrow.'
-      if (id === 'crag' && (slot === 'climb' || slot === 'kayak')) {
+      if (id === 'crag' && (slot === 'climb' || slot === 'pitch' || slot === 'kayak')) {
         delete terms.briefs
         terms.title = 'The long pitch'
         terms.request = date === 52
@@ -272,6 +282,12 @@ export function summerPlan(s: Summer, date: number): Plan {
         terms.request = 'The mill has a spare generator ready for the camp. Hook it at Mill yard and set it down inside the marked circle at Logging camp.'
       }
     }
+    if (date === 6 && id === 'smoke-test') {
+      terms.from = 'Fire lookout'
+      terms.plan = 'Handing over to Nate'
+      terms.sights = ['Mill yard']
+      terms.request = 'Fran’s waiting below the lookout. Give her a look at the smoke by the mill on the way back to Town green.'
+    }
     if (date === 7 && id === 'relief') {
       terms.type = 'tour'
       terms.pass = 'smoke'
@@ -281,9 +297,15 @@ export function summerPlan(s: Summer, date: number): Plan {
     }
     recurringJob(terms, id, date)
     summerStory(s, date, id, terms)
+    if (id === 'bell-home') terms.waitingPose = 'pour'
     if (firstTuesday && id === 'registered') {
       terms.title = 'Tuesday mail'
+      terms.waitingPose = 'pour'
       terms.request = 'Evie’s got a registered letter for the cottages. Take her from Riverside to Lake shore. She’s bringing the coffee.'
+    }
+    if (s.winterWeek && date === seasonLength + 4 && id === 'shears') {
+      terms.title = 'One hand'
+      terms.request = 'Joy ordered a latch you can open with one hand. Pick up her red toolbox at Pike Hardware and bring it to the shearing shed at South muster.'
     }
     const q = price(terms, jobSites(), !!call || overnight)
     const outing = terms.hitch || charter === id || outings.has(id) || !!excursions[id]
@@ -297,21 +319,21 @@ export function summerPlan(s: Summer, date: number): Plan {
   const duty = jobs.find(j => j.terms.line)?.terms
   const title = firstTuesday ? 'Tuesday mail' : duty?.title ?? (part ? 'A morning with Bo' : date === seasonLength ? 'The last watch' :
     change && !night ? Object.values(change)[0].title : source?.title ?? jobs[0].terms.title)
-  const note = firstTuesday ? 'Kit · Morning, Jason. One envelope, one passenger. ' +
-    (charter ? 'I’ve kept your charter on the sheet too.' : 'You’ve got the rest of the day to yourself.') :
+  const note = firstTuesday ? 'Kit · ' + (charter ?
+    'Morning, Jason. One envelope, one passenger. I’ve kept your charter on the sheet too.' : dialogue.dispatch.mail) :
     part ? `I’ll need that ${part} before you can fly. Take the SUV down to the depot. Pick up the yellow case at Receiving.` :
     date === seasonLength ? 'Bring Nate down before the snow sets in. I’ll have the books ready tonight. Save a few minutes for me.' :
     date === 1 ? 'The valley has one helicopter. Work the summer and it can be yours. Bo pays an extra $100 for a check flight if you fly him home from the dam.' :
-    date === 12 ? 'The Holts have taken the two rooms upstairs at the Switchback. Cal’s already asked about the fishing.' :
+    date === 12 ? 'Two lunch tins for the lookout. Nate’s is red. I wrote it on both lids this time.' :
     !charter && duty?.line === 'patrol' ? 'Ken has line duty today. You can pick him up where you drop Miho off.' :
     !charter && duty?.line === 'marker' ? (s.keepsakes?.reported !== undefined ?
       'Ken checked your report. The circuit is isolated and he’s ready at the works.' :
       'Ken found an orange shell on the riverbank. Check the high line between the works and the tunnel.') :
     !charter && duty?.line === 'connection' ? 'Hydro needs a steady hand on the high line. Ken has the work platform ready.' :
-    date === 21 ? 'Robin’s back at the Switchback. Val’s kept room 12 free.' :
+    date === 21 ? 'Doug’s packing for two nights on the wall. Val’s expecting two runners at the Switchback.' :
     date === 31 ? (s.keepsakes?.birthday ? 'Sylvie’s back. She left something for you on the low table in the Switchback lounge.' :
       'Sylvie’s back for a few nights. She and Val have plans to go down to the cove.') :
-    date === 33 ? 'Ken · Rough night up on the west line. If you see anything on your way back, give me a call.' :
+    date === 33 ? `Ken · ${dialogue.dispatch.westLine}` :
     date === 37 ? 'Bea called from Box Canyon. The shelf by the last climbing wall is tight. The main clearing gives you more room.' :
     date === 47 ? 'Tom’s last photo shows the split plank. The river took out the middle of the footbridge overnight. Use the clearings on either bank.' :
     date === 52 ? 'The bridge crew are on North bank. Ray’s timber is ready for the lift.' :
@@ -323,7 +345,7 @@ export function summerPlan(s: Summer, date: number): Plan {
     date === 59 && s.keepsakes?.roll ? 'June · Mind the butter. I left yours on the chart in your kitchen.' :
     charter ? 'Kit · I saved you the ' + (duty ? 'Hydro flight with Ken' : 'sling job with Ray') + '. It’s yours if you still want it.' :
     date === 36 || date === 59 ? dispatchNotes[date] :
-    ids.includes('watch') ? 'Fly Nate up with fresh supplies. Fran will call for a lift down as soon as he takes over.' :
+    ids.includes('watch') && ids.includes('smoke-test') ? 'Fly Nate up with fresh supplies. Fran will call for a lift down as soon as he takes over.' :
     date === 7 ? dispatchNotes[date] :
     slot === 'relief' ? 'Fran went up on foot. Nate is ready to trade his binoculars for a hot meal.' :
     s.postcard && (slot === 'print' || s.postcard.day === date - 1)

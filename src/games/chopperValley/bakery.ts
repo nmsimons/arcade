@@ -1,6 +1,6 @@
-import { seasonLength } from './summerCalendar.ts'
 import { pilotName } from './pilotName.ts'
 import { homeLot } from './home.ts'
+import { tableLeaf, workbench, sandingTime } from './tableLeaf.ts'
 import type { Lot } from './buildings/inventory.ts'
 import { at, worldPoint } from './buildings/axes.ts'
 import { walkAt } from './buildings/walking.ts'
@@ -24,6 +24,26 @@ function table(lot: Lot) {
 }
 
 const parcels = new Map<Lot, Float32Array>()
+let crossword: Float32Array | undefined
+function unpack(m: Mesh, lot: Lot) {
+  const { x, y, z } = table(lot)
+  m.material = 8
+  at(m, x, y, z, lot.turn + .2, () => {
+    m.sheet(-.15, -.13, .005, .293, .224, 0xfff0c4)
+    for (const [row, mask] of [34, 8, 65, 0, 65, 8, 34].entries()) {
+      for (let col = 0; col < 7; col++) {
+        m.sheet(-.138 + col * .024, -.119 + row * .024, .008, .021, .021,
+          mask & (1 << col) ? 0x362d2a : 0xc4b89b)
+      }
+      m.sheet(.05, -.119 + row * .024, .008, .078, .006, 0x705849)
+    }
+    // The one thing he could get out of the truck.
+    m.tube([-.12, .074, .024], [.087, -.049, .024], .014, 0x167bad, 6)
+    m.box(.057, -.06, .028, .043, .024, .027, 0xffffff)
+  })
+  return new Float32Array(m.data)
+}
+
 function paperBag(m: Mesh, lot: Lot) {
   const { x, y, z } = table(lot)
   m.material = 8
@@ -67,6 +87,13 @@ function raceCard(m: Mesh, lot: Lot) {
 export function kitchenTable(m: LiveMesh, f: Flight, Model: typeof Mesh) {
   const lot = homeLot(f.day)
   if (f.rooms?.cut?.lot !== lot) return
+  const bench = workbench(f)
+  if (bench) {
+    const start = f.day?.shift?.sanding
+    tableLeaf(m, bench, typeof start === 'number' ? f.time - start : start === 'done' ? sandingTime : 0)
+  }
+  if (f.day?.shift && f.day.morning.number <= 5 && !breakfastWaiting(f.day))
+    m.appendWorld(crossword ??= unpack(new Model(), lot))
   if (f.day?.shift?.mina === 'pinned') {
     let card = cards.get(lot)
     if (!card) {
@@ -118,7 +145,7 @@ export function readKitchenNote(c: CanvasRenderingContext2D, f: Flight, v: View)
     c.fillText('LAST WATER STOP   ·   7 AM', 15, 57)
     c.fillStyle = '#493727'
     c.font = 'italic 17px Georgia, serif'
-    c.fillText(f.day!.morning.number > seasonLength ? 'Both of you in ink.' : 'You’re in pencil. Pepper’s in ink.', 15, 87, 222)
+    c.fillText(f.day?.morning.season?.keepsakes?.ink ? 'Both of you in ink.' : 'You’re in pencil. Pepper’s in ink.', 15, 87, 222)
     c.fillText('Mina', 176, 113)
     c.restore()
     return

@@ -12,9 +12,10 @@ import { directory } from './residents.ts'
 import { seasonLength, tabLimit, validSeason, type Summer } from './season.ts'
 import type { Day } from './daybook.ts'
 import { inspections, markerIndex } from './lineSurvey.ts'
-import { charterWindow } from './summerCalendar.ts'
+import { charterWindow, supperTonight } from './summerCalendar.ts'
 import type { Beach } from './summerStories.ts'
 import { firstLook, validArrival } from './arrivalGuide.ts'
+import { validExchanges } from './exchanges.ts'
 import { rackX, rackY, sling, support, type Mill } from './lumber.ts'
 
 const count = (n: number, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(n) && n >= 0 && n <= max
@@ -30,16 +31,20 @@ function print(p: Exposure) {
   return true
 }
 
-function checkImage(p: { image?: string }) {
+function localImage(image: string) {
   // A lost thumbnail needn't cost someone a paid day. Only our little
   // local camera JPEGs may become the source of an image on the board.
-  if (p.image != null && (typeof p.image !== 'string' || p.image.length > 150000 ||
-      !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(p.image))) delete p.image
+  return typeof image === 'string' && image.length <= 150000 && /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(image)
+}
+
+function checkImage(p: { image?: string }) {
+  if (p.image != null && !localImage(p.image)) delete p.image
 }
 
 function validPortrait(p: WeddingPhoto) {
   if (!p || typeof p.withJason !== 'boolean' || !Number.isFinite(p.at)) return false
   checkImage(p)
+  if (!p.withJason || (p.first !== undefined && !localImage(p.first))) delete p.first
   return true
 }
 
@@ -80,7 +85,8 @@ export function validSummerPlan(s: Summer) {
       if (memories.reported !== markerIndex(s.seed)) delete memories.reported
       if (memories.walkIn !== 2 && memories.walkIn !== 21 && memories.walkIn !== 52) delete memories.walkIn
       if (memories.roadLift !== true) delete memories.roadLift
-      for (const key of ['relay', 'power', 'motor', 'timber', 'glasses', 'mapCorrection', 'marker', 'bridge', 'wedding', 'lookout', 'roll', 'bread', 'fernView', 'shears'] as const)
+      for (const key of ['relay', 'lights', 'card', 'forwarding', 'hinges', 'winterList', 'calledJune', 'wish', 'ink', 'power', 'motor', 'timber',
+        'glasses', 'mapCorrection', 'marker', 'bridge', 'wedding', 'lookout', 'roll', 'bread', 'fernView', 'shears'] as const)
         if (memories[key] !== true) delete memories[key]
       if (memories.survey !== 'crossing' && memories.survey !== 'channel') delete memories.survey
     }
@@ -134,14 +140,45 @@ export function paidWork(day: Day) {
   return paid
 }
 
+// Older summers had two more calls on the drive and a conversation on
+// the pier. Keep the player's other replies, including Kit's flight callback.
+function restoreOpening(day: Day) {
+  const opening = day.shift?.firstWeek
+  const a = day.arrival
+  if (a?.stage === 'road' && a.line > 1 &&
+      (!opening || (Array.isArray(opening.seen) && opening.seen.some(id => String(id) === 'coffee'))))
+    a.line = a.line < 4 ? 1 : 2
+  if (!opening) return
+  const kept = (id: string) => id !== 'coffee' && id !== 'boards'
+  for (const key of ['seen', 'answered'] as const)
+    if (Array.isArray(opening[key])) opening[key] = opening[key].filter(kept)
+  const t = opening.turn
+  if (t && (!kept(t.scene) || (t.scene === 'luggage' && t.index >= 2) || (t.scene === 'bus' && t.index >= 3))) {
+    if (a && day.until === t.until) {
+      day.notice = ''
+      day.until = 0
+    }
+    delete opening.turn
+  }
+}
+
 export function validShift(day: Day) {
   const { shift, morning } = day
   if (!shift || !morning.season) return !shift && !morning.season
   if ('tents' in shift && shift.tents === true) shift.fernView = true
   if (!validArrival(day)) return false
+  restoreOpening(day)
+  if (shift.firstWeek !== undefined && (!shift.firstWeek || !validExchanges(shift.firstWeek)))
+    delete shift.firstWeek
+  const watch = shift.skywatch
+  if (watch !== undefined && (!watch || morning.number !== 55 || day.dusk === null ||
+      !Number.isFinite(watch.start) || !Number.isFinite(watch.next) || watch.next < watch.start || watch.next > watch.start + 20))
+    delete shift.skywatch
+  if (!shift.skywatch && shift.firstWeek?.turn?.scene === 'wish') delete shift.firstWeek.turn
+  if (shift.sanding !== undefined && (!supperTonight(morning) || !shift.firstWeek?.answered.includes('supper') ||
+      (shift.sanding !== 'done' && !Number.isFinite(shift.sanding)))) delete shift.sanding
   const bread = shift.bread
   if (bread !== undefined && (!bread || morning.number !== 43 || !count(bread.stop, breadStops.length) ||
-      !Number.isFinite(bread.wait) || bread.wait < 0 || bread.wait > 1.2 ||
       (bread.paused !== undefined && bread.paused !== true))) delete shift.bread
   const wedding = shift.ceremony
   if (wedding && (morning.number !== 42 || !count(wedding.line, lastLine))) delete shift.ceremony
@@ -186,6 +223,8 @@ export function validShift(day: Day) {
       plan.jobs.some((row, i) => {
         const j = day.jobs[i]
         if (j.firstPier !== -1 && j.firstPier !== 1) delete j.firstPier
+        if (j.terms?.pass !== 'smoke' || !j.visits || !Number.isFinite(j.smokeMarked) || j.smokeMarked! < 0)
+          delete j.smokeMarked
         if (!j.paid || !j.terms?.eitherBank || (j.breakfastBank !== 'north' && j.breakfastBank !== 'south')) delete j.breakfastBank
         const line = j.terms?.line
         if (line && (!count(j.visits, line === 'patrol' ? inspections.length : line === 'marker' ? 2 : 1) ||
@@ -201,6 +240,7 @@ export function validShift(day: Day) {
   const winter = shift.winter
   if (winter !== undefined && (!winter || !final || !['stay', 'north'].includes(winter.choice) ||
       (winter.arrived !== undefined && winter.arrived !== true))) delete shift.winter
+  if (shift.winterReplies !== undefined && (!final || !count(shift.winterReplies, shift.winter ? 4 : 1))) delete shift.winterReplies
   if (final && (morning.number !== seasonLength || !validSeason(final, seasonLength + Number(!!final.owned)) ||
       final.receipt?.day !== seasonLength || !validSummerPlan(final))) return false
   const earned = day.jobs.reduce((sum, j) => sum + (j.paid ? j.received ?? 0 : 0), 0)

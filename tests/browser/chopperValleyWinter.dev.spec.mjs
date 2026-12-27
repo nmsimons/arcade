@@ -1,6 +1,65 @@
 import { test, expect } from './helpers/test.mjs'
-import { advanceFlight, installFlightClock, pauseFlight } from './helpers/chopperValley.mjs'
+import dialogue from '../../src/games/chopperValley/dialogue.json' with { type: 'json' }
+import { advanceFlight, installFlightClock, installFlightPad, pauseFlight } from './helpers/chopperValley.mjs'
+import { tap } from './helpers/controller.mjs'
 import { saveKey } from '../../src/games/chopperValley/savedDay.ts'
+
+test('the last kitchen scene leaves the pilot in control of the job board', async ({ page }, info) => {
+  await installFlightClock(page, { deferFirstDraw: true })
+  await page.goto('/chopper-valley/blackwood?practice=table')
+  const hud = page.locator('canvas[data-day]')
+  await expect(hud).toHaveAttribute('data-day', '63', { timeout: 20_000 })
+  await pauseFlight(page)
+  await advanceFlight(page, 180)
+  await expect(page.getByText(/Sand the table leaf/)).toBeVisible()
+  await page.keyboard.press('e')
+  await advanceFlight(page, 2700)
+  await expect(hud).toHaveAttribute('data-sanding', '')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.screenshot({ path: info.outputPath('the-good-side.png') })
+  await advanceFlight(page, 4000)
+  await expect(hud).not.toHaveAttribute('data-sanding')
+  await page.keyboard.press('e')
+  await advanceFlight(page, 110)
+  await expect(page.getByRole('dialog')).toBeVisible()
+})
+
+test('X gives Jason the next line on a small screen and the drive stays available throughout', async ({ page }, info) => {
+  test.setTimeout(60_000)
+  await page.setViewportSize({ width: 390, height: 740 })
+  await installFlightPad(page)
+  await installFlightClock(page, { deferFirstDraw: true })
+  await page.goto('/chopper-valley/blackwood?practice=winter')
+  const button = name => page.getByRole('button', { name })
+  const talk = page.locator('.winter-lines')
+  await expect(button('Kit’s winter roster')).toBeVisible({ timeout: 20_000 })
+  await pauseFlight(page)
+  await button('Kit’s winter roster').click()
+  await page.clock.runFor(150)
+  await expect(talk).not.toContainText(dialogue.winter.sheet)
+  await tap(page, 2)
+  await expect(talk).toContainText(dialogue.winter.sheet)
+  await expect(button(dialogue.winter.stay)).toBeInViewport({ ratio: 1 })
+  await button(dialogue.winter.stay).click()
+  await button('Call Eddie · Stay').click()
+  await advanceFlight(page, 1200)
+  await expect(button('Drive home')).toBeVisible()
+  const top = () => page.locator('.winter-page h2').boundingBox().then(r => r.y)
+  const y = await top()
+  for (const line of [dialogue.winter.newGuy, dialogue.winter.minutes, dialogue.winter.meant, dialogue.winter.pen]) {
+    await expect(button('Drive home')).toBeInViewport({ ratio: 1 })
+    await expect(talk).not.toContainText(line)
+    await tap(page, 2)
+    await expect(talk).toContainText(line)
+    expect(await top()).toBeCloseTo(y, 0)
+  }
+  await page.clock.runFor(2150)
+  await expect(talk).not.toContainText('A ballpoint clicks.')
+  await page.clock.runFor(550)
+  await expect(talk.getByText('A ballpoint clicks.')).toBeInViewport({ ratio: .99 })
+  await expect(button('Drive home')).toBeInViewport({ ratio: 1 })
+  await page.screenshot({ path: info.outputPath('winter-phone.png') })
+})
 
 for (const practice of ['winter', 'winter-hired', 'bread']) {
   test(`Jason’s ${practice} rehearsal leaves the real summer alone`, async ({ page }, info) => {
@@ -27,10 +86,10 @@ for (const practice of ['winter', 'winter-hired', 'bread']) {
       await pauseFlight(page)
       await button('Kit’s winter roster').click()
       await expect(page.getByRole('dialog')).toContainText(practice === 'winter' ? 'rent-free' : 'Kit’s Cabin')
-      await expect(button(/Put me down/)).toBeInViewport({ ratio: 1 })
-      await expect(button(/I told Eddie/)).toBeInViewport({ ratio: 1 })
+      await expect(button(dialogue.winter.stay)).toBeInViewport({ ratio: 1 })
+      await expect(button(dialogue.winter.north)).toBeInViewport({ ratio: 1 })
       await page.screenshot({ path: info.outputPath(practice + '-compact.png') })
-      await button(/I told Eddie/).click()
+      await button(dialogue.winter.north).click()
       await button('Call Eddie · Go north').click()
       await advanceFlight(page, 1200)
       await expect(button('Drive to the tunnel')).toBeVisible()

@@ -1,5 +1,8 @@
+import { beginScene } from './exchanges.ts'
+import dialogue from './dialogue.json' with { type: 'json' }
 import { stageWork, takeWalk } from './dailyLife.ts'
-import { activeCall, notify, type Day } from './daybook.ts'
+import { activeCall, type Day } from './daybook.ts'
+import type { SummerScene } from './summerDialogue.ts'
 import type { BoardingPose } from './crew.ts'
 import { ease } from './gait.ts'
 import type { Goal } from './goals.ts'
@@ -7,24 +10,25 @@ import type { Flight } from './flight.ts'
 import type { ResidentId } from './residents.ts'
 import type { WorkingFlight } from './workingDay.ts'
 
-export type WeddingPhoto = { at: number; withJason: boolean; image?: string }
+export type WeddingPhoto = { at: number; withJason: boolean; image?: string; first?: string }
 export type Ceremony = { line: number; cameraAt?: number; photo?: WeddingPhoto; mingling?: true }
 
 const vows = [
-  'Fran · The first night I worked the tower, I told you I was fine.',
-  'Nate · You said it three times.',
-  'Fran · Then I saw a flashlight blink twice down here. Every hour, all night.',
-  'Nate · I brought a book. Didn’t get much reading done.',
-  'Fran · Nate, I promise you’ll always have somebody looking up.',
-  'Nate · And I promise I’ll always blink back.',
-  'Mel · By the power vested in me by the county, you two are married!',
-  'Val · Jason, can you get one of everybody for the Switchback?',
+  `Fran · ${dialogue.wedding.firstNight}`,
+  `Nate · ${dialogue.wedding.three}`,
+  `Fran · ${dialogue.wedding.blink}`,
+  `Nate · ${dialogue.wedding.book}`,
+  `Fran · ${dialogue.wedding.lookingUp}`,
+  `Nate · ${dialogue.wedding.blinkBack}`,
+  `Mel · ${dialogue.wedding.married}`,
+  `Val · ${dialogue.wedding.switchback}`,
 ]
 
 const party: Partial<Record<ResidentId, number>> = {
   lena: 625.6, gus: 626.42, fran: 627.36, nate: 628.33, june: 630.35, mel: 631.15,
 }
 const facingCamera = Math.PI / 2
+const kitSpot = { x: 631.82, y: 9.64 }
 export const camera = { x: 628.36, y: 12.55 }
 export const gap = { x: 629.36, y: 4.27 }
 export const weddingCamera = { ...camera, z: 1.84, yaw: -facingCamera, tilt: .051 }
@@ -38,6 +42,12 @@ export function gather(f: WorkingFlight) {
   for (const person of f.staff) {
     const id = person.profile.id
     const x = party[id]
+    if (id === 'kit') {
+      takeWalk(person, [{
+        ...kitSpot, z: 0, face: -2.12, wait: Infinity, motion: 'rest', action: 'Listening to the vows',
+      }], undefined, true)
+      continue
+    }
     if (id === 'val') {
       // Wait beside the chairs until Jason has taken the first picture.
       // Keep both legs in the itinerary so a reload can resume the walk.
@@ -66,6 +76,7 @@ const afterPhoto: Partial<Record<ResidentId, { x: number; y: number; face: numbe
   june: { x: 630.14, y: 6.04, face: -.32, wait: 0 },
   mel: { x: 631.54, y: 5.57, face: 2.82, wait: .64 },
   val: { x: 630.85, y: 11.96, face: -2.14, wait: 1.3 },
+  kit: { x: 632.53, y: 5.72, face: 2.83, wait: 1.45 },
 }
 
 // Rebuild these same short walks before restoring each guest’s saved stride.
@@ -73,10 +84,10 @@ export function mingle(f: WorkingFlight) {
   for (const person of f.staff) {
     const id = person.profile.id, stop = afterPhoto[id]
     if (!stop) continue
-    const start = id === 'val' ? camera : { x: party[id]!, y: gap.y }
+    const start = id === 'val' ? camera : id === 'kit' ? kitSpot : { x: party[id]!, y: gap.y }
     const { wait, ...end } = stop
     takeWalk(person, [
-      { ...start, z: 0, wait, face: id === 'val' ? -facingCamera : facingCamera, motion: 'rest', action: 'After the picture' },
+      { ...start, z: 0, wait, face: id === 'val' ? -facingCamera : id === 'kit' ? -2.12 : facingCamera, motion: 'rest', action: 'After the picture' },
       { ...end, z: 0, wait: Infinity, motion: id === 'val' ? 'photo' : 'talk',
         action: id === 'val' ? 'Taking candid pictures' : 'Catching up after the vows' },
     ], undefined)
@@ -98,7 +109,7 @@ export function clearWedding(f: WorkingFlight) {
   delete f.parking.upgrades.ceremony
   for (const person of f.staff) {
     const id = person.profile.id
-    if (id === 'val' || party[id] !== undefined) stageWork(f, person, 'evening')
+    if (afterPhoto[id]) stageWork(f, person, 'evening')
   }
 }
 
@@ -111,22 +122,26 @@ export function invitation(day: Day) {
       : 'Jason, come as you are. Walk past the tents at Canyon camp to the pier. Bring Pepper. — Fran & Nate'
 }
 
+export function atWedding(f: Flight) {
+  return f.day?.shift?.ceremony && !f.day.shift.alarm && !f.region && f.pilot.mode === 'walking' &&
+    Math.hypot(f.pilot.x - camera.x, f.pilot.y - 7) <= 12
+}
+
 function nearby(f: Flight) {
   const p = f.pilot, day = f.day
-  if (!day?.shift?.ceremony || day.shift.alarm || f.region || p.mode !== 'walking' ||
+  if (!day || !atWedding(f) ||
       p.travel.mode !== 'ground' || f.crash || f.carry || p.rappel || f.conversation ||
-      f.kit.place === 'hands' || f.hose.place !== 'pump' || activeCall(day) ||
-      Math.hypot(p.x - camera.x, p.y - 7) > 12) return
-  return day.shift.ceremony
+      f.kit.place === 'hands' || f.hose.place !== 'pump' || activeCall(day)) return
+  return day.shift?.ceremony
 }
 
 export function weddingHint(f: Flight) {
   const w = nearby(f)
   if (!w) return
-  if (w.photo?.withJason) return f.day!.until <= f.time && f.time < w.photo.at + 7 ? 'Nate · There. Now that’s everybody.' : undefined
+  if (w.photo?.withJason) return f.day!.until <= f.time && f.time < w.photo.at + 7 ? `Nate · ${dialogue.wedding.everybody}` : undefined
   if (w.mingling) return
-  if (w.photo && inGap(f) && !valReady(f)) return 'Val · Stay right there. Let me get everybody in.'
-  if (w.photo) return 'Val · My turn, Jason. See that spot next to Nate? That’s yours.'
+  if (w.photo && inGap(f) && !valReady(f)) return `Val · ${dialogue.wedding.holdStill}`
+  if (w.photo) return `Val · ${dialogue.wedding.gap}`
   if (w.line === vows.length && !atCamera(f))
     return 'Val · Stand in the ring at the end of the aisle for the picture.'
   return w.line ? vows[w.line - 1] : 'Fran & Nate · Walk down the aisle to join the wedding.'
@@ -209,32 +224,33 @@ export function weddingAction(f: WorkingFlight) {
       const trip = f.staff.find(a => a.profile.id === 'val')?.trip
       if (trip) trip.wait = trip.duration = 0
     }
-    shift.ceremony = { ...w, photo: { at: f.time, withJason: !!w.photo } }
+    shift.ceremony = { ...w, photo: {
+      at: f.time, withJason: !!w.photo, ...(w.photo?.image && { first: w.photo.image }),
+    } }
   }
   return true
 }
 
-const greetings: Partial<Record<ResidentId, string>> = {
-  fran: 'Fran · We tried writing our vows down. Neither of us could read the other one’s handwriting.',
-  nate: 'Nate · You really can see this pier from up there. Even in the rain.',
-  june: 'June · Jo made a little cake for Pepper. No frosting. I put her name on it in peas.',
-  mel: 'Mel · I practiced in front of the mirror. Got all the way through it twice without crying.',
-  lena: 'Lena · Gus checked his pocket for those rings every ten minutes. He’s still doing it.',
-  gus: 'Gus · I can finally put my hands back in my pockets.',
-  val: 'Val · I borrowed those chairs from three different churches. I should’ve labeled them.',
+const greetings: Partial<Record<ResidentId, SummerScene>> = {
+  fran: 'vows', nate: 'pierView', june: 'cake', mel: 'mirror', lena: 'pocket', gus: 'pockets', val: 'chairs', kit: 'quiet',
+}
+
+export const weddingGuest = (day: Day, id: ResidentId) =>
+  !!day.shift?.ceremony && !day.shift.alarm && !!greetings[id]
+
+// Leave the aisle to Val until the group has broken up. Give the
+// photograph and Nate's first reaction a moment before the small talk.
+export function weddingChat(f: Flight, id: ResidentId) {
+  const shift = f.day?.shift, w = shift?.ceremony
+  if (!shift || !w?.mingling || !w.photo || shift.alarm || (w.photo.withJason && f.time < w.photo.at + 7)) return
+  const scene = w.photo.withJason && id === 'nate' ? 'copies' :
+    w.photo.withJason && id === 'fran' ? 'seatingChart' : greetings[id]
+  if (scene && !shift.firstWeek?.seen.includes(scene)) return scene
 }
 
 export function weddingGreeting(f: Flight, id: ResidentId) {
-  const day = f.day
-  if (!day?.shift?.ceremony || day.shift.alarm) return
-  const joined = day.shift.ceremony.photo?.withJason
-  const words = joined && id === 'fran' ? 'Fran · You know how long we’ve had your name on that seating chart? Since June.' :
-    joined && id === 'nate' ? 'Nate · I asked Val for two copies. You’ll have to tell me where to mail yours.\nJason · Just leave it at the Switchback. I’ll be here.' :
-    greetings[id]
-  if (words) {
-    notify(day, f.time, words)
-    day.until = f.time + 8
-  }
+  const scene = weddingChat(f, id)
+  if (scene) beginScene(f, scene, { near: id })
 }
 
 export const lastLine = vows.length

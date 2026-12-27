@@ -105,11 +105,7 @@ export function alignment(f: Flight, site: Station) {
 
 export function lineHint(f: Flight, site: Station, progress: number) {
   if (f.grounded) return 'Take Ken up to ' + site.name
-  const { call, distance, right, ahead, yaw } = alignment(f, site)
-  if (distance > 45) return call
-  if (Math.abs(yaw) <= site.heading && distance > site.radius && distance < 4 && Math.abs(right) > Math.abs(ahead))
-    return right > 0 ? 'Ken · A little further right' : 'Ken · A little further left'
-  return 'Ken · ' + (call || (progress < 1 ? 'Hold it there' : 'Steady…') + ' · ' + Math.floor(progress * 100 / site.seconds) + '%')
+  return alignment(f, site).call || 'Hold steady · ' + Math.floor(progress * 100 / site.seconds) + '%'
 }
 
 export function workLine(f: WorkingFlight, job: Booking, flying: boolean, dt: number) {
@@ -124,11 +120,9 @@ export function workLine(f: WorkingFlight, job: Booking, flying: boolean, dt: nu
   job.visits++
   job.dwell = 0
   const patrol = job.terms!.line === 'patrol'
-  const report = patrol ? job.visits === 1 ? 'First one clear. Count three orange balls per span.' :
-    job.visits < inspections.length ? site.name + ' clear. On to ' + inspections[job.visits].name + '.' :
-      'All seven clear. Take me home.' :
-    job.terms!.line === 'marker' ? 'Ball secured. Back to Dam works.' : 'New clamp in. We’re clear. Nice flying.'
-  missionUpdate(f.day, f.day.selected, f.time, 'Ken · ' + report)
+  const report = patrol ? job.visits + ' of ' + inspections.length + ' spans clear' :
+    job.terms!.line === 'marker' ? 'Marker secured' : 'New clamp fitted'
+  missionUpdate(f.day, f.day.selected, f.time, report)
 }
 
 export function stepPlatform(f: WorkingFlight, dt: number) {

@@ -1,7 +1,7 @@
 import { pitch, trailhead, overlook, ridge } from '../northWoods.ts'
 import { clinicFront } from '../district.ts'
 import { caseStop } from '../dispatchBay.ts'
-import { sawStop } from '../lumber.ts'
+import { heaps, nozzleAt, sawStop, valveAt } from '../lumber.ts'
 
 // These are stable addresses for the editor, game and JSON validator.
 // A room address is relative to its building and rotates with the lot.
@@ -13,6 +13,7 @@ function inside<T extends string>(building: T, name: string, x: number, y: numbe
   return { building, name, x, y, yaw, level }
 }
 const outside = (name: string, x: number, y: number, yaw: number, height = 0) => ({ name, x, y, yaw, height })
+const millYard = (name: string, p: { x: number; y: number }) => outside('Mill yard · ' + name, p.x, p.y, north)
 // prettier-ignore
 export const stations = {
   sprucePitch:outside('Spruce hollow · Orange tent',pitch.x,pitch.y+2.6,north),
@@ -41,9 +42,9 @@ export const stations = {
   reception:inside('surgery','Reception',-2.62,-.06,south),
   hospitalDoor:outside('Riverside Hospital · Veranda',2.18,clinicFront-1.34,north),
   visitor:inside('surgery','Treatment visitor',-6.18,-3.83,west),
-  waitingRoom:inside('surgery','Waiting room visitor',-4.06,2.59,west),
+  waitingRoom:inside('surgery','Waiting room visitor',-6.32,3,north),
   hours:inside('surgery','Waiting room leaflets',-3.74,2.31,east),
-  patient:inside('surgery','Waiting room',-5.3,2.65,west),
+  patient:inside('surgery','Waiting room',-7.09,3,north),
   saw:inside('sawmill','Saw',sawStop.x,sawStop.y,north),
   blades:inside('sawmill','Blade rack',7.17,2.07,east),
   kilnMeter:inside('kiln','Moisture meter',2.65,3.4,east),
@@ -51,6 +52,10 @@ export const stations = {
   kilnPanel:inside('kiln','Switches',2.54,4.91,south),
   generator:outside('Mill yard · Generator',4.2,-76,east),
   signal:outside('Mill yard · Lift signal',-5,-69,-.6),
+  eastHose:millYard('East hose',nozzleAt(heaps[0])),
+  westHose:millYard('West hose',nozzleAt(heaps[1])),
+  eastValve:millYard('East standpipe',valveAt(heaps[0])),
+  westValve:millYard('West standpipe',valveAt(heaps[1])),
   tools:inside('harvester','Gearbox',-2.06,-2.86,north),
   workshop:inside('harvester','Tool bench',-3.93,2.93,south),
   // The farms and the haul road
@@ -66,6 +71,8 @@ export const stations = {
   stock:outside('Rhodes Farm · Stock gate',36,98,west),
   treeLine:outside('Rhodes Farm · Tree line',-18,102,west),
   flock:outside('South muster · Yards',23,494,west),
+  gateHinge:outside('South muster · Gate hinges',40.92,517.25,north),
+  gateLatch:outside('South muster · Gate latch',42.46,517.25,north),
   shears:inside('shearing','Shears',-4.89,.14,west),
   wool:inside('shearing','Wool scales',3.79,-3.57,east),
   counter:inside('receiving','Counter',-5.58,3.19,north),
@@ -100,6 +107,8 @@ export const stations = {
   bread:inside('townBakery','Bread counter',2.8,1.4,west),
   oven:inside('townBakery','Ovens',2.85,-3.89,north),
   pastry:inside('townBakery','Customer counter',.9,1.4,east),
+  bakeryAisle:inside('townBakery','Front of the shop',1.4,3.38,east),
+  bakeryCase:inside('townBakery','End of the case',2.56,3.38,west),
   garage:inside('depot','Gearbox',-2.1,-3.15,north),
   parts:inside('depot','Parts',3.13,.48,east),
   roster:inside('station','Duty board',-2.13,-4.099,north),
@@ -166,6 +175,7 @@ export const stations = {
   coleKitchen:inside('cole','Kitchen',3.46,-2.39,north),
   coleDinner:inside('cole','Table',1.6,-.85,east),
   hartTable:inside('hart','Table',-1.6,-.85,west),
+  hartSeat:inside('hart','Opposite Fran',-1.6,-.01,west),
   hartKitchen:inside('hart','Kitchen',-3.46,-2.39,north),
   orchardHome:inside('orchardHouse','Kitchen',9.71,-.36,west),
   farmTable:inside('homestead','Kitchen',9.71,-.36,west),

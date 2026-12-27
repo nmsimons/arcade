@@ -41,6 +41,8 @@ export type Booking = {
   // How the pilot found the way: with the route drawn, or by landmarks
   // for every leg in the air. The customer's tip is part of received.
   guide?: 'route' | 'landmarks'
+  clue?: { place: string; until: number }
+  viewCall?: { visit: number; until: number; drift: number; side?: 'left' | 'right' | 'behind' | 'ahead' }
   tip?: number
   // What a freshly painted machine added to the fare, also in received.
   polish?: number
@@ -52,6 +54,7 @@ export type Booking = {
   transport?: import('./story/schema.ts').Transport
   visits: number
   firstPier?: -1 | 1
+  smokeMarked?: number
   breakfastBank?: 'north' | 'south'
   dwell: number
   rescue?: import('./rescue.ts').Rescue
@@ -418,7 +421,8 @@ export function settle(day: Day, job: Booking, cents: number, now: number, title
   if (polish) job.polish = polish
   if (thanks) job.thanks = thanks
   cents += tip + polish + thanks
-  missionUpdate(day, day.jobs.indexOf(job), now, (acknowledgement(job, day.morning.season && day.morning.number) ?? title + ' · Complete') +
+  const thanksLine = acknowledgement(job, day.morning.season && day.morning.number, day.shift?.firstWeek?.seen)
+  missionUpdate(day, day.jobs.indexOf(job), now, (thanksLine ?? title + ' · Complete') +
     (tip ? ' · Local knowledge +' + money(tip) : '') + (polish ? ' · Fresh paint +' + money(polish) : '') +
     (thanks ? ' · Tip +' + money(thanks) : ''), true)
   job.paid = true

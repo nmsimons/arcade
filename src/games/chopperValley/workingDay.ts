@@ -1,7 +1,8 @@
-import { breadStop, stepBread } from './bread.ts'
+import { breadStop, handleBread } from './bread.ts'
 import { clearWedding, gather, stepWedding, weddingAction } from './wedding.ts'
 import { atTurnoff, homeLot, movedIn, returnCabinKey, yard } from './home.ts'
-import { handleCabinAction, morningFromKit } from './turnoff.ts'
+import { cabinPrompt, handleCabinAction, morningFromKit, visitPorch } from './turnoff.ts'
+import { sandingTime, workbench } from './tableLeaf.ts'
 import { passengerAction } from './passenger.ts'
 import { available } from './conversation.ts'
 import { profileFor } from './residents.ts'
@@ -31,7 +32,7 @@ import { handToBo, stageParts, stepService } from './maintenance.ts'
 import { reconcileFuel, stepManifest } from './dispatchHelp.ts'
 import { checkFlying } from './flyingRules.ts'
 import { noteDirections } from './landmarks.ts'
-import { shiftMark } from './shiftGuide.ts'
+import { shiftMark, visitingFriends } from './shiftGuide.ts'
 import { checkRide } from './sentiment.ts'
 import { overnight } from './story/runtime.ts'
 import { controlLessons, lessonsDone } from './flightHints.ts'
@@ -41,6 +42,7 @@ import { crossingState } from './footbridge.ts'
 import { ground } from './valley.ts'
 import { arrivalPlan } from './arrivalGuide.ts'
 import { arrive, rollingIn, stepArrival } from './arrival.ts'
+import { stepExchanges } from './exchanges.ts'
 
 export type WorkingFlight = Flight & { day: Day }
 
@@ -155,6 +157,7 @@ export function startDay(
   if (day.shift?.ceremony) gather(f)
   const visit = eddieRoute(f)
   if (visit) f.staff.push(staffMember(profileFor('eddie'), visit))
+  visitPorch(f)
   returnCabinKey(f)
   stageParts(f)
   if (morning.pickup) recoverPickup(f)
@@ -193,7 +196,8 @@ export function atDesk(f: Flight, waking = false): 'board' | 'bed' | undefined {
     // The turn-in prompt is hidden when we first wake. Don't let a
     // hidden bed action steal the visible greeting beside the stove.
     if (near(bed, 1.83) && ((!waking && near(bed, 1.47)) || !canPetPepper(f))) return 'bed'
-    if ((!movedIn(f.day) || f.rooms?.name === 'Kitchen') && near(charts, 1.95)) return 'board'
+    if ((!movedIn(f.day) || f.rooms?.name === 'Kitchen') && near(charts, 1.95) &&
+        typeof f.day.shift?.sanding !== 'number' && !cabinPrompt(f)) return 'board'
   }
   if (lot === dispatch && near(board, 2.66) && dispatchOpen(f)) {
     // Kit works beside the board. Use the closer target, except that a
@@ -211,7 +215,7 @@ export function boardGoal(f: WorkingFlight) {
   // With the work done, home means the front door and then the bed. The
   // middle of the cabin floor isn't somewhere to go.
   const mark = shiftMark(f)
-  if (mark?.favour) return
+  if (mark?.favour || visitingFriends(f)) return
   if (offDuty(f.day) || mark?.label === 'Home') {
     if (atHome(f)) return { site: bed, radius: 0, subject: bed.prop }
     return exitGoal(f, cabin) ?? { site: cabin, radius: 0, door: cabin }
@@ -308,8 +312,17 @@ export function stepDay(f: WorkingFlight, input: Controls, ambient: number) {
   if (f.workout && (f.time - f.workout.start >= 5 || activeCall(day) || f.fall || f.crash ||
       input.vehicle || input.walk?.jump || input.walk?.drop || (input.walk && Math.hypot(input.walk.x, input.walk.y) > .1)))
     f.workout = undefined
-  const cabinAction = !night && !handoff && !operating && (input.action || input.interact) && (weddingAction(f) || handleCabinAction(f))
-  if (f.time < wakeTime || night || handoff || operating || cabinAction || f.workout) step(f, { lever: 0, forward: 0, right: 0, pedal: 0, ...rollingIn(f) }, wind)
+  if (day.shift && typeof day.shift.sanding === 'number') {
+    const elapsed = f.time - day.shift.sanding
+    if (elapsed >= sandingTime) day.shift.sanding = 'done'
+    else if (elapsed < 0 || !workbench(f) || activeCall(day) || f.fall || f.crash || input.vehicle ||
+      input.walk?.jump || input.walk?.drop || (input.walk && Math.hypot(input.walk.x, input.walk.y) > .1))
+      delete day.shift.sanding
+  }
+  const handled = !night && !handoff && !operating && (input.action || input.interact) &&
+    (weddingAction(f) || handleBread(f) || handleCabinAction(f))
+  if (f.time < wakeTime || night || handoff || operating || handled || f.workout || typeof day.shift?.sanding === 'number')
+    step(f, { lever: 0, forward: 0, right: 0, pedal: 0, ...rollingIn(f) }, wind)
   else {
     if (f.lineLens || input.camera) input = surveyControls(f, input)
     if (f.lineLens && book?.camera.open) pauseOrder(book)
@@ -351,8 +364,9 @@ export function stepDay(f: WorkingFlight, input: Controls, ambient: number) {
   noteDirections(f)
   if (!day.shift && day.dusk !== null) return
   updateRadio(day, f.time)
-  if (f.time >= wakeTime + 1 && f.time - dt < wakeTime + 1) morningFromKit(f)
+  if (!day.shift?.exercise && f.time >= wakeTime + 1 && f.time - dt < wakeTime + 1) morningFromKit(f)
   if (day.finished == null) checkJobs(f)
+  if (day.shift && !day.shift.exercise) stepExchanges(f, input)
   if (f.linePlatform || f.riders.length) stepPlatform(f, dt)
   if (day.shift) {
     const selected = day.jobs[day.selected]
@@ -364,7 +378,6 @@ export function stepDay(f: WorkingFlight, input: Controls, ambient: number) {
     }
     reconcileFuel(f)
     stepManifest(f, dt)
-    stepBread(f, dt)
     stepService(f, handoff)
     stepOrder(f, input, dt)
     if (activeCall(day) || day.dusk !== null) return

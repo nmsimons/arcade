@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { startDay, summerMorning, tomorrow } from '../src/games/chopperValley/workingDay.ts'
+import { exchange, stepExchanges } from '../src/games/chopperValley/exchanges.ts'
 import { charterWindow } from '../src/games/chopperValley/summerCalendar.ts'
 import { breakfastWaiting } from '../src/games/chopperValley/bakery.ts'
 import { summerPlan } from '../src/games/chopperValley/summerSchedule.ts'
@@ -17,8 +18,10 @@ import { settleSummer } from '../src/games/chopperValley/season.ts'
 import { bonus, cleanDayBonus, declineCost, settle, workShare } from '../src/games/chopperValley/daybook.ts'
 import { checkRide } from '../src/games/chopperValley/sentiment.ts'
 import { subjects } from '../src/games/chopperValley/aerial.ts'
-import { landmarkHint, repeatDirections } from '../src/games/chopperValley/landmarks.ts'
-import { fieldView } from '../src/games/chopperValley/view.ts'
+import { landmarkHint, noteDirections, repeatDirections, unmarkedFlight } from '../src/games/chopperValley/landmarks.ts'
+import { fieldView, hoseView } from '../src/games/chopperValley/view.ts'
+import { nozzleAt, valveAt } from '../src/games/chopperValley/lumber.ts'
+import { watchTime } from '../src/games/chopperValley/sawdust.ts'
 import { oldRoutes, pencilledRoute, pierOffset } from '../src/games/chopperValley/oldCrossings.ts'
 import { smokeSource, surveyAreas } from '../src/games/chopperValley/fieldSurvey.ts'
 import { deck, footbridge, centreDeck, crossingState, timberMark } from '../src/games/chopperValley/footbridge.ts'
@@ -367,7 +370,59 @@ test('a familiar run can use visual directions, ask Kit again and keep the full 
   special.s.board('landmarks')
   hover(special.f, { x: 120, y: 0, z: 50 })
   assert.equal(landmarkHint(special.f, false), undefined)
-  assert.equal(special.s.board('directions'), false)
+  assert.ok(special.s.board('directions'))
+  assert.match(special.f.day.notice, /tower on the hill/)
+})
+
+test('Sylvie asks once and leaves sustained drift and a second detour to the instruments', () => {
+  for (const local of [false, true]) {
+    const { f, job, s, restore } = passengers(3, 'birthday')
+    if (local) s.board('landmarks')
+    const tower = site('Fire lookout')
+    hover(f, { x: tower.x + 510, y: tower.y, z: tower.z + 45 }, Math.PI)
+    f.day.until = 0
+    f.autoHover = false
+    const fly = (seconds, vx, yaw) => {
+      f.yaw = yaw
+      f.vx = vx
+      for (let i = 0; i < Math.round(seconds / dt); i++) {
+        f.time += dt
+        f.x += f.vx * dt
+        f.pilot.x = f.x
+        noteDirections(f)
+        checkJobs(f)
+        stepExchanges(f, neutral())
+      }
+      assert.equal(unmarkedFlight(f), local)
+      return jobHint(f, job)
+    }
+    const quiet = 'Fly over Fire lookout'
+    assert.equal(fly(1, -10, Math.PI), quiet)
+    assert.match(exchange(f).text, /^Sylvie · .*fire lookout/)
+    assert.equal(exchange(f).reply, true)
+    assert.equal(fly(6, -10, 0), quiet, 'flying backward toward the target')
+    assert.equal(fly(24, -10, Math.PI), quiet)
+    assert.equal(exchange(f), undefined)
+    assert.deepEqual(f.day.shift.firstWeek.answered, [])
+    assert.equal(fly(4, 5, 0), quiet, 'brief turn away')
+    assert.equal(fly(2, -10, Math.PI), quiet)
+    assert.equal(fly(6.5, 6, 0), 'Fire lookout · Behind you')
+    assert.equal(fly(22, 6, 0), quiet)
+    fly(1, -5, 0)
+    assert.equal(fly(6.5, 6, 0), quiet)
+    s.save()
+    const back = restore()
+    assert.equal(back.warning, '')
+    assert.equal(unmarkedFlight(back.flight), local)
+    assert.equal(jobHint(back.flight, back.flight.day.jobs[back.flight.day.selected]), quiet)
+    hover(f, { ...tower, z: tower.z + 40 })
+    assert.equal(unmarkedFlight(f), local)
+    holdView(f)
+    assert.equal(job.visits, 1)
+    assert.equal(unmarkedFlight(f), local)
+    hover(f, { ...site('Dam works'), z: 67 })
+    assert.equal(unmarkedFlight(f), local, 'the photo uses window cues, too')
+  }
 })
 
 test('Sylvie waits for a view over the south shoulder before taking the spillway picture', () => {
@@ -396,7 +451,7 @@ test('the party on day 3 uses Sylvie’s seat, saves the shutter position, and k
   hover(f, { ...dam, z: 67 }, yaw + Math.PI)
   holdView(f)
   assert.equal(job.visits, 1)
-  assert.match(jobHint(f, job), /I’m on the right/)
+  assert.match(jobHint(f, job), /right window/)
   f.riders[0].seat = -1
   holdView(f)
   assert.equal(job.visits, 2)
@@ -432,17 +487,30 @@ test('Ines can look out a little later while the pools are still in view, with n
     assert.equal(rider.outlook, calm ? 1 : -1)
     holdView(f)
     assert.equal(job.visits, 1)
+    stepExchanges(f, neutral())
+    assert.equal(!!exchange(f)?.reply, calm)
+    if (calm) assert.match(exchange(f).text, /pool from my book/)
     s.save()
     const again = restore()
     assert.equal(again.warning, '')
     assert.equal(again.flight.rider.outlook, rider.outlook)
     const g = again.flight
+    if (calm) {
+      assert.ok(exchange(g)?.reply)
+      stepExchanges(g, { ...neutral(), reply: true })
+      assert.equal(exchange(g).text, 'Jason · You opened your eyes.')
+      g.time = exchange(g).until
+      stepExchanges(g, neutral())
+      assert.equal(exchange(g).text, 'Ines · One.')
+    }
     if (approach === 'linger' || approach === 'leave') {
       const p = site(approach === 'leave' ? 'Lost Timber' : 'Steaming pools')
       hover(g, { ...p, z: p.z + 45 })
       for (let i = 0; i < 780; i++) again.tick(neutral(), 0)
       assert.equal(g.rider.outlook, 1)
       assert.equal(g.day.jobs[g.day.selected].visits, 1)
+      assert.equal(g.day.shift.firstWeek.seen.includes('oneEye'), approach === 'linger')
+      assert.ok(!g.day.shift.firstWeek.answered.includes('oneEye'))
     }
     const back = g.day.jobs[g.day.selected]
     const past = pay(g, back)
@@ -634,13 +702,53 @@ test('Fran distinguishes the stack from the smoke that actually needs reporting'
     aim(s, -42 - x, -75 - y)
     assert.ok(f.lineLens.rejected)
     const spot = smokeSource(f.day)
+    assert.equal(job.smokeMarked, undefined)
+    for (const [id, p] of [['ray', nozzleAt(spot)], ['ruth', valveAt(spot)]]) {
+      const person = f.staff.find(a => a.profile.id === id)
+      assert.deepEqual([person.x, person.y, person.z], [p.x, p.y, 0])
+    }
     sources.add(spot.x)
     aim(s, spot.x - x, spot.y - y)
     assert.equal(f.lineLens, undefined)
     assert.equal(job.visits, 1)
     assert.match(jobHint(f, job), /Fire lookout/)
+    assert.ok(watchTime(job, f.time) < .1)
   }
   assert.equal(sources.size, 2)
+})
+
+test('the mill crew stays in the sight only when Jason asks about Ruth and holds the hover', () => {
+  for (const tin of [false, true]) {
+    const s = practiceSession('wrong-smoke')
+    const f = s.flight
+    if (!tin) f.day.shift.cabin = { stage: 'photos' }
+    const spot = smokeSource(f.day), { x, y } = surveyAreas.smoke
+    s.tick({ ...neutral(), camera: true }, 0)
+    aim(s, spot.x - x, spot.y - y)
+    assert.match(exchange(f).text, /Ray’s got the hose/)
+    assert.equal(hoseView(f, 800, 480), undefined)
+    s.tick({ ...neutral(), reply: true }, 0)
+    assert.match(exchange(f).text, /Can you see Ruth/)
+    assert.ok(hoseView(f, 800, 480)?.survey)
+    for (let i = 0; i < 156; i++) s.tick(neutral(), 0)
+    assert.match(exchange(f).text, /pump/)
+    assert.equal(exchange(f).text.includes('red tin'), tin)
+    s.tick({ ...neutral(), toggleHover: true }, 0)
+    assert.equal(hoseView(f, 800, 480), undefined)
+    assert.match(exchange(f).text, /pump/)
+  }
+})
+
+test('Nate can lose the bet without Jason having to ask what was at stake', () => {
+  const s = practiceSession('smoke-drill'), f = s.flight
+  const spot = smokeSource(f.day), { x, y } = surveyAreas.smoke
+  s.tick({ ...neutral(), camera: true }, 0)
+  aim(s, spot.x - x, spot.y - y)
+  assert.ok(exchange(f).reply)
+  for (let i = 0; i < 465; i++) s.tick(neutral(), 0)
+  assert.equal(exchange(f), undefined)
+  assert.ok(!f.day.shift.firstWeek.answered.includes('bet'))
+  assert.match(jobHint(f, f.day.jobs[f.day.selected]), /Town green/)
 })
 
 test('all practice exercises restart from the original approach even after a crash', () => {

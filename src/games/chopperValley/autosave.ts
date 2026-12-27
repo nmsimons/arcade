@@ -1,12 +1,14 @@
 import { breadAvailable } from './bread.ts'
-import { breadStops } from './summerStories.ts'
-import { camera as weddingSpot, gather, mingle } from './wedding.ts'
-import { returnCabinKey, ruthsFavour } from './home.ts'
+import { breadStops, meteorShower, winterTalk } from './summerStories.ts'
+import { endSkywatch } from './exchanges.ts'
+import { rememberMeeting } from './conversation.ts'
+import { camera as weddingSpot, gather, mingle, weddingGuest } from './wedding.ts'
+import { returnCabinKey, ruthsFavour, ruthVisiting } from './home.ts'
 import { belowRidge, mineFloor, mineHeight } from './mine.ts'
 import { lines } from './access.ts'
 import { saveKey, savedMornings, type SavedGame } from './savedDay.ts'
 import { accident } from './fall.ts'
-import { leaveTown, reachedLastStop } from './lastRoad.ts'
+import { atTailgate, leaveTown, openTailgate, reachedLastStop } from './lastRoad.ts'
 import { dt, step, neutral, type Controls, type Flight } from './flight.ts'
 import { cottageRooms, lots } from './lakeBuildings.ts'
 import { locate, type Journey, type Point } from './errands.ts'
@@ -34,11 +36,13 @@ import { rehearseVisit } from './story/practice.ts'
 import { takeSeat } from './chairs.ts'
 import { routine } from './residents.ts'
 import { engine, tankLitres } from './engine.ts'
-import { activeCall, checkBoard, settle, fines, flightRecord, focusJob, notify, pending, updateRadio, type Booking, type Day, type Morning } from './daybook.ts'
+import { acceptOffer, activeCall, checkBoard, settle, fines, flightRecord, focusJob, notify, pending, updateRadio, type Booking, type Day, type Morning } from './daybook.ts'
 import { repeatDirections } from './landmarks.ts'
 import { closeBooking, followExtra, inCharge, limited, onHold, practise, retireOrder, startAtMill, startOrder, type Order, type Practice } from './extraWork.ts'
-import { seasonLength, settleSummer, type Settlement, type WinterAction } from './season.ts'
+import { seasonLength, settleSummer, summerDusk, type Settlement, type WinterAction } from './season.ts'
 import { summerPlan } from './summerSchedule.ts'
+import { gateRepair, supperDay } from './summerCalendar.ts'
+import { watchStation } from './sawdust.ts'
 import { paidWork, validShift, validSummerPlan } from './summerSave.ts'
 import { canReport, highLine, searching } from './lineSurvey.ts'
 import { validFieldLens } from './fieldSurvey.ts'
@@ -432,6 +436,7 @@ function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper']
   }
   if (
     ![body.time, body.x, body.y, body.z, pilot.x, pilot.y, pilot.z].every(Number.isFinite) ||
+    !Array.isArray(pilot.feet) || pilot.feet.length !== 2 ||
     !Number.isFinite(body.engine.fuel) ||
     body.engine.fuel < 0 ||
     body.engine.fuel > tankLitres ||
@@ -522,6 +527,20 @@ function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper']
     const a = residents.get(id)!
     const booking = f.day.jobs.find((j) => !j.offer && order(j).kind === 'passenger' &&
       order(j).party.includes(id))
+    // Older saves have Kit at Dispatch and Ruth at the kiln. Their
+    // workplace coordinates and route indices don't belong on the
+    // pier or porch. Keep actual guests' strides, including after the photo.
+    if (trip?.period && !booking && (weddingGuest(f.day, id) || (id === 'ruth' && ruthVisiting(f.day)))) return a
+    // Old shifts left Ray up at the logging camp and Ruth in the kiln.
+    if (trip?.period && !booking && watchStation(f.day, id) && (pose.x !== a.x || pose.y !== a.y)) return a
+    // Older Fridays started in the shed and at the trough. Both hands
+    // now stay at the gate until evening. Only resume a matching pose.
+    if (!booking && (id === 'joy' || id === 'art') && gateRepair(f.day.morning) &&
+        (trip?.period === 'morning' || trip?.period === 'afternoon') &&
+        (pose.x !== a.x || pose.y !== a.y)) return a
+    // Don't resume an older afternoon walk through Fran and Nate's picture.
+    if (id === 'lou' && !booking && f.day.shift?.ceremony && !f.day.shift.alarm && trip?.period === 'afternoon' &&
+        stops?.some(s => s.x === stations.pier.x && s.y === stations.pier.y)) return a
     // Before the timeline a guest kept their ordinary walk right up
     // to acceptance. Those indices and waits belong to routine(), not
     // to the new stops. The original walk and actual fares can resume.
@@ -605,6 +624,10 @@ function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper']
   })
   if (carry) f.carry = { ...carry, person: actor(carry.person) }
   returnCabinKey(f)
+  // Footwork always stores the left boot first. Recover a missing side
+  // before the first step can use it to look up the supporting foot.
+  pilot.feet[0].side = -1
+  pilot.feet[1].side = 1
   f.pilot = { ...pilot, parking: f.parking }
   if (f.mine.inside) f.pilot.floor = mineFloor
   recoverPickup(f)
@@ -621,7 +644,7 @@ function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper']
   return f
 }
 
-export type BoardAction = 'bread' | 'ruth' | 'open' | 'report' | 'sunset' | 'release' | 'follow-extra' | 'landmarks' | 'directions' | 'safe-stops' | number | HelpAction |
+export type BoardAction = 'bread' | 'ruth' | 'open' | 'report' | 'sunset' | 'stars' | 'release' | 'follow-extra' | 'landmarks' | 'directions' | 'safe-stops' | number | HelpAction |
   { crane: 'practice' | 'paid'; acceptRisk: boolean } |
   { order: Order; acceptRisk: boolean } | { practice: Practice } | { decline: number }
 type Tick = { input: Controls; wind: number; repeat?: number } | { board: BoardAction }
@@ -637,11 +660,10 @@ function applyBoardAction(f: WorkingFlight, action: BoardAction) {
   } else if (!day.shift) return false
   else if (action === 'bread') {
     if (!breadAvailable(f)) return false
-    const run = day.shift.bread ??= { stop: 0, wait: 0 }
+    const run = day.shift.bread ??= { stop: 0 }
     delete run.paused
     focusJob(day, -1)
-    notify(day, time, run.stop ? 'Jo’s list · ' + breadStops[run.stop][1] :
-      'Jason · I can take the bread. Leave the trays out front for me.')
+    notify(day, time, 'Jo’s list · ' + breadStops[run.stop][1])
   } else if (action === 'ruth') {
     const step = ruthsFavour(day)
     if (!step || activeCall(day) || inCharge(f)) return false
@@ -661,12 +683,17 @@ function applyBoardAction(f: WorkingFlight, action: BoardAction) {
     if (!cue) return false
     notify(day, time, cue)
   } else if (action === 'report') {
+    endSkywatch(day)
     checkBoard(day, time)
     if (day.radioAt !== undefined && !day.jobs.some(j => pending(j) && j.offer !== 'standby'))
       updateRadio(day, Math.max(time, day.radioAt))
   } else if (action === 'sunset') {
     if (day.dusk !== null || bedtimeBlocker(f)) return false
     day.dusk = time
+  } else if (action === 'stars') {
+    if (!meteorShower(day) || bedtimeBlocker(f)) return false
+    day.dusk = Math.min(day.dusk ?? time, time - summerDusk)
+    day.shift.skywatch = { start: time, next: time + 10.5 }
   } else if (action === 'release') return retireOrder(day)
   else if (action === 'follow-extra') return followExtra(f)
   else if ('crane' in action) return startAtMill(f, action.crane === 'practice', action.acceptRisk)
@@ -840,6 +867,13 @@ function restartMorning({ day: { morning, shift } }: WorkingFlight) {
 export function practiceSession(name: string | null) {
   // Even a client-side navigation from a draft must not open the real save.
   if (preview) name = 'day-' + preview.day
+  if (name === 'one-spare-seat') return rehearsal(newGameSave())
+  if (name?.match(/^opening-[1-5]$/)) {
+    const morning = summerMorning(7)
+    morning.number = Number(name.at(-1))
+    morning.season!.plan = summerPlan(morning.season!, morning.number)
+    return rehearsal(JSON.stringify({ morning }))
+  }
   if (name?.startsWith('day-')) {
     const day = Number(name.slice(4))
     const morning = firstMorning()
@@ -851,9 +885,9 @@ export function practiceSession(name: string | null) {
     }
     return rehearsal(JSON.stringify({ morning }))
   }
-  if (name === 'winter' || name === 'winter-hired') {
+  if (name === 'winter' || name === 'winter-hired' || name === 'stars') {
     const morning = summerMorning(7)
-    morning.number = seasonLength
+    morning.number = name === 'stars' ? 55 : seasonLength
     const season = morning.season!
     if (name === 'winter') {
       season.owned = 56
@@ -865,8 +899,42 @@ export function practiceSession(name: string | null) {
     const f = startDay(morning)
     f.time = 20
     checkBoard(f.day, f.time)
-    for (const job of f.day.jobs) settle(f.day, job, job.agreed!, f.time, order(job).title)
+    for (const job of f.day.jobs) {
+      if (job.offer) acceptOffer(f.day, job, f.time)
+      settle(f.day, job, job.agreed!, f.time, order(job).title)
+    }
+    if (name === 'stars') {
+      f.time += 12
+      const session = rehearsal(newGameSave(f))
+      session.board('stars')
+      return session
+    }
     f.day.shift!.final = settleSummer(f.day, {})
+    return rehearsal(newGameSave(f))
+  }
+  if (name === 'supper' || name === 'table') {
+    const morning = summerMorning(7)
+    morning.number = supperDay
+    const season = morning.season!
+    season.hired = season.winterWeek = true
+    season.owing = 0
+    if (name === 'table') {
+      season.cabin = { stage: 'home', roof: 'fixed', stove: 'fixed', swing: true }
+      season.keepsakes = { mina: 'pinned' }
+    }
+    season.plan = summerPlan(season, morning.number)
+    const f = startDay(morning)
+    f.time = 20
+    if (name === 'table') {
+      rememberMeeting(f, 'nate')
+      f.day.shift!.firstWeek = { seen: ['supper'], answered: ['supper'] }
+      Object.assign(f.pilot, worldPoint(turnoff, 1.8, -1.01), { yaw: turnoff.turn })
+    } else {
+      Object.assign(f.pilot, { x: 299, y: 153.2, z: 0, yaw: Math.PI / 2 })
+      Object.assign(f.pepper!, { x: 298.65, y: 152.3, z: 0, nap: 0, awake: true })
+    }
+    stand(f.pilot)
+    f.rooms!.resume?.(f, 0)
     return rehearsal(newGameSave(f))
   }
   if (name === 'bread') {
@@ -881,6 +949,11 @@ export function practiceSession(name: string | null) {
     morning.season!.plan = summerPlan(morning.season!, morning.number)
     const f = startDay(morning)
     f.time = 20
+    const flowers = f.day.jobs.find(j => j.id === 'flowers')!
+    checkBoard(f.day, f.time)
+    acceptOffer(f.day, flowers, f.time)
+    settle(f.day, flowers, flowers.agreed!, f.time, order(flowers).title)
+    f.time += 12
     Object.assign(f.pilot, { ...weddingSpot, z: 0, yaw: -Math.PI / 2 })
     Object.assign(f.pepper!, { x: weddingSpot.x - 1.1, y: weddingSpot.y, z: 0, yaw: -Math.PI / 2, nap: 0, awake: true })
     stand(f.pilot)
@@ -910,17 +983,29 @@ export function practiceSession(name: string | null) {
     f.rooms!.resume?.(f, 0)
     return rehearsal(newGameSave(f))
   }
+  if (name === 'porch-swing') {
+    const morning = summerMorning(7)
+    morning.number = 51
+    morning.season!.cabin = { stage: 'home', roof: 'fixed', stove: 'fixed', swing: true }
+    morning.season!.plan = summerPlan(morning.season!, morning.number)
+    const f = startDay(morning)
+    f.time = 20
+    Object.assign(f.pilot, { x: turnoff.x - 2.25, y: turnoff.y - 6.1, z: turnoff.z, yaw: 2.25 })
+    stand(f.pilot)
+    f.rooms!.resume?.(f, 0)
+    return rehearsal(newGameSave(f))
+  }
   if (name === 'mina') {
     const morning = summerMorning(7)
     morning.number = 23
     morning.season!.plan = summerPlan(morning.season!, morning.number)
     const f = startDay(morning)
-    const { x, y } = stations.greenPath
+    const { x, y } = stations.green
     f.time = 20
-    Object.assign(f.pilot, { x, y, z: 0, yaw: Math.PI / 2 })
+    Object.assign(f.pilot, { x: x - .35, y: y + 1.65, z: 0, yaw: -Math.PI / 2 })
     stand(f.pilot)
     f.rooms!.resume?.(f, 0)
-    Object.assign(f.pepper!, { x, y: y + 1, z: 0, nap: 0, awake: true })
+    Object.assign(f.pepper!, { x: x - 1.35, y: y + 1, z: 0, nap: 0, awake: true })
     return rehearsal(newGameSave(f))
   }
   const ready = name && approach(name)
@@ -1304,12 +1389,18 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
     tick(input: Controls, wind: number) {
       if (problem?.kind === 'conflict') return
       if (drive) {
+        if (drive.homecoming !== undefined) {
+          if (input.interact || openTailgate(drive, dt)) drive = undefined
+          return
+        }
         step(drive, { ...neutral(), walk: input.walk, toggleLight: input.toggleLight }, wind)
         if (reachedLastStop(drive)) {
-          drive = undefined
           const home = restore(JSON.parse(JSON.stringify(snapshot(f))))
           home.day.shift!.winter!.arrived = true
-          commit(home)
+          // Save first. Skipping the shot or reloading at the door must
+          // never send Jason back to the start of the drive.
+          if (commit(home) === home && home.day.shift!.winter!.choice === 'stay') atTailgate(drive)
+          else drive = undefined
         } else if (accident(drive)) drive = undefined
         return
       }
@@ -1331,6 +1422,7 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
       const exposures = f.day.shift?.orders.prints.length
       const reported = f.day.shift?.reported
       const cabin = f.day.shift?.cabin
+      const sanding = f.day.shift?.sanding
       const ceremony = f.day.shift?.ceremony
       const eddie = f.day.shift?.eddie
       const mina = f.day.shift?.mina
@@ -1348,13 +1440,14 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
       }
       recent.push({ input, wind })
       if (
-        input.toggleLight ||
+        input.toggleLight || input.reply ||
         (f.day.shift?.savedJobs !== undefined && newStop(f)) ||
         input.releaseCargo ||
         ((assignment?.terms?.line || assignment?.terms?.pass || assignment?.terms?.stopover) && assignment.visits !== visits) ||
         firstPier !== assignment?.firstPier ||
         reported !== f.day.shift?.reported ||
         cabin !== f.day.shift?.cabin ||
+        sanding !== f.day.shift?.sanding ||
         ceremony !== f.day.shift?.ceremony ||
         eddie !== f.day.shift?.eddie ||
         mina !== f.day.shift?.mina ||
@@ -1404,6 +1497,14 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
     winter(action: WinterAction) {
       const shift = f.day.shift
       if (!shift?.final || problem?.kind === 'conflict' || drive) return this.flight
+      if (action === 'reply') {
+        const answer = winterTalk(shift)?.next
+        if (!answer) return f
+        shift.winterReplies = (shift.winterReplies ?? 0) + 1
+        if (answer.call === 'Mina') (shift.final.keepsakes ??= {}).ink = true
+        save()
+        return f
+      }
       if (action === 'morning') return shift.winter?.choice === 'stay' ? this.keepFlying() : f
       if (action === 'drive') {
         if (shift.winter && !shift.winter.arrived) {
@@ -1415,6 +1516,7 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
       if (shift.winter) return f
       const closing = restore(JSON.parse(JSON.stringify(snapshot(f))))
       closing.day.shift!.winter = { choice: action }
+      delete closing.day.shift!.winterReplies
       return commit(closing)
     },
     keepFlying() {

@@ -1,5 +1,7 @@
 import { test, expect } from './helpers/test.mjs'
-import { advanceFlight, installFlightClock, pauseFlight } from './helpers/chopperValley.mjs'
+import dialogue from '../../src/games/chopperValley/dialogue.json' with { type: 'json' }
+import { advanceFlight, installFlightClock, pauseFlight, presentFlight, talkInPerson } from './helpers/chopperValley.mjs'
+import { scenes } from '../../src/games/chopperValley/summerDialogue.ts'
 import { saveKey, summerSession } from '../../src/games/chopperValley/autosave.ts'
 import { firstMorning } from '../../src/games/chopperValley/workingDay.ts'
 import { newSummer } from '../../src/games/chopperValley/season.ts'
@@ -205,9 +207,8 @@ test('Jason moves in by the bed, settles without rent and wakes at the turnoff',
   await page.screenshot({ path: info.outputPath('vacant.png') })
   await page.keyboard.press('e')
   await advanceFlight(page, 300)
-  await expect(page.locator('body')).toContainText('I’ll take the rent off')
+  await expect(page.locator('body')).toContainText(dialogue.cabin.rent)
   await page.screenshot({ path: info.outputPath('furnished.png') })
-  await expect(page.locator('body')).toContainText('Evie gets her couch back')
   await page.keyboard.press('e')
   await advanceFlight(page, 300)
   await expect(page.getByText('Rent-free')).toBeVisible()
@@ -215,18 +216,18 @@ test('Jason moves in by the bed, settles without rent and wakes at the turnoff',
   await advanceFlight(page, 4100)
   await expect(hud).toHaveAttribute('data-day', '11')
   await expect(hud).toHaveAttribute('data-room', 'Bedroom')
-  await expect(page.locator('body')).toContainText('glad to be back in my cabin')
+  await expect(page.locator('body')).toContainText(dialogue.cabin.homecoming)
   await page.screenshot({ path: info.outputPath('morning.png') })
 })
 
 test('Jason can stay for breakfast with Mina on a morning without a trail flight', async ({ page }, info) => {
   await visit(page, undefined, { x: 387.67, y: 92.66, z: 0 }, false, undefined, 23)
-  for (const line of ['Four years', 'this morning', 'kitchen table', 'So did I', 'Eddie', 'In pencil']) {
-    await page.keyboard.press('e')
-    await advanceFlight(page, 2250)
-    await expect(page.locator('body')).toContainText(line)
-    if (line === 'this morning') await page.screenshot({ path: info.outputPath('breakfast.png') })
-    if (line === 'So did I') await page.screenshot({ path: info.outputPath('table.png') })
+  for (const scene of ['weekend', 'thisMorning', 'table', 'stairs', 'march', 'pencil']) {
+    await talkInPerson(page, scenes[scene], async line => {
+      if (!line.endsWith(dialogue.mina.morning) && !line.endsWith(dialogue.mina.answer)) return
+      await presentFlight(page)
+      await page.screenshot({ path: info.outputPath(scene === 'stairs' ? 'table.png' : 'breakfast.png') })
+    })
   }
 })
 

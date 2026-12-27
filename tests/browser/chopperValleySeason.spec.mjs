@@ -1,4 +1,5 @@
 import { camera as weddingSpot, weddingAction, lastLine } from '../../src/games/chopperValley/wedding.ts'
+import dialogue from '../../src/games/chopperValley/dialogue.json' with { type: 'json' }
 import { test, expect } from './helpers/test.mjs'
 import { advanceFlight, expectFocusRing, installFlightClock, installFlightPad, menuStick, pauseFlight, presentFlight, simulateFlight, startOnDayOne } from './helpers/chopperValley.mjs'
 import { hold, tap } from './helpers/controller.mjs'
@@ -119,7 +120,7 @@ test('Bo asks for the case at Receiving and gives new directions once it’s col
   }))
   await page.keyboard.press('j')
   await advance(120)
-  const note = page.locator('.summer-note')
+  const note = page.locator('.summer-note').filter({ hasText: 'Bo Ward' })
   await expect(note).toContainText('I’m by the helicopter. Bring the case round when you’re ready.')
   await expect(note).not.toContainText('Receiving')
 })
@@ -579,11 +580,19 @@ test('a one-cent shortfall can be corrected at the final report and ownership co
   await page.screenshot({ path: info.outputPath('letters.png') })
   await button('Kit’s winter roster').click()
   await expect(button('Call Eddie')).toBeDisabled()
-  await button(/Put me down/).click()
+  const call = page.getByRole('dialog')
+  await expect(call).not.toContainText(dialogue.winter.sheet)
+  await page.keyboard.press('x')
+  await expect(call).toContainText(dialogue.winter.invitation)
+  await button(`“${dialogue.winter.stay}”`).click()
   await page.screenshot({ path: info.outputPath('roster.png') })
   await button('Call Eddie · Stay').click()
   await advance(1300)
-  await expect(page.getByRole('dialog')).toContainText('I know what you meant')
+  for (const text of [dialogue.winter.newGuy, dialogue.winter.minutes, dialogue.winter.meant]) {
+    await expect(call).not.toContainText(text)
+    await page.keyboard.press('x')
+    await expect(call).toContainText(text)
+  }
   await button('Wake up Tuesday').click()
   await advance(3200)
   await expect(hud).toHaveAttribute('data-day', '61')
@@ -598,9 +607,10 @@ test('a hired pilot keeps flying without receiving title', async ({ page }) => {
   await button('End season without ownership').click()
   await advance(1200)
   await button('Kit’s winter roster').click()
-  await button(/Put me down/).click()
+  await button(`“${dialogue.winter.stay}”`).click()
   await button('Call Eddie · Stay').click()
   await advance(1200)
+  await expect(page.getByRole('dialog')).not.toContainText(dialogue.winter.newGuy)
   await button('Wake up Tuesday').click()
   await advance(3200)
   await expect(hud).toHaveAttribute('data-day', '61')
@@ -621,7 +631,7 @@ test('heading north keeps the result until a new summer is confirmed', async ({ 
   await advance(1200)
   await expect(page.getByRole('dialog')).toContainText('Dispatch keeps the helicopter')
   await button('Kit’s winter roster').click()
-  await button(/I told Eddie/).click()
+  await button(`“${dialogue.winter.north}”`).click()
   await button('Call Eddie · Go north').click()
   await advance(1200)
   expect((await read()).state.day.shift.winter.choice).toBe('north')
@@ -631,6 +641,10 @@ test('heading north keeps the result until a new summer is confirmed', async ({ 
   await page.screenshot({ path: info.outputPath('last-drive.png') })
   await page.keyboard.press('j')
   await advance(120)
+  await expect(page.getByRole('dialog')).not.toContainText('Leave June open')
+  await page.keyboard.press('x')
+  await expect(page.getByRole('dialog')).toContainText(dialogue.winter.room)
+  await page.keyboard.press('x')
   await expect(page.getByRole('dialog')).toContainText('Leave June open')
   await button('New summer').click()
   await expect(button('Cancel')).toBeFocused()
@@ -1240,6 +1254,19 @@ for (const [pass, seed, drill] of [['smoke', 7, true], ['channel', 3], ['crossin
       await advance(140)
       await expect(hud).toHaveAttribute('data-lens', '')
       await expect(hud).toHaveAttribute('data-pad', drill ? 'Town green' : 'Fire lookout')
+      const line = page.locator('.valley-dialogue')
+      await expect(line).toContainText(drill ? dialogue.smoke.right : dialogue.smoke.heap)
+      await expect(hud).not.toHaveAttribute('data-mill-watch')
+      await page.keyboard.press('x')
+      await advance(240)
+      await expect(line).toContainText(drill ? dialogue.smoke.bet : dialogue.smoke.ruth)
+      if (!drill) {
+        await expect(hud).toHaveAttribute('data-mill-watch')
+        await page.keyboard.press('h')
+        await advance(240)
+        await expect(hud).not.toHaveAttribute('data-mill-watch')
+        await expect(line).toContainText(dialogue.smoke.ruth)
+      }
       return
     }
     await aim(pierX < x ? 'ArrowLeft' : 'ArrowRight', pierX - x)

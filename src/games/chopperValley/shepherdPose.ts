@@ -259,6 +259,8 @@ export function drawShepherd(m: Mesh, f: Flight, d: DogPose) {
           0.084 * stretch,
       )
     m.stamp(dressed(f.day) ? kit.scarf : kit.collar)
+    if (f.day?.shift?.ceremony && !f.day.shift.alarm && f.day.jobs.some(j => j.id === 'flowers' && j.paid))
+      m.stamp(kit.dandelion)
   }
   const head = (x: number, y: number, z: number) => {
     const h = z * ct + y * st,

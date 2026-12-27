@@ -1,9 +1,10 @@
 import { receiving } from './blackwood.ts'
-import { worldPoint } from './buildings/axes.ts'
+import { local, worldPoint } from './buildings/axes.ts'
 import type { Item } from './buildings/dimensions.ts'
 import type { Lot } from './buildings/inventory.ts'
 import { walkAt } from './buildings/walking.ts'
 import { mainStreet, riverside } from './district.ts'
+import type { Booking } from './daybook.ts'
 import { sill } from './errands.ts'
 import type { Flight } from './flight.ts'
 import { consignments } from './story/schema.ts'
@@ -93,6 +94,23 @@ export const filterBench = () =>
     Math.PI / 2,
     'the kitchen bench beside the sink',
   ))
+
+// Mel has the paperwork on the first run. A player who already knows
+// the kitchen can still set the carton on the bench without a conversation.
+export function filterRecipient(f: Flight, job: Booking) {
+  if (!f.day?.shift || f.day.morning.number !== 4 || job.id !== 'filters' || job.offer || job.closed || job.paid ||
+      job.terms?.client !== 'ray' || f.kit.freight !== 'filters' || f.day.shift.firstWeek?.seen.includes('waybill')) return
+  return f.staff.find(a => a.profile.id === 'mel' && a.trip?.inside === riverside.mess.lot)
+}
+
+export function atWaybill(f: Flight) {
+  const p = f.pilot, lot = riverside.mess.lot
+  if (p.mode !== 'walking' || f.rooms?.cut?.lot !== lot || !f.rooms.name ||
+      f.kit.place !== 'hands' || f.kit.freight !== 'filters' || f.kit.transfer) return false
+  const mel = f.staff.find(a => a.profile.id === 'mel' && a.trip?.inside === lot)
+  return !!mel && Math.hypot(p.x - mel.x, p.y - mel.y, p.z - mel.z) < 2 &&
+    walkAt(lot)(0).across(local(lot, p.x, p.y), local(lot, mel.x, mel.y))
+}
 
 export function deliverySurface(f: Flight) {
   if (!f.kit.freight || f.rooms?.cut?.lot !== riverside.mess.lot) return

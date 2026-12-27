@@ -114,6 +114,21 @@ export function moonLamps() {
 export const moonSky = `
 const vec3 nightSky=vec3(.072,.125,.225);
 #ifdef SKY_PASS
+uniform vec2 meteor;
+// The porch camera holds still for both passes. Draw on the same pixel
+// grid as the fixed stars, behind any trees or ridge on the horizon.
+vec3 streak(float t){
+  vec2 size=projection.zw;
+  vec2 travel=mix(vec2(.41,-.31),vec2(-.34,-.26),meteor.y)*size;
+  vec2 start=mix(vec2(.18,.78),vec2(.77,.84),meteor.y)*size;
+  vec2 delta=gl_FragCoord.xy-start-travel*t;
+  float tail=clamp(-dot(delta,travel)/dot(travel,travel),0.,min(.36,t));
+  vec2 offset=delta+travel*tail;
+  float core=1.-smoothstep(.15,1.32,length(offset));
+  float halo=1./(1.+.45*dot(offset,offset));
+  float fade=smoothstep(0.,.12,t)*(1.-smoothstep(.67,1.,t))*(1.-smoothstep(0.,.36,tail));
+  return fade*(vec3(1.,.95,.82)*core+vec3(.42,.59,.88)*halo);
+}
 float starSeed(vec2 p){
   vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));
   q+=dot(q,q.yzx+33.33);
@@ -146,6 +161,7 @@ vec3 moonColor(vec3 dir){
   vec3 c=mix(nightSky,vec3(.014,.026,.082),smoothstep(0.,.36,dir.z));
   #ifdef SKY_PASS
   if(dusk>.48)c=mix(c,vec3(.93,.96,1.),starlight(dir)*smoothstep(.48,.86,dusk));
+  if(meteor.x>0. && meteor.x<1.)c+=streak(meteor.x);
   #endif
   return c;
 }

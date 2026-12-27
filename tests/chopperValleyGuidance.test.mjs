@@ -4,13 +4,15 @@ import { readFileSync } from 'node:fs'
 import { practiceSession, summerSession } from '../src/games/chopperValley/autosave.ts'
 import { local, worldPoint } from '../src/games/chopperValley/buildings/axes.ts'
 import { shutterSample, shutterSeconds } from '../src/games/chopperValley/cameraSound.ts'
+import { penSample } from '../src/games/chopperValley/ballpoint.ts'
 import { riverside } from '../src/games/chopperValley/district.ts'
 import { checkFlying } from '../src/games/chopperValley/flyingRules.ts'
 import { dt, hoverLever, neutral } from '../src/games/chopperValley/flight.ts'
 import { engine } from '../src/games/chopperValley/engine.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
-import { checkJobs, drivingMark, jobHint, jobSites, order } from '../src/games/chopperValley/jobs.ts'
-import { findingView, landmarkHint, noteDirections } from '../src/games/chopperValley/landmarks.ts'
+import { checkJobs, drivingMark, jobGoal, jobHint, jobSites, order, waypoint } from '../src/games/chopperValley/jobs.ts'
+import { trackedJobs } from '../src/games/chopperValley/trackedJobs.ts'
+import { unmarkedFlight, landmarkHint, noteDirections } from '../src/games/chopperValley/landmarks.ts'
 import { settle } from '../src/games/chopperValley/daybook.ts'
 import { kitsAdvice, seasonOutlook } from '../src/games/chopperValley/outlook.ts'
 import { leaveErrand } from '../src/games/chopperValley/passenger.ts'
@@ -131,6 +133,19 @@ test('crossing town is quiet and only a slow approach to a street is told to use
   assert.equal(f.day.record.counts.town, 1)
 })
 
+test('the ballpoint makes two distinct, quiet contacts before going silent', () => {
+  for (const rate of [44100, 48000]) {
+    const sample = penSample(rate)
+    assert.equal(sample.length, Math.ceil(rate * .16))
+    const peak = (a, b) => Math.max(...sample.slice(a * rate, b * rate).map(Math.abs))
+    assert.ok(peak(0, .03) > .09)
+    assert.ok(peak(.084, .11) > .06)
+    assert.ok(peak(0, .16) < .35)
+    assert.ok(peak(.04, .084) < .001)
+    assert.ok(peak(.14, .16) < .001)
+  }
+})
+
 test('the camera is a run of short mechanical clicks, quiet between them and silent at the end', () => {
   const rate = 48000, sample = shutterSample(rate)
   assert.equal(sample.length, Math.ceil(shutterSeconds * rate))
@@ -191,11 +206,37 @@ test('every place on the road has a stop for the SUV that keeps off the landing 
   }
 })
 
-test('the compass follows the helicopter’s own mark for a job that has to be flown', () => {
-  const { f } = tour(false)
-  f.pilot.mode = 'driving'
-  assert.equal(drivingMark(f), undefined)
-  f.pilot.mode = 'walking'
+test('a flight accepted from the SUV targets the parked helicopter until boarding, even with two jobs', () => {
+  const { f, s } = open(4)
+  const { day, truck, pilot } = f
+  Object.assign(f, { x: 135, y: -115 })
+  Object.assign(pilot, { mode: 'driving', x: truck.x, y: truck.y, z: truck.z })
+  f.rooms.resume(f, 0)
+  s.board('open')
+  const trip = day.jobs.findIndex(j => j.id === 'two-rolls')
+  const parcel = day.jobs.findIndex(j => j.id === 'filters')
+  assert.ok(s.board(trip))
+  const job = day.jobs[trip]
+  assert.ok(order(job).flight)
+  const pickup = site(order(job).from)
+  assert.deepEqual(drivingMark(f), { x: f.x, y: f.y, z: f.z, name: 'Heli' })
+  assert.match(jobHint(f, job), /^Drive to the helicopter · Meet .* at Canyon camp/)
+  assert.equal(jobGoal(f, pickup).vehicles, 'helicopter')
+  assert.ok(s.board(parcel))
+  const active = () => trackedJobs(f).find(r => r.focused)
+  assert.notEqual(active().point.name, 'Heli')
+  assert.ok(s.board(trip))
+  for (const mode of ['driving', 'walking']) {
+    pilot.mode = mode
+    const { point, via, site: chart } = active()
+    for (const target of [point, via, waypoint(f)]) assert.deepEqual([target.x, target.y], [f.x, f.y])
+    assert.equal(chart.name, pickup.name)
+    assert.equal(point.name, 'Heli')
+    assert.equal(jobGoal(f, pickup).vehicles, 'helicopter')
+  }
+  pilot.mode = 'seated'
+  assert.equal(active().site.name, pickup.name)
+  assert.equal(jobGoal(f, pickup).site, pickup)
   assert.equal(drivingMark(f), undefined)
 })
 
@@ -249,18 +290,18 @@ test('a sight counts from either side, and out a passenger’s own window it is 
   // Nose at the sight, with everyone sitting on the right.
   hover(f, from, 0)
   const ask = jobHint(f, job)
-  assert.match(ask, /^\w+ · There it is!/)
+  assert.match(ask, /^Side view · right window/)
   for (let i = 0; i < 60; i++) checkJobs(f)
   const slow = job.dwell
   job.dwell = 0
   hover(f, from, -Math.PI / 2)
-  assert.match(jobHint(f, job), /right out my window/)
+  assert.match(jobHint(f, job), /^Hold steady/)
   for (let i = 0; i < 60; i++) checkJobs(f)
   assert.ok(Math.abs(job.dwell - 2 * slow) < .001)
   hover(f, { ...from, x: sight.x - 200 }, 0)
-  assert.match(jobHint(f, job), /straight ahead/)
+  assert.equal(jobHint(f, job), 'Fly over ' + sight.name)
   hover(f, { ...from, z: sight.z + 5 }, 0)
-  assert.match(jobHint(f, job), /take us up a bit.*At least 18 m/)
+  assert.match(jobHint(f, job), /^Climb · At least 18 m/)
   hover(f, { ...from, z: sight.z + 130 }, 0)
   assert.match(jobHint(f, job), /Below 100 m/)
 })
@@ -271,10 +312,11 @@ test('finding the way by landmarks hides the view area and earns a tip that surv
   hover(f, { x: sight.x - 300, y: sight.y, z: sight.z + 50 })
   noteDirections(f)
   assert.equal(job.guide, 'landmarks')
-  assert.match(landmarkHint(f, false), new RegExp('^\\w+ · ' + sight.name + ', please'))
+  assert.equal(landmarkHint(f, false), undefined, 'leave the destination to the passenger')
+  assert.ok(unmarkedFlight(f))
   hover(f, { x: sight.x - 60, y: sight.y, z: sight.z + 50 })
   assert.equal(landmarkHint(f, false), undefined)
-  assert.ok(findingView(f), 'the target area must stay hidden up close')
+  assert.ok(unmarkedFlight(f), 'the target area must stay hidden up close')
   const { fare } = order(job)
   settle(f.day, job, fare, f.time, order(job).title)
   assert.ok(job.tip > 0 && job.tip % 100 === 0)
@@ -294,7 +336,7 @@ test('one leg with the route drawn, or a trip by road, is paid the ordinary fare
       s.board('landmarks')
       noteDirections(f)
       assert.equal(job.guide, 'route')
-      assert.ok(findingView(f))
+      assert.ok(unmarkedFlight(f))
     } else job.transport = 'truck'
     const before = f.day.earnings
     settle(f.day, job, order(job).fare, f.time, order(job).title)

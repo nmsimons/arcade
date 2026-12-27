@@ -50,7 +50,7 @@ export type Receipt = {
 // The opening record is immutable throughout the day. The draft payment,
 // jobs, detours and after-hours call all belong to this attempt only.
 export type WinterChoice = 'stay' | 'north'
-export type WinterAction = WinterChoice | 'drive' | 'morning'
+export type WinterAction = WinterChoice | 'reply' | 'drive' | 'morning'
 
 export type Summer = {
   hired?: true
@@ -79,6 +79,11 @@ export type Summer = {
 }
 
 export type Shift = {
+  exercise?: true
+  // Keep the original save key when carrying reply turns past the first five days.
+  firstWeek?: import('./exchanges.ts').Exchanges
+  skywatch?: { start: number; next: number }
+  sanding?: number | 'done'
   cabin?: import('./home.ts').Cabin
   landmarks?: true
   // Undefined is the original morning restart. Zero opts in for the
@@ -111,7 +116,8 @@ export type Shift = {
   draft?: Settlement
   final?: Summer
   winter?: { choice: WinterChoice; arrived?: true }
-  bread?: { stop: number; wait: number; paused?: true }
+  winterReplies?: number
+  bread?: { stop: number; paused?: true }
 }
 
 export type Settlement = {

@@ -64,6 +64,16 @@ export function movingLights() {
     // against the full beam even when its vehicle is outside the view.
     const reach = 40 + 10 * dusk
     if (f.truck.headlights) road(f.truck, v, reach)
+    // A small cargo light just inside the rear doors. Negative width
+    // distinguishes the pool at the bumper from a pair of headlamps.
+    if (dusk > 0 && (f.truck.cargoOpen || f.truck.cargoHandle) && inFrame(v, f.truck.x, f.truck.y, f.truck.z, 7)) {
+      const d = f.truck
+      const open = Math.min(1, Math.max(0, ((d.cargoHandle?.time ?? 0) - .236) / .26))
+      const [x, y, z] = roadFrame(d).place([-2.07, -.18, 1.78])
+      const q = count++ * 4
+      source.set([x, y, z, -1], q)
+      direction.set([-d.c, -d.s, 0, d.cargoOpen ? 1 - open : open], q)
+    }
     if (dusk > 0 || f.day?.dusk != null) for (const car of f.parking.moved) {
       if (count >= maxBeams) break
       const driver = f.staff.find(a => a.trip?.driving?.id === car.id)
@@ -99,7 +109,13 @@ export const headlights = `
       vec4 source=emitters[i];
       vec3 d=world-source.xyz;
       vec3 axis=directions[i].xyz;
-      if(source.w==0.){
+      if(source.w<0.){
+        float spill=dot(d.xy,axis.xy);
+        float falloff=1.-smoothstep(1.3,3.3,length(d));
+        float side=smoothstep(-.42,.42,spill);
+        float warm=falloff*directions[i].w*side*(.54+.46*max(0.,dot(n,-normalize(d))));
+        c=mix(c,max(c,paint*vec3(1.17,.9,.59)+vec3(.105,.061,.025)),warm);
+      }else if(source.w==0.){
         float along=dot(axis,d);
         if(along<=0. || along>190.)continue;
         vec3 crossTrack=d-axis*along;

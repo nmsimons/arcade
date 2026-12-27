@@ -8,6 +8,7 @@ import { DevelopmentPanel } from './chopperValley/DevelopmentPanel'
 import { KeyboardDialog } from './hardVacuum/KeyboardDialog'
 import { fuelHint, fuelStop, powerHint } from './chopperValley/engine'
 import { actionButton, chartButton, developerKey, hoverButton, jumpButton, powerButton } from './chopperValley/buttons'
+import { exchange } from './chopperValley/exchanges'
 import { accident, readyToWake } from './chopperValley/fall'
 import { hoverBlocker, initialFlight, dt, rimWarning, step } from './chopperValley/flight'
 import { valleyName as blackwood } from './chopperValley/placeNames'
@@ -17,9 +18,13 @@ import { firmGround, returnToFirmGround } from './chopperValley/traversal'
 import { pads as originalSites } from './chopperValley/valley'
 import {
   aerialView,
+  kitchenView,
   photoView,
+  starlitView,
+  tailgateView,
   spanView,
   fieldView,
+  hoseView,
   millView,
   flightCamera,
   flightLook,
@@ -51,10 +56,10 @@ import { readKitchenNote } from './chopperValley/bakery'
 import { latestPrint, millDesk } from './chopperValley/extraWork'
 import { inMill, millFor } from './chopperValley/millStation'
 import { missionRows, sameRows, trackedJobs, type MissionRow } from './chopperValley/trackedJobs'
-import { findingView, landmarkHint } from './chopperValley/landmarks'
+import { landmarkHint, unmarkedFlight } from './chopperValley/landmarks'
 import { exitGoal } from './chopperValley/buildings/exitGoal'
 import type { Goal } from './chopperValley/goals'
-import { MissionStrip } from './chopperValley/MissionStrip'
+import { MissionStrip, MissionUpdates } from './chopperValley/MissionStrip'
 import type { MissionUpdate } from './chopperValley/daybook'
 import { millInstruments } from './chopperValley/millInstruments'
 import {
@@ -67,12 +72,12 @@ import {
   truckThrottle,
 } from './chopperValley/input'
 import { rotorSound } from './chopperValley/audio'
-import { radioCall, speech } from './chopperValley/speech'
+import { dialogueCaption, radioCall, speech } from './chopperValley/speech'
 import { createRumble, rumbleLevels, type RumbleLevel } from './chopperValley/rumble'
 import { practiceSession, saveKey, summerSession, type BoardAction, type Recovery, type SaveProblem } from './chopperValley/autosave'
 import type { Settlement, WinterAction } from './chopperValley/season'
 import { movedIn } from './chopperValley/home'
-import { shiftHint, shiftMark } from './chopperValley/shiftGuide'
+import { shiftHint, shiftMark, visitingFriends } from './chopperValley/shiftGuide'
 import { preview } from './chopperValley/story/book'
 import { visitAngle, visitCaption } from './chopperValley/story/practice'
 import { atDesk, atHome, bedtimeBlocker, boardGoal, wakingAtNight, type WorkingFlight } from './chopperValley/workingDay'
@@ -222,6 +227,7 @@ function FlightSession({
   const schoolActions = useRef({ open() {}, close() {}, choose: (() => {}) as (id: string) => void })
   const [account, setAccount] = useState('')
   const [task, setTask] = useState('')
+  const [dialogueLine, setDialogueLine] = useState<ReturnType<typeof exchange>>()
   const [rows, setRows] = useState<MissionRow[]>([])
   const [updates, setUpdates] = useState<MissionUpdate[]>([])
   const changeJob = useRef(() => {})
@@ -234,7 +240,9 @@ function FlightSession({
     confirm: (desk: Desk, recover: boolean, choice?: Settlement, restart?: boolean) => void
     send: (action: BoardAction, stay?: boolean) => void
     keep: (action: WinterAction) => void
-  }>({ open() {}, track() {}, confirm() {}, send() {}, keep() {} })
+    pen: () => void
+  }>({ open() {}, track() {}, confirm() {}, send() {}, keep() {}, pen() {} })
+  const clickPen = useCallback(() => deskActions.current.pen(), [])
   const pixelLabel = settings.pixelSize ? `${settings.pixelSize}×` : autoPixelSize ? `Auto (${autoPixelSize}×)` : 'Auto'
   const options = useRef(settings)
   const actions = useRef<{
@@ -418,6 +426,9 @@ function FlightSession({
     let pixelTimer = 0
     let sleepTimer = 0
     let lastAccount = '', lastTask = '', lastRadio = ''
+    let lastLine: ReturnType<typeof exchange>
+    let replyPress: number | undefined
+    let replyTap: { until: number; start: number; onFoot: boolean } | undefined
     let lastRows: MissionRow[] = []
     let lastUpdates: MissionUpdate[] = []
     function hidePixels() {
@@ -462,6 +473,7 @@ function FlightSession({
       mode = next
       setMenu(next)
       keys.clear()
+      replyTap = replyPress = undefined
       f.engine.cutoffTime = 0
       f.engine.idlePress = 0
       if (f.pilot.rappel) delete f.pilot.rappel.release
@@ -640,6 +652,9 @@ function FlightSession({
     }
     deskActions.current = {
       open: openBook,
+      pen() {
+        if (options.current.sound && mode === 'Book') audio?.pen()
+      },
       track(index) {
         const before = session?.flight.day.transmission
         if (!session?.board(index)) return
@@ -678,6 +693,7 @@ function FlightSession({
       },
       keep(action) {
         if (!session) return
+        if (action === 'reply') sound()
         const result = session.winter(action)
         syncSaving()
         if (session.problem?.kind === 'conflict') return
@@ -788,7 +804,10 @@ function FlightSession({
         interact = true
         if (millFor(f)?.operating) keys.add(e.code)
       }
-      if (e.code === 'KeyX' && f.pilot.mode === 'walking') {
+      if (e.code === 'KeyX' && lastLine?.reply) {
+        sound()
+        replyPress = lastLine.until
+      } else if (e.code === 'KeyX' && f.pilot.mode === 'walking') {
         sound()
         keys.add(e.code)
         keys.add('actionPress')
@@ -825,7 +844,7 @@ function FlightSession({
     }
     function chartHeld(pad?: Pick<Gamepad, 'buttons'>) {
       const onFoot = f.pilot.mode !== 'seated' && f.pilot.mode !== 'driving'
-      return keys.has('KeyC') || !!pad?.buttons[chartButton(onFoot).index]?.pressed
+      return keys.has('KeyC') || ((!replyTap || onFoot) && !!pad?.buttons[chartButton(onFoot).index]?.pressed)
     }
     function controller() {
       let pads: Gamepad[] = []
@@ -904,6 +923,22 @@ function FlightSession({
       }
       viewHeld = viewButton
       const door = !!pad.buttons[3]?.pressed
+      const action = !!pad.buttons[actionButton.index]?.pressed
+      // In either vehicle X already opens the map. Only defer it while a
+      // reply is on screen. Holding X or using X + Y always gets the map.
+      if (action && !actionHeld) {
+        const onFoot = f.pilot.mode === 'walking'
+        if (lastLine?.reply && !keys.has('KeyC')) {
+          replyTap = { until: lastLine.until, start: f.time, onFoot }
+          if (onFoot) replyPress = replyTap.until
+        } else if (onFoot) keys.add('actionPress')
+      }
+      if (replyTap && !replyTap.onFoot && (door || f.time - replyTap.start >= .25)) replyTap = undefined
+      if (!action && replyTap) {
+        if (!replyTap.onFoot && f.pilot.mode !== 'walking') replyPress = replyTap.until
+        replyTap = undefined
+      }
+      actionHeld = action
       if (door && !vehicleHeld) {
         if (chartHeld(pad)) cyclePad()
         else vehicle = true
@@ -915,9 +950,6 @@ function FlightSession({
         else keys.add('carryPress')
       }
       triggerHeld = trigger
-      const action = !!pad.buttons[actionButton.index]?.pressed
-      if (action && !actionHeld && f.pilot.mode === 'walking') keys.add('actionPress')
-      actionHeld = action
       // Only a press that began on foot can extend a jump. Keep short taps
       // across polls between physics steps, even beside an interaction.
       const jump = !!pad.buttons[jumpButton.index]?.pressed
@@ -1050,6 +1082,9 @@ function FlightSession({
           }
           // Keep chart controls separate from actions in the world.
           const readingChart = f.pilot.mode === 'walking' && chartHeld(pad)
+          const reply = replyPress !== undefined && replyPress === lastLine?.until && lastLine.reply &&
+            replyPress === exchange(f)?.until && !chartHeld(pad) && !inspecting
+          replyPress = undefined
           const zoomPress = keys.delete('zoomPress') && looking && !readingChart
           let action = keys.delete('actionPress') && !readingChart && !inspecting
           let releaseCargo = keys.delete('releaseCargo')
@@ -1070,7 +1105,7 @@ function FlightSession({
             faceJump = false
             keys.delete('Space')
           }
-          const holding = !readingChart && !inspecting && (keys.has('KeyX') || (milling && keys.has('KeyE')) || !!(pad && armed && actionHeld))
+          const holding = !readingChart && !inspecting && (keys.has('KeyX') || (milling && keys.has('KeyE')) || !!(pad && armed && actionHeld && !replyTap))
           const early = session && !milling ? interruption(f) : undefined
           const usePad = !!pad && armed
           const pressed = early === 'use' ? interact || action : early === 'door' ? interact || vehicle : releaseCargo
@@ -1093,7 +1128,7 @@ function FlightSession({
             input.forward = Number(keys.has('aimArrowUp')) - Number(keys.has('aimArrowDown')) || input.forward
           }
           const controls = { ...input, camera: keys.delete('cameraPress'), closeLens: keys.delete('closeLens'),
-            chart: chartHeld(pad), releaseCargo,
+            chart: chartHeld(pad), releaseCargo, reply,
             walk, interact, action, actionHeld: holding, callPepper, carry, whistle, vehicle, toggleHover,
             toggleLight: keys.delete('lightPress'), inspecting, power }
           if (session) {
@@ -1101,7 +1136,10 @@ function FlightSession({
               openBook('Job board', true)
               break
             }
-            const desk = (interact || action) && !wakingAtNight(session.flight.day, f.time) && atDesk(f, waking)
+            // The same exchange may run through several turns beside the
+            // bed or desk. Keep Y available there without spending an X reply.
+            const deskPress = interact || (padHints && lastLine ? vehicle && !readingChart : action)
+            const desk = deskPress && !wakingAtNight(session.flight.day, f.time) && atDesk(f, waking)
             if (desk) {
               openBook(desk === 'bed' ? 'Turn in' : 'Job board')
               break
@@ -1160,7 +1198,7 @@ function FlightSession({
             }
           }
           if (walk && !milling) orbitPilot(orbit, f, zoomPress ? { ...walk, zoomPress } : walk,
-            options.current.follow && !f.conversation, dt, looking, options.current.steep, wide)
+            options.current.follow && (!f.conversation || !!f.day?.shift?.firstWeek?.turn?.near), dt, looking, options.current.steep, wide)
           if (f.pilot.mode !== 'seated') {
             overhead = false
             if (look.view.tilt || look.view.close) look.step(undefined, dt, { leaving: true })
@@ -1197,7 +1235,11 @@ function FlightSession({
       const lens = !chart && !incident && f.autoHover && f.lineLens
       const crane = millFor(f)
       const mill = crane?.operating && !chart ? crane : undefined
-      const normal = lens ? (lens.field ? fieldView(w, h, lens.field) : spanView(w, h, lens.span)) : camera ? aerialView(f, w, h, camera.camera) : framing(
+      const watch = !chart && !incident && f.day?.shift?.skywatch
+      const table = !chart && !incident && kitchenView(f, w, h)
+      const hose = !chart && !incident && !camera && !lens && hoseView(f, w, h)
+      const normal = table || hose || (f.homecoming !== undefined ? tailgateView(f, w, h, f.homecoming) : watch ? starlitView(f, w, h, watch) :
+        lens ? (lens.field ? fieldView(w, h, lens.field) : spanView(w, h, lens.span)) : camera ? aerialView(f, w, h, camera.camera) : framing(
         f,
         speedZoom,
         w,
@@ -1210,7 +1252,8 @@ function FlightSession({
         followGround,
         f.pilot.mode === 'seated' || look.view.tilt || look.view.close ? look.view : undefined,
         orbit.eye,
-      )
+        orbit.conversation && !orbit.framed && options.current.follow && !wide,
+      ))
       const view = craneBlend && !chart && !camera && inMill(f) ? millView(w, h, normal, craneBlend) : normal
       const blocked = hoverBlocker(f)
       const hoverHint = blocked && f.hoverHintUntil > f.time ? 'Auto-hover · ' + blocked : ''
@@ -1223,10 +1266,12 @@ function FlightSession({
           ? stage === 'running' && session && !leavingHere(session.flight) ? '' : powerHint(f, padHints, !!session && lastLanding(session.flight))
           : ''
       const desk = session && atDesk(f, waking)
+      const spoken = exchange(f)
       // Reading the job board doesn't make it bedtime. Step outside first.
       if (waking && (!atHome(f) || offDuty(f.day!))) waking = false
+      const deskButton = !padHints ? 'E' : spoken ? 'Y / △' : actionButton.label
       const deskHint = desk && !(desk === 'bed' && waking) ?
-        (padHints ? actionButton.label : 'E') + (desk === 'bed' ? '  Go to bed' : '  Job board') : ''
+        deskButton + (desk === 'bed' ? '  Go to bed' : '  Job board') : ''
       const duty = f.day?.jobs[f.day.selected]
       const aim = f.pilot.mode === 'seated' ? chimneyTarget(f) : undefined
       const landing = !aim ? '' : aim.gap ? ' · ' + aim.gap + ' m above the ' + aim.site : ' to the ' + aim.site
@@ -1241,7 +1286,7 @@ function FlightSession({
           (!pad.buttons[6]?.pressed && Math.abs(pad.axes[2] ?? 0) > .22)))
       if (!f.autoHover) releaseHintUntil = 0
       else if (tryingToFly && !lens && !camera) releaseHintUntil = f.time + 1.5
-      const releaseHover = f.time < releaseHintUntil || patientAboard || ((duty?.terms?.line || duty?.rescue?.call === 'mine') && !aim &&
+      const releaseHover = !!hose || f.time < releaseHintUntil || patientAboard || ((duty?.terms?.line || duty?.rescue?.call === 'mine') && !aim &&
         !duty.offer && !duty.paid && !duty.closed)
       const rim = rimWarning(f)
       if (rim) {
@@ -1284,10 +1329,9 @@ function FlightSession({
       const focused = routes?.find(r => r.focused)
       const landmark = session && followJob && !refuel && !via && !bearing && !line && !routes &&
         !chart && !lens && !camera && !mill && !incident && !f.stopped ? landmarkHint(session.flight, padHints) : undefined
-      // By landmarks, the area around a view stays off the ground and the map edge.
-      const unmarked = !!landmark || (!!session && followJob && !refuel && !routes && findingView(session.flight))
+      const unmarked = !!session && followJob && !refuel && !chart && unmarkedFlight(session.flight)
       const ceremonyGoal = weddingGoal(f)
-      const goal: Goal | undefined = chart || lens || mill || view.firstPerson || refuel || f.conversation || incident || f.stopped || focused?.held || unmarked ? undefined :
+      const goal: Goal | undefined = chart || lens || mill || hose || view.firstPerson || refuel || f.conversation || incident || f.stopped || focused?.held || unmarked ? undefined :
         ceremonyGoal ? ceremonyGoal :
         session && followJob ? boardGoal(session.flight) ?? jobGoal(session.flight, landingSites[target], via) :
         school && f.pilot.mode === 'walking' && (mark || f.rooms?.name === 'Ready room' || f.dreaming)
@@ -1311,6 +1355,7 @@ function FlightSession({
       if (portrait && !portrait.image && !flightRendering?.paused && !incident) {
         const frame = photoView(f, w, h, weddingCamera)
         frame.photographer = portrait.withJason ? 'val' : 'jason'
+        frame.includePilot = portrait.withJason
         renderer.draw(f, frame, wind, resolution.reduced)
         printPhoto(canvas, frame, portrait)
         if (portrait.image) {
@@ -1331,7 +1376,9 @@ function FlightSession({
       }
       c.save()
       c.scale(scale, scale)
-      if (mill) {
+      if (watch || table || hose || f.homecoming !== undefined) {
+        c.clearRect(0, 0, overlay.w, overlay.h)
+      } else if (mill) {
         if (craneBlend === 1) millInstruments(c, overlay, f, mill, padHints)
         else c.clearRect(0, 0, overlay.w, overlay.h)
       } else if (lens) {
@@ -1348,12 +1395,12 @@ function FlightSession({
           session?.save()
         }
         viewfinder(c, overlay, f, camera, padHints)
-      } else prompt = instruments(c, f, overlay, passengers, hint, unmarked ? -1 : target, chart, pickup, view.binoculars ? !keys.has('KeyB') : padHints, region, !!pixelTimer, mark, via,
+      } else prompt = instruments(c, f, overlay, passengers, hint, unmarked ? -1 : target, chart, pickup, view.binoculars ? !keys.has('KeyB') : padHints, region, !!pixelTimer, mark, unmarked ? undefined : via,
         chart || routes ? { top: header.current!.getBoundingClientRect().bottom / scale,
           tip: bounds(tip.current), panel: bounds(missionPanel.current) } :
           session && !unmarked && !f.grounded && view.w > 540 && (view.w < 985 || view.h < 510)
             ? { top: header.current!.getBoundingClientRect().bottom / scale } : undefined,
-        refuel && !f.grounded ? fuelStop(f) : bearing ? { ...bearing, name: bearing.label } : line ?? kerb, routes, followJob && !refuel)
+        refuel && !f.grounded ? fuelStop(f) : bearing ? { ...bearing, name: bearing.label } : kerb ?? line, unmarked ? undefined : routes, followJob && !refuel)
       if (line && !chart && !lens && !camera && !mill) lineGauge(c, overlay, f, padHints)
       if (!chart && !view.firstPerson && !mill && !incident && !f.stopped && session) {
         readPostcard(c, f, overlay)
@@ -1372,6 +1419,10 @@ function FlightSession({
         hud.dataset.y = f.y.toFixed(2)
         hud.dataset.z = f.z.toFixed(2)
       }
+      const storyLine = !chart && !incident && !view.binoculars && !prompt?.tone ? spoken : undefined
+      // A specific task (opening a door, treating a patient, etc.) keeps its shortcut.
+      if (storyLine?.reply && f.pilot.mode === 'walking' &&
+        (prompt?.text.includes(actionButton.label) || /\bX {2}/.test(prompt?.text ?? ''))) storyLine.reply = false
       const next = prompt
       if (import.meta.env.DEV) {
         hud.dataset.greeting = f.conversation?.id ?? ''
@@ -1400,9 +1451,9 @@ function FlightSession({
         const { day } = session.flight
         hud.dataset.winch = f.carry?.winch?.phase ?? ''
         hud.dataset.carry = f.carry?.move?.kind ?? (f.carry ? 'carrying' : 'none')
-        const phase = phaseOfDay(day, f.time)
-        const showJobs = !incident && !mill && !camera && !lens && f.time >= wakeTime
-        const rows = showJobs && !unmarked ? missionRows(session.flight, routes, padHints) : []
+        const phase = visitingFriends(session.flight) === 'dinner' ? 'Thursday at the Harts’' : phaseOfDay(day, f.time)
+        const showJobs = !incident && !mill && !camera && !lens && !watch && !table && !hose && f.homecoming === undefined && f.time >= wakeTime
+        const rows = showJobs && (!unmarked || routes) ? missionRows(session.flight, routes, padHints) : []
         const updates = showJobs && day.updates ? day.updates.filter(n => n.until > f.time) : []
         const notice = currentNotice(day, f.time)
         const call = day.jobs.find(job => job.offer === 'radio' && job.id === day.transmission)
@@ -1414,7 +1465,7 @@ function FlightSession({
         const wedding = weddingHint(f)
         const task = (session.age < 7 && !session.problem && session.warning) || (visiting && !incident && visitCaption(session.flight,visiting.id)) || (incident ? '' :
           day.dream && !day.arrival && f.time < 5 ? 'Just a bad dream. It’s morning again.' :
-          camera || lens || orders?.mill?.operating ? '' :
+          camera || lens || watch || table || hose || f.homecoming !== undefined || orders?.mill?.operating ? '' :
           notice && day.record.roadSince !== undefined ? day.record.advisory + '\n' + notice :
           wedding ? wedding :
           notice ? notice :
@@ -1433,7 +1484,8 @@ function FlightSession({
         // Whoever is talking gets a voice, and time to finish the sentence.
         const scope = lens ? lens.field ? fieldPrompt(f, lens) : spanPrompt(f, lens) : ''
         const heard = talk(f, [
-          { slot: 'task', text: task || '', row: task !== notice && task !== wedding, until: task === wedding ? undefined : day.until },
+          { slot: 'task', text: task === spoken?.text ? '' : task || '', row: task !== notice && task !== wedding, until: task === wedding ? undefined : day.until },
+          { slot: 'dialogue', text: storyLine?.text ?? '', until: storyLine?.until },
           ...updates.map(n => ({ slot: 'update' + n.slot, text: n.message, until: n.until })),
           { slot: 'scope', text: scope, row: true },
           { slot: 'call', text: incoming, call: true },
@@ -1453,6 +1505,8 @@ function FlightSession({
           setFirstEvening(!!day.arrival)
         }
         if (caption !== lastTask) setTask(lastTask = caption)
+        if (storyLine?.until !== lastLine?.until || storyLine?.text !== lastLine?.text || storyLine?.reply !== lastLine?.reply)
+          setDialogueLine(lastLine = storyLine)
         if (!sameRows(lastRows, rows)) setRows(lastRows = rows)
         if (updates.length !== lastUpdates.length || updates.some((n, i) => n !== lastUpdates[i])) setUpdates(lastUpdates = updates)
         if (incoming !== lastRadio) setRadio(lastRadio = incoming)
@@ -1481,6 +1535,9 @@ function FlightSession({
         curtain.current.style.opacity = String(Math.min(1, Math.max(0,close)))
       }
       hud.dataset.kit = f.kit.transfer?.action ?? f.kit.place
+      hud.toggleAttribute('data-homecoming', f.homecoming !== undefined)
+      hud.toggleAttribute('data-sanding', !!table)
+      hud.toggleAttribute('data-mill-watch', !!hose)
       hud.dataset.hose = f.hose.transfer?.action ?? f.hose.place
       if (!region) {
         hud.dataset.truckSpeed = f.truck.speed.toFixed(2)
@@ -1582,6 +1639,16 @@ function FlightSession({
     error = menu === 'Graphics unavailable'
   const conflict = saveProblem?.kind === 'conflict' ? saveProblem : undefined
   const scene = training ? 'school' : !region ? 'blackwood' : undefined
+  const showSubtitles = onFootMode && !driving
+  const subtitle = showSubtitles && !dialogueLine && dialogueCaption(task) ? task : ''
+  const captions = showSubtitles ? updates.filter(n => dialogueCaption(n.message)) : []
+  const notices = captions.length ? updates.filter(n => !captions.includes(n)) : updates
+  const line = dialogueLine && (
+    <span className="valley-dialogue">
+      <span>{dialogueLine.text}</span>
+      {dialogueLine.reply && <kbd>Tap {controllerActive ? actionButton.label : 'X'} · Reply</kbd>}
+    </span>
+  )
   return (
     <main className="chopper-valley" data-working={working || undefined} data-training={training || undefined}
       data-paging={!!pageTime && menu === 'Flying' || undefined}>
@@ -1645,13 +1712,14 @@ function FlightSession({
             {saveProblem.kind === 'storage' ? 'Autosave unavailable · Retrying' : saveProblem.message}
           </span>
         )}
-        {working && menu === 'Flying' && (task || radio || rows.length > 0 || updates.length > 0) && (
-          <output ref={missionPanel} className="valley-readout valley-task" data-pair={rows.length || updates.length ? '' : undefined}>
-            <MissionStrip rows={rows} updates={updates} pad={controllerActive} switchJob={() => {
+        {working && menu === 'Flying' && ((task && !subtitle) || (line && !showSubtitles) || radio || rows.length > 0 || notices.length > 0) && (
+          <output ref={missionPanel} className="valley-readout valley-task" data-pair={rows.length || notices.length ? '' : undefined}>
+            <MissionStrip rows={rows} updates={notices} pad={controllerActive} switchJob={() => {
               changeJob.current()
               overlay.current?.focus({ preventScroll: true })
             }} />
-            {task && <span className="valley-job-note">{task}</span>}
+            {task && !subtitle && <span className="valley-job-note">{task}</span>}
+            {!showSubtitles && line}
             {radio && (
               <span className="valley-radio" role="status">
                 <Radio size={16} /> <span>{radio}</span>
@@ -1666,6 +1734,12 @@ function FlightSession({
           </output>
         )}
       </header>
+      {working && menu === 'Flying' && showSubtitles && (line || subtitle || captions.length > 0) && (
+        <output className="valley-subtitles valley-readout">
+          {line || subtitle}
+          {captions.length > 0 && <MissionUpdates updates={captions} />}
+        </output>
+      )}
       {menu === 'Flying' && (message || showPixels || (intro && !onFootMode && !coach && (settings.help || engineOff))) && (
         <div ref={tip} className="chopper-valley-tip" data-tone={message?.tone}>
           {message ? (
@@ -1713,7 +1787,7 @@ function FlightSession({
       {menu === 'Exercises' && <Approaches current={drill} close={() => actions.current.show(training ? 'Logbook' : 'Paused')} />}
       {menu === 'Book' && book?.millOrders && <MillOrders flight={book.flight} warning={book.warning}
         close={() => actions.current.back()} send={action => deskActions.current.send(action)} />}
-      {menu === 'Book' && book && !book.millOrders && <JobBoard {...book} close={() => actions.current.back()} say={sayOver} fromPause={!!pauseAction}
+      {menu === 'Book' && book && !book.millOrders && <JobBoard {...book} close={() => actions.current.back()} say={sayOver} clickPen={clickPen} fromPause={!!pauseAction}
         startOver={() => actions.current.show('New game')}
         leave={onMainMenu} keep={action => deskActions.current.keep(action)} send={(action, stay) => deskActions.current.send(action, stay)}
         track={i => deskActions.current.track(i)}

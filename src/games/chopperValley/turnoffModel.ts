@@ -171,8 +171,8 @@ export function roofLoad(m: Mesh) {
 }
 
 // A red biscuit tin with a cream lid and two prints tucked under the string.
-export function photographs(m: Mesh) {
-  at(m, photoTin.x, photoTin.y, .77, -.16, () => {
+export function photographs(m: Mesh, x = photoTin.x, y = photoTin.y, z = .77) {
+  at(m, x, y, z, -.16, () => {
     m.box(-.213, -.148, 0, .426, .296, .137, 0xab3423)
     m.box(-.224, -.159, .137, .448, .318, .035, 0xe04c31)
     m.box(-.185, -.119, .172, .37, .238, .008, 0xffdda0)

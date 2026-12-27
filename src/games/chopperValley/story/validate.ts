@@ -65,9 +65,8 @@ function checkRoute(m: Mission) {
     return 'Only a passenger can request a helicopter. Leave it unset for the usual service.'
   if (m.type === 'ride' && m.from === m.to) return 'Give this passenger a destination.'
   if (
-    [m.waitingPose, m.arrivalPose].some(
-      (p) => p !== undefined && (!passenger(m) || !['read', 'watch'].includes(p)),
-    )
+    (m.waitingPose !== undefined && (!passenger(m) || !['read', 'watch', 'pour'].includes(m.waitingPose))) ||
+    (m.arrivalPose !== undefined && (!passenger(m) || !['read', 'watch'].includes(m.arrivalPose)))
   )
     return 'Choose a waiting and arrival pose for a passenger trip.'
   if (

@@ -1,6 +1,7 @@
 import { arrival, attention, delta, distance, limited, trot } from './dogMotion.ts'
 import type { Track } from './dogPath.ts'
 import type { Flight } from './flight.ts'
+import { clearBends } from './footTraffic.ts'
 import { ease } from './gait.ts'
 import type { Pepper } from './pepper.ts'
 import type { BoardingPose } from './crew.ts'
@@ -129,6 +130,69 @@ export function playAlong(f: Flight, d: Pepper, dt: number, clear: Clear) {
   return true
 }
 
+const space = .76
+function nearby(a: Person, p: Track, range: number) {
+  return !a.trip?.driving && Math.abs(a.z - p.z) < .68 && Math.abs(a.x - p.x) < range && Math.abs(a.y - p.y) < range
+}
+function onFoot(r: Flight['riders'][number]) {
+  return r.mode === 'walking' || r.mode === 'coming' || r.mode === 'waiting'
+}
+export function occupiedStep(f: Flight, p: Track) {
+  const close = (a: Person) => nearby(a, p, space) && distance(a, p) < space
+  return f.staff.some(close) || f.riders.some(r => onFoot(r) && close(r.person))
+}
+
+// A person can step onto a footprint. Allow a step away from their feet
+// even if Pepper starts inside the usual passing distance.
+function blocks(a: Person, from: Track, to: Track, radius: number) {
+  const x = a.x - from.x, y = a.y - from.y
+  const dx = to.x - from.x, dy = to.y - from.y
+  const along = x * dx + y * dy
+  if (along <= 0) return false
+  const t = Math.min(1, along / (dx * dx + dy * dy))
+  return (x - t * dx) ** 2 + (y - t * dy) ** 2 < radius * radius
+}
+
+// Rejoin the pilot's trail just beyond the crowd. Try walking around
+// first, then let her tuck between two people in a narrow aisle. Walls,
+// furniture and vehicles have exactly the same clearance either way.
+export function passPeople(f: Flight, d: Pepper, clear: Clear) {
+  const trail = d.trail, next = trail[0]
+  if (!next || next.arc || d.swim || d.paddle || (d.checkPass ?? 0) > f.time || Math.abs(next.z - d.z) > .2) return
+  const blocked = (a: Person) => nearby(a, d, 2.2) && blocks(a, d, next, next.passing ?? space)
+  if (!f.staff.some(blocked) && !f.riders.some(r => onFoot(r) && blocked(r.person))) return
+  d.checkPass = f.time + .24
+  const people = f.staff.filter(a => nearby(a, d, 4))
+  for (const r of f.riders) if (onFoot(r) && nearby(r.person, d, 4)) people.push(r.person)
+  let last = 0
+  while (last + 1 < trail.length) {
+    const mark = trail[last + 1]
+    if (mark.arc || Math.abs(mark.z - d.z) > .2 || distance(d, mark) > 3) break
+    last++
+  }
+  for (const radius of [space, .5]) {
+    const free = (p: Track) => people.every(a => distance(a, p) >= radius)
+    let i = last
+    while (i >= 0 && !free(trail[i])) i--
+    if (i < 0) continue
+    const end = trail[i]
+    const points: Track[] = [d, end]
+    for (const a of people) {
+      if (distance(a, d) > 3) continue
+      for (let k = 0; k < 12; k++) {
+        const angle = k * Math.PI / 6
+        const p = { x: a.x + (radius + .075) * Math.cos(angle), y: a.y + (radius + .075) * Math.sin(angle), z: d.z }
+        if (free(p)) points.push(p)
+      }
+    }
+    const path = clearBends(points, (a, b) => people.every(p => !blocks(p, a, b, radius)) && clear(f, a, b))
+    if (path) {
+      trail.splice(0, i + 1, ...[...path, end].map(p => ({ ...p, passing: radius })))
+      return
+    }
+  }
+}
+
 // Guard the actual paw step as well as the chosen route. A companion
 // may have stopped on a footprint, or turned across it since planning.
 export function skirtPeople(f: Flight, d: Pepper, dt: number, clear: Clear) {
@@ -136,7 +200,7 @@ export function skirtPeople(f: Flight, d: Pepper, dt: number, clear: Clear) {
   const foot = (a: Person | Flight['pilot']) => {
     if (('trip' in a && a.trip?.driving) || Math.abs(a.x - d.x) > 1 || Math.abs(a.y - d.y) > 1 || Math.abs(a.z - d.z) > .68) return
     const greeting = 'profile' in a && d.hello?.id === a.profile.id && (d.hello.phase === 'approach' || d.hello.phase === 'bound')
-    const radius = greeting || a === f.pilot ? .65 : .76
+    const radius = greeting || a === f.pilot ? .65 : d.trail[0]?.passing ?? space
     const gap = distance(a, d)
     if (gap >= radius) return
     const angle = gap ? Math.atan2(d.y - a.y, d.x - a.x) : a.yaw + Math.PI / 2
@@ -168,7 +232,7 @@ export function skirtPeople(f: Flight, d: Pepper, dt: number, clear: Clear) {
   if (d.hello || (f.pilot.mode === 'walking' && f.pilot.travel.mode === 'ground' && !f.rooms?.cut &&
       f.day?.jobs.some(j => j.rescue?.stage === 'guide' || j.rescue?.stage === 'escort'))) foot(f.pilot)
   for (const a of f.staff) foot(a)
-  for (const r of f.riders) if (r.mode === 'walking' || r.mode === 'coming' || r.mode === 'waiting') foot(r.person)
+  for (const r of f.riders) if (onFoot(r)) foot(r.person)
 }
 
 export function surprise(d: Pepper | undefined, a: Person, pose: BoardingPose) {

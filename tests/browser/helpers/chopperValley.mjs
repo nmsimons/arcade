@@ -110,6 +110,32 @@ export async function advanceFlight(page, ms) {
   }
 }
 
+// Walk through a conversation at the table or on the porch. Only respond
+// when the player can see the invitation. Let the other lines finish.
+export async function talkInPerson(page, lines, onLine) {
+  const box = page.locator('.valley-dialogue')
+  await page.keyboard.press('e')
+  await simulateFlight(page, 300)
+  for (const [i, line] of lines.entries()) {
+    await expect(box.locator('span')).toHaveText(line)
+    const reply = lines[i + 1]?.startsWith('Jason · ')
+    await expect(box.locator('kbd')).toHaveCount(reply ? 1 : 0)
+    await expect(page.locator('body')).not.toContainText(/Pick up (the )?ball|Pet Pepper/)
+    await onLine?.(line)
+    if (reply) {
+      await simulateFlight(page, 1300)
+      await expect(box.locator('span')).toHaveText(line)
+      await page.keyboard.press('x')
+      await simulateFlight(page, 200)
+    } else {
+      for (let n = 0; n < 20 && (await box.locator('span').allTextContents()).includes(line); n++)
+        await simulateFlight(page, 500)
+    }
+  }
+  await expect(box).toHaveCount(0)
+  await presentFlight(page)
+}
+
 // Follow the same cold start as the player, with a separate governor tap.
 export async function startTurbine(page) {
   const hud = page.locator('[data-engine]')

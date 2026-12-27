@@ -4,7 +4,7 @@ import { onStreet } from './roadSurface.ts'
 import { trafficWait, visit, visitDuration } from './boarding.ts'
 import { chassis, createDrive, drive, resistance, steeringLock, type RoadKind } from './driving.ts'
 import { bridge, ground, lanes, track, turnouts } from './valley.ts'
-import { eastReturn, westReturn } from './roadSurvey.ts'
+import { eastReturn, trunkLaneOffset, westReturn } from './roadSurvey.ts'
 
 // Half-metre stations let drivers measure braking distances, look ahead
 // through corners and keep a gap to the next vehicle along their lane.
@@ -59,7 +59,7 @@ function shuttle(
 // wheel motion and queue spacing throughout a trip outside the valley.
 const trunk = shuttle(
   Array.from({ length: 194 }, (_, i) => [track(i * 6 - 450), i * 6 - 450]),
-  1.35,
+  trunkLaneOffset,
   turnouts[0],
   [
     [30, 714],

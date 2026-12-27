@@ -1,6 +1,9 @@
+import dialogue from './dialogue.json' with { type: 'json' }
 import { movedIn } from './home'
-import { useEffect, useState } from 'react'
-import { summerLetters } from './summerStories'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { summerLetters, winterTalk } from './summerStories'
+import { useControlHints } from '../hardVacuum/controlHints'
+import { actionButton } from './buttons'
 import {
   ArrowRight, Camera, Check, ChevronLeft, Clock3, Fuel, HandCoins, Helicopter, Images, Info,
   Moon, Navigation, Package, Radio, Route, Sun, Truck, Wrench, ZoomIn,
@@ -109,7 +112,7 @@ export function KitsAdvice({ flight, send, say }: { flight: WorkingFlight; send:
       <Radio size={23} /><div><b>Kit · {advice.title}</b><p>{advice.text}</p></div></div>}
     {learning && <div className="summer-note"><Navigation size={23} /><div>
       <b>Kit · You’re getting to know the valley</b>
-      <p>Fly a whole job by landmarks and the customer adds {100 * localRate}%.</p>
+      <p>Fly a whole job by landmarks and the customer adds {100 * localRate}%. This stays on until you restore the full route in Jobs.</p>
       <button className="summer-choice" data-slot="button" aria-pressed={chosen} onClick={() => send('landmarks', true)}>
         {chosen && <Check size={16} />} Fly by landmarks tomorrow</button>
     </div></div>}
@@ -466,10 +469,12 @@ export function EmergencyChoice({ day, back, restart }: { day: Day; back: () => 
   </KeyboardDialog>
 }
 
-function WinterRoster({ flight, keep, leave, startOver, warning, report }: {
+type EndProps = {
   flight: WorkingFlight; keep: (action: WinterAction) => void; leave: () => void
-  startOver?: () => void; warning: string; report: () => void
-}) {
+  startOver?: () => void; warning: string; clickPen?: () => void
+}
+
+function WinterRoster({ flight, keep, leave, startOver, warning, report, clickPen }: EndProps & { report: () => void }) {
   const winter = flight.day.shift!.winter
   const final = flight.day.shift!.final!
   const owned = !!final.owned
@@ -480,9 +485,46 @@ function WinterRoster({ flight, keep, leave, startOver, warning, report }: {
   const north = !staying && !!winter
   const race = memories?.mina === 'race' || memories?.mina === 'pinned'
   const title = !winter ? 'The winter roster' : winter.arrived ? staying ? 'Home' : 'Past the turnoff' : 'A call to Eddie'
+  const { connected } = useControlHints()
+  const last = useRef<HTMLDivElement>(null)
+  const talk = winterTalk(flight.day.shift!)
+  const [ink, setInk] = useState(!!memories?.ink)
+  // Keep the silence and the caption together even on mute. Reopening
+  // the report or reloading a save shows the finished line.
+  useEffect(() => {
+    if (!memories?.ink || ink) return
+    const timer = window.setTimeout(() => {
+      clickPen?.()
+      setInk(true)
+    }, 2600)
+    return () => window.clearTimeout(timer)
+  }, [memories?.ink, ink, clickPen])
+  const next = talk?.next
+  const label = next?.call ? 'Call ' + next.call : 'Reply'
+  const reply = () => keep('reply')
+  useLayoutEffect(() => {
+    if (talk?.spoken.length) last.current?.lastElementChild?.scrollIntoView({ block: 'nearest' })
+  }, [talk?.spoken.length, ink])
+  const conversation = talk && <div className="winter-lines" aria-live="polite" ref={last}>
+    <p><b>{talk.speaker}</b> {talk.first}</p>
+    {talk.spoken.map(({ text, call, then }, i) => <Fragment key={i}>
+      {call && <p className="winter-dial">Jason calls {call}.</p>}
+      <p><b>Jason</b> {text}</p>
+      {then && <p><b>{call || talk.speaker}</b> {then}</p>}
+      {call === 'Mina' && ink && <p className="winter-dial">A ballpoint clicks.</p>}
+    </Fragment>)}
+    {next && <button type="button" className="winter-answer" data-menu-secondary onClick={reply}>
+      <kbd>{connected ? actionButton.label : 'X'}</kbd> {label}
+    </button>}
+  </div>
   return <KeyboardDialog className="valley-book" globalMenu label={title}
     focusKey={title} onClose={winter ? leave : report}>
-    <section className="summer-end">
+    <section className="summer-end winter-page" onKeyDown={event => {
+      if (!next || event.code !== 'KeyX' || event.metaKey || event.ctrlKey || event.altKey) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (!event.repeat) reply()
+    }}>
       <div className="valley-book-head">
         <DispatchScene evening />
         <div className="valley-heading">
@@ -494,11 +536,7 @@ function WinterRoster({ flight, keep, leave, startOver, warning, report }: {
         <div className="winter-story">
           {!winter ? <>
             <p>Kit turns the page. There’s one line in the new book, in pencil.</p>
-            <div className="winter-lines">
-              <p><b>Kit</b> Mail on Tuesdays. Hydro when they need us. We’ll get a few calls once the snow’s down.</p>
-              <p><b>Jason</b> That’s a pretty empty sheet.</p>
-              <p><b>Kit</b> It is. I’d still like to put your name on it.</p>
-            </div>
+            {conversation}
             <div className="winter-offers">
               <div><h3>Stay in Blackwood</h3>
                 <p>{owned ? 'Keep your helicopter and take the winter contract.' : 'Fly the Dispatch helicopter. No more purchase payments.'} Earn fares plus {money(workShare)} on days you complete a booking.</p>
@@ -511,8 +549,7 @@ function WinterRoster({ flight, keep, leave, startOver, warning, report }: {
             </div>
           </> : winter.arrived ? <>
             {staying ? <>
-              <p>{home ? 'At the red mailbox, Pepper sits up. Jason hasn’t touched the brakes yet.' : 'The porch light is on at Riverside. Kit’s left a shovel by the steps and a second hook for Pepper’s leash.'}</p>
-              <p>When he drove in this summer, Jason had to lean on the tailgate to get it shut. Now he opens it and a tennis ball rolls up against his boot.</p>
+              <p>When Jason first got here, he had to lean on those doors to get them shut.</p>
               <p>Everything else is in the house.</p>
             </> : <>
               <p>On the far side of the tunnel the radio goes quiet. Pepper puts her chin on the window ledge.</p>
@@ -521,30 +558,16 @@ function WinterRoster({ flight, keep, leave, startOver, warning, report }: {
             </>}
           </> : <>
             <p>{memories?.eddie?.talk === 'offer' ? 'Eddie picks up on the first ring.' : 'Jason calls the survey crew. In the background, somebody’s trying to start a truck.'}</p>
-            <div className="winter-lines">
-              <p><b>Eddie</b> Lookout closed?</p>
-              <p><b>Jason</b> {staying ? 'Yeah. Give my room to the new guy, Ed. I’ve got the mail run.' : 'Yeah. Save me that room. We’ll be up Friday.'}</p>
-              {staying ? <>
-                <p><b>Eddie</b> How long’s the run?</p>
-                <p><b>Jason</b> About twenty minutes.</p>
-                <p><b>Eddie</b> I meant how long are you staying?</p>
-                <p><b>Jason</b> I know what you meant.</p>
-              </> : <>
-                <p><b>Eddie</b> Good. You want me to put you down for June too?</p>
-                <p><b>Jason</b> {race ? 'Leave June open. I promised somebody I’d hand out water.' : 'Leave June open. I want to be back here when they open the lookout.'}</p>
-              </>}
-            </div>
-            {staying && <p>{race ? 'Jason calls Mina next. “You can use a pen.”' :
-              home ? 'Jason calls Ruth. “How much firewood do you go through in a winter?”' :
-              'Kit hands him the pencil. He writes his name on every Tuesday through March.'}</p>}
+            {conversation}
+            {staying && !next && !race && !home && <p>Kit hands him the pencil. He writes his name on every Tuesday through March.</p>}
             {north && <p>{owned ? 'Bo will ferry the helicopter north. ' : ''}Your summer report will be here when you come back.</p>}
           </>}
           {warning && <p role="alert">{warning}</p>}
         </div>
       </div>
       {!winter && <div className="winter-replies" data-menu-grid="rows">
-        <button data-slot="button" aria-pressed={answer === 'stay'} onClick={() => setAnswer('stay')}>“Put me down for Tuesday.”</button>
-        <button data-slot="button" aria-pressed={answer === 'north'} onClick={() => setAnswer('north')}>“I told Eddie I’d be there.”</button>
+        <button data-slot="button" data-initial-focus aria-pressed={answer === 'stay'} onClick={() => setAnswer('stay')}>“{dialogue.winter.stay}”</button>
+        <button data-slot="button" aria-pressed={answer === 'north'} onClick={() => setAnswer('north')}>“{dialogue.winter.north}”</button>
       </div>}
       <div className="valley-book-buttons">
         <button data-slot="button" onClick={report}>Summer report</button>
@@ -560,18 +583,16 @@ function WinterRoster({ flight, keep, leave, startOver, warning, report }: {
           </button>}
         </>}
       </div>
-      <DialogPad scroll back={winter ? 'Main menu' : 'Report'} />
+      <DialogPad scroll back={winter ? 'Main menu' : 'Report'} x={next ? [label, reply] : undefined} />
     </section>
   </KeyboardDialog>
 }
 
-export function SeasonEnd({ flight, warning, keep, leave, startOver }: {
-  flight: WorkingFlight; warning: string; keep: (action: WinterAction) => void; leave: () => void; startOver?: () => void
-}) {
+export function SeasonEnd({ flight, warning, keep, leave, startOver, clickPen }: EndProps) {
   const final = flight.day.shift!.final!
   const winter = flight.day.shift!.winter
   const [roster, setRoster] = useState(!!winter)
-  if (roster) return <WinterRoster {...{ flight, warning, keep, leave, startOver }} report={() => setRoster(false)} />
+  if (roster) return <WinterRoster {...{ flight, warning, keep, leave, startOver, clickPen }} report={() => setRoster(false)} />
   const letters = summerLetters(final)
   const wedding = final.keepsakes?.portrait
   const birthday = final.keepsakes?.birthday?.image

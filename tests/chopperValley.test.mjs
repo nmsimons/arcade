@@ -601,14 +601,17 @@ test('holding forward and full power against the ridge climbs over it', () => {
   }
 })
 
-test('stopping short of the ridge holds height at hover power and explains the climb', () => {
+test('stopping short of a climbable ridge holds height at hover power without a warning', () => {
   const f = { ...hover(), x: 660, y: 76, z: 40, yaw: 0 }
   assert.ok(!rimWarning(f))
   run(f, 600, { forward: 1 })
   assert.ok(!f.crash && Math.hypot(f.vx, f.vy) < 1 && f.z > 20)
-  assert.equal(rimWarning(f), 'Mountain ahead · Climb to clear it')
+  assert.equal(rimWarning(f), '')
   run(f, 180, { forward: -.6 })
   assert.ok(!rimWarning(f))
+})
+
+test('only a mountain blocking flight at the ceiling prompts a turn back', () => {
   const wall = run({ ...hover(), x: 792, y: 555, z: 149, yaw: Math.PI / 2, lever: 1 }, 900, { forward: 1, collectiveTarget: 1 })
   assert.equal(rimWarning(wall), 'Mountain too high to cross here · Turn back')
   assert.ok(!rimWarning(run({ ...hover(), x: 0, y: 0, z: 60 }, 300, { forward: 1 })))

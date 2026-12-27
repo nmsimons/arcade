@@ -14,6 +14,7 @@ import { jobSites, jobHint, order, selectJob } from '../src/games/chopperValley/
 import { pierOffset } from '../src/games/chopperValley/oldCrossings.ts'
 import { leaveErrand, handleMark, passengerAction } from '../src/games/chopperValley/passenger.ts'
 import { summerPlan } from '../src/games/chopperValley/summerSchedule.ts'
+import { touristRate } from '../src/games/chopperValley/tourists.ts'
 import { purchasePrice, seasonLength, statement, workShare } from '../src/games/chopperValley/season.ts'
 import { bedtimeBlocker, startDay, stepDay, summerMorning } from '../src/games/chopperValley/workingDay.ts'
 
@@ -69,7 +70,8 @@ function fly([date, id, seed = 7, side = 1, drop]) {
   assert.ok(job.paid, jobHint(f, job))
   assert.equal(f.riders.length, 0)
   assert.equal(f.day.record.total, 0)
-  assert.equal(job.received, job.agreed)
+  const tip = Math.round(job.agreed * touristRate(f, job, order(job)) / 100) * 100
+  assert.equal(job.received, job.agreed + tip, id)
   return { date, seed, title: task.title, window: side > 0 ? 'right' : 'left', arrival: drop ?? task.to,
     litres: Math.round(morning.aircraft.fuel - f.engine.fuel), paid: money(job.received) }
 }
@@ -94,6 +96,9 @@ function carryPassengers(f, job, drop) {
     if (f.autoHover) tick({ toggleHover: true })
     if (crossDivide(from, target.name)) leg(site('Dam works'))
     if (from === 'Box Canyon' && target.name === 'South muster') leg(site('Canyon camp'))
+    // Cross above the spur before descending to Nell's first bend.
+    if (from === 'Canyon camp' && target.name === 'North bank')
+      referenceLeg(f, { ...target, x: 880, y: -22 }, true, true, 136)
     if (from === 'Dam works' || target.name === 'Dam works') height ??= 106
     from = target.name
     referenceLeg(f, target, via, true, height)
@@ -147,7 +152,10 @@ function carryPassengers(f, job, drop) {
   }
   for (const [i, sight] of (task.sights ?? []).entries()) {
     const p = site(sight)
-    if (task.pass === 'ridge') leg({ ...p, x: p.x - 48 }, true, 147)
+    // With Ada and Ravi aboard, brake over the western slope. Losing
+    // translational lift directly above the summit can put the skids down.
+    if (task.pass === 'ridge' || (id === 'stone-lines' && sight === 'Granite crown'))
+      leg({ ...p, x: p.x - 48 }, true, 147)
     else if (task.pass === 'birthday' && sight === 'Dam works') {
       leg(p, true, 64)
       const side = f.riders.find(r => r.person.profile.id === 'sylvie').seat

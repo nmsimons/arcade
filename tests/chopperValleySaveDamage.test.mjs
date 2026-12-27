@@ -83,6 +83,17 @@ function damage(data, path, kind) {
   return JSON.stringify(save)
 }
 
+test('a missing boot side is restored before the pilot walks or the next autosave runs', () => {
+  const data = healthySave('day')
+  for (const side of [0, 1]) {
+    const store = storage(damage(data, ['state', 'pilot', 'feet', side, 'side'], 'delete'))
+    const { session } = reopen(store)
+    assert.equal(session.point, 'live')
+    assert.deepEqual(session.flight.pilot.feet.map(foot => foot.side), [-1, 1])
+    assert.deepEqual(JSON.parse(store.getItem(saveKey)).state.pilot.feet.map(foot => foot.side), [-1, 1])
+  }
+})
+
 test('damage to any one field of a save reaches the same summer in at most two clicks', () => {
   const random = randomFrom(60)
   let recovered = 0

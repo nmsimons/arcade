@@ -80,8 +80,8 @@ test('radio briefs remember a recent visit without putting an old hiker in a new
   assert.doesNotMatch(request(46, 'ledge', { robin }), /Robin/)
 })
 
-test('on watch relief Fran waits upstairs for Nate, then he climbs up while she heads to the clearing', () => {
-  const f = morning(18)
+for (const date of [6, 18]) test('day ' + date + ' · Fran waits upstairs for Nate, then he climbs up while she heads to the clearing', () => {
+  const f = morning(date)
   checkBoard(f.day, 2)
   selectJob(f, 0)
   const fran = person(f, 'fran'), nate = person(f, 'nate')

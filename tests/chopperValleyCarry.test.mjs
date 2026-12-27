@@ -82,6 +82,13 @@ function checkContact({ carried, pilot }) {
   }
 }
 
+function close(a, b, gap) {
+  for (const dir of directions) {
+    const [u,v] = span(a,dir), [x,y] = span(b,dir)
+    assert.ok(Math.max(x-v, u-y) < gap, 'lost support during the carry')
+  }
+}
+
 test('the pilot can support every build, including packs and slings on either side', () => {
   const { f, p } = rescue('arm')
   Object.assign(p, { x: 0, y: 0, yaw: 0, z: 0 })
@@ -170,12 +177,6 @@ test('after brushing either skid the pilot reaches forward for Sam and draws him
       tick()
     }
     assert.equal(f.carry.person.profile.id, 'sam')
-    function close(a, b, gap) {
-      for (const dir of directions) {
-        const [u,v] = span(a,dir), [x,y] = span(b,dir)
-        assert.ok(Math.max(x-v, u-y) < gap, 'lost support during the carry')
-      }
-    }
     for (let k = 0; k < 100; k++) {
       if (k % 6 === 0) {
         const pair = bodies(f)
@@ -189,6 +190,28 @@ test('after brushing either skid the pilot reaches forward for Sam and draws him
       else if (k < 80) tick(0, 1)
       else tick()
     }
+  }
+})
+
+test('Jason keeps his palm against Lucia’s back through the first step, a turn and a stop', () => {
+  const { f, place, tick } = rescue('arm')
+  const { end, height, sides } = fishingPier
+  place((sides[0] + sides[1]) / 2, end + 1, height, Math.PI / 2)
+  assert.equal(f.carry.person.profile.id, 'lucia')
+  for (let i = 0; i < 190; i++) {
+    if (i % 4 === 0) {
+      const pair = bodies(f)
+      const { carried, pilot } = pair
+      checkContact(pair)
+      close(carried[0], pilot[7], .01) // left hand on the back
+      close(carried[0], pilot[6], .035) // forearm under the back
+      close(carried[0], pilot[0], i < 70 ? .032 : .066) // jackets
+      close(carried[8], pilot[12], .03) // thigh on the other forearm
+    }
+    if (i < 70) tick(0, 1)
+    else if (i < 102) tick(1, 0)
+    else if (i < 140) tick(-1, 0)
+    else tick()
   }
 })
 

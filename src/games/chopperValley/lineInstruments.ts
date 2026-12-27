@@ -1,3 +1,4 @@
+import dialogue from './dialogue.json' with { type: 'json' }
 import { hoverBlocker, type Flight } from './flight.ts'
 import { highLine, lineCrew, stance } from './lineSurvey.ts'
 import { alignment, type SpanLens } from './lineWork.ts'
@@ -73,10 +74,10 @@ export function fieldPrompt(f: Flight, lens: FieldLens) {
   const job = f.day?.jobs[f.day.selected]
   const wrong = fieldRejected(f, lens)
   if (lens.field === 'smoke') return job?.terms?.client === 'nate'
-    ? wrong ? 'Nate · Follow the orange smoke down to the ground' : 'Nate · Mark the base of the orange plume'
-    : wrong ? 'Fran · Follow the darker plume down to the ground' : 'Fran · Where’s the dark smoke coming from?'
+    ? wrong ? 'Nate · Follow the orange smoke down to the ground' : 'Nate · ' + dialogue.smoke.drill
+    : wrong ? 'Fran · Follow the darker plume down to the ground' : `Fran · ${dialogue.smoke.dark}`
   return wrong ? lens.same ? 'Owen · Mark the other one too' : 'Owen · Look for two matching blocks of pale stone'
-    : job?.firstPier ? 'Owen · That’s one pier. Find its twin.' : 'Owen · Mark each of the two stone piers'
+    : job?.firstPier ? 'Owen · That’s one pier.' : 'Owen · ' + dialogue.survey.both
 }
 
 export function fieldScope(c: Paint, v: View, f: Flight, lens: FieldLens, pad: boolean) {

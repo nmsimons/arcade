@@ -1,7 +1,8 @@
+import dialogue from './dialogue.json' with { type: 'json' }
 import { pilotName } from './pilotName.ts'
 import { rideInTruck } from './dogRide.ts'
 import { takeWalk, walkBetween } from './dailyLife.ts'
-import { currentNotice, money, pending, wakeTime } from './daybook.ts'
+import { currentNotice, pending, wakeTime } from './daybook.ts'
 import type { Morning } from './daybook.ts'
 import { cottageRooms } from './lakeBuildings.ts'
 import { neighbours } from './district.ts'
@@ -10,7 +11,7 @@ import { stand } from './footwork.ts'
 import { greeting } from './greeting.ts'
 import { selectJob } from './jobs.ts'
 import { openWalk } from './commute.ts'
-import { purchasePrice, seasonLength } from './season.ts'
+import { beginScene, type Scene } from './exchanges.ts'
 import { streetGround } from './valley.ts'
 import { firstLook, flightTerms, gap, kitOf, type Arrival } from './arrivalGuide.ts'
 import type { WorkingFlight } from './workingDay.ts'
@@ -67,31 +68,30 @@ function say(f: WorkingFlight, text: string, seconds = 6.2) {
   f.day.until = f.time + seconds
 }
 
-type Line = [(f: WorkingFlight, waited: number) => boolean, string, number?]
+type Line = [(f: WorkingFlight, waited: number) => boolean, string | { scene: Scene }, number?]
 const after = (seconds: number) => (_: WorkingFlight, waited: number) => waited >= seconds
-const past = (y: number) => (f: WorkingFlight) => f.truck.y < y
+// Even a last-second reply at full throttle leaves a pause before the turnoff.
+const approach = 150
 const lines: Record<Arrival['stage'], Line[]> = {
   road: [
-    [past(622), `Welcome to Blackwood, ${pilotName}! Follow this road north, all the way to Riverside.`],
-    [past(540), 'It’s the only road in, so you can’t get lost.', 4.4],
-    [past(330), 'Take your time. The light’s good this evening.', 4.4],
-    [past(130), 'Nearly here. Park beside Dispatch and leave the pad clear.'],
+    [f => f.truck.y < 622 && f.truck.y >= approach, { scene: 'road' }],
+    [f => f.truck.y < approach && f.pilot.mode === 'driving', 'Park beside Dispatch. Leave the pad clear.'],
   ],
   greet: [],
   walk: [[after(3.8), 'Come on, I’ll show you where you’re sleeping.', 4.6]],
   home: [
-    [after(.6), 'This is my place. It’s yours for the summer. Bed’s over there. The job board’s on the desk.'],
-    [after(6.9), 'The valley needed a pilot. My friend Evie’s putting me up on her couch till fall.'],
-    [after(13.2), 'We’ve got an hour of light left. Want to see what you’ll be flying?', 5],
+    [after(.6), { scene: 'keys' }],
+    [after(6.9), { scene: 'couch' }],
+    [after(13.2), dialogue.arrival.light, 5],
   ],
   flight: [[(f) => f.pilot.mode === 'walking' && !f.rooms?.cut && gap(f.pilot, f) < 8,
     'She’s not much to look at, but she flies. Take me over town first.', 5],
-    [seen(1), 'That’s town. The café’s good. Now swing past the fire lookout, up on the ridge.'],
-    [seen(2), `And that’s the sun going. Take us home, ${pilotName}.`, 5]],
+    [seen(1), dialogue.arrival.town],
+    [seen(2), dialogue.arrival.home.replace('{pilot}', pilotName), 5]],
   bed: [
-    [after(3.4), 'She could be yours, you know. Dispatch wants ' + money(purchasePrice) + ' for her by the end of the summer.', 7],
-    [after(10.8), 'Bo can paint her up, too, once you’ve got the cash. You can charge more if your gear looks shiny and new.', 6],
-    [after(17.2), 'That gives you ' + seasonLength + ' days. Get some sleep. There’ll be work on the board in the morning.'],
+    [after(3.4), { scene: 'price' }],
+    [after(9), { scene: 'sixty' }],
+    [after(16), 'Get some sleep. There’ll be work on the board in the morning.'],
   ],
 }
 
@@ -109,13 +109,21 @@ export function stepArrival(f: WorkingFlight) {
     delete day.repairs
   }
   const waited = f.time - a.since
-  if (!currentNotice(day, f.time)) {
+  const opening = day.shift?.firstWeek
+  if (!currentNotice(day, f.time) && !opening?.turn) {
     // Anything the pilot has already flown past goes unsaid.
     const next = lines[a.stage].findIndex((line, i) => i >= a.line && line[0](f, waited))
-    if (next >= 0) {
+    if (a.stage === 'walk' && !a.line && !opening?.seen.includes('luggage') && gap(p, f.truck) < 18 && !f.rooms?.cut) {
+      beginScene(f, 'luggage')
+    } else if (a.stage === 'bed' && a.line === 2 && opening?.answered.includes('six') && !opening.seen.includes('four')) {
+      beginScene(f, 'four')
+    } else if (next >= 0) {
       const [, text, seconds] = lines[a.stage][next]
-      say(f, text, seconds)
+      if (typeof text === 'string') say(f, text, seconds)
+      else beginScene(f, text.scene)
       a.line = next + 1
+    } else if (a.stage === 'flight' && p.mode === 'seated' && f.riders.some(r => r.person === kit && r.mode === 'riding')) {
+      if (!seen(1)(f) && !f.grounded) beginScene(f, 'six')
     }
   }
   const settled = lines[a.stage].length === a.line
@@ -133,13 +141,13 @@ export function stepArrival(f: WorkingFlight) {
   } else if (a.stage === 'greet') {
     if (p.mode !== 'walking' || gap(p, kit) > 2.7) return
     f.conversation = { id: 'kit', ...greeting('happy', false, f.time) }
-    say(f, 'You made it! I’m Kit. And this must be Pepper.', 3.6)
+    say(f, dialogue.arrival.greet, 3.6)
     next(f, 'walk')
   } else if (a.stage === 'walk') {
-    if (!settled) return
+    if (!settled && !(waited >= 3.8 && opening?.turn?.scene === 'luggage')) return
     if (kit.trip?.path.at(-1)?.lot !== cabin && !f.conversation)
       send(f, pause(localPoint(cabin, 0, { x: 0, y: .3 }), 'Showing you the cabin', Infinity, cabin.turn - Math.PI / 2, 'talk'), 2.1)
-    if (f.rooms?.cut?.lot === cabin && kit.trip?.inside === cabin) next(f, 'home')
+    if (settled && f.rooms?.cut?.lot === cabin && kit.trip?.inside === cabin) next(f, 'home')
   } else if (a.stage === 'home') {
     if (settled && !currentNotice(day, f.time)) showHelicopter(f)
   } else if (a.stage === 'flight') {

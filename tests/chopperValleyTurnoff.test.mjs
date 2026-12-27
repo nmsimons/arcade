@@ -1,4 +1,5 @@
 import test from 'node:test'
+import dialogue from '../src/games/chopperValley/dialogue.json' with { type: 'json' }
 import assert from 'node:assert/strict'
 import { summerSession } from '../src/games/chopperValley/autosave.ts'
 import { updateStaff } from '../src/games/chopperValley/staff.ts'
@@ -52,10 +53,10 @@ test('Kit occasionally grumbles on the morning radio until the key comes back', 
   const lines = [4, 13, 25, 39, 55].map(day => wake(day))
   assert.ok(lines.every(line => line.startsWith('Kit · ')))
   assert.equal(new Set(lines).size, lines.length)
-  assert.match(lines[0], /Evie’s couch/)
+  assert.deepEqual(lines.slice(0, 3), [dialogue.cabin.inches, dialogue.cabin.nickel, dialogue.cabin.spring].map(s => `Kit · ${s}`))
   assert.doesNotMatch(wake(5), /couch/)
-  assert.match(wake(6), /Ruth Cole/)
-  assert.doesNotMatch(wake(6, { stage: 'key' }), /Ruth Cole/)
+  assert.equal(wake(6), `Kit · ${dialogue.cabin.board}`)
+  assert.notEqual(wake(6, { stage: 'key' }), `Kit · ${dialogue.cabin.board}`)
   assert.doesNotMatch(wake(4, home), /couch/)
   assert.equal(wake(4, undefined, true), 'Incoming call')
 })
@@ -82,7 +83,7 @@ test('Kit spends the evening on Evie’s couch and walks home when Jason moves o
   const seat = worldPoint(riverside.cottage.lot, sofa.x, sofa.y)
   assert.ok(Math.hypot(kit.x - seat.x, kit.y - seat.y) < .4)
   stepDay(f, { ...neutral(), interact: true }, 0)
-  assert.match(f.day.notice, /Evie.*couch back/)
+  assert.equal(f.day.notice, `Kit · ${dialogue.cabin.rent}`)
   assert.equal(kit.profile.home.lot, neighbours.pilot.lot)
   waitFor(neighbours.pilot.lot)
   assert.match(kit.trip.action, /back home/)
@@ -214,7 +215,7 @@ test('the offer, supplies, separate repairs and move survive saves without rewri
     return f.day.shift.cabin
   }
   f.time = 30
-  assert.match(cabinNote(f.day), /photographs/)
+  assert.equal(cabinNote(f.day), `Ruth Cole · ${dialogue.cabin.favor}`)
   assert.equal(visit(porch, porch.z, false), undefined)
   assert.equal(session.board('ruth'), true)
   assert.equal(shiftMark(f).door, turnoff)
@@ -222,7 +223,7 @@ test('the offer, supplies, separate repairs and move survive saves without rewri
   place(f, worldPoint(turnoff, 0, -8))
   assert.equal(jobGoal(f, turnoff).door, turnoff)
   assert.ok(shiftMark(f).y > turnoff.y)
-  assert.match(cabinNote(f.day), /red mailbox/)
+  assert.ok(cabinNote(f.day).startsWith(dialogue.cabin.directions))
   assert.deepEqual(visit(porch, porch.z, false), { stage: 'search' })
   const kitchen = worldPoint(turnoff, 1.91, -.98)
   place(f, kitchen, turnoff.z + sill)
@@ -242,8 +243,8 @@ test('the offer, supplies, separate repairs and move survive saves without rewri
   assert.equal(jobGoal(f, turnoff).subject, ruth)
   assert.equal(visit(here, sill).stage, 'offered')
   assert.ok(!shiftMark(f)?.favour)
-  assert.match(f.day.notice, /Mom took that one/)
-  assert.match(cabinNote(f.day), /rent-free/)
+  assert.ok(f.day.notice.startsWith(`Ruth · ${dialogue.cabin.mom}`))
+  assert.ok(cabinNote(f.day).includes(dialogue.cabin.offer))
   assert.equal(cabinRent(f.day), rent)
   assert.equal(visit(here, sill).stage, 'key')
   assert.equal(visit(roofing).roof, undefined)
@@ -290,7 +291,7 @@ test('the offer, supplies, separate repairs and move survive saves without rewri
   assert.equal(resumed.staff.find(a => a.profile.id === 'kit').profile.home.lot, neighbours.pilot.lot)
   const next = startDay(tomorrow(resumed))
   for (let i = 0; i < 210; i++) stepDay(next, neutral(), 0)
-  assert.match(next.day.notice, /both feet stayed on the bed.*glad to be back in my cabin/)
+  assert.equal(next.day.notice, `Kit · ${dialogue.cabin.homecoming}`)
   assert.deepEqual(tomorrow(next).season.cabin, home)
   assert.equal(next.rooms.name, 'Bedroom')
   assert.equal(next.rooms.cut.lot, turnoff)

@@ -1,16 +1,33 @@
+import dialogue from './dialogue.json' with { type: 'json' }
 import type { Flight } from './flight.ts'
 import type { WorkingFlight } from './workingDay.ts'
 import { fridge } from './bakery.ts'
-import { homeLot, returnCabinKey, ruthsFavour, tinSite, type Cabin } from './home.ts'
+import { workbench } from './tableLeaf.ts'
+import { watchStation } from './sawdust.ts'
+import { homeLot, returnCabinKey, ruthsFavour, ruthVisiting, tinSite, type Cabin } from './home.ts'
 import { activeCall, currentNotice, money, rent, notify, wakeTime, type Day } from './daybook.ts'
 import { insideTruck } from './pickup.ts'
-import { inCabinClearing, mainStreet, dipBars, pullUpBar, riverside, turnoff } from './district.ts'
+import { inCabinClearing, mainStreet, dipBars, porchSwing, pullUpBar, riverside, turnoff } from './district.ts'
+import { takeWalk } from './dailyLife.ts'
 import { walkAt } from './buildings/walking.ts'
 import { worldPoint } from './buildings/axes.ts'
 import { nearbyPerson } from './staff.ts'
 import { available, rememberMeeting } from './conversation.ts'
+import { beginScene, type Scene } from './exchanges.ts'
 
 export const porch = { ...worldPoint(turnoff, 0, 4.95), z: turnoff.z }
+
+export function visitPorch(f: WorkingFlight) {
+  if (!ruthVisiting(f.day)) return
+  const ruth = f.staff.find(p => p.profile.id === 'ruth')
+  if (!ruth) return
+  const chair = { x: porchSwing.x - .21, y: porchSwing.y }
+  takeWalk(ruth, [{
+    x: chair.x + .67, y: chair.y, z: turnoff.z, face: -Math.PI / 2, chair, wait: Infinity,
+    motion: 'look', action: 'Trying out the old swing',
+  }], undefined, true)
+}
+
 const furnishings = walkAt(turnoff)(0).floor.props
 const position = (item: string) => {
   const prop = furnishings.find(p => p.item === item)!
@@ -23,13 +40,15 @@ export const roofing = { x: kiln.x, y: kiln.y + kiln.d / 2 + 2 }
 export const iron = { x: mainStreet.hardware.x, y: mainStreet.hardware.y + mainStreet.hardware.d / 2 + 2 }
 type Point = { x: number; y: number }
 const near = (a: Point, b: Point, radius: number) => Math.hypot(a.x - b.x, a.y - b.y) < radius
-const directions = 'Turn west at the red mailbox north of South muster. Follow the bends uphill between the hayfields.'
-const offer = 'Fix the roof and get the stove going. I’ll supply the timber. You can live there rent-free.'
+const directions = dialogue.cabin.directions
+const offer = dialogue.cabin.offer
 
 export function cabinNote(day: Day) {
   const c = day.shift?.cabin
-  if (!c) return ruthsFavour(day) ? 'Ruth Cole · The roof’s leaking at the old place above the hayfields. Mom’s photographs are in a red tin on the kitchen table. Could you bring them to me?' : undefined
+  if (!c) return ruthsFavour(day) ? `Ruth Cole · ${dialogue.cabin.favor}` : undefined
   if (c.stage === 'search') return directions + ' Go inside and collect the red tin from the kitchen table. The grass west of the drive is clear for landing.'
+  if ((c.stage === 'photos' || c.stage === 'found') && watchStation(day, 'ruth'))
+    return (c.stage === 'photos' ? 'Give the tin to Ruth.' : 'Ask Ruth about the cabin.') + ' She’s by the pump beside the sawdust at Mill yard.'
   if (c.stage === 'photos') return 'You’ve got the photographs. Give the tin to Ruth Cole. She works in the drying kiln at Mill yard most mornings.'
   if (c.stage === 'found') return 'Ask Ruth Cole about the empty cabin. She works in the drying kiln beside the sawmill at Mill yard. Try her in the morning.'
   if (c.stage === 'offered') return 'Ruth Cole · ' + offer + ' Come get the key when you’re ready.'
@@ -56,22 +75,18 @@ function tell(f: WorkingFlight, cabin: Cabin, text: string) {
   f.day.until = f.time + 7
 }
 
+const calls: Partial<Record<number, Scene>> = {
+  4: 'feet', 10: 'north', 20: 'hinges', 21: 'runner', 29: 'friend', 42: 'cover', 54: 'fire', 59: 'books',
+}
 const storyRadio: Record<number, string> = {
-  10: 'Where are you and Pepper headed after the summer?\nJason · North again, probably. Eddie’s holding a spot on the survey crew.',
-  21: 'A runner at the Switchback asked after Pepper. Says she’ll be by the picnic table on Town green most mornings.',
-  29: 'Jason, Eddie Mercer’s at Logging camp. Says you two go way back. He’s on the ground crew for Ray’s lift.',
   30: 'Your friend Eddie left a note on the job board. Says to come get your coffee before it gets cold.',
-  42: 'Jason, the wedding’s at the pier past the tents at Canyon camp. Fran said to make sure you knew you’re invited.',
   43: 'Jo’s resting at Riverside. June’s doing the baking and the deliveries. She left a note on the board.',
-  54: 'Ray called twice about the smoke. He never calls twice. Keep an ear on the radio.',
-  59: 'Eddie called. I gave him the number here. I figured you’d want to tell him yourself.',
   60: 'Nate’s closing the lookout. When you turn in tonight, give me a minute before you pack up.',
 }
 
 const couchRadio: Record<number, string> = {
-  4: 'Morning, Jason. Turns out I’m about six inches longer than Evie’s couch.',
-  13: 'Found the loose change in Evie’s couch. Had a nickel stamped on my cheek till breakfast.',
-  25: 'Evie turned the cushions over. That spring’s under my other shoulder now.',
+  13: dialogue.cabin.nickel,
+  25: dialogue.cabin.spring,
   39: 'I’ve got the hang of sleeping on Evie’s couch. Just have to get the knees in first.',
   55: 'Evie says I can keep the couch when she gets a new one. I told her we could still be friends.',
 }
@@ -81,20 +96,29 @@ export function morningFromKit(f: WorkingFlight) {
   const { day, time } = f
   const cabin = day.shift?.cabin
   const backHome = cabin?.stage === 'home'
+  const date = day.morning.number
+  const call = date === 4 && backHome ? undefined : calls[date]
   const line = backHome && cabin.homecoming
-    ? 'Morning, Jason. I stretched out and both feet stayed on the bed. I’m so glad to be back in my cabin.'
+    ? dialogue.cabin.homecoming
     : day.morning.number === 6 && ruthsFavour(day) === 'available'
-      ? 'Ruth Cole left you a note on the job board. Something she’d like saved before the rain.'
-      : storyRadio[day.morning.number] ?? (!backHome && couchRadio[day.morning.number])
-  if (!line || !day.shift || day.arrival || day.dream ||
+      ? dialogue.cabin.board
+      : date === 43 && day.morning.season?.keepsakes?.calledJune ? dialogue.bakery.message
+        : storyRadio[date] ?? (!backHome && couchRadio[date])
+  // A rehearsal can start over the mill with Fran already in the
+  // passenger seat. Don't ask Jason to pick her up during the survey.
+  if ((!line && !call) || !day.shift || day.arrival || day.dream ||
+      f.lineLens || f.riders.length || day.shift.firstWeek?.turn ||
       day.dusk !== null || day.shift.alarm || activeCall(day) || currentNotice(day, time) ||
       day.jobs.some(job => job.offer === 'radio')) return
+  if (call && !cabin?.homecoming) return beginScene(f, call)
+  if (!line) return
   if (backHome) delete cabin.homecoming
   notify(day, time, 'Kit · ' + line)
   day.until = time + 6.5
 }
 
 const prompts = {
+  sand: 'Sand the table leaf for Thursday',
   pin: 'Pin Mina’s race card to the fridge',
   collect: 'Pick up Ruth’s photographs',
   returnTin: 'Give Ruth the photographs',
@@ -102,7 +126,7 @@ const prompts = {
   dips: 'Do dips',
   rest: 'Step down',
   ask: 'Ask Ruth about the cabin',
-  key: 'Take Ruth’s key',
+  key: 'Take Ruth’s key · Fix up the cabin and live rent-free',
   roofing: 'Load roofing on SUV',
   grate: 'Pack stove grate in SUV',
   patch: 'Patch the roof',
@@ -134,6 +158,10 @@ function cabinAction(f: Flight): keyof typeof prompts | undefined {
   }
   const lot = f.rooms?.cut?.lot
   if (day.shift.mina === 'race' && lot === homeLot(day) && f.rooms?.name && near(p, fridge(lot), 1.4)) return 'pin'
+  if (day.shift.sanding === undefined && f.rooms?.name === 'Kitchen') {
+    const bench = workbench(f)
+    if (bench && near(p, bench, .89)) return 'sand'
+  }
   if (!c || c.stage === 'home') return
   if (c.stage === 'search')
     return lot === turnoff && f.rooms?.name === 'Kitchen' && near(p, tinSite, 1.65) ? 'collect' : undefined
@@ -164,6 +192,10 @@ export function handleCabinAction(f: WorkingFlight) {
     f.day.shift!.mina = 'pinned'
     return true
   }
+  if (action === 'sand') {
+    f.day.shift!.sanding = f.time
+    return true
+  }
   const c = f.day.shift!.cabin!
   const change = (patch: Partial<Cabin>, message: string) => tell(f, { ...c, ...patch }, message)
   const park = () => notify(f.day, f.time, 'Park the SUV closer to bring the supplies over.')
@@ -173,13 +205,16 @@ export function handleCabinAction(f: WorkingFlight) {
       break
     case 'returnTin':
       rememberMeeting(f, 'ruth')
-      change({ stage: 'offered' }, 'Ruth · Mom took that one. Dad built the swing. Thanks, Jason. Fix the roof and stove and you can stay there rent-free.')
+      change({ stage: 'offered' }, 'Ruth · ' + dialogue.cabin.mom)
+      f.day.until = f.time + 3.7
       break
     case 'ask':
       rememberMeeting(f, 'ruth')
-      change({ stage: 'offered' }, 'Ruth · Leon says it needs a new roof. I say it needs somebody there when it rains. Fix the roof and stove and it’s yours rent-free.')
+      change({ stage: 'offered' }, 'Ruth · ' + dialogue.cabin.roof)
+      f.day.until = f.time + 5
       break
     case 'key':
+      if (f.day.shift?.firstWeek?.turn?.scene === 'rent') delete f.day.shift.firstWeek.turn
       change({ stage: 'key' }, 'Ruth · Roofing’s outside the kiln. Pike Hardware has the grate. Take your SUV. I wrote it on the board.')
       break
     case 'roofing':
@@ -203,7 +238,7 @@ export function handleCabinAction(f: WorkingFlight) {
       notify(f.day, f.time, 'Bring your SUV or park the helicopter in the clearing west of the drive before moving in.')
       break
     case 'move':
-      change({ stage: 'home', homecoming: true }, 'Kit · I’ll take the rent off tonight’s bill. I get my cabin back and Evie gets her couch back!')
+      change({ stage: 'home', homecoming: true }, `Kit · ${dialogue.cabin.rent}`)
       returnCabinKey(f)
       break
   }

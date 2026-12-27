@@ -108,7 +108,9 @@ test('Blackwood practice from the logbook retries the approach and keeps both sa
   await expect(hud).toHaveAttribute('data-hover', 'off')
   await button('Retry approach').click()
   await advanceFlight(page, 200)
-  await expect(page.locator('.valley-task')).toContainText('Ken')
+  // The practice approach starts eight meters left of the clamp. The
+  // instrument gives the correction without turning it into radio chatter.
+  await expect(page.locator('.valley-task')).toHaveText('Right 8 m')
   await expect(hud).toHaveAttribute('data-flight', 'flying')
   await page.screenshot({ path: info.outputPath('platform.png') })
   expect(await read(careerKey)).toBe('existing Blackwood morning')

@@ -5,6 +5,7 @@ import type { Site } from './region.ts'
 import { shiftHint, shiftMark } from './shiftGuide.ts'
 import type { WorkingFlight } from './workingDay.ts'
 import { lineSite } from './lineSurvey.ts'
+import { roadDirections } from './roadDirections.ts'
 
 export type Objective = {
   slot: 'A' | 'B'
@@ -74,7 +75,9 @@ export function missionRows(f: WorkingFlight, pair: Objectives | undefined, pad:
   const here = f.pilot.mode === 'seated' ? f : f.pilot
   return (pair ?? (lone ? [lone] : [])).map(leg => {
     const { slot, index, focused, held, title, hint } = leg
-    const range = missionRange(leg, here)
+    const road = focused && f.pilot.mode === 'driving' && !leg.directionOnly && !leg.point.mapOnly &&
+      roadDirections(f.truck, leg.point)
+    const range = road ? Math.round(road.meters) + ' m' : missionRange(leg, here)
     return { slot, index, focused, held, title, hint, range, rescue: !!leg.job?.rescue }
   })
 }
@@ -108,14 +111,17 @@ function objective(f: WorkingFlight, index: number, slot: Objective['slot'], pad
     return { slot, color, index, focused, held, title, site, via, point: via ?? site, hint }
   }
   const site = lineSite(f, job) ?? jobSites().find(p => p.name === destination(f, job))!
-  const via = jobVia(f, job)
   const mark = f.pilot.mode !== 'seated' && waypoint(f, job)
-  // Use the actual door, passenger or parcel when close. On a remote
-  // pickup, two pointers to the same parked helicopter help very little.
-  const precise = mark && mark.label && (!mark.vehicle || mark.label !== 'Heli' ||
+  // The aircraft is a stop on the way to a flight. Keep the individual
+  // pickup pins on the chart even when both routes start at the aircraft.
+  const via = mark && mark.vehicle && mark.label === 'Heli' && order(job).flight ?
+    { x: f.x, y: f.y, z: f.z, name: mark.label } : jobVia(f, job)
+  const precise = mark && mark.label && (!mark.vehicle || mark.label !== 'Heli' || job.rescue ||
     Math.hypot(f.pilot.x - site.x, f.pilot.y - site.y) < 45)
-  const point = mark && precise ? { ...mark, name: mark.label } : via ?? site
+  // Don't reintroduce the camp pin while listening for a whistle.
+  const listening = !!mark && !mark.label && job.rescue?.call === 'woods' && job.rescue.stage === 'search'
+  const point = listening ? { ...site, mapOnly: true } : mark && precise ? { ...mark, name: mark.label } : via ?? site
   const held = onHold(f, job)
   const hint = held ? 'Held for rescue · ' + site.name : jobHint(f, job, pad)
-  return { slot, color, index, focused, held, title: order(job).title, job, hint, site, via, point, directionOnly: !!mark && mark.bearing }
+  return { slot, color, index, focused, held, title: order(job).title, job, hint, site, via, point, directionOnly: listening || (!!mark && mark.bearing) }
 }

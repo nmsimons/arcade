@@ -38,41 +38,43 @@ export const rounds = {
   'lights': ['smoke-test', 'relay', 'spare-seat'],
   'late': ['shore', 'generator'],
   'last': ['last-watch'],
-  'casting': ['gauge-home', 'first-cast', 'line-patrol'],
+  'patrol': ['gauge-home', 'line-patrol'],
   'paint': ['boat-out', 'watercolours'],
   'roof': ['boat-out', 'reflections'],
   'film': ['boat-home', 'film-case'],
   'sound': ['watch', 'echoes', 'smoke-test'],
   'camera': ['relief', 'negatives'],
-  'run': ['footing', 'shears'],
-  'fish': ['switchbacks', 'provisions'],
-  'pools': ['banks', 'filters', 'carbon-copy'],
-  'boots': ['clinic', 'wet-boots', 'field-glasses'],
+  'pitch': ['crag'],
+  'run': ['footing'],
+  'switchbacks': ['switchbacks'],
+  'descent': ['return', 'two-rolls'],
+  'pools': ['banks'],
+  'linen': ['four-beds'],
+  'boots': ['wet-boots'],
   'bus': ['first-bus', 'two-rolls'],
   'letters': ['old-route', 'generator'],
   'birds': ['kestrels', 'shears'],
-  'family': ['cousins', 'shears', 'missing-marker'],
-  'race': ['watch', 'bell-home', 'photo-finish', 'smoke-test'],
-  'caves': ['watch', 'bell-home', 'cave-mouth', 'smoke-test'],
+  'storm': ['gauge-home'],
+  'marker': ['missing-marker'],
+  'spare-key': ['bell-cabin'],
+  'race': ['watch', 'bell-home', 'photo-finish'],
+  'caves': ['watch', 'bell-home', 'cave-mouth'],
   'repair': ['paddle-kit', 'gate'],
-  'rocks': ['paddle-home', 'stone-lines'],
+  'rocks': ['stone-lines'],
   'wedding': ['wedding-party', 'relay'],
-  'crossing': ['boat-out', 'wedding-boat'],
-  'bags': ['boat-home', 'honeymoon'],
-  'photographer': ['generator', 'long-lens'],
-  'darkroom': ['registered', 'long-lens'],
+  'crossing': ['wedding-boat'],
+  'bags': ['honeymoon'],
+  'photographer': ['long-lens'],
   'botany': ['boots', 'fern-book'],
   'maps': ['park-sisters', 'first-map'],
   'bridges': ['park-sisters', 'new-map'],
   'kayak': ['crag', 'quiet-water'],
-  'river': ['paddle-back', 'filters', 'carbon-copy'],
-  'portage': ['paddle-back', 'generator'],
-  'stars': ['star-party', 'bolts', 'hot-connection'],
+  'river': ['paddle-back'],
+  'stars': ['star-party', 'hot-connection'],
   'telescope': ['star-home', 'last-step'],
-  'whistle': ['old-mill', 'generator'],
-  'sawmill': ['old-mill', 'relay', 'spare-seat'],
+  'whistle': ['old-mill'],
   'concert': ['gig', 'two-rolls'],
-  'music': ['watch', 'last-song', 'smoke-test'],
+  'music': ['watch', 'last-song'],
 }
 export type Round = keyof typeof rounds
 type Slot = number | Round | Round[] | 'rest' | 'parts' | 'gate-night' | 'pier-night' | 'cove-night'
@@ -81,11 +83,11 @@ type Slot = number | Round | Round[] | 'rest' | 'parts' | 'gate-night' | 'pier-n
 // outward/return pair. Between them Kit can substitute compatible routes.
 const calendar: Slot[][] = [
   [1, 2, 3, 4, 5, 6, 7, 8, 9, 'rest'],
-  [11, ['dam', 'rations'], 'casting', 'parts', ['paint', 'roof'], 'film', 'gate-night', 'sound', 'camera', 'rest'],
-  ['climb', ['run', 'fish'], 'collect', 10, ['pools', 'print'], 'clinic', 'boots', 'bus', 'letters', 'rest'],
-  ['birds', 12, 'dam-home', 'family', 'parts', ['race', 'caves'], 'relief', 'repair', 'rocks', 'rest'],
-  ['wedding', 'pier-night', 'crossing', 'bags', ['photographer', 'darkroom'], 10, 'botany', 'parts', ['maps', 'bridges'], 5],
-  ['rest', 'kayak', ['river', 'portage'], 'cove-night', 'stars', 'telescope', ['whistle', 'sawmill'], 'concert', 'music', 'last'],
+  [11, 'rations', 'patrol', 'parts', ['paint', 'roof'], 'film', 'gate-night', 'sound', 'camera', 'rest'],
+  ['pitch', ['run', 'switchbacks'], 'descent', 10, 'pools', 'linen', 'boots', 'bus', 'letters', 'rest'],
+  ['birds', 12, 'storm', 'marker', 'spare-key', ['race', 'caves'], 'relief', 'repair', 'rocks', 'rest'],
+  ['wedding', 'pier-night', 'crossing', 'bags', 'photographer', 10, 'botany', 'parts', ['maps', 'bridges'], 5],
+  ['rest', 'kayak', 'river', 'cove-night', 'stars', 'telescope', 'whistle', 'concert', 'music', 'last'],
 ]
 // The forest search on day 50 moves that break to the following morning.
 export const restDates = calendar.flat().flatMap((slot, i) => slot === 'rest' ? [i + 1] : [])
@@ -112,7 +114,11 @@ function ownerSlot(seed: number, after: number): Slot {
 // A quiet week before the regular rotation. Keep both possible dates
 // for an existing owner booking open, and old continuations intact.
 export const supperDay = seasonLength + 3
-const winterWeek = ['mail', 'rest', 'rest', 'walk', 'rest', 'gate-night', 'rest'] as const
+export const supperTonight = (morning: import('./daybook.ts').Morning) =>
+  morning.number === supperDay && morning.season?.winterWeek === true
+export const gateRepair = (morning: import('./daybook.ts').Morning) =>
+  morning.number === seasonLength + 4 && morning.season?.winterWeek === true
+const winterWeek = ['mail', 'rest', 'rest', 'walk', 'rest', 'rest', 'rest'] as const
 
 export function roster(seed: number, date: number, winter = false): Exclude<Slot, Round[]> {
   const after = date - seasonLength - 1
@@ -130,7 +136,7 @@ export function workingDaysAfter(day: number) {
 // Both crews must be free. Keep rest, service, rescue and the final
 // morning intact. A busy day can move the offer down the sheet.
 const openings = new Set<Round>([
-  'birds', 'rocks', 'crossing', 'bags', 'darkroom', 'botany', 'maps', 'bridges', 'concert', 'music',
+  'birds', 'rocks', 'crossing', 'bags', 'pitch', 'descent', 'linen', 'botany', 'maps', 'bridges', 'concert', 'music',
   'watch', 'mail', 'trail', 'launch', 'clinic', 'home', 'rush', 'climb', 'collect', 'rations', 'survey', 'walk',
 ])
 export type OwnerJob = 'line-patrol' | 'hot-connection' | 'missing-marker' | 'generator' | 'return-motor'
@@ -140,7 +146,12 @@ export function charterWindow(seed: number, evening: number, owned: number) {
   if (week < 0 || week % 7) return
   for (let date = evening + 1; date <= evening + 14; date++) {
     const slot = roster(seed, date)
-    if (typeof slot === 'number' || !openings.has(slot as Round)) continue
+    // Preserve the original charter dates, including an existing reservation
+    // to fly on the day Tom starts at the bridge.
+    const open = date === 12 ? draw(seed, date, 10, 2) === 1 :
+      slot === 'photographer' ? draw(seed, date, 10, 2) === 1 :
+      typeof slot === 'string' && openings.has(slot as Round)
+    if (!open) continue
     const n = week / 7
     const hydro: OwnerJob = date <= seasonLength ? (n % 2 ? 'missing-marker' : 'line-patrol') :
       (['hot-connection', 'missing-marker', 'line-patrol'] as const)[n % 3]

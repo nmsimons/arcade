@@ -1,11 +1,11 @@
 import { riderFor } from './boarding.ts'
-import { missionUpdate, type Booking, type Day } from './daybook.ts'
+import { missionUpdate, type Booking } from './daybook.ts'
 import { clamp, dt, type Controls, type Flight } from './flight.ts'
 import { oldRoutes, pierOffset, type OldRoute } from './oldCrossings.ts'
 import { northBank } from './summit.ts'
 import { southPad } from './lake.ts'
-import { draw } from './summerCalendar.ts'
-import { heaps } from './sawdust.ts'
+import { millWatch, smokeSource } from './sawdust.ts'
+import dialogue from './dialogue.json' with { type: 'json' }
 import type { WorkingFlight } from './workingDay.ts'
 
 export type SurveyKind = OldRoute | 'smoke'
@@ -16,9 +16,7 @@ export const surveyAreas = {
   smoke: { x: -27, y: -89, z: 0, pad: { name: 'Mill yard', x: 6, y: -76, z: 0 }, title: 'Mill yard' },
 }
 export const sweepX = 39, sweepY = 21
-export function smokeSource(day: Day) {
-  return heaps[draw(day.morning.season!.seed, day.morning.number, 74, heaps.length)]
-}
+export { smokeSource }
 export function fieldFor(job?: Booking) {
   if (!job || job.paid || job.offer || job.closed) return
   const kind = job.terms?.pass
@@ -99,9 +97,12 @@ export function fieldControls(f: WorkingFlight, input: Controls, kind: SurveyKin
   f.lineLens = undefined
   job.visits++
   job.dwell = 0
-  missionUpdate(day, day.selected, f.time, kind === 'smoke'
-    ? job.terms?.client === 'nate' ? 'Nate · Found it! Fran wins the bet. Back to Town green.'
-    : 'Fran · Sawdust heap. Ray’s got the hose. Let’s check in at the lookout.'
-    : 'Owen · That’s the old road. I’ve marked it on your chart. On to ' + job.terms!.sights![job.visits] + '.')
+  if (kind === 'smoke') {
+    job.smokeMarked = f.time
+    // On watch the passenger can take the next turn over the headset.
+    // The chart already has the next stop.
+    if (job !== millWatch(day) || day.shift?.exercise)
+      missionUpdate(day, day.selected, f.time, job.terms?.client === 'nate' ? 'Drill complete' : 'Fran · ' + dialogue.smoke.heap)
+  } else missionUpdate(day, day.selected, f.time, 'Owen · ' + dialogue.survey.road)
   return flight
 }

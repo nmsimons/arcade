@@ -393,6 +393,35 @@
 }
 .winter-lines p { padding-block: 4px; }
 .winter-lines b { display: inline-block; min-width: 54px; color: var(--green); }
+.winter-lines .winter-dial { font-style: italic; color: #6d5032; }
+.valley-book > .winter-page {
+  --inset: max(0px, 47vh - 300px);
+  align-self: start;
+  margin-top: var(--inset);
+  max-height: calc(100% - var(--inset));
+}
+.winter-lines .winter-answer {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid #aad2bc;
+  border-radius: 6px;
+  margin: 5px auto 0 0;
+  padding: 5px 12px 5px 7px;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 750;
+  background: #ddf3df;
+  color: var(--green);
+}
+.winter-answer kbd {
+  padding: 1px 6px;
+  font: inherit;
+  background: var(--green);
+  color: white;
+  border-radius: 4px;
+}
+.winter-lines .winter-answer:is(:hover, :focus-visible) { border-color: var(--green); }
 .winter-offers, .winter-replies {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

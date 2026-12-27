@@ -11,7 +11,7 @@ import { focusJob, notify } from './daybook.ts'
 import type { RescueType } from './story/schema.ts'
 import { story } from './story/book.ts'
 import { atSlider, passengerCapacity, pickupVehicle, rearReach, riderFor, slider } from './boarding.ts'
-import { entrance, insideTreatment, admit } from './admission.ts'
+import { entrance, insideTreatment, admit, treatmentCot } from './admission.ts'
 import { riverside } from './district.ts'
 import { summit } from './summit.ts'
 import { landing } from './canyon.ts'
@@ -25,6 +25,7 @@ import { inBeam } from './searchlight.ts'
 import { beginDescent, guideDescent } from './rescueRope.ts'
 import { nearTruck } from './pickup.ts'
 import { bagAction } from './supplies.ts'
+import { leadCalf } from './wildlife.ts'
 
 type Person = Flight['staff'][number]
 type XY = { x: number; y: number }
@@ -161,6 +162,16 @@ function crossing(f: Flight, r: Rescue) {
     return p.y < northEnd.y - 2 ? northEnd : southEnd
 }
 
+// Boarding range only answers whether a door is available right now.
+// Out in the woods, guide the walk back to the nearer parked vehicle.
+function returnByRoad(f: Flight, r: Rescue, person: Person) {
+  if (f.carry) return false
+  const ride = pickupVehicle(f, person)
+  if (ride) return ride === 'truck'
+  return r.call === 'woods' && r.stage === 'guide' && !f.pilot.rappel &&
+    (!f.rider || f.rider.truck) && distance(person, f.truck) < distance(person, f)
+}
+
 export function rescueGoal(f: Flight, r: Rescue, person: Person) {
   const p = f.pilot
   const guest = (label = person.profile.name.split(' ')[0]) =>
@@ -209,10 +220,13 @@ export function rescueGoal(f: Flight, r: Rescue, person: Person) {
   if (r.stage === 'rig' || r.stage === 'descent') return guest()
   if (!f.carry && (r.stage === 'guide' || r.stage === 'escort') && distance(p, person) > waitDistance(person))
     return guest('Wait')
-  if (r.stage === 'ward' || r.stage === 'escort') return { ...entrance, door: riverside.surgery.lot, label: 'Hospital' }
+  if (r.stage === 'ward' || r.stage === 'escort') {
+    if (f.rooms?.name && f.rooms.cut?.lot === riverside.surgery.lot) return { ...treatmentCot, label: 'Treatment' }
+    return { ...entrance, door: riverside.surgery.lot, label: 'Hospital' }
+  }
   if (r.call === 'pier' && p.y < fishingPier.shore)
     return { x: pierX, y: fishingPier.shore + 1, z: 0, label: 'Shore' }
-  if (!f.carry && pickupVehicle(f, person) === 'truck') return { x: f.truck.x, y: f.truck.y, z: f.truck.z, vehicle: true, label: 'Truck' }
+  if (returnByRoad(f, r, person)) return { x: f.truck.x, y: f.truck.y, z: f.truck.z, vehicle: true, label: 'SUV' }
   return crossing(f, r) ?? { x: f.x, y: f.y, z: f.z, vehicle: true, label: 'Heli' }
 }
 
@@ -351,10 +365,10 @@ export function rescueTask(f: Flight, r: Rescue, a: Person, clue?: string, picku
   if (r.stage === 'guide') {
     if (r.call === 'pier' && p.y < fishingPier.shore) return 'Lead ' + first + ' back along the pier to shore'
     if (crossing(f, r)) return 'Walk ' + first + ' over the bridge and follow the path to the clearing'
-    const truck = pickupVehicle(f, a) === 'truck'
+    const truck = returnByRoad(f, r, a)
     const vehicle = truck ? f.truck : f
     if (distance(vehicle, a) > 8 || Math.abs(vehicle.z - a.z) > 0.28)
-      return (a.injury?.kind === 'head' ? 'Walk slowly with ' : 'Lead ') + first + ' back to the ' + (truck ? 'pickup' : 'helicopter')
+      return (a.injury?.kind === 'head' ? 'Walk slowly with ' : 'Lead ') + first + ' back to the ' + (truck ? 'SUV' : 'helicopter')
     const side = !truck && p.mode === 'walking' && rearReach(f, true)
     if (side && atSlider(f, side)) return slider(f, side).open
       ? 'Leave the step clear for ' + first
@@ -421,6 +435,7 @@ export function helpHiker(f: Flight, input: Controls, dt: number, use: boolean, 
   if (r.call === 'cliff') beginDescent(f, r, a)
   else {
     r.stage = 'guide'
+    if (r.id === 'willa' && f.day?.shift) return true
     const pace = a.injury?.kind === 'head' ? 'Walk slowly and stay close' : 'Walk back together'
     notify(f.day!, f.time, a.profile.name.split(' ')[0] + (r.call === 'medevac' ? ' is ready · ' : ' found · ') + pace)
   }
@@ -549,6 +564,8 @@ export function updateRescue(f: Flight, job: Booking, person: Person, dt: number
       ' · I can’t walk. We’ll need a chopper over the chimney.'))
   }
   const ride = riderFor(f, r.id)
+  if (r.call === 'woods' && r.id === 'willa' && (r.stage === 'search' || r.stage === 'guide'))
+    leadCalf(f, person, r.stage === 'guide' && !ride, dt)
   if (ride) {
     if (ride.mode === 'riding' || ride.mode === 'boarding') {
       r.trail.length = 0

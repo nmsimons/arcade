@@ -79,22 +79,24 @@ Prototype one award per day with a completed regular booking, regardless of job 
 
 ## Testing a 60-day season
 
-Run `node scripts/review-blackwood-summer.mjs --fly --seeds=32`. The [summer simulation](../scripts/review-blackwood-summer.mjs) uses the actual calendar, quotes, share, suggested contribution and settlement logic. It measures 107 distinct routes with a calm-air pilot plus [Ken’s high-line flights](../scripts/blackwood-reference-line.mjs). It includes replacement fuel and adds two minutes of running costs for each sling or rescue. Local work goes by road. Add `--check-flight` to fly the opening day, or `--json` for daily receipts and the early and late payoff comparisons.
+Run `node scripts/review-blackwood-summer.mjs --fly --seeds=32`. The [summer simulation](../scripts/review-blackwood-summer.mjs) uses the actual calendar, quotes, share, suggested contribution and settlement logic. It measures 97 distinct routes with a calm-air pilot plus [Ken’s high-line flights](../scripts/blackwood-reference-line.mjs). It includes replacement fuel and adds two minutes of running costs for each sling or rescue. Local work goes by road. Add `--check-flight` to fly the opening day, or `--json` for daily receipts and the early and late payoff comparisons.
 
-Add `--extra-minutes=3` to charge three extra minutes of engine service and fuel at 11.06 L/min on flying days. Compare the same seeds at zero and six minutes to test how much margin a slower pilot has. With `--fly --seeds=12` on the current schedule, three extra minutes per flying day left every regular pilot able to finish the purchase from savings, with $2,710–$3,216 left over. At six extra minutes all twelve fell short by $981–$1,487. This assumes no workshop purchases. Restoring both machines costs $2,400. In estimated runs of four summers, a pilot who saved for them first had both by day 9 to 11, earned $4,050 to $4,350 in livery bonuses and finished about $1,500 to $1,900 ahead. The table below is a reference from the earlier schedule.
+Add `--extra-minutes=3` to charge three extra minutes of engine service and fuel at 11.06 L/min on flying days. With `--fly --seeds=12` on the shorter roster, all twelve regular pilots could still finish from savings with $61.27–$410.24 left. At six extra minutes all twelve fell short by $3,786.85–$4,099.16. This assumes rent at Riverside, no workshop purchases and no use of the free cabin. Moving at the end of day 30 saves $1,302 across 31 nights including that evening.
+
+On one recorded passenger route, pausing in flight for every headset exchange would add about 371 seconds across the summer. Charging that as extra engine time on top of the three minutes per flying day cost $148.63. Six of the twelve could then buy at Riverside, or all twelve after a day 30 move. Replies work in motion. Check actual reading time with slower pilots.
 
 The pilot takes bookings in listed order and declines optional radio outings. Road work, the time spent searching, photography, passenger transfers, time on foot and weather are simplified. The pilot budgets fuel consumed over the day without simulating trips to the pump. The comparison uses the 60% rule mechanically even on the last evening, when the game offers the pilot a final choice.
 
 | Work across 32 seeds | Titles using the rule alone | Payoff date or remaining balance | Could finish from savings |
 | --- | ---: | --- | ---: |
-| Regular work | 32 | Days 56–57, median 57 | 32 |
-| Regular work and a $72 rack every sixth date that has duty | 32 | Days 55–56, median 55 | 32 |
-| Same, 10% more fuel and engine time, one road landing and one hard landing every 12 days | 32 | Days 59–60, median 59 | 32 |
-| Essential work only | 0 | $3,264.13–$3,539.72 outstanding | 0 |
+| Regular work | 0 | $410.83–$784.55 outstanding | 32 |
+| Regular work and a $72 rack every sixth date that has duty | 0 | $22.03–$395.75 outstanding | 32 |
+| Same, 10% more fuel and engine time, one road landing and one hard landing every 12 days | 0 | $1,042.84–$1,403.50 outstanding | 32 |
+| Essential work only | 0 | $4,867.49–$5,071.80 outstanding | 0 |
 
-With only essentials, pilots finish $358.87–$856.18 short even after using all savings. Regular work leaves $6,623.86–$7,354.42 once the aircraft is paid for. Spending everything above the $420 reserve buys the machine on days 37–39. Saving up until day 60 gives the same final cash for the same work. The script checks each daily share plus cash payment and reconciles the title balance and cash ledger to the cent.
+With only essentials, pilots finish $3,183.17–$3,532.69 short even after using all savings. Regular work leaves $3,973.76–$4,625.63 once the aircraft is paid for. Spending everything above the $420 reserve buys the machine on days 45–47. Saving up until day 60 gives the same final cash for the same work. The script checks each daily share plus cash payment and reconciles the title balance and cash ledger to the cent.
 
-In summer 7 the full roster on days 36 and 52 uses about 211 L and 199 L respectively. Check fuel before taking a long final job. The longest stretch of work already done before one last assignment was 14 minutes of engine time on day 36. Try **Dispatch help → Turn off safe stops** when comparing how much a crash costs a new pilot. See the [playtest guide](chopper-valley-summer-playtest.md).
+In summer 7 the full roster on days 36 and 52 uses about 180 L and 199 L respectively. Check fuel before taking a long final job. Try **Dispatch help → Turn off safe stops** when comparing how much a crash costs a new pilot. See the [playtest guide](chopper-valley-summer-playtest.md).
 
 ### Original price comparison
 

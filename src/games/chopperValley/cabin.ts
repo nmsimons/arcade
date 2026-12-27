@@ -1,4 +1,6 @@
 import { weddingCameraPose } from './wedding.ts'
+import { sandingPose, workbench } from './tableLeaf.ts'
+import { carryingTrays } from './bread.ts'
 import { greetPose } from './greeting.ts'
 import { platform } from './linePlatform.ts'
 import { drawHose } from './hoseModel.ts'
@@ -804,6 +806,33 @@ function workoutPose(f: Flight, { kind, start }: NonNullable<Flight['workout']>)
     x: p.x + weight * (pullUpBar.x - p.x), y: p.y + weight * (pullUpBar.y - .18 - p.y), z: p.z + lift }
 }
 
+function drawBread(m: LiveMesh, f: Flight, pose: BoardingPose) {
+  const load = carryingTrays(f)
+  if (!load || pose.hand) return
+  const place = m.transform, p = f.pilot
+  const yaw = p.yaw + (pose.gait?.facing ?? 0), c = Math.cos(yaw), s = Math.sin(yaw)
+  const height = 1.075 + ((pose.gait?.height ?? .976) - .976) * .45
+  pose.hand = side => [.428, side * .28, height]
+  pose.grip = () => ({ axis: [1, 0, 0], amount: .88 })
+  pose.elbowDown = .86
+  m.transform = ([x, y, z]) => [p.x + c * x - s * y, p.y + s * x + c * y, p.z + height + z]
+  const empty = load === 'empty'
+  for (let i = 0; i < (empty ? 5 : 1); i++) {
+    const h = i * .034, rim = i === 4 ? 0x237bd0 : 0x91a5af
+    m.box(.24, -.27, h, .38, .54, .023, 0xd5dee0)
+    for (const x of [.24, .60]) m.box(x, -.27, h + .023, .02, .54, .026, rim)
+    for (const y of [-.27, .25]) m.box(.26, y, h + .023, .34, .02, .026, rim)
+  }
+  if (!empty) {
+    m.box(.257, -.25, .025, .347, .5, .02, 0xffefd3)
+    for (const x of [.33, .5]) for (const y of [-.16, 0, .16]) {
+      m.tube([x - .069, y, .092], [x + .069, y, .092], .065, 0xc2762a)
+      m.box(x - .042, y - .037, .145, .085, .074, .013, 0xf6bd61)
+    }
+  }
+  m.transform = place
+}
+
 export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, scene: 'room' | 'offscreen' | 'full' = 'full') {
   const roomsOnly = scene === 'room'
   const p = f.pilot
@@ -819,7 +848,10 @@ export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, sc
   const place = m.transform
   const away = p.mode === 'driving' || p.mode === 'mounting' || p.mode === 'dismounting'
   const fallen = f.fall && fallPose(f, f.fall)
-  const exercise = f.workout && !fallen ? workoutPose(f, f.workout) : undefined
+  const sanding = f.day?.shift?.sanding
+  const bench = typeof sanding === 'number' && workbench(f)
+  const exercise = bench && typeof sanding === 'number' ? sandingPose(bench, f.time - sanding) :
+    f.workout && !fallen ? workoutPose(f, f.workout) : undefined
   const pose = !inside && !crossing && !away ?
     fallen?.pose ?? exercise?.pose ?? ((f.day || f.dreaming) && f.time < wakeTime ? waking(f)
       : winch && p.travel.mode === 'hoist' ? suspendedPose(f, winch)
@@ -853,6 +885,7 @@ export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, sc
     if (!roofBag && (!roomsOnly || carrying ||
       (f.kit.place === 'ground' && f.rooms?.contains(f.kit.x, f.kit.y, f.kit.z)))) drawBag(m, bag, f, pose)
     if (!carrying) m.pilotStart = m.length
+    if (f.day?.shift?.bread) drawBread(m, f, pose)
     if (p.travel.line && !f.mine.inside) {
       const line=p.travel.line
       climbingLine(m, line,p.travel.swing,p.travel.cords.find(r=>r.line===line))

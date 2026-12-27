@@ -58,7 +58,7 @@ export type Mission = {
   parcel?: 'relay' | 'shears' | 'bolts' | 'filters'
   plan?: string
   arrival?: string
-  waitingPose?: 'read' | 'watch'
+  waitingPose?: 'read' | 'watch' | 'pour'
   arrivalPose?: 'read' | 'watch'
   side?: -1 | 1
   sights?: string[]

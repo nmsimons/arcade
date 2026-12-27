@@ -1,17 +1,21 @@
 import { converse, startConversation } from '../src/games/chopperValley/conversation.ts'
+import dialogue from '../src/games/chopperValley/dialogue.json' with { type: 'json' }
 import { neighbours } from '../src/games/chopperValley/district.ts'
-import { breadStop, stepBread } from '../src/games/chopperValley/bread.ts'
-import { breadStops, breadDone, collectKeepsakes, summerLetters } from '../src/games/chopperValley/summerStories.ts'
-import { roadStops } from '../src/games/chopperValley/roadStops.ts'
+import { breadPrompt, breadStop, carryingTrays } from '../src/games/chopperValley/bread.ts'
+import { breadStops, breadDone, collectKeepsakes, summerLetters, winterTalk } from '../src/games/chopperValley/summerStories.ts'
+import { stand } from '../src/games/chopperValley/footwork.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { lastStop } from '../src/games/chopperValley/lastRoad.ts'
+import { ballRadius } from '../src/games/chopperValley/ballContact.ts'
+import { cargoOpening } from '../src/games/chopperValley/supplies.ts'
 import { acknowledgement } from '../src/games/chopperValley/summerDispatch.ts'
 import { practiceSession, saveKey, summerSession, workingSession } from '../src/games/chopperValley/autosave.ts'
 import { firstMorning, startDay, stepDay, bedtimeBlocker, tomorrow, atDesk } from '../src/games/chopperValley/workingDay.ts'
 import { summerPlan } from '../src/games/chopperValley/summerSchedule.ts'
-import { shiftHint, shiftMark } from '../src/games/chopperValley/shiftGuide.ts'
+import { shiftHint, shiftMark, visitingFriends } from '../src/games/chopperValley/shiftGuide.ts'
 import { newSummer, statement, purchasePrice, workShare, seasonLength } from '../src/games/chopperValley/season.ts'
+import { exchange, stepExchanges } from '../src/games/chopperValley/exchanges.ts'
 import { activeCall, acceptOffer, balance, bonus, checkBoard, checkFlight, fines, fuelBill, phaseOfDay, settle, takeHome, updateRadio, wakeTime } from '../src/games/chopperValley/daybook.ts'
 import { jobGoal, jobSites, order, selectJob } from '../src/games/chopperValley/jobs.ts'
 import { dt, neutral } from '../src/games/chopperValley/flight.ts'
@@ -102,35 +106,92 @@ test('Jo’s bread list is voluntary, survives a break, and frees June without p
   assert.equal(breadStop(s.flight), undefined)
   assert.equal(s.board('bread'), true)
   const income = s.flight.day.earnings
-  for (const [i, [site, task]] of breadStops.entries()) {
+  for (const [i, [site, task, id, scene]] of breadStops.entries()) {
     const f = s.flight
-    assert.equal(breadStop(f).task, task)
+    const { x, y, z, label, person } = breadStop(f)
+    assert.equal(person.profile.id, id)
     assert.equal(collectKeepsakes(f.day).bread, undefined)
-    Object.assign(f.pilot, roadStops[site], { mode: 'driving' })
-    Object.assign(f.truck, roadStops[site], { ready: true, blend: 1, speed: 2 })
-    stepBread(f, 2)
-    assert.equal(f.day.shift.bread.stop, i)
-    f.truck.speed = 0
-    assert.equal(jobGoal(f, f.truck).site.label, site)
-    for (let n = 0; n < Math.ceil(1.3 / dt); n++) s.tick(neutral(), 0)
+    Object.assign(f.pilot, { x, y, z, mode: 'driving' })
+    Object.assign(f.truck, { x, y, z, ready: true, blend: 1, speed: 0 })
+    assert.equal(jobGoal(f, f.truck).site.label, label)
+    assert.equal(shiftMark(f).pad, site)
+    for (let n = 0; n < 340; n++) s.tick(neutral(), 0)
+    assert.equal(f.day.shift.bread.stop, i, 'parking alone cannot deliver a tray')
+    assert.equal(breadPrompt(f), undefined)
+    Object.assign(f.pilot, { mode: 'walking', focus: 1 })
+    stand(f.pilot)
+    f.rooms.resume(f, 0)
+    if (id === 'june') assert.equal(shiftMark(f).door, person.trip.inside)
+    Object.assign(f.pilot, { x: person.x - (id === 'june' ? 1.9 : 1.2), y: person.y, z: person.z })
+    f.rooms.resume(f, 0)
+    assert.equal(shiftMark(f).subject, person)
+    assert.equal(breadPrompt(f), task)
+    assert.equal(carryingTrays(f), i === 0 ? undefined : i === 4 ? 'empty' : 'full')
+    s.tick({ ...neutral(), interact: true }, 0)
     assert.equal(f.day.shift.bread.stop, i + 1)
+    assert.equal(f.day.shift.firstWeek.turn.scene, scene)
+    assert.equal(f.day.shift.firstWeek.turn.near, id)
+    assert.equal(breadPrompt(f), undefined)
     if (i === 1) {
       s = summerSession(store)
       assert.equal(s.flight.day.shift.bread.stop, 2)
     }
   }
+  for (let n = 0; n < 400; n++) s.tick(neutral(), 0)
   const { day, staff } = s.flight
   assert.equal(day.earnings, income)
   assert.equal(statement(day).receipt.share, 0)
   assert.equal(day.finished, null)
   assert.ok(breadDone(day))
   assert.equal(s.board('bread'), false)
-  assert.equal(staff.find(a => a.profile.id === 'june').trip.path.at(-1).action, 'Keeping Jo company')
+  assert.equal(staff.find(a => a.profile.id === 'june').trip.path.at(-1).action, 'Reading Jo the delivery list')
   const keepsakes = collectKeepsakes(day)
   assert.ok(keepsakes.bread)
   assert.match(morning(58, { keepsakes }).season.plan.jobs.find(j => j.id === 'two-rolls').terms.request, /note from June/)
   assert.ok(summerLetters({ seed: 7, keepsakes: { ...keepsakes, bridge: true, wedding: true, roll: true } })
     .some(l => l.from === 'June' && l.text.includes('pinned your list')))
+})
+
+test('the winter desk waits for each reply and only inks the race card if Jason calls Mina', () => {
+  for (const choice of ['quiet', 'eddie', 'mina', 'north']) {
+    const store = storage(morning(60, { keepsakes: { mina: 'pinned' } }))
+    let s = summerSession(store)
+    finish(s.flight)
+    s.sleep(false, { confirmLoss: true })
+    const talk = () => winterTalk(s.flight.day.shift)
+    assert.deepEqual(talk().spoken, [])
+    assert.equal(talk().first, dialogue.winter.mail)
+    if (choice !== 'quiet') {
+      s.winter('reply')
+      s = summerSession(store)
+      assert.equal(talk().spoken[0].text, dialogue.winter.sheet)
+      assert.equal(talk().spoken[0].then, dialogue.winter.invitation)
+      assert.equal(talk().next, undefined)
+    }
+    s.winter(choice === 'north' ? 'north' : 'stay')
+    assert.deepEqual(talk().spoken, [])
+    assert.equal(talk().first, dialogue.winter.closed)
+    const replies = choice === 'north' ? [dialogue.winter.room, dialogue.winter.water] :
+      choice === 'quiet' ? [] : [dialogue.winter.newGuy, dialogue.winter.minutes, dialogue.winter.meant]
+    for (const text of replies) {
+      s.winter('reply')
+      s = summerSession(store)
+      assert.equal(talk().spoken.at(-1).text, text)
+    }
+    if (choice === 'north') {
+      assert.equal(talk().next, undefined)
+      assert.equal(s.flight.day.shift.final.keepsakes.ink, undefined)
+      continue
+    }
+    if (choice === 'mina') {
+      assert.equal(talk().next.call, 'Mina')
+      s.winter('reply')
+      s = summerSession(store)
+      assert.equal(talk().spoken.at(-1).then, dialogue.winter.listen)
+      assert.equal(talk().next, undefined)
+    }
+    assert.equal(!!s.winter('morning').day.morning.season.keepsakes.ink, choice === 'mina')
+  }
 })
 
 test('the winter offer is independent of title and address, and the drive cannot change the answer', () => {
@@ -160,6 +221,33 @@ test('the winter offer is independent of title and address, and the drive cannot
     const returned = summerSession(store)
     assert.deepEqual(returned.flight.day.shift.winter, { choice, arrived: true })
     assert.deepEqual(returned.flight.day.shift.final.receipt, report.receipt)
+    if (choice === 'stay') {
+      assert.equal(f.homecoming, 0)
+      assert.equal(f.pilot.mode, 'walking')
+      assert.equal(f.pepper.ride, undefined)
+      assert.equal(cargoOpening(f), 0)
+      const savedAtHome = store.value
+      const contacts = new Set()
+      let previous = f.ball.x
+      for (let tick = 0; tick < 248; tick++) {
+        resumed.tick(neutral(), 0)
+        if (f.ball.x < f.truck.x - 2.07) assert.equal(cargoOpening(f), 1)
+        assert.ok(f.ball.x <= previous)
+        assert.ok(f.ball.z >= f.truck.z + ballRadius)
+        previous = f.ball.x
+        contacts.add(f.ball.bounces)
+      }
+      assert.deepEqual([...contacts], [0, 1, 2])
+      assert.equal(f.ball.place, 'ground')
+      assert.ok(Math.abs(f.ball.x - f.pilot.feet[0].x - .29) < .02)
+      assert.equal(f.ball.y, f.pilot.feet[0].y)
+      assert.equal(f.ball.z, f.truck.z + ballRadius)
+      assert.ok(f.pepper.gaze > .5)
+      if (home) resumed.tick({ ...neutral(), interact: true }, 0)
+      else for (let i = 0; i < 110; i++) resumed.tick(neutral(), 0)
+      assert.equal(store.value, savedAtHome)
+    }
+    assert.equal(resumed.onLastDrive, false)
     const tuesday = returned.winter('morning')
     if (choice === 'north') {
       assert.equal(tuesday.day.morning.number, 60)
@@ -204,12 +292,75 @@ test('Thursday dinner follows the last watch invitation and the door leads to th
   assert.equal(thursday.staff.find(a => a.profile.id === 'fran').trip.inside, neighbours.hart.lot)
   Object.assign(thursday.pilot, { x: nate.x - .6, y: nate.y, z: nate.z })
   thursday.rooms.resume(thursday, 0)
-  assert.equal(shiftMark(thursday).subject, nate)
+  assert.equal(thursday.staff.find(a => a.profile.id === 'mel').trip.inside, neighbours.hart.lot)
+  assert.equal(visitingFriends(thursday), 'dinner')
+  assert.equal(shiftMark(thursday), undefined)
+  assert.equal(shiftHint(thursday), '')
   assert.ok(startConversation(thursday))
-  assert.match(thursday.day.notice, /my place next week/)
-  thursday.time += 2
+  assert.equal(exchange(thursday).text, 'Nate · ' + dialogue.visit.thursday)
+  stepExchanges(thursday, { ...neutral(), reply: true })
+  assert.equal(exchange(thursday).text, 'Jason · ' + dialogue.visit.nextWeek)
+  thursday.time = exchange(thursday).until
+  stepExchanges(thursday, neutral())
+  assert.equal(exchange(thursday).text, 'Mel · ' + dialogue.visit.table)
+  thursday.time += 4
   converse(thursday, neutral(), false)
   assert.equal(shiftMark(thursday)?.subject, undefined)
+})
+
+test('an older winter Friday resumes at the gate without walking through the shed wall', () => {
+  const store = storage(morning(64, { winterWeek: true, hired: true, owing: 0 }))
+  const s = summerSession(store)
+  s.flight.time = 160
+  s.save()
+  const save = JSON.parse(store.value)
+  for (const [id, x, y, count] of [['joy', 49.79, 507.43, 7], ['art', 39.96, 104.18, 54]]) {
+    const person = save.state.staff.find(a => a.id === id)
+    Object.assign(person, { x, y, z: .075, routeSize: count })
+    Object.assign(person.trip, { next: count, level: 0, elapsed: 45, motion: 'list' })
+  }
+  store.value = JSON.stringify(save)
+  const resumed = summerSession(store)
+  assert.equal(resumed.flight.time, 160)
+  finish(resumed.flight)
+  for (let i = 0; i < 720; i++) resumed.tick(neutral(), 0)
+  for (const id of ['art', 'joy']) {
+    const person = resumed.flight.staff.find(a => a.profile.id === id)
+    assert.equal(person.trip.period, 'afternoon')
+    assert.equal(person.y, 517.25)
+    assert.equal(person.trip.inside, undefined)
+    assert.match(person.trip.action, /wire|steady/)
+  }
+})
+
+test('the first winter weekend leaves the muster gate fixed and keeps the charter on Friday', () => {
+  const season = { winterWeek: true, hired: true, owing: 0 }
+  const store = storage(morning(64, season))
+  const s = summerSession(store), f = s.flight
+  const gate = () => f.staff.filter(a => ['art', 'joy'].includes(a.profile.id))
+  assert.deepEqual(f.day.jobs.map(j => j.id), ['shears'])
+  assert.match(f.day.jobs[0].terms.request, /latch/)
+  assert.equal(gate().length, 2)
+  assert.ok(gate().every(a => Math.abs(a.y - 517.25) < .01 && a.x < 44))
+  assert.match(gate().find(a => a.profile.id === 'joy').trip.action, /wire/)
+  finish(f)
+  for (let i = 0; i < 720; i++) s.tick(neutral(), 0)
+  assert.ok(gate().every(a => a.trip.period === 'afternoon' && Math.abs(a.y - 517.25) < .01))
+  s.save()
+  assert.equal(summerSession(store).flight.time, f.time)
+  const weekend = new Set()
+  for (let number = 65; number <= 67; number++) {
+    const { day } = s.sleep()
+    assert.equal(day.morning.number, number)
+    assert.equal(day.jobs.length, 0)
+    assert.equal(day.shift.off, true)
+    weekend.add(day.morning.season.plan.title)
+    finish(s.flight)
+  }
+  assert.equal(weekend.size, 3)
+  assert.equal(s.sleep().day.morning.season.winterWeek, undefined)
+  const owner = { winterWeek: true, owned: 60, owing: 0, charter: { booked: 60, date: 64, id: 'hot-connection' } }
+  assert.deepEqual(morning(64, owner).season.plan.jobs.map(j => j.id), ['shears', 'hot-connection'])
 })
 
 test('a fresh player opens a summer, an existing pilot keeps the old terms and practice is independent', () => {
@@ -258,9 +409,11 @@ test('across 40 summers each booking has its ride, handoff, crew, prerequisite a
       if (plan.clock) counts.night++
       if (date === 3) assert.equal(plan.jobs[0].agreed, 47900)
       if (date === seasonLength) assert.deepEqual(ids, ['last-watch'])
-      sequence.push(ids.join(' '))
+      // Some summers change the route the same passenger asks for. Count
+      // actual stops, without counting differences in prices or weather.
+      sequence.push(plan.jobs.map(j => [j.id, ...j.terms.sights ?? []].join('/')).join(' '))
     }
-    assert.deepEqual(counts, { night: 3, calls: 13, off: 5, parts: 3 })
+    assert.deepEqual(counts, { night: 3, calls: 13, off: 5, parts: 2 })
     assert.equal(breaks.size, counts.off)
     schedules.add(sequence.join('|'))
   }
@@ -294,6 +447,64 @@ test('a clear morning can be slept through, watched into night or used for explo
     const tomorrow = other.sleep()
     assert.equal(tomorrow.day.morning.number, 11)
     assert.equal(tomorrow.day.morning.season.owing, purchasePrice)
+  }
+})
+
+test('Omar waits for Jason after dark and remembers only a spoken reply on the return flight', () => {
+  for (const choice of ['sleep', 'walk', 'quiet', 'answer']) {
+    const store = storage(morning(55, choice === 'answer' ? { cabin: { stage: 'home', roof: 'fixed', stove: 'fixed' } } : {}))
+    let session = summerSession(store)
+    assert.equal(session.board('stars'), false)
+    finish(session.flight)
+    if (choice !== 'sleep') {
+      session.flight.time += 12
+      if (choice === 'quiet') assert.ok(session.board('sunset'))
+      assert.ok(session.board('stars'))
+      assert.equal(phaseOfDay(session.flight.day, session.flight.time), 'Night')
+      for (let i = 0; i < 185; i++) session.tick(neutral(), 0)
+      session.save()
+      session = summerSession(store)
+      const f = session.flight
+      assert.equal(exchange(f)?.text, 'Omar · ' + dialogue.stars.first)
+      assert.ok(exchange(f)?.reply)
+      if (choice === 'walk') {
+        session.tick({ ...neutral(), walk: { x: 1, y: 0 } }, 0)
+        assert.equal(f.day.shift.skywatch, undefined)
+        assert.equal(exchange(f), undefined)
+      } else {
+        if (choice === 'answer') {
+          // Leave it until the end of the reply window. The second meteor
+          // should still follow Omar's answer, even for a late tap.
+          f.time = exchange(f).until - .15
+          session.tick({ ...neutral(), reply: true }, 0)
+          assert.equal(exchange(f)?.text, 'Jason · ' + dialogue.stars.howLong)
+          f.time = exchange(f).until
+          session.tick(neutral(), 0)
+          assert.equal(exchange(f)?.text, 'Omar · ' + dialogue.stars.next)
+          assert.ok(f.day.shift.skywatch.next > exchange(f).until)
+        }
+        f.time = f.day.shift.skywatch.next + 4
+        session.tick(neutral(), 0)
+        assert.equal(f.day.shift.skywatch, undefined)
+        assert.equal(exchange(f), undefined)
+      }
+      assert.equal(session.board('stars'), false)
+    }
+    const next = session.sleep()
+    assert.equal(next.day.morning.number, 56)
+    assert.equal(!!next.day.morning.season.keepsakes.wish, choice === 'answer')
+    const f = summerSession(store).flight
+    f.time = 24
+    const j = f.day.jobs.find(j => j.id === 'star-home')
+    f.day.selected = f.day.jobs.indexOf(j)
+    Object.assign(j, { offer: undefined, aboard: true })
+    f.riders.push({ person: f.staff.find(p => p.profile.id === 'omar'), mode: 'riding' })
+    f.pilot.mode = 'seated'
+    f.grounded = false
+    f.z += 40
+    stepExchanges(f, neutral())
+    assert.equal(exchange(f)?.text, choice === 'answer' ? 'Omar · ' + dialogue.stars.seventeen : undefined)
+    assert.equal(collectKeepsakes(f.day).wish, undefined)
   }
 })
 

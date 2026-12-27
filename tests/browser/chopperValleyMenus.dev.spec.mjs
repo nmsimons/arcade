@@ -1,5 +1,7 @@
 import { test, expect } from './helpers/test.mjs'
-import { advanceFlight, installFlightClock, pauseFlight } from './helpers/chopperValley.mjs'
+import dialogue from '../../src/games/chopperValley/dialogue.json' with { type: 'json' }
+import { advanceFlight, installFlightClock, pauseFlight, presentFlight, talkInPerson } from './helpers/chopperValley.mjs'
+import { scenes } from '../../src/games/chopperValley/summerDialogue.ts'
 
 test('a retired map link returns to a usable title without running the simulation', async ({ page }) => {
   const loaded = []
@@ -35,6 +37,7 @@ test('backquote opens local tools from the title, free flight and pause, returni
   await page.keyboard.press('Backquote')
   await expect(tools.getByRole('link', { name: 'Training sites' })).toHaveAttribute('href', '/chopper-valley/training?chart')
   await expect(tools.getByRole('link', { name: 'Story editor' })).toHaveAttribute('href', '/chopper-valley/story')
+  await expect(tools.getByRole('link', { name: 'Season one teleplay' })).toHaveAttribute('href', '/dev/chopper-valley/teleplay/')
   await expect(tools.getByRole('button', { name: /Ballast/ })).toHaveCount(0)
   await page.keyboard.press('Backquote')
   await expect(page.getByRole('link', { name: /Start day 1/ })).toBeFocused()
@@ -93,14 +96,13 @@ test('Mina practice brings Pepper along and leaves the real summer alone', async
   await expect(page.locator('canvas[data-day]')).toHaveAttribute('data-day', '23', { timeout: 15_000 })
   await pauseFlight(page)
   await advanceFlight(page, 1000)
-  await page.keyboard.press('e')
-  await advanceFlight(page, 2100)
-  await expect(page.locator('body')).toContainText('which pocket')
-  await page.screenshot({ path: info.outputPath('pepper.png') })
-  await page.keyboard.press('e')
-  await advanceFlight(page, 2100)
-  await expect(page.locator('body')).toContainText('this morning')
-  await page.screenshot({ path: info.outputPath('mina.png') })
+  for (const scene of ['reunion', 'thisMorning']) {
+    await talkInPerson(page, scenes[scene], async line => {
+      if (!line.endsWith(dialogue.mina.pocket) && !line.endsWith(dialogue.mina.morning)) return
+      await presentFlight(page)
+      await page.screenshot({ path: info.outputPath(scene === 'reunion' ? 'pepper.png' : 'mina.png') })
+    })
+  }
   await expect(page.evaluate(key => localStorage.getItem(key), key)).resolves.toBe(prior)
 })
 
@@ -113,11 +115,12 @@ for (const porch of [false, true]) test('Eddie helps Jason ' + (porch ? 'hang th
   await pauseFlight(page)
   await advanceFlight(page, 700)
   if (porch) {
-    for (const line of ['Black coffee', 'level in the truck', 'Straight out', 'May', 'Either way']) {
-      await page.keyboard.press('e')
-      await advanceFlight(page, 2200)
-      await expect(page.locator('body')).toContainText(line)
-      if (line === 'level in the truck') await page.screenshot({ path: info.outputPath('swing.png') })
+    for (const scene of ['sugar', 'swing', 'rooms', 'may', 'offer']) {
+      await talkInPerson(page, scenes[scene], async line => {
+        if (!line.endsWith(dialogue.eddie.truck)) return
+        await presentFlight(page)
+        await page.screenshot({ path: info.outputPath('swing.png') })
+      })
     }
   } else {
     await page.keyboard.press('p')

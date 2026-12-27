@@ -27,6 +27,11 @@ function latchGrip(f: Flight, open: number, amount: number) {
 // the free edge of the small door as the two leaves swing apart.
 export function tendCargoPose(f: Flight, pose: BoardingPose) {
   const t = f.truck.cargoHandle?.time
+  if (f.homecoming !== undefined && f.homecoming > 1.74) {
+    const look = ease((f.homecoming - 1.74) / .58)
+    pose.look = (pose.look ?? 0) - .76 * look
+    pose.duck += .2 * look
+  }
   if (!t) return
   const weight = ease(t / .224) * ease((.96 - t) / .232)
   const open = cargoOpening(f)
@@ -394,6 +399,13 @@ export function drawBag(m: LiveMesh, model: Mesh, f: Flight, pose?: BoardingPose
     m.transform = ([a, b, h]) => [x + c * a - s * b, y + s * a + c * b, z + h]
   }
   m.stamp(model)
+  if (f.kit.freight === 'relay' && f.day?.shift?.ceremony && !f.kit.delivered) {
+    // The note is under the loop of twine. The dandelion goes with Pepper.
+    m.tube([-.1, -.144, .309], [.092, .105, .309], .009, 0x688040, 5)
+    m.tube([-.17, 0, .306], [.17, 0, .306], .009, 0xae5e2a, 5)
+    m.cone(.089, .112, .303, .043, .063, .042, 0xffec32, 8)
+    m.cone(.089, .112, .343, .037, .029, .009, 0xf28b19, 7)
+  }
   m.markSubject(f.kit, start)
   m.transform = place
 }

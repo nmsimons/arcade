@@ -43,7 +43,9 @@ function evening(f) {
 }
 
 async function load(page, data) {
-  await installFlightClock(page)
+  // The first advance below presents the settled view. Avoid drawing the
+  // full valley repeatedly while the software renderer starts up.
+  await installFlightClock(page, { deferFirstDraw: true })
   if (data) await page.addInitScript(([key, value]) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, value)
   }, [saveKey, data])
@@ -1501,6 +1503,7 @@ test('the SUV speedometer and wayfinder grow together on larger screens', async 
 })
 
 test('Z calls Pepper from the bank to a swimming pilot', async ({ page }, info) => {
+  test.setTimeout(60_000)
   const data = shift(10, (f, session) => {
     Object.assign(f.pilot, { x: 5, y: -7.5, z: 0, yaw: -Math.PI / 2 })
     stand(f.pilot)

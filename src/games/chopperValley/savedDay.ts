@@ -1,6 +1,6 @@
 import { tankLitres } from './aircraft.ts'
 import type { Morning } from './daybook.ts'
-import { validSeason } from './season.ts'
+import { validSeason } from './savedSeason.ts'
 import { preview } from './story/preview.ts'
 
 export const saveKey = 'chopper-valley:blackwood:day:2'

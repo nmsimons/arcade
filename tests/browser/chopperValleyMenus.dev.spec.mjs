@@ -88,10 +88,11 @@ test('rehearsing a day offers a restart but cannot replace the real game', async
 })
 
 test('Mina practice brings Pepper along and leaves the real summer alone', async ({ page }, info) => {
+  test.setTimeout(60_000)
   const key = 'chopper-valley:blackwood:day:2'
   const prior = JSON.stringify({ morning: { number: 3, balance: 1000, aircraft: { x: 0, y: 0, z: 0, yaw: 0, fuel: 241 } } })
   await page.addInitScript(([key, data]) => localStorage.setItem(key, data), [key, prior])
-  await installFlightClock(page)
+  await installFlightClock(page, { deferFirstDraw: true })
   await page.goto('/chopper-valley/blackwood?practice=mina')
   await expect(page.locator('canvas[data-day]')).toHaveAttribute('data-day', '23', { timeout: 15_000 })
   await pauseFlight(page)
@@ -107,9 +108,11 @@ test('Mina practice brings Pepper along and leaves the real summer alone', async
 })
 
 for (const porch of [false, true]) test('Eddie helps Jason ' + (porch ? 'hang the porch swing' : 'rig the motor from a hover'), async ({ page }, info) => {
+  // The porch rehearsal plays all five exchanges on a software renderer.
+  if (porch) test.setTimeout(90_000)
   const key = 'chopper-valley:blackwood:day:2'
   await page.addInitScript(key => localStorage.setItem(key, 'real shift'), key)
-  await installFlightClock(page)
+  await installFlightClock(page, { deferFirstDraw: true })
   await page.goto('/chopper-valley/blackwood?practice=' + (porch ? 'eddie-porch' : 'eddie'))
   await expect(page.locator('canvas[data-day]')).toHaveAttribute('data-day', porch ? '30' : '29', { timeout: 15000 })
   await pauseFlight(page)

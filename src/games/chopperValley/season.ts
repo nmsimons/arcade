@@ -1,10 +1,9 @@
 import { costsDue, earnedToday, fuelBill, regularWork, workPay, workShare, type Assignment, type Day } from './daybook.ts'
-
+import { purchasePrice, tabLimit } from './savedSeason.ts'
 import { charterWindow, seasonLength, workingDaysAfter, type Charter, type OwnerJob } from './summerCalendar.ts'
 import { collectKeepsakes, type Keepsakes } from './summerStories.ts'
-export { seasonLength, regularWork, workShare }
-export const purchasePrice = 1_200_000
-export const tabLimit = 72_000
+export { seasonLength, regularWork, workShare, purchasePrice, tabLimit }
+export { validSeason } from './savedSeason.ts'
 export const operatingReserve = 42_000
 export const limited = (day: Day) => !!day.morning.season &&
   (day.morning.season.invoices > 0 || day.morning.season.tab > tabLimit - 10000)
@@ -135,15 +134,6 @@ export function newSummer(seed = Math.floor(Math.random() * 0x100000000)): Summe
     version: 1, seed, safeStops: true, owing: purchasePrice, tab: 0, invoices: 0, worked: 0,
     income: 0, costs: 0, rescued: 0, prints: 0, racks: 0,
   }
-}
-
-export function validSeason(s: Summer, day: number) {
-  return s.version === 1 && [s.seed, s.owing, s.tab, s.invoices, s.worked, s.income, s.costs, s.rescued, s.prints, s.racks]
-    .every(n => Number.isSafeInteger(n) && n >= 0) && s.owing <= purchasePrice && s.tab <= tabLimit &&
-    (s.winterWeek === undefined || (s.winterWeek === true && day > seasonLength && day <= seasonLength + 7)) &&
-    (s.hired !== undefined ? s.hired === true && day > seasonLength && !s.owned && s.owing === 0 :
-     (s.owing === 0 && s.owned && Number.isInteger(s.owned) && s.owned > 0 && s.owned < day && s.owned <= seasonLength) ||
-     (s.owing > 0 && !s.owned && day <= seasonLength))
 }
 
 export function chapter(day: number) {

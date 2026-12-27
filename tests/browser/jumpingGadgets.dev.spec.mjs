@@ -1,3 +1,4 @@
+import { installAthleteHeadObserver } from './helpers/athleteHead.mjs'
 import { test, expect } from './helpers/test.mjs'
 import { blankTrial } from '../../src/games/jumping/level.ts'
 import { finishJumpingEntrance, useLevelFixtures } from './helpers/jumpingLevels.mjs'
@@ -207,7 +208,13 @@ test('the sleeve follows its supporting forearm through both directions of a rop
   level.forceFields = []
   level.climbables.ropes = [{ x: 180, y: 100, length: 450, segments: 57 }]
   // The drawn sleeve is compared with the latest step's pose, so frames show steps as run, not blended between two.
-  await page.addInitScript(() => localStorage.setItem('jumping:interpolate', '0'))
+  await installAthleteHeadObserver(page)
+  await page.addInitScript(() => {
+    localStorage.setItem('jumping:interpolate', '0')
+    window.addEventListener('jumping-athlete-head', ({ detail: { canvas, body } }) => {
+      if (canvas.gadgetCamera) canvas.drawnBody = canvas.gadgetCamera.inverse().multiply(body)
+    })
+  })
   await open(page, level); await key(page, 'e')
   await page.keyboard.down('ArrowUp'); await page.clock.runFor(700); await page.keyboard.up('ArrowUp')
   await page.clock.runFor(400)
@@ -219,9 +226,12 @@ test('the sleeve follows its supporting forearm through both directions of a rop
       const sample = await motion(page), face = sample.signals.facing
       expect(sample.signals.mode).toBe('rope')
       const elbow = sample.points[face < 0 ? 5 : 3], wrist = sample.points[face < 0 ? 6 : 4]
-      const sleeve = await page.locator('canvas:not(.jumping-webgl-canvas)').evaluate(canvas => canvas.sleeves.find(sleeve => sleeve.y < 580))
-      expect(sleeve.x).toBeCloseTo(sample.x + (elbow[0] + wrist[0]) * .5 * face, 1)
-      expect(sleeve.y).toBeCloseTo(sample.y + (elbow[1] + wrist[1]) * .5, 1)
+      // The sleeve and forearm share the same snapped body origin.
+      const { sleeve, x, y } = await page.locator('canvas:not(.jumping-webgl-canvas)').evaluate(canvas => ({
+        sleeve: canvas.sleeves.find(sleeve => sleeve.y < 580), x: canvas.drawnBody.e, y: canvas.drawnBody.f,
+      }))
+      expect(sleeve.x).toBeCloseTo(x + (elbow[0] + wrist[0]) * .5 * face, 1)
+      expect(sleeve.y).toBeCloseTo(y + (elbow[1] + wrist[1]) * .5, 1)
       await page.screenshot({ path: info.outputPath(`swing-${key}-${frame}.png`) })
     }
     await page.keyboard.up(key)

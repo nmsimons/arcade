@@ -225,7 +225,9 @@ export function placeAthlete(ctx: CanvasRenderingContext2D, p: Player) {
   ctx.translate(p.x, p.y)
   const m = ctx.getTransform()
   if (m && !m.b && !m.c && m.a && m.d) {
-    ctx.translate((Math.round(m.e + PIXEL_TOLERANCE) - m.e) / m.a, (Math.round(m.f + PIXEL_TOLERANCE) - m.f) / m.d)
+    // A relative correction can leave a fractional remainder that differs
+    // between the full canvas and a cropped daylight mask.
+    ctx.setTransform(m.a, 0, 0, m.d, Math.round(m.e + PIXEL_TOLERANCE), Math.round(m.f + PIXEL_TOLERANCE))
   }
   const size = bodySize(p)
   if (p.wall) ctx.rotate(wallFrameAngle(p.wall))

@@ -55,6 +55,7 @@ test('a direct link opens a course only once its door would be open', () => {
   assert.equal(open([], 'm2'), false, 'the next door waits for the one before it')
   assert.equal(open(['m1'], 'm2'), true)
   assert.equal(open([], 'w1'), false, 'a sealed wing keeps its courses closed')
+  assert.equal(open(['f1'], 'w1'), true)
   assert.equal(open(['f1', 'f2'], 'w1'), true, 'the complete freight wing opens the water wing')
   assert.equal(open(everything.slice(0, -1), 'final'), false, 'the final course waits for the evaluation')
   assert.equal(open(everything, 'final'), true)
@@ -224,6 +225,8 @@ test('the dispatch door opens by its wiring, here once every wing is complete, a
   const sealed = hubPresentation(campaign, progress(everything.slice(0, -1)), levels.get('hall'), levels, wingTimes)
   assert.deepEqual([...sealed.switched], ['dispatch', 'hall-to-w'], 'left to its wiring, like any switched door')
   assert.deepEqual([sealed.signs.get('dispatch'), sealed.placards.has('dispatch')], ['EXIT', false], 'lettered EXIT, with no placard')
+  const minimum = progress(['m1', 'f1', 'w1'])
+  assert.deepEqual([minimum.complete, minimum.released, minimum.passed, minimum.required], [true, true, 3, 5])
   const released = progress(everything)
   assert.deepEqual([released.complete, released.released], [true, true])
   // Once the final course is passed, its door stays open like any other.
@@ -251,13 +254,13 @@ test('the dispatch door opens by its wiring, here once every wing is complete, a
 })
 
 test('the evaluation board shows the total and each wing, then the release', () => {
-  assert.deepEqual(evaluationLines(campaign, progress(['m1', 'f1']), levels), ['EVALUATION 2 / 5', 'MOVEMENT WING 1/2', 'FREIGHT WING 1/2', 'WATER WING SEALED'])
+  assert.deepEqual(evaluationLines(campaign, progress(['m1', 'f1']), levels), ['EVALUATION 2 / 5', 'MOVEMENT WING 1/2', 'FREIGHT WING 1/2', 'WATER WING 0/1'])
   assert.deepEqual(evaluationLines(campaign, progress(everything), levels), ['EVALUATION COMPLETE', 'UNIT RELEASED FOR DISPATCH', 'MOVEMENT WING 2/2', 'FREIGHT WING 2/2', 'WATER WING 1/1'])
   assert.deepEqual(hubPresentation(campaign, progress([]), levels.get('hall'), levels, () => null).placards.get('board'),
     ['EVALUATION 0 / 5', 'MOVEMENT WING 0/2', 'FREIGHT WING 0/2', 'WATER WING SEALED'])
   // The board lays these out as rows (facilityScreens.ts): a heading, then a wing with a lamp for each wing.
   assert.deepEqual(boardRows(evaluationLines(campaign, progress(['m1', 'm2', 'f1']), levels)).map(row => row.kind === 'wing' ? row.lamp : row.kind),
-    ['heading', 'complete', 'open', 'sealed'])
+    ['heading', 'complete', 'complete', 'open'])
   assert.deepEqual(boardRows(evaluationLines(campaign, progress(everything), levels)).map(row => row.kind), ['heading', 'note', 'wing', 'wing', 'wing'])
 })
 

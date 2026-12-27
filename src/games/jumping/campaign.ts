@@ -1,3 +1,4 @@
+import { areaPassTarget } from './hubRules.ts'
 import { isHubLevel, isPuzzleLevel } from './level.ts'
 import type { HubLevel, JumpLevel } from './level.ts'
 import type { Destination } from './goal.ts'
@@ -47,7 +48,7 @@ export interface WingProgress {
 /** Which wings, wing courses and dispatch door the facility's wiring opens; see `campaignWiring` in facility.ts. */
 export interface CampaignWiring { wing: (wing: CampaignWing) => boolean; door: (course: string) => boolean; dispatch?: () => boolean }
 /**
- * `complete` is the evaluation: every required wing course passed. Optional wings' courses are not counted in
+ * `complete` is the evaluation: each required wing has met its pass target. Optional wings' courses are not counted in
  * `required` or `passed`. `released` is the
  * dispatch door: open by its wiring, or, with no dispatch door, once complete.
  */
@@ -193,7 +194,7 @@ export function facilityProgress(campaign: Campaign, passed: (course: string) =>
     if (!wing.optional) { total += doors.length; done += count }
     return { id: wing.level, open, passed: count, doors, ...wing.optional ? { optional: true as const } : {} }
   })
-  const complete = total > 0 && done === total
+  const complete = total > 0 && wings.every(wing => wing.optional || wing.passed >= areaPassTarget(wing.doors.length))
   return { wings, required: total, passed: done, complete, released: wiring.dispatch ? wiring.dispatch() : complete }
 }
 

@@ -2,7 +2,6 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRun, stepRun } from '../src/games/jumping/challenge.ts'
-import { arrivalLevel } from '../src/games/jumping/facility.ts'
 import { parseLevel } from '../src/games/jumping/level.ts'
 import { NEUTRAL_INPUT, STEP } from '../src/games/jumping/model.ts'
 import { propLoadsPlate } from '../src/games/jumping/propGeometry.ts'
@@ -97,21 +96,4 @@ test('moving the supply first leaves Send unpowered until the player stands in f
   assert.equal(run.goalLit, true)
   play(run, [30, left], [100, hop], [131, left], [135, {}], [448, right], [138, { ...right, ...up }])
   delivered(run, 'A')
-})
-
-test('passing Loopholes fills the final basin and gives access to Return Address', () => {
-  const hall = parseLevel(readBuiltinLevel('facility-water'))
-  const door = hall.courseDoors.find(d => d.course === level.id)
-  const previous = hall.courseDoors.find(d => d.targets?.includes(door.id))
-  const run = createRun(arrivalLevel(hall, { kind: 'door', id: previous.id }, true))
-  run.hub.switched.add(door.id)
-  for (const d of hall.courseDoors.slice(0, 5)) run.hub.grades.set(d.course, 'D')
-  for (let i = 0; i < 1200 && !run.hub.departure; i++) {
-    const x = run.player.x
-    // Jump into the filling basin, pull out at the far bank, then press Up again at the door.
-    stepRun(run, { ...NEUTRAL_INPUT, move: i >= 510 ? 1 : 0, jump: i >= 583 && i < 700,
-      climb: (x > 5310 && x < 5440) || x > door.x - 10 }, STEP)
-  }
-  assert.equal(run.water.pools.at(-1).level, 100)
-  assert.equal(run.hub.departure?.door.id, door.id)
 })

@@ -20,14 +20,14 @@ for (const asset of ['jumping-campaign.json', 'jumping/Concourse.jump-level.json
   test(`a missing ${asset} cannot open a locked link and retry checks the original link again`, async ({ page }) => {
     const pattern = `**/levels/${asset}`
     await page.route(pattern, offline)
-    const file = builtinLevelFile('d810f5f5-1a01-431f-804b-575b1b731a3d')
+    const file = builtinLevelFile('38681eca-a164-4f9a-9113-c3ba119ed3ed')
     await page.goto(`/lab/levels/built-in/${encodeURIComponent(file)}`)
     await expect(unavailable(page)).toContainText('503')
-    await expect(page.getByRole('img', { name: 'A Bigger Swing: reach the exit' })).toHaveCount(0)
+    await expect(page.getByRole('img', { name: 'Drain: reach the exit' })).toHaveCount(0)
     expect(await saved(page)).toBeNull()
     await page.unroute(pattern, offline)
     await unavailable(page).getByRole('button', { name: 'Try again' }).click()
-    await expect(start(page)).toContainText('A Bigger Swing is locked')
+    await expect(start(page)).toContainText('Drain is locked')
     await expect(page).toHaveURL(/\/lab$/)
   })
 }
@@ -38,7 +38,7 @@ test('a successful manifest response missing a referenced hub cannot open a lock
     manifest.levels = manifest.levels.filter(file => file !== builtinLevelFile(place.level))
     await route.fulfill({ response, json: manifest })
   })
-  const file = builtinLevelFile('d810f5f5-1a01-431f-804b-575b1b731a3d')
+  const file = builtinLevelFile('38681eca-a164-4f9a-9113-c3ba119ed3ed')
   await page.goto(`/lab/levels/built-in/${encodeURIComponent(file)}`)
   await expect(unavailable(page)).toContainText('not in the collection')
   expect(await saved(page)).toBeNull()

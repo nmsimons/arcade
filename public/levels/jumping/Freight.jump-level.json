@@ -2218,57 +2218,37 @@
       "id": "door-level-five",
       "x": 265,
       "y": 1200,
-      "course": "0c899985-9bba-44ef-bb9b-ef2cfba7d6bd",
-      "power": "switched",
-      "targets": [
-        "door-tower-i"
-      ]
+      "course": "0c899985-9bba-44ef-bb9b-ef2cfba7d6bd"
     },
     {
       "id": "door-turnaround",
       "x": 505,
       "y": 1200,
-      "course": "ujg-turnaround-v2",
-      "power": "switched",
-      "targets": [
-        "door-level-five"
-      ]
+      "course": "ujg-turnaround-v2"
     },
     {
       "id": "door-jk",
       "x": 745,
       "y": 1200,
-      "course": "5adc6677-fb33-4064-a4ce-507e37130bc4",
-      "targets": [
-        "door-turnaround"
-      ]
+      "course": "5adc6677-fb33-4064-a4ce-507e37130bc4"
     },
     {
       "id": "door-tower-i",
       "x": 265,
       "y": 820,
-      "course": "16f44bef-1ff7-42d7-ad5a-f8966310cd4b",
-      "power": "switched",
-      "targets": [
-        "c8a046f1-0228-4007-8117-90a7027adc39"
-      ]
+      "course": "16f44bef-1ff7-42d7-ad5a-f8966310cd4b"
     },
     {
       "id": "door-tower-ii",
       "x": 755,
       "y": 820,
-      "course": "105e88ac-240d-49b1-b45d-4cc9c225b32e",
-      "power": "switched"
+      "course": "105e88ac-240d-49b1-b45d-4cc9c225b32e"
     },
     {
       "id": "c8a046f1-0228-4007-8117-90a7027adc39",
       "x": 505,
       "y": 820,
-      "course": "5b0f2d64-5c3e-4b8e-9a3e-7d1c2f6a9b11",
-      "power": "switched",
-      "targets": [
-        "door-tower-ii"
-      ]
+      "course": "5b0f2d64-5c3e-4b8e-9a3e-7d1c2f6a9b11"
     }
   ],
   "bulkheads": [

@@ -17,8 +17,8 @@ const byId = new Map(JSON.parse(readFileSync(new URL('index.json', levels), 'utf
   .map(file => parseLevel(JSON.parse(readFileSync(new URL(encodeURIComponent(file), levels), 'utf8')))).map(level => [level.id, level]))
 const campaign = resolveCampaign(parseCampaign(JSON.parse(readFileSync(new URL('../jumping-campaign.json', levels), 'utf8'))), byId)
 const firstWing = byId.get(campaign.wings[0].level)
-const [firstCourse, secondCourse] = campaign.wings[0].courses.map(id => byId.get(id))
-const secondDoor = firstWing.courseDoors.find(door => door.course === secondCourse.id)
+const [firstDoor, secondDoor] = firstWing.courseDoors.filter(door => door.y === firstWing.bulkheads[0].y).sort((a, b) => a.x - b.x)
+const firstCourse = byId.get(firstDoor.course), secondCourse = byId.get(secondDoor.course)
 
 const saved = page => page.evaluate(() => JSON.parse(localStorage.getItem('arcade.jumping.facility.v1')))
 const motion = page => page.evaluate(() => window.jumpingMotion.read().recent.at(-1))
@@ -168,17 +168,16 @@ test('the concourse and Orientation join through bulkheads, arriving at the far 
   expect(errors).toEqual([])
 })
 
-test('a returning save resumes at its autosaved bulkhead, where locked doors stay shut', async ({ page }) => {
+test('a returning save can walk straight past the first course into the second', async ({ page }) => {
   test.setTimeout(120000)
   const bulkhead = firstWing.bulkheads[0]
   await openFacility(page, { place: { kind: 'hub', level: firstWing.id, arrival: { kind: 'door', id: bulkhead.id } } })
   const wing = page.getByRole('img', { name: firstWing.name, exact: true })
   await expect(wing).toBeVisible(); await finishJumpingEntrance(page)
   expect(Math.abs((await motion(page)).x - bulkhead.x), 'stepped out of the saved bulkhead').toBeLessThan(16)
-  // The wing's second door waits for a pass on its first.
   await walkTo(page, secondDoor.x); await pressUp(page); await advanceJumpingSimulation(page, 1200)
-  await expect(wing).toBeVisible()
-  expect(Math.abs((await motion(page)).x - secondDoor.x)).toBeLessThan(16)
+  await expect(page.getByRole('img', { name: `${secondCourse.name}: reach the exit`, exact: true })).toBeVisible()
+  expect((await saved(page)).place).toMatchObject({ kind: 'hub', level: firstWing.id, arrival: { id: secondDoor.id } })
 })
 
 test('a returning save opens on the start screen, which shows the evaluation so far and continues in place', async ({ page }, info) => {
@@ -194,12 +193,11 @@ test('a returning save opens on the start screen, which shows the evaluation so 
   // Optional wings (Puzzles) are outside the evaluation.
   const required = campaign.wings.filter(wing => !wing.optional).reduce((total, wing) => total + wing.courses.length, 0)
   await expect(report.locator('.jumping-start-total')).toHaveText(`Evaluation 1 / ${required}`)
-  // The first wing: its first course passed with its A time, each door the wiring opens with its deadline, the rest dark.
+  // The first wing: its first course passed with its A time, all remaining doors open with their deadlines.
   const wing = report.getByRole('region', { name: firstWing.name, exact: true })
   await expect(wing.getByRole('heading', { level: 3 })).toHaveText(`${firstWing.name} 1/${campaign.wings[0].courses.length}`)
   const { doors } = savedProgress(campaign, byId, id => returning.times[id] ?? null, id => !!returning.completed[id], { getItem: () => null }).wings[0]
-  expect(doors.slice(0, 2).map(door => door.state)).toEqual(['passed', 'open'])
-  expect(doors.some(door => door.state === 'locked'), 'a door still waits on its wiring').toBe(true)
+  for (const door of doors) expect(door.state).toBe(door.course === firstCourse.id ? 'passed' : 'open')
   await expect(wing.getByRole('listitem')).toHaveText(doors.map(door => {
     const course = byId.get(door.course)
     return door.state === 'passed' ? `${course.name} ${formatTime(gradeTimes(course).a)} A`
@@ -354,4 +352,32 @@ test('a place not yet prepared holds the last frame, and says it is preparing on
   await preparing.getByRole('button', { name: 'Cancel' }).click()
   await expect(page.getByRole('dialog', { name: 'Facility unavailable' })).toBeVisible()
   expect(await saved(page)).toEqual(atOrientationBulkhead)
+})
+
+test('Assessment shows Ascent after a third pass even when Full Tilt is unfinished', async ({ page }) => {
+  const assessment = campaign.wings.find(wing => wing.level === 'facility-assessment')
+  const before = campaign.wings.filter(wing => wing !== assessment && !wing.optional).flatMap(wing => wing.courses)
+  const three = assessment.courses.filter(id => !['Full Tilt', 'Ascent'].includes(byId.get(id).name))
+  const passed = [...before, ...three.slice(0, 2)]
+  const completed = Object.fromEntries(passed.map(id => [id, true]))
+  const times = Object.fromEntries(passed.filter(id => byId.get(id).times).map(id => [id, gradeTimes(byId.get(id)).a]))
+  const start = await openFacility(page, { completed, times, stop: true, place: { kind: 'hub', level: assessment.level, arrival: { kind: 'entrance' } } })
+  const progress = start.getByRole('button', { name: 'Progress', exact: true })
+  const report = start.getByRole('region', { name: 'Assessment', exact: true })
+  await progress.click()
+  await expect(report.getByRole('heading')).toContainText('2/5')
+  await expect(report.getByText('Locked', { exact: true })).toHaveCount(1)
+  await expect(report).not.toContainText('Ascent')
+
+  const third = three[2]
+  await page.evaluate(([completed, times]) => {
+    localStorage.setItem('arcade.jumping.completed.v1', JSON.stringify(completed))
+    localStorage.setItem('arcade.jumping.times.v1', JSON.stringify(times))
+  }, [{ ...completed, [third]: true }, { ...times, [third]: gradeTimes(byId.get(third)).d }])
+  await page.clock.resume()
+  await page.reload()
+  await progress.click()
+  await expect(report.getByRole('heading')).toContainText('3/5')
+  await expect(report).toContainText('Ascent')
+  await expect(report).not.toContainText('Locked')
 })

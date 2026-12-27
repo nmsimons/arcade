@@ -362,73 +362,43 @@
       "id": "door-drain",
       "x": 960,
       "y": 1060,
-      "course": "38681eca-a164-4f9a-9113-c3ba119ed3ed",
-      "targets": [
-        "door-ramping-up",
-        "8323e6e0-0a2d-4da8-93a3-ef054b22db85"
-      ]
+      "course": "38681eca-a164-4f9a-9113-c3ba119ed3ed"
     },
     {
       "id": "door-ramping-up",
       "x": 720,
       "y": 560,
-      "course": "f647e38f-d47e-4628-b322-b89e98882202",
-      "power": "switched",
-      "targets": [
-        "door-drift",
-        "59236e76-a413-4d79-81c1-d1f893c95f38"
-      ]
+      "course": "f647e38f-d47e-4628-b322-b89e98882202"
     },
     {
       "id": "door-drift",
       "x": 2040,
       "y": 620,
-      "course": "af7c96c7-d0b1-45ba-9f17-6e302e202096",
-      "power": "switched",
-      "targets": [
-        "20bddc2a-0038-42fb-9c7c-56713c22f912",
-        "7baa9721-bc22-4c5e-ac37-254577455f4a"
-      ]
+      "course": "af7c96c7-d0b1-45ba-9f17-6e302e202096"
     },
     {
       "id": "door-pinball",
       "x": 610,
       "y": 2000,
-      "course": "19f66cc5-2de3-4a7f-9a4d-7df4092a7354",
-      "power": "switched",
-      "targets": [
-        "door-updraft",
-        "befc934a-6fbe-48a3-bfc9-3a1f35147f7d"
-      ]
+      "course": "19f66cc5-2de3-4a7f-9a4d-7df4092a7354"
     },
     {
       "id": "door-updraft",
       "x": 2620,
       "y": 1360,
-      "course": "aac71758-36c3-43ab-9d28-bb4f2eed7325",
-      "power": "switched",
-      "targets": [
-        "286c653c-6bb5-4531-83e5-1c975cd71a3b",
-        "9b11d283-e38f-4972-9132-1523fa15144f"
-      ]
+      "course": "aac71758-36c3-43ab-9d28-bb4f2eed7325"
     },
     {
       "id": "286c653c-6bb5-4531-83e5-1c975cd71a3b",
       "x": 2880,
       "y": 2040,
-      "course": "81521156-49cb-4d68-997b-02d0cff5f0d9",
-      "power": "switched"
+      "course": "81521156-49cb-4d68-997b-02d0cff5f0d9"
     },
     {
       "id": "20bddc2a-0038-42fb-9c7c-56713c22f912",
       "x": 3000,
       "y": 445,
-      "course": "bd9210e3-aec1-4df0-a936-faaf5324bd65",
-      "power": "switched",
-      "targets": [
-        "door-pinball",
-        "0525abea-e8f5-4d18-a54f-04c973634b1d"
-      ]
+      "course": "bd9210e3-aec1-4df0-a936-faaf5324bd65"
     }
   ],
   "bulkheads": [
@@ -598,7 +568,7 @@
         "intensity": 100,
         "direction": 90,
         "spread": 70,
-        "power": "switched"
+        "power": "always"
       },
       {
         "id": "60f08731-935d-4862-82cb-a34208c81617",
@@ -616,7 +586,7 @@
         "intensity": 100,
         "direction": 90,
         "spread": 70,
-        "power": "switched"
+        "power": "always"
       },
       {
         "id": "7baa9721-bc22-4c5e-ac37-254577455f4a",
@@ -625,7 +595,7 @@
         "intensity": 100,
         "direction": 90,
         "spread": 70,
-        "power": "switched"
+        "power": "always"
       },
       {
         "id": "befc934a-6fbe-48a3-bfc9-3a1f35147f7d",
@@ -634,7 +604,7 @@
         "intensity": 100,
         "direction": 90,
         "spread": 70,
-        "power": "switched"
+        "power": "always"
       },
       {
         "id": "0525abea-e8f5-4d18-a54f-04c973634b1d",
@@ -643,7 +613,7 @@
         "intensity": 100,
         "direction": 90,
         "spread": 70,
-        "power": "switched"
+        "power": "always"
       },
       {
         "id": "9b11d283-e38f-4972-9132-1523fa15144f",
@@ -652,7 +622,7 @@
         "intensity": 100,
         "direction": 90,
         "spread": 70,
-        "power": "switched"
+        "power": "always"
       }
     ]
   }

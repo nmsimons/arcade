@@ -97,15 +97,17 @@ test('an area’s doors open by its wiring, with its switches as last left', () 
   assert.deepEqual([...wiredDoorsOpen(level, records({ c2: 'F' }))].sort(), ['one', 'out'], 'an F is not a pass')
 })
 
-test('a bulkhead is a switch, on once every level door in the area beyond is passed', () => {
+test('a bulkhead is a switch, on when the area beyond meets its pass target', () => {
   const level = area({ bulkheads: [{ id: 'out', x: 1500, y: 920, to: 'annex', targets: ['ra'] }, { id: 'nowhere', x: 1700, y: 920, to: '', targets: ['rb'] }] })
   assert.equal(resolveSwitchStates(level, [], [], records({}, ['annex'])).get('ra'), true)
   assert.equal(resolveSwitchStates(level, [], [], records({}, [])).get('ra'), false)
   assert.equal(resolveSwitchStates(level, [], [], records({}, [''])).get('rb'), false, 'a bulkhead leading nowhere stays off')
-  // Complete means every level door passed; an area with none has nothing left to pass.
   const doors = area().courseDoors
   assert.equal(areaComplete({ courseDoors: doors }, grades({ c1: 'A', c2: 'D', c3: 'B' })), true)
-  assert.equal(areaComplete({ courseDoors: doors }, grades({ c1: 'A', c2: 'F', c3: 'B' })), false)
+  assert.equal(areaComplete({ courseDoors: doors }, grades({ c1: 'A', c2: 'F', c3: 'B' })), true)
+  assert.equal(areaComplete({ courseDoors: doors }, grades({ c1: 'D', c2: 'F' })), false)
+  assert.equal(areaComplete({ courseDoors: [doors[0]] }, grades({})), false)
+  assert.equal(areaComplete({ courseDoors: [doors[0], doors[1], doors[1], { ...doors[2], dispatch: true }] }, grades({ c1: 'D' })), true)
   assert.equal(areaComplete({ courseDoors: [] }, grades({})), true)
 })
 

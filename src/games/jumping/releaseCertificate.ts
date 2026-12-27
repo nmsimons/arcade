@@ -1,3 +1,4 @@
+import { gradePoints } from './hubRules.ts'
 import type { Grade } from './grading'
 import type { WingRecord } from './facility'
 import { trialCount } from './trials.ts'
@@ -29,8 +30,7 @@ export interface TrialTally {
   firstTry: number
 }
 
-const points: Record<CourseGrade, number> = { A: 4, B: 3, C: 2, D: 1 }
-/** Ratings from the average grade, A = 4 to D = 1: Exemplary needs an A on every graded course. */
+/** Ratings from the average grade, A = 4 to D = 1: unfinished required courses score zero. */
 const ratings: [number, string][] = [[3.5, 'Distinguished'], [3, 'Commendable'], [2, 'Proficient'], [0, 'Satisfactory']]
 
 export function releaseCertificate(progress: { passed: number; required: number; wings: readonly WingRecord[] }): ReleaseCertificate {
@@ -46,10 +46,13 @@ export function releaseCertificate(progress: { passed: number; required: number;
       if (course.state === 'passed' && log.first === 'pass') trials.firstTry++
     }
     if (course.state !== 'passed') continue
-    if (course.grade && course.grade !== 'F') { grades[course.grade]++; graded++; sum += points[course.grade] }
+    if (course.grade && course.grade !== 'F') { grades[course.grade]++; graded++; sum += gradePoints(course.grade) }
     if (course.best !== null) total = (total ?? 0) + course.best
   }
-  const average = graded ? sum / graded : 0
-  const rating = graded && grades.A === graded ? 'Exemplary' : ratings.find(([floor]) => average >= floor)![1]
+  // Include each unfinished required course once, even behind a locked door.
+  // A passed untimed course has no grade and stays out of the average.
+  const rated = graded + progress.required - progress.passed
+  const average = rated ? sum / rated : 0
+  const rating = rated && grades.A === rated ? 'Exemplary' : ratings.find(([floor]) => average >= floor)![1]
   return { rating, passed: progress.passed, required: progress.required, grades, total, trials }
 }

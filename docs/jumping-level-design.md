@@ -53,8 +53,9 @@ forms its own goal: leave. The surviving route passes through every required
 training area, ending in an escape into the outside world.
 
 The [campaign canon and progression rules](jumping-campaign.md) are authoritative
-for story levels. Completing a required level unlocks the next, including a
-completion at D or better. B averages open optional advanced areas only;
+for story levels. Each wing offers its courses in any order, except
+Ascent, which needs three other Assessment passes.
+A timed pass at D or better counts toward opening the next wing. B averages open optional advanced areas only;
 they never gate the escape. The campaign has an authored order, an awakening,
 and a definite ending. Experimental collections do not automatically become
 required campaign areas.
@@ -550,7 +551,10 @@ before leaning on it.
   standing under it: it stops and goes back up, so a robot waiting in its shaft
   waits forever. One whose plate is released pauses where it is, which in an
   untimed place can leave it out of reach on the next visit. The Assessment
-  wing dropped its freight lift for both; reach for a ladder or rope instead.
+  wing dropped its freight lift for both. If a lift is central to the room,
+  give it a clear waiting area beside the shaft and an independent route up.
+  Security uses a pressure plate on the car so it waits where the rider
+  steps off. Full-height ladders beside the cells serve both galleries.
 - **Climbing speed.** Ladders and ropes climb at about 100 units per second, and
   the pull-up at the top takes about a second more: a 420 storey is about five
   seconds. Keep climbs short where a route is walked often.
@@ -694,21 +698,22 @@ whose emitter hangs in open wall looks unfinished, and one running down the face
 of solid terrain does nothing there. When a switched lamp is the only light on a
 station, it is also that station's power indicator; say so in the level's note.
 
-### Wing doors open one at a time, with their clues
+### Wing doors open together
 
-In a facility area, wire each level door to open the next, so a fresh save sees
-exactly one unpassed door open in a wing at any time, in the order the doors are
-numbered on the wall. Everything that announces a door belongs to the same
-switch as the door: its spotlight, a bridge or rope that makes it reachable, a
-basin that fills toward it. A door that opens before its spotlight, or while
-the only way to it is still locked, reads as broken from inside and lets a
-direct link skip a course. Keep each door's spotlight and number centred over
-its doorway, and move them with it. Painted numbers follow the order the wiring
-opens doors or bulkheads; when a bulkhead moves, its number moves with it. A
-branch where one course opens two doors is a choice to make deliberately and
-note in [the facility spec](jumping-facility.md), not a side effect of rewiring.
-`tests/jumping-hub-door-order.test.mjs` plays the built-in facility from a fresh
-save and checks this.
+Use Always open for ordinary course doors and Always on for their
+spotlights. The sole exception is Ascent. Its door and gallery lights
+switch on together after any three of the other four Assessment courses
+are passed. Painted numbers can
+suggest a route. Keep the doors, numbers and lamps aligned. The way to each
+door must work on a first visit, including any ropes, fields or basins.
+A pass can light a clearance lamp or open a shortcut. Keep the ordinary
+route usable with no passes, even on the way back from a direct link.
+
+Wire the concourse bulkheads to control progression between wings. A wing
+with multiple courses allows one unfinished course. Check a fresh save,
+a missing course in the middle and an out-of-order return to the wing.
+See [the facility spec](jumping-facility.md) and
+`tests/jumping-hub-door-order.test.mjs`.
 
 ## 6. Build more small chain reactions
 
@@ -859,7 +864,7 @@ with a fractional deadline.
   lights cut out, coins and every clock collectible vanish, and powered devices
   stop as in an endless EMP, but the exit opens and glows. The player can leave with an F, keep
   exploring with water, ropes, ladders and loose objects, or restart. This run
-  cannot unlock the next level, even after a time refund. A gate or lift that
+  cannot earn a pass, even after a time refund. A gate or lift that
   stops in the way of the exit leaves restart as the only way out; that is
   acceptable.
 

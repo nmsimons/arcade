@@ -57,7 +57,7 @@ test('the board reads the facility\'s lines as a heading, a row per wing with it
   assert.deepEqual(boardRows(LINES).slice(0, 5), [
     { kind: 'heading', label: 'EVALUATION', value: '14 / 33' },
     { kind: 'wing', name: 'BOOT CAMP', status: '8/8', lamp: 'complete' },
-    { kind: 'wing', name: 'FREIGHT', status: '5/6', lamp: 'open' },
+    { kind: 'wing', name: 'FREIGHT', status: '5/6', lamp: 'complete' },
     { kind: 'wing', name: 'CONSTRUCTION', status: '1/4', lamp: 'open' },
     { kind: 'wing', name: 'GRAVITY', status: 'SEALED', lamp: 'sealed' },
   ])
@@ -66,6 +66,7 @@ test('the board reads the facility\'s lines as a heading, a row per wing with it
     { kind: 'note', text: 'UNIT RELEASED FOR DISPATCH' },
     { kind: 'wing', name: 'MOVEMENT WING', status: '2/2', lamp: 'complete' },
   ])
+  assert.deepEqual(boardRows(['CONSTRUCTION 5/7', 'CONSTRUCTION 6/7', 'CONSTRUCTION 7/7']).map(row => row.lamp), ['open', 'complete', 'complete'])
   // The studio shows the board's name alone.
   assert.deepEqual(boardRows(['Evaluation board']), [{ kind: 'note', text: 'Evaluation board' }])
 })
@@ -87,9 +88,9 @@ test('the screen and lit lamps are emissive; the cabinet and the wall under it t
   assert.deepEqual(read.map(line => line[0]), expected)
   assert.ok(read.every(line => line[1] === .65), 'all lettering is emissive')
   assert.equal(new Set(read.map(line => line[3])).size, 1, 'every row in one dot size')
-  // Boot Camp is complete, Freight and Construction open; sealed wings have no lit lamp.
+  // Boot Camp and Freight are complete, Construction open; sealed wings have no lit lamp.
   const lamps = lit.filter(c => c[0] === 'arc').map(c => c[2])
-  assert.deepEqual(lamps, [DIGITAL_GREEN, '#e3ad48', '#e3ad48'])
+  assert.deepEqual(lamps, [DIGITAL_GREEN, DIGITAL_GREEN, '#e3ad48'])
   assert.equal(calls.filter(c => c[0] === 'rect' && c[1] !== .65).length, 0, 'no lettering outside the emissive layer')
   assert.equal(calls.filter(c => c[0] === 'fillText').length, 0, 'dots, not a font')
   // A board with nothing to show is dark glass.

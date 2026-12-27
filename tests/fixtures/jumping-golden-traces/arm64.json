@@ -123,6 +123,51 @@
    "revision": "44209db751883c7ecdeddb67885b7e6d55d939dd",
    "dirty": false,
    "note": "Sparring Room adds the SHOVE throw hint. Only the level digest changed. Verified both original replays match in physics, state and pose."
+  },
+  {
+   "revision": "c9daed9f86af0a498107eb3dac7d039e9ae1ae05",
+   "dirty": true,
+   "note": "Record the built-in wing layouts after opening ordinary doors, giving Assessment a three-pass gate, clearing Security checkpoints and replacing Puzzles pools with a switch-controlled bridge."
+  },
+  {
+   "revision": "1dcc8994130a16e32a74b4af90c555cafbf08c50",
+   "dirty": true,
+   "note": "Start both Assessment ropes hanging so they are ready to climb on arrival and remain settled on return."
+  },
+  {
+   "revision": "1dcc8994130a16e32a74b4af90c555cafbf08c50",
+   "dirty": true,
+   "note": "Replace the Security gantry with a three-storey cell block, boarding switch, central elevator and service ladders."
+  },
+  {
+   "revision": "1dcc8994130a16e32a74b4af90c555cafbf08c50",
+   "dirty": true,
+   "note": "Compact the cell block into one view with an outside ladder route, central elevator and five-pass clearance eye."
+  },
+  {
+   "revision": "1dcc8994130a16e32a74b4af90c555cafbf08c50",
+   "dirty": true,
+   "note": "Renumber the Puzzles doors left to right, one floor at a time, without moving any course."
+  },
+  {
+   "revision": "6b4c3d84cdeca7fea62e5360495f448819fe69f2",
+   "dirty": true,
+   "note": "Rebuild Security as three open concrete galleries with barred cells, a wide central lift and full-height service ladders."
+  },
+  {
+   "revision": "6b4c3d84cdeca7fea62e5360495f448819fe69f2",
+   "dirty": true,
+   "note": "Clear the outer bays of Security and remove the response unit, containment field and release wiring."
+  },
+  {
+   "revision": "6b4c3d84cdeca7fea62e5360495f448819fe69f2",
+   "dirty": true,
+   "note": "Extend the authored design of cell 5 across Security, with full-height piers, hazard panels and a spotlight switched by each course pass."
+  },
+  {
+   "revision": "6b4c3d84cdeca7fea62e5360495f448819fe69f2",
+   "dirty": true,
+   "note": "Record the revised Security hub with blue containment fields, two concourse exits, pass spotlights and a pressure-operated lift."
   }
  ],
  "traces": {
@@ -5839,78 +5884,78 @@
   },
   "facility-assessment|climber": {
    "inputs": {
-    "level": "28fbc64123648bbfd54bf83fe2cff8bf377aad9112ccdde37acfefdef34fb4fd",
+    "level": "9a18f489b881edcb5ce13aecee3adade4e9492a0dd296043c33a66504eb58c83",
     "input": "631043eccc42dbe68da3083925a3c61d6e0dc303b3eb357b8f760176af753532"
    },
    "sources": {
-    "physics": 0,
-    "state": 12,
-    "pose": 12
+    "physics": 25,
+    "state": 25,
+    "pose": 25
    },
    "ticks": 960,
    "finished": false,
    "physics": [
-    "b7f6b2440cfa54b7",
-    "0020633339384a7e",
-    "9a1c1c88d48038f3",
-    "48da14d57220e55a",
-    "09f355223b5a0438",
-    "00bd116e549ba89a",
-    "47ab2598f34bc2cd",
-    "aa2deb6eb1a26ce9"
+    "f12bad08bf437007",
+    "d50956829354e15e",
+    "c0891fc8281ce089",
+    "6d4b80e1d26e76a9",
+    "74f56ebfc6b6599a",
+    "b08ba16e479dd146",
+    "bec51684b51b4007",
+    "297dea0fa4825487"
    ],
    "state": [
-    "41d2e3f46544242b",
-    "c9e705610a2d7886",
-    "bd508e906035bea6",
-    "3bedadc428b65593",
-    "735269d467231339",
-    "dbc5ae5f41cba617",
-    "deaeedcb72154e48",
-    "98d3e23825df570b"
+    "8a3bf9fd0b2fa0be",
+    "0904a06e4143ed76",
+    "e697802d72f5eae2",
+    "638fa0977f6bd0d0",
+    "712636d2aacf56ba",
+    "bfcf657711b81e64",
+    "f18de1cb65112b0f",
+    "20def6149f817a89"
    ],
    "pose": [
     "f554ac98529ad339",
     "268c242c6988d94c",
-    "effd62a0afbf81df",
-    "81c1ac71ce01a03b",
-    "2f5d43edfd00270a",
-    "22a0fe68394cd399",
-    "c95fe81ce42986b4",
-    "114f0071dc74655c"
+    "2747f67b7ea49803",
+    "4307d8251635e333",
+    "7117c1b9e0602454",
+    "85c9d55e5c3863b3",
+    "6829159fa8e091d7",
+    "5a945bc2ca6938b0"
    ]
   },
   "facility-assessment|runner": {
    "inputs": {
-    "level": "28fbc64123648bbfd54bf83fe2cff8bf377aad9112ccdde37acfefdef34fb4fd",
+    "level": "9a18f489b881edcb5ce13aecee3adade4e9492a0dd296043c33a66504eb58c83",
     "input": "92b9045abadaa01bf7e62864e80243554a062bf3c878d8edb4109df3655f9ead"
    },
    "sources": {
-    "physics": 0,
-    "state": 12,
-    "pose": 12
+    "physics": 25,
+    "state": 25,
+    "pose": 25
    },
    "ticks": 960,
    "finished": false,
    "physics": [
-    "bb888be7a3d6cdc1",
-    "b7bf3f3a44dc4151",
-    "a56529bde3bfb3c5",
-    "7663eca971d3aa3a",
-    "c8accdc6bc6429d8",
-    "e6b76af6d70cf012",
-    "07d576f4aee51da1",
-    "a0dd3696b55af4f9"
+    "242bbef664effbd1",
+    "d7a566fec2943e33",
+    "05cce779bfb37610",
+    "8792ea50de19a5c2",
+    "7acf84fe667486ac",
+    "441a4b65bfb2f961",
+    "858fbed8efe7e38d",
+    "64618296ba60a3b8"
    ],
    "state": [
-    "72bcac0d515b6962",
-    "90092b614e3b0e71",
-    "920927342ad55f83",
-    "f01282091bb0b7f9",
-    "57f5336aef2eaa60",
-    "4bbedd14c0bcd57a",
-    "6f4af6df87c79bb7",
-    "7b22568907eefc86"
+    "71045ff4763af68d",
+    "39bf89cfd8a5ec07",
+    "1ffa763ac2664192",
+    "311757b8b78bf394",
+    "d39544a22da89649",
+    "506cf5b15f7a5973",
+    "81f0b1d3f5d35932",
+    "ec528839c8a278a5"
    ],
    "pose": [
     "57402b2299a69981",
@@ -6011,13 +6056,13 @@
   },
   "facility-construction|climber": {
    "inputs": {
-    "level": "3ab95e04909f0b41d2d3ea873cf5edbe84c10d05ba36a9454ff62918a0b86bf9",
+    "level": "34e405c80a7576df5ff53104635171844ed7911079af51f49504ba540dfc7b2c",
     "input": "d5d19dab3d583b17311597152a64207cd55b438aa0d5a38679a774dd7836ccd5"
    },
    "sources": {
-    "physics": 0,
-    "state": 12,
-    "pose": 12
+    "physics": 24,
+    "state": 24,
+    "pose": 24
    },
    "ticks": 960,
    "finished": false,
@@ -6032,14 +6077,14 @@
     "d134f621804a6d34"
    ],
    "state": [
-    "8620e660fe7ccefc",
-    "3d0c4bf20253b5e3",
-    "2f54035c8223a424",
-    "f1ae66abb4063456",
-    "edec0c0df547c6c9",
-    "c44413184e1f46a8",
-    "6c857116946cfb36",
-    "bb575ef1304251d4"
+    "90afe418a0a7a721",
+    "8f7862b211b9f63c",
+    "b21f104701fe7fe5",
+    "80f043e1cf9b3162",
+    "47d021a61d5d7876",
+    "cd08d7b577f1b2af",
+    "88bde3538532404b",
+    "ef20a805f240c6f2"
    ],
    "pose": [
     "f3b6647c16cbee17",
@@ -6054,13 +6099,13 @@
   },
   "facility-construction|runner": {
    "inputs": {
-    "level": "3ab95e04909f0b41d2d3ea873cf5edbe84c10d05ba36a9454ff62918a0b86bf9",
+    "level": "34e405c80a7576df5ff53104635171844ed7911079af51f49504ba540dfc7b2c",
     "input": "db5384ccaf73d98bddcd7cf8e1dc7a3da25dec99ee2d173e5ab9e55e7114576a"
    },
    "sources": {
-    "physics": 0,
-    "state": 7,
-    "pose": 12
+    "physics": 24,
+    "state": 24,
+    "pose": 24
    },
    "ticks": 960,
    "finished": false,
@@ -6075,14 +6120,14 @@
     "411ef83a4b3d7bdb"
    ],
    "state": [
-    "e2b67056c08277bc",
-    "16c0b58614fad33a",
-    "c934d384519c389b",
-    "590743d89169c735",
-    "8cba76e74972a0e6",
-    "eaf65e67b05287f2",
-    "a0232927bc11d7b8",
-    "538d18cecb68dfae"
+    "b498882f259419ae",
+    "63c6f58159b75ecf",
+    "f2c8c4081d5e1006",
+    "7efd0513ef7c2526",
+    "de1e0745fd2d33f7",
+    "14726949a96e64dd",
+    "badb926b88ebabb7",
+    "1870cd6a5acfe5c3"
    ],
    "pose": [
     "fe9408c0b6eca7fa",
@@ -6097,13 +6142,13 @@
   },
   "facility-freight|climber": {
    "inputs": {
-    "level": "bc4cf7d93578cf6d286d318fd4d37a5a019aa632e8afd991cba3cd5eefdad7a2",
+    "level": "aa1a7c3bac556e836bac21a3ae83f83596f76ba663a5626491efdb89834dc2dd",
     "input": "f528dd4e174f12b655232731c758fc08f9a69c5f0f8e553f6c08dbc532cafdae"
    },
    "sources": {
-    "physics": 0,
-    "state": 12,
-    "pose": 12
+    "physics": 24,
+    "state": 24,
+    "pose": 24
    },
    "ticks": 960,
    "finished": false,
@@ -6118,14 +6163,14 @@
     "88ee492b79eae8d1"
    ],
    "state": [
-    "fd9a54b5a1c02d22",
-    "5a313fce57a831a0",
-    "b08bf1fa41d77e38",
-    "2958f9ccd6f1f355",
-    "15ee304dffe43dcc",
-    "8a17438f7f7c17af",
-    "b54b426eccf357d6",
-    "6d50f2c08fae0999"
+    "759a76ac37f885ba",
+    "ffdfc1cbbf3c0266",
+    "b6b18c3f7e5e1cd3",
+    "92fbeee600aeb055",
+    "b4cf4f26ea2ee998",
+    "c412c39f9a5e53d0",
+    "460705a9c8902b06",
+    "65f4441e561ef891"
    ],
    "pose": [
     "4a990858b84146b7",
@@ -6140,13 +6185,13 @@
   },
   "facility-freight|runner": {
    "inputs": {
-    "level": "bc4cf7d93578cf6d286d318fd4d37a5a019aa632e8afd991cba3cd5eefdad7a2",
+    "level": "aa1a7c3bac556e836bac21a3ae83f83596f76ba663a5626491efdb89834dc2dd",
     "input": "7e81c4491161b9f6409b9420dafc471d0951e3c06b6a7d5fd48a55fb2ef47112"
    },
    "sources": {
-    "physics": 0,
-    "state": 12,
-    "pose": 12
+    "physics": 24,
+    "state": 24,
+    "pose": 24
    },
    "ticks": 960,
    "finished": false,
@@ -6161,14 +6206,14 @@
     "02b1720513e36079"
    ],
    "state": [
-    "da046991fb0cf6df",
-    "fa747c35c4797d74",
-    "3091361832364b77",
-    "12d1773aca72b5c4",
-    "84191ab0c87bad78",
-    "eefd0b78a53f6559",
-    "92e21e137b54c2e5",
-    "472cc0eb7178eda7"
+    "51ef94c6604c41bd",
+    "453a0215ebeb8690",
+    "fca55ace9dfedf0e",
+    "1d6ddc381720ef1c",
+    "0ad62472711853bb",
+    "475f3aadcbd777a7",
+    "1a5cac3b51d6ecbb",
+    "b16119f2e0b6a57f"
    ],
    "pose": [
     "d204acf7b8f5ba28",
@@ -6183,13 +6228,13 @@
   },
   "facility-movement|climber": {
    "inputs": {
-    "level": "bbbda808741fba3585c85962d360bab53c346cec19eafe6d44ea2aff7ea81907",
+    "level": "e848b4962faea8b56d700b7f7786e3fb50be5e993f20c53681a115766b6e58a9",
     "input": "5d351b15cc21ca3fbefd990243b4d3e673c9e83fcbb038455e2e8e813ff1a08b"
    },
    "sources": {
-    "physics": 0,
-    "state": 12,
-    "pose": 12
+    "physics": 24,
+    "state": 24,
+    "pose": 24
    },
    "ticks": 960,
    "finished": false,
@@ -6204,14 +6249,14 @@
     "193f566c602387d9"
    ],
    "state": [
-    "08bb24022e8d747a",
-    "87ac0fa7c4e55968",
-    "c931cd7ece982580",
-    "be7733b14163d3ee",
-    "3b9709292ad9b506",
-    "9d4b7fe38a9a223a",
-    "038ea732d0fd536a",
-    "0d2a8e1a690e8fb2"
+    "1af2f983bbb8d751",
+    "0874c375594a2257",
+    "82503091bc0b5f8d",
+    "ce19d8f2ce760962",
+    "bf1124868654cfc1",
+    "874957a3eecf409c",
+    "8d0fdc5ac4d9c6f5",
+    "80fb75376d62308c"
    ],
    "pose": [
     "f5703f2bd89afc0d",
@@ -6226,13 +6271,13 @@
   },
   "facility-movement|runner": {
    "inputs": {
-    "level": "bbbda808741fba3585c85962d360bab53c346cec19eafe6d44ea2aff7ea81907",
+    "level": "e848b4962faea8b56d700b7f7786e3fb50be5e993f20c53681a115766b6e58a9",
     "input": "0fcc073de482638108ee900f31d2b87a2a2f486fca34cb8903dce441c9e5c70d"
    },
    "sources": {
-    "physics": 0,
-    "state": 12,
-    "pose": 12
+    "physics": 24,
+    "state": 24,
+    "pose": 24
    },
    "ticks": 960,
    "finished": false,
@@ -6247,14 +6292,14 @@
     "bb538f2c52392d1e"
    ],
    "state": [
-    "f11238958647d1b2",
-    "65d73d8c34799eab",
-    "6a0d87d2a6dd8962",
-    "59d05364d0c93c23",
-    "6f40e2734f45cac8",
-    "96869366119f85e9",
-    "f4e0f4cc7090ca14",
-    "c8626aae938da716"
+    "c197d804442e2129",
+    "36ca74431df58320",
+    "21b0ef326d3dae6f",
+    "b03276e5cf9f465d",
+    "ecde87652720771a",
+    "0755a6aee83c015f",
+    "06d94d1967e3b062",
+    "f7bbd45071b1cc74"
    ],
    "pose": [
     "8b40cc68b83d936f",
@@ -6269,99 +6314,99 @@
   },
   "facility-security|climber": {
    "inputs": {
-    "level": "e930624617ce11c04ae30e30a86f0561f468994a8a4ae55b4a57eb9a892a2781",
+    "level": "356ac5569a0f6826c9ab5035cbffc87f74751d8bafb5dc0fd000ce663a60c1e9",
     "input": "ebd2f5601650007adbeed56e3dd8c437c775a623e420007e03e612bc461d979d"
    },
    "sources": {
-    "physics": 0,
-    "state": 12,
-    "pose": 12
+    "physics": 32,
+    "state": 32,
+    "pose": 32
    },
    "ticks": 960,
    "finished": false,
    "physics": [
-    "7a8bc3a02615cf0b",
-    "8465ede7f21246b6",
-    "da9c1a6321bfb157",
-    "004f4ad7d42fb4eb",
-    "d8ecd27dd35f7102",
-    "ec8173e3dcc19a21",
-    "f520e9db4b3db2a5",
-    "18f1c09049c71125"
+    "306d04351c4c18e8",
+    "c201ee24992d6a43",
+    "b94a60c8a8038ef0",
+    "d33488734f49da87",
+    "678282d33d3be45f",
+    "2a50e6e290627e88",
+    "715f3014b64afb38",
+    "772ac7486cf16eaa"
    ],
    "state": [
-    "7ee017e1405b92ee",
-    "3fdc3774d430a5d1",
-    "8a1a5dbec760c207",
-    "6bf78c0b01e8eaeb",
-    "c70e151254c0ea96",
-    "e546701f807eb373",
-    "c934fe40a9141af9",
-    "65fdf62efdf6d187"
+    "643d3ce51370355e",
+    "efad0ac2c00cb9c6",
+    "2789b93cfa6a8129",
+    "a1723da0db32ae52",
+    "33bea4c986e4ad69",
+    "47b5c8e5b67b118e",
+    "c7ba8a5854407d79",
+    "e068c74a22271e15"
    ],
    "pose": [
-    "570dbbdadb9d71f5",
-    "8671d381d0d9b8ea",
-    "2bb8b51bd17bb78b",
-    "7156dc95a8bee68d",
-    "87e8c5ec32f4b6ae",
-    "eb16bc70100681ba",
-    "dbaa936a472e70f6",
-    "87df44379d1729f8"
+    "367b73cb4538d5bb",
+    "3896e7fb9eb8c4e9",
+    "a7997e9ebf8f03da",
+    "64d75d2ae01656f1",
+    "2cf2dd10e1b055f0",
+    "3995d5ebe4878454",
+    "a77c4db51b761884",
+    "9208193d68736b92"
    ]
   },
   "facility-security|runner": {
    "inputs": {
-    "level": "e930624617ce11c04ae30e30a86f0561f468994a8a4ae55b4a57eb9a892a2781",
+    "level": "356ac5569a0f6826c9ab5035cbffc87f74751d8bafb5dc0fd000ce663a60c1e9",
     "input": "ea337b72ce208984c24e82bb9084ca255c50a58dd85a4590b0accb727587a380"
    },
    "sources": {
-    "physics": 0,
-    "state": 7,
-    "pose": 12
+    "physics": 32,
+    "state": 32,
+    "pose": 32
    },
    "ticks": 960,
    "finished": false,
    "physics": [
-    "f507a87398ef914b",
-    "b09c87e2469df2a9",
-    "0bb368985febf87a",
-    "b2cc1672f50badf0",
-    "6d45c79449e492d3",
-    "1699abdc5f1b0447",
-    "8445846b4b2ba406",
-    "1ed585acb572fb63"
+    "79892c0a42cfe86f",
+    "060d5fd580ccee31",
+    "c579d6235c979b73",
+    "88afdc12072f9217",
+    "005ec7639263dbab",
+    "2ab25ac1f744fffd",
+    "91a528464e79fec1",
+    "29c89d495b5f7975"
    ],
    "state": [
-    "7c830796f813e921",
-    "57004b2f34dedb0f",
-    "46163ad171b9cff7",
-    "3fa96bdc48fad410",
-    "d9f6bdb2149173f6",
-    "01d090df8b503530",
-    "fd62121af57900a3",
-    "0eceac3c1d6f6a19"
+    "7ffb6754e880228c",
+    "b1f184090e929169",
+    "b1e6e9b4687bc1bf",
+    "14837ec75892b3c8",
+    "9df546b220b36f71",
+    "9ffdf0df929a61bc",
+    "053fea77ee1800e2",
+    "7952916daf4d0342"
    ],
    "pose": [
-    "4811dc99154e3bda",
-    "259a0c1046f4c6a5",
-    "9b71d8503c550cd7",
-    "b9bf7f8a6631cb99",
-    "c46adb2111c1908b",
-    "f9be1945e49c0dc5",
-    "481a0601e1111eb9",
-    "53623134d38573ea"
+    "d4a48e835b8411bb",
+    "b623636a1fe76da9",
+    "2d8cbeeb9c164df6",
+    "7c1751442d86dde5",
+    "fa192e4cdfa5ab74",
+    "8d7b11e6fb7c5cf8",
+    "0bab38b2f329e65e",
+    "c3b5cdd996e9e91d"
    ]
   },
   "facility-targets|climber": {
    "inputs": {
-    "level": "e6d8662c87dcb6ac6265ee8f7b31ea147e189b94f23b25868e0397e507775793",
+    "level": "e619decdc7d8b85a9dea4f3379866a8b0bf15e71ec4c97f8bae79a30c8f9de25",
     "input": "34a59eaeb310bcb253b7d7a7b76d8a492167cd23aef9ef892f548f85e8fc80d5"
    },
    "sources": {
-    "physics": 0,
-    "state": 12,
-    "pose": 12
+    "physics": 24,
+    "state": 24,
+    "pose": 24
    },
    "ticks": 960,
    "finished": false,
@@ -6376,14 +6421,14 @@
     "28247ba6a93f0ecd"
    ],
    "state": [
-    "424789078df6ff58",
-    "88f5664dc52848e9",
-    "90e9821a86f568df",
-    "62398a7079719a1d",
-    "ec86a7fc528691a6",
-    "1057eba2c5a32de0",
-    "96f1a01076d80243",
-    "43cbed217be2bc36"
+    "a7623b53b62fd9e6",
+    "717d2a0bfe38bd59",
+    "7e98916ebebfc2aa",
+    "edcd3093d2df859e",
+    "e4f932fd0a24b9c2",
+    "5440a62e1dd191d3",
+    "9034f1704f12ca8d",
+    "48bb629117d0c8f9"
    ],
    "pose": [
     "26547e43f11e8f08",
@@ -6398,13 +6443,13 @@
   },
   "facility-targets|runner": {
    "inputs": {
-    "level": "e6d8662c87dcb6ac6265ee8f7b31ea147e189b94f23b25868e0397e507775793",
+    "level": "e619decdc7d8b85a9dea4f3379866a8b0bf15e71ec4c97f8bae79a30c8f9de25",
     "input": "8fee2abbae0049be92fab7fc4105c161464916f6487c12b2547ea393dd16ff57"
    },
    "sources": {
-    "physics": 0,
-    "state": 12,
-    "pose": 12
+    "physics": 24,
+    "state": 24,
+    "pose": 24
    },
    "ticks": 960,
    "finished": false,
@@ -6419,14 +6464,14 @@
     "14b50d0762cf1a4d"
    ],
    "state": [
-    "02d228c458c2760d",
-    "3e96c009f6a94099",
-    "6548a0792428b870",
-    "f24758e2b43429bf",
-    "8d61da6648bef28d",
-    "132af0879b13af9a",
-    "adbaafcf396bd31c",
-    "56d629b2b4b1d983"
+    "8885294eddac8307",
+    "0bc7950c6288b330",
+    "0a799e216436f25b",
+    "a7a9475bc206101f",
+    "cc2ea3a46046cb94",
+    "665fb38e304afc6a",
+    "ac68545b27448c93",
+    "43d744c67ab0324c"
    ],
    "pose": [
     "f5322310dfd2cf38",
@@ -6441,88 +6486,88 @@
   },
   "facility-water|climber": {
    "inputs": {
-    "level": "e80f63cc240955411e8933d9f29a0de337be9d3aef61c7838e4c84dec32fd9ef",
+    "level": "d11bbc6d75321c2672574ebd12ff4e376c22ba2b3708f50e4ee777a50194c8f4",
     "input": "759bd19b8261be653bd90a67cba1b3ec96f24f77702b349e9c11bd348f7452ce"
    },
    "sources": {
-    "physics": 0,
-    "state": 12,
-    "pose": 12
+    "physics": 28,
+    "state": 28,
+    "pose": 28
    },
    "ticks": 960,
    "finished": false,
    "physics": [
-    "a8c28b02c1bf7443",
-    "a45877330da7e8a4",
-    "d0b5149367767c43",
-    "6973154b1036c836",
-    "4bde8bb42c7b05f9",
-    "39c1a0463345e375",
-    "1cf30b0ec330fb2c",
-    "7ddf2c142467238c"
+    "dc143c960c7fe896",
+    "105a4e7d6ff3c15a",
+    "608a9a6b28af2e2d",
+    "e8690f0541049839",
+    "43c286ff6128c4c7",
+    "38617bce6c2153da",
+    "f2709bfb0e5aaf62",
+    "b6bd9a806ceb5a01"
    ],
    "state": [
-    "3e9ed311417c0da6",
-    "1e0dac75113aed3f",
-    "e3049a60c8e80d16",
-    "e35111446c598589",
-    "039460aa07c3de48",
-    "e3f86cf25e5976ff",
-    "472a294cc3726bf7",
-    "2b79d85058ac98e3"
+    "157feeb7d6da8f23",
+    "4b8a5bc07ca237cc",
+    "a63184fd9398a198",
+    "3dd7f0280202bbb9",
+    "5b6957484e93036c",
+    "5b150951ce54ad0e",
+    "79a389b401cf8e0e",
+    "18834da635966e4b"
    ],
    "pose": [
-    "7e325216b5d7070f",
-    "954139fc450ce2d0",
-    "5cc82b98955dd31b",
-    "9ac0af7f5d3b0a87",
-    "1f8e64c4c097c755",
-    "659571778876c39a",
-    "f63d7bbad20b1d5f",
-    "fedaa3d22eb54a69"
+    "fdaeab4a037d268d",
+    "40f6758a048a03e9",
+    "07dcc3f0003510ec",
+    "96eb024eb69431af",
+    "ddca00e8f6320d2e",
+    "882f355f6f4a6573",
+    "96131700e0a178eb",
+    "0aa0a7a00869ffba"
    ]
   },
   "facility-water|runner": {
    "inputs": {
-    "level": "e80f63cc240955411e8933d9f29a0de337be9d3aef61c7838e4c84dec32fd9ef",
+    "level": "d11bbc6d75321c2672574ebd12ff4e376c22ba2b3708f50e4ee777a50194c8f4",
     "input": "73878d3ada5c23aa6a761d57488b1b48e197e4039ba96107bc6fafe1908b1720"
    },
    "sources": {
-    "physics": 0,
-    "state": 12,
-    "pose": 12
+    "physics": 28,
+    "state": 28,
+    "pose": 28
    },
    "ticks": 960,
    "finished": false,
    "physics": [
-    "553ee4927095504c",
-    "c0f0314871c16071",
-    "837bcde5c732f2a7",
-    "742b7cc9ce937a93",
-    "855f668c0103eccd",
-    "2f759ea0c73beabd",
-    "fd065e81103ae1c3",
-    "0fc898f534c33add"
+    "d29a11b055926676",
+    "bca686625d09008a",
+    "df9d9c8ab7167533",
+    "18ec17fc8fc11617",
+    "d372eacf277198c4",
+    "0cc4c9d9f31c6898",
+    "95cc8889f96f5b3a",
+    "e344b2824fac3624"
    ],
    "state": [
-    "97f717b33d528867",
-    "82d0eaf0cffbc75a",
-    "0ba209b6f0bfc625",
-    "907cbaef4c3ac9a0",
-    "c1034b10b7823aaf",
-    "0ff98e11a9b0bb12",
-    "11019be4f3806d01",
-    "5e52cea26dde1e51"
+    "e77f27bcc32a1e5c",
+    "8a939f60eadb1ba5",
+    "e55fa732265bef68",
+    "9d8a8f8c5ee7fd1d",
+    "6ac988aeec5f97fd",
+    "14687b5444394d61",
+    "f06d532db8adbba4",
+    "4330d5d04a276b5b"
    ],
    "pose": [
-    "429848413e7a4ebd",
-    "534718bfdd874f1a",
-    "952bd6459a8e4afa",
-    "1e95995e13871cc5",
-    "cba7cc5caadb3bce",
-    "70d533224235a22f",
-    "ccf2244904c91bf9",
-    "4cf15d9d62268996"
+    "70bed9e87b7399f1",
+    "52c1923b83bd7f33",
+    "8cc836dd5340105e",
+    "6ff34ec1a4bda521",
+    "5f0b14203a4858f8",
+    "757aa211a2fcbc15",
+    "eafe08099bf90801",
+    "7aada6ed85c47c83"
    ]
   },
   "ff487efc-cbdb-42f0-85c0-8df2b69532b4|climber": {

@@ -24,7 +24,7 @@ export interface CourseDoor extends DoorPower, Pick<SwitchSettings, 'targets'> {
 /**
  * A door between facility areas; `to` is the level ID of the area it opens onto,
  * and it goes by that area's name. It is also a switch: on once that area is
- * complete, every level door in it passed. The robot steps out of `arrivesAt`,
+ * complete (see areaComplete). The robot steps out of `arrivesAt`,
  * a door or bulkhead in that area, or else the bulkhead there that leads back.
  */
 export interface Bulkhead extends DoorPower, Pick<SwitchSettings, 'targets'> { id: string; x: number; y: number; to: string; arrivesAt?: string }
@@ -45,9 +45,18 @@ export const coursePassed = (grade: Grade | null) => gradePoints(grade) > 0
 export type CourseGrade = (course: string) => Grade | null
 /** What a facility area's switches read from the save: courses' best grades, and which areas are complete. */
 export interface FacilityRecords { grade: CourseGrade; complete: (area: string) => boolean }
-/** An area is complete once every level door in it is passed; one with no level doors has nothing left to pass. The
- * dispatch door is the facility's way out, not one of its area's courses, so a wing that holds it is complete without it. */
-export const areaComplete = (area: { courseDoors?: readonly CourseDoor[] }, grade: CourseGrade) => (area.courseDoors ?? []).every(door => door.dispatch || coursePassed(grade(door.course)))
+/** Allow one unfinished course per area. A lone course must still be passed. */
+export const areaPassTarget = (total: number) => total > 1 ? total - 1 : total
+
+/** A second door to the same course adds no requirement. Dispatch is the way out. */
+export function areaCourses(area: { courseDoors?: readonly CourseDoor[] }) {
+  return [...new Set((area.courseDoors ?? []).flatMap(door => door.course && !door.dispatch ? [door.course] : []))]
+}
+
+export function areaComplete(area: { courseDoors?: readonly CourseDoor[] }, grade: CourseGrade) {
+  const courses = areaCourses(area)
+  return courses.filter(course => coursePassed(grade(course))).length >= areaPassTarget(courses.length)
+}
 export function gradeGateActive(gate: GradeGate, doors: readonly CourseDoor[], grade: CourseGrade) {
   const inputs = gate.doors.flatMap(id => doors.filter(door => door.id === id))
   const active = inputs.length > 0 && inputs.reduce((sum, door) => sum + gradePoints(grade(door.course)), 0) / inputs.length >= gradePoints(gate.grade.toUpperCase() as Grade) - 1e-9

@@ -51,7 +51,7 @@ to a robot whose reason for using them has changed.
 The training circuit is a real place. Corridors and halls connect the course
 doors, as they once moved units between exercises, and the robot walks them.
 The facility's automatic evaluation still runs. It records each unit's results
-at the course doors and, once every required course is passed, releases the
+at the course doors and, once every required wing is complete, releases the
 unit for dispatch through the exterior freight route. That route has failed.
 The procedure ends at a door that opens onto collapse, and from there the robot
 finds its own way out: up the climb, down through the caves, and outside. The
@@ -177,8 +177,10 @@ so every course needs a name that works as facility signage.
 Access is gated, not ability. The robot's movement never changes, because every
 course is tuned for its full repertoire; carried gadgets stay inside the
 courses that provide them. A sealed wing's bulkhead opens once the wings it
-needs are complete, every course in them passed; until then the evaluation
-board shows it SEALED.
+needs are complete. A wing with multiple courses allows one unfinished course.
+For example, 6/7 opens the next wing and leaves the unfinished course available
+for replay. A single-course wing still requires a pass. Until the bulkhead
+opens, the evaluation board shows the wing as SEALED.
 
 | Phase | Place | Player experience | Environmental development |
 | --- | --- | --- | --- |
@@ -205,14 +207,12 @@ editing or playtesting.
    gap jumps, the swing over a pool), and Company's dark cave, where the first response unit wakes and the
    robot climbs out ahead of it. Its bulkhead opens onto the concourse, and
    every wing opens off the concourse.
-2. Each wing's courses form a fixed sequence, wired in the wing's facility area:
-   each door is a switch that opens the next. Finishing a timed required course
-   at D or better unlocks the next course in its wing and lights its door. D is
-   a realistic first-run deadline, not a free pass. An untimed level unlocks
-   its successor on completion. Coin surplus, optional-area completion,
-   and total campaign average cannot add a requirement. Sealed wings open once
-   the wings they need are complete, and the order in which the player works
-   through open wings is theirs.
+2. Each open wing offers its ordinary courses in any order. Only Ascent
+   waits for other courses in its wing. Passing any three of World I,
+   Spelunk, Escapade and Full Tilt opens Ascent.
+   Each D or better counts as a pass, as does finishing an untimed course.
+   The concourse bulkheads control progression between wings. Coin surplus,
+   optional-area completion and total campaign average add no requirements.
 3. Completion is recorded at the level's actual finish, after its completion
    presentation. Merely powering an exit or reaching a nearby switch is not a
    completion. Ordinary levels retain their current doorway-entry scoring.
@@ -222,9 +222,11 @@ editing or playtesting.
    charging pod. The concourse's bulkhead to Orientation leads back in at its
    far end, out of Service access. Afterward, starting the game resumes where
    the robot was last autosaved.
-5. The evaluation completes when every required course is passed. Its release
-   opens the escape route, whose levels are untimed. Escaping completes the
-   campaign; no grade above D is required for the ending.
+5. The evaluation completes when each required wing meets its own pass
+   target. Each unfinished course in those wings scores zero in the final
+   rating until passed. Taking Ascent's hatch after three passes brings
+   Assessment to 4/5 and starts the escape. Escaping completes the campaign,
+   and no grade above D is required for the ending.
 
 The evaluation board shows every required course as a numbered lamp, grouped
 by wing in each wing's order. Every course's name is lettered above its door.

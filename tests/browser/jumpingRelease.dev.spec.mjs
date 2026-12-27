@@ -92,3 +92,39 @@ test('finishing the game ends on the release certificate, and the start screen k
   await expect(start.getByText(`Released for dispatch · ${expected.rating}`, { exact: true })).toBeVisible()
   await page.screenshot({ path: info.outputPath('release-start-screen.png') })
 })
+
+test('one unfinished Construction course counts against the rating until it is passed', async ({ page }) => {
+  const construction = campaign.wings.find(wing => wing.level === 'facility-construction')
+  const skipped = construction.courses[3]
+  const best = Object.fromEntries(required.filter(id => byId.get(id).times).map(id => [id, gradeTimes(byId.get(id)).a]))
+  await page.addInitScript(([completed, times, skipped]) => {
+    if (sessionStorage.getItem('release-test-seeded')) return
+    sessionStorage.setItem('release-test-seeded', '1')
+    delete completed[skipped]
+    delete times[skipped]
+    localStorage.setItem('arcade.jumping.completed.v1', JSON.stringify(completed))
+    localStorage.setItem('arcade.jumping.times.v1', JSON.stringify(times))
+  }, [{ ...completed, [exitLevel.id]: true }, best, skipped])
+  await page.goto('/lab?renderControl=1')
+  const start = page.getByRole('dialog', { name: 'Game start', exact: true })
+  const report = start.getByRole('region', { name: 'Evaluation progress' })
+  const certificate = report.getByRole('region', { name: 'Release certificate' })
+  const wing = report.getByRole('region', { name: 'Construction', exact: true })
+  await start.getByRole('button', { name: 'Progress', exact: true }).click()
+  await expect(report).toContainText('Evaluation complete. Unit released for dispatch.')
+  await expect(wing.getByRole('heading')).toContainText('Complete · 6/7')
+  await expect(wing).toContainText(byId.get(skipped).name)
+  await expect(certificate).toContainText('Distinguished')
+  await expect(certificate).toContainText(`${required.length - 1} / ${required.length}`)
+  await expect(certificate).toContainText('1 · 0 points each')
+
+  await page.evaluate(([completed, times]) => {
+    localStorage.setItem('arcade.jumping.completed.v1', JSON.stringify(completed))
+    localStorage.setItem('arcade.jumping.times.v1', JSON.stringify(times))
+  }, [{ ...completed, [exitLevel.id]: true }, best])
+  await page.reload()
+  await start.getByRole('button', { name: 'Progress', exact: true }).click()
+  await expect(wing.getByRole('heading')).toContainText('Complete · 7/7')
+  await expect(certificate).toContainText('Exemplary')
+  await expect(certificate).not.toContainText('Unfinished')
+})

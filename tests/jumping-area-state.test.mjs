@@ -43,11 +43,11 @@ test('a place’s props, float switch and water come back as they were left', ()
 })
 
 test('a restored pool is drawn at its saved waterline, not rising from the authored one', () => {
-  // The Puzzles pump hall's basins start nearly empty and fill once their courses are passed; a full basin
-  // held there by its pump never changes level again, so nothing else would move its drawn surface.
-  const puzzles = builtIn('Puzzles.jump-level.json'), fingerprint = levelFingerprint(puzzles)
-  const left = { ...captureAreaState(fresh(puzzles), fingerprint), water: puzzles.gravityPlates.filter(p => p.effect === 'water').map(() => 100) }
-  const again = fresh(puzzles)
+  // Use the concourse pools and save both below their authored waterlines.
+  const run = fresh(concourse)
+  assert.ok(run.water.pools.length >= 2)
+  const left = { ...captureAreaState(run, levelFingerprint(concourse)), water: run.water.pools.map(() => 55) }
+  const again = fresh(concourse)
   assert.equal(restoreAreaState(again, left), true)
   const surfaces = again.waterSurface.surfaces.map(surface => surface.y).sort((a, b) => a - b)
   assert.deepEqual(surfaces, again.water.pools.map(pool => pool.region.y).sort((a, b) => a - b))
@@ -150,15 +150,18 @@ test('a tied rope that let go of an anchor stays released, even with its switch 
 })
 
 test('a rope that let go on an earlier visit is hanging when the robot comes back, not falling again', () => {
-  // The Assessment tower's first rope is tied up under floor 3 until the basement and ground-floor courses pass.
-  const tower = builtIn('Assessment.jump-level.json'), fingerprint = levelFingerprint(tower), index = 0
-  const passed = tower.courseDoors.filter(door => door.targets?.includes(tower.climbables.ropes[index].release.id)).map(door => door.course)
-  const visit = () => { const run = fresh(tower); for (const course of passed) run.hub.grades.set(course, 'B'); return run }
-  const first = visit()
+  // Keep the switch-release case independent of the tower's always-hanging ropes.
+  const tower = prepareLevelRopes(parseLevel({ ...blankTrial(), platforms: [{ x: 500, y: 200, w: 800, h: 40 }],
+    climbables: { ladders: [], ropes: [{ x: 700, y: 240, length: 600, segments: 75, anchor: { platform: 0, x: 200, y: 40 },
+      end: { x: 825, y: 240, anchor: { platform: 0, x: 325, y: 40 } }, release: { id: 'drop', anchor: 'end' } }] },
+    triggers: [{ x: 1500, y: 920, w: 80, mode: 'weight', behavior: 'switch', targets: ['drop'] }] }))
+  const first = fresh(tower), fingerprint = levelFingerprint(tower), index = 0
+  first.triggers[0].active = true
+  settleRun(first)
   for (let i = 0; i < 240; i++) stepRun(first, NEUTRAL_INPUT)
   const left = captureAreaState(first, fingerprint)
   assert.deepEqual(left.ropes, [index])
-  const again = visit()
+  const again = fresh(tower)
   assert.equal(restoreAreaState(again, left), true)
   const rope = again.player.ropes[index], anchor = rope.nodes[0], tip = () => rope.nodes.at(-1)
   assert.equal(rope.definition.end, undefined, 'released')

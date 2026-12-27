@@ -12,7 +12,7 @@ import { facilityProgress } from './campaign.ts'
 import { passedLevel } from './progression.ts'
 import { isHubLevel, isPuzzleLevel } from './level.ts'
 import type { HubLevel, JumpLevel, PuzzleLevel } from './level.ts'
-import { areaComplete, coursePassed } from './hub.ts'
+import { areaComplete, areaCourses, coursePassed } from './hub.ts'
 import type { Bulkhead, CourseDoor, CourseGrade, FacilityRecords, HubDoor } from './hub.ts'
 import type { Destination } from './goal.ts'
 import { resolveSwitchStates } from './switchPower.ts'
@@ -384,7 +384,7 @@ export function resolveCampaign(file: CampaignFile, levels: Levels): Campaign {
   const dispatchDoor = dispatchArea ? hubLevel(levels, dispatchArea)!.courseDoors.find(door => door.dispatch && door.course)! : undefined
   const wings: CampaignWing[] = []
   for (const id of areas) {
-    const courses = [...new Set(hubLevel(levels, id)!.courseDoors.flatMap(door => door.course && !door.dispatch ? [door.course] : []))]
+    const courses = areaCourses(hubLevel(levels, id)!)
     if (courses.length) wings.push({ level: id, courses, ...hubLevel(levels, id)!.optional ? { optional: true as const } : {} })
   }
   const rounds = wiringRounds(file, levels)

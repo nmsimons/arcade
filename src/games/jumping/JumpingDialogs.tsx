@@ -5,6 +5,7 @@ import { KeyboardDialog } from '../hardVacuum/KeyboardDialog'
 import { MenuGuide } from '../dialogs/MenuGuide'
 import { openPanel, type MenuBindings } from '../dialogs/menuNavigation'
 import { LabLogo } from '../../branding/LabLogo'
+import { areaPassTarget } from './hubRules'
 import { formatTime } from './challenge'
 import { GRADE_TARGETS, gradeTimes } from './grading'
 import type { PuzzleLevel } from './level'
@@ -84,6 +85,7 @@ function ReleaseCertificate({ progress, reveal = false }: { progress: StartProgr
     <p className="jumping-release-rating"><span>Unit rating</span> <strong>{certificate.rating}</strong></p>
     <dl>
       <div><dt>Courses passed</dt><dd>{certificate.passed} / {certificate.required}</dd></div>
+      {certificate.passed < certificate.required && <div><dt>Unfinished</dt><dd>{certificate.required - certificate.passed} · 0 points each</dd></div>}
       <div><dt>Grades</dt><dd>{RELEASE_GRADES.map(grade => `${grade} ${certificate.grades[grade]}`).join(' · ')}</dd></div>
       {certificate.total !== null && <div><dt>Best times</dt><dd>{formatTime(certificate.total)}</dd></div>}
       {certificate.trials && <div><dt>Trials</dt><dd>{trialTally(certificate.trials)}</dd></div>}
@@ -99,13 +101,19 @@ function courseRecord(course: Exclude<CourseRecord, { state: 'locked' }>) {
   if (course.state === 'passed') return course.best === null ? 'Passed' : `${formatTime(course.best)} ${course.grade}`
   return course.deadline === null ? 'Not passed' : `D ${formatTime(course.deadline).replace(/\.00$/, '')} to pass`
 }
+function wingStatus({ open, passed, courses }: WingRecord) {
+  if (!open) return 'Sealed'
+  const count = `${passed}/${courses.length}`
+  return passed >= areaPassTarget(courses.length) ? `Complete · ${count}` : count
+}
 function ProgressReport({ progress }: { progress: StartProgress }) {
   return <section className="jumping-dialog-controls jumping-start-progress" aria-label="Evaluation progress" data-controller-scroll>
     {progress.released && <ReleaseCertificate progress={progress} />}
     <p className="jumping-start-total">{progress.complete ? 'Evaluation complete. Unit released for dispatch.' : `Evaluation ${progress.passed} / ${progress.required}`}</p>
+    <p className="jumping-progress-rule">Wings with multiple courses allow one unfinished course. In a required wing, it scores zero until passed.</p>
     {/* An optional wing stays off the report until it opens, as on the evaluation board. */}
     {progress.wings.filter(wing => !wing.optional || wing.open).map(wing => <section key={wing.id} aria-label={wing.optional ? `${wing.name} (optional)` : wing.name}>
-      <h3><span>{wing.name}{wing.optional && ' (optional)'}</span> <span>{wing.open ? `${wing.passed}/${wing.courses.length}` : 'Sealed'}</span></h3>
+      <h3><span>{wing.name}{wing.optional && ' (optional)'}</span> <span>{wingStatus(wing)}</span></h3>
       {wing.open && <ul>{wing.courses.map((course, i) => course.state === 'locked'
         ? <li key={i} className="jumping-start-locked">Locked</li>
         : <li key={course.id}><span>{course.name}</span> <span>{courseRecord(course)}</span></li>)}</ul>}

@@ -61,6 +61,7 @@
    boards and placards: each wing's total, then a line per course. */
 .jumping-start-progress { text-transform: uppercase; font-variant-numeric: tabular-nums; }
 .jumping-start-progress .jumping-start-total { margin: 0 0 4px; font-weight: 700; color: var(--jumping-ink); }
+.jumping-start-progress .jumping-progress-rule { margin: 6px 0 0; font-size: var(--jumping-type-small); line-height: 1.4; text-transform: none; }
 .jumping-start-progress h3 { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px; margin: 20px 0 8px; font-size: var(--jumping-type-normal); font-weight: 700; line-height: 1.3; color: var(--jumping-ink); }
 .jumping-start-progress ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .jumping-start-progress li { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 2px 16px; line-height: 1.5; color: var(--jumping-ink); }

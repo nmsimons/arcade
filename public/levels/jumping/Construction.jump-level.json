@@ -568,67 +568,43 @@
       "id": "door-spire-i",
       "x": 305,
       "y": 1775,
-      "course": "98dcb3c9-1d7d-4b11-af4b-9c420e0ab15c",
-      "targets": [
-        "door-scaffold-i"
-      ]
+      "course": "98dcb3c9-1d7d-4b11-af4b-9c420e0ab15c"
     },
     {
       "id": "door-scaffold-i",
       "x": 995,
       "y": 1775,
-      "course": "5b6e15bf-38a0-4baf-951a-204c2abc7e21",
-      "power": "switched",
-      "targets": [
-        "door-spire-ii"
-      ]
+      "course": "5b6e15bf-38a0-4baf-951a-204c2abc7e21"
     },
     {
       "id": "door-spire-ii",
       "x": 995,
       "y": 1575,
-      "course": "11234f12-817c-4966-a141-54e70573fae0",
-      "power": "switched",
-      "targets": [
-        "door-scaffold-ii"
-      ]
+      "course": "11234f12-817c-4966-a141-54e70573fae0"
     },
     {
       "id": "door-scaffold-ii",
       "x": 305,
       "y": 1575,
-      "course": "16782da7-ca7e-40e6-a383-106746fd8df8",
-      "power": "switched",
-      "targets": [
-        "door-scaffold-iii"
-      ]
+      "course": "16782da7-ca7e-40e6-a383-106746fd8df8"
     },
     {
       "id": "door-scaffold-iii",
       "x": 305,
       "y": 1375,
-      "course": "ab711d55-3d87-4933-a858-12029b54589c",
-      "power": "switched",
-      "targets": [
-        "door-scaffold-iv"
-      ]
+      "course": "ab711d55-3d87-4933-a858-12029b54589c"
     },
     {
       "id": "door-scaffold-iv",
       "x": 995,
       "y": 1375,
-      "course": "363a26b8-1f98-4c5f-8fd3-8451b8455501",
-      "power": "switched",
-      "targets": [
-        "door-scaffold-v"
-      ]
+      "course": "363a26b8-1f98-4c5f-8fd3-8451b8455501"
     },
     {
       "id": "door-scaffold-v",
       "x": 310,
       "y": 1175,
-      "course": "d4b07ef9-80a6-46c1-917c-19ad1902dc69",
-      "power": "switched"
+      "course": "d4b07ef9-80a6-46c1-917c-19ad1902dc69"
     }
   ],
   "bulkheads": [

@@ -56,32 +56,14 @@ in development builds only. What exists:
   leave the campaign; their direct links stay open. Orientation's golden traces await recording on Apple
   Silicon, like the other facility areas.
 - Six required wings: Boot Camp (10 courses), Freight (6), Construction (7),
-  Gravity (7), Security (6) and Assessment (4), for 40 required courses.
-  Boot Camp gained Range (November 24, 2026) and Slow is Smooth (November 25,
-  2026), a hill run and switchback climb under a repulsorbot. Every Boot Camp
-  door opens the next: Nine opens Range, Range opens Slow is Smooth, and passing
-  Slow is Smooth ends the chain and switches the wing's two force fields. The
-  chain snakes up the wing's three floors (December 9, 2026): left to right
-  along the ground (Hop Skip Jump I, A Bigger Swing, Leaps and Bounds), up the
-  right-hand rope, right to left along the middle (Boxes, Balls, Coins, Hop
-  Skip Jump II), up the left-hand rope, and left to right along the top (Nine,
-  Range, Slow is Smooth), ending beside the top floor's bulkhead back to the
-  concourse. The course order is unchanged; the doors were moved to fit it.
-  (The December 8 studio layout put four courses in the wrong slots, so the
-  order hopped between floors.)
-  Gravity's doors are Drain, Ramping Up, Drift, Which Way Is Down, Pinball,
-  Updraft and EVA, numbered 1 to 7 on the wall, and each opens the next with
-  its spotlight (December 5, 2026; until then Drain opened Ramping Up and
-  Drift together, and Ramping Up opened nothing). EVA, the hardest, comes last
-  (December 9, 2026; it came before Updraft until then), so Pinball's lower
-  left door leads up to Updraft and back down to EVA at the bottom right.
-  Assessment's are World I, Spelunk, Escapade, Full Tilt and Ascent; Proficiency
-  (November 17, 2026) and Round Trip were removed from the collection.
-  The concourse's wiring opens them one after another, in the order its
-  bulkheads are numbered (0 to 6): each completed wing opens the next, from
-  Boot Camp to Freight, Construction, Gravity, Security and Assessment, and
-  Assessment's doors open in a chain up its tower to the door to Ascent at the top. (An earlier wiring opened
-  Freight and Construction together; the concourse was chained since.)
+  Gravity (7), Security (6) and Assessment (5), for 41 required courses.
+  The numbered concourse bulkheads open in that order. Each wing opens
+  the next with at most one unfinished course. Inside each open wing,
+  all course doors and their spotlights are on from the start except
+  Ascent. The library and direct links follow the same rule.
+  Boot Camp's doors snake along three floors, with a return bulkhead at
+  the top. Slow is Smooth still switches off the two force fields.
+  Gravity's wall numbers suggest a route from Drain to EVA.
 - One optional wing, Puzzles (November 21, 2026), for hard puzzle courses with
   no enemies and generous C and D deadlines. Its bulkhead is an ordinary
   concourse bulkhead, opening once Boot Camp is complete, but
@@ -90,56 +72,30 @@ in development builds only. What exists:
   (`"optional": true`, [level files](jumping-levels.md)). For now its
   entrance label reads NOT ASSESSED; a fuller signal is still to design. It holds Waterline I,
   Buoyancy, Waterline II, Locks, Loopholes and [Return Address](jumping-expeditions.md#return-address).
-  Each door opens once the previous course is passed. Four Lamps, One or the Other
+  Four Lamps, One or the Other
   and Handoff left the campaign because they solved by trial and error or by
   their own wall text, and were removed from the collection on November 23, 2026.
-  The pump hall climbs 150 at a time across four basins. A fifth basin
-  connects Loopholes to Return Address at the same height. Passing a
-  course switches on the next basin's Fill pump (`basin-N:fill`), its light and
-  the next door's spotlight, so the robot watches the water rise, then leaps in and
-  springs out onto the next terrace. A depth gauge's lamp lights when its basin is
-  full, and pipes run from the pump room at the top along the ceiling into each
-  basin. A ladder under each lip climbs out of a dry basin. A second concourse
-  bulkhead beyond door 6 lets the player leave without retracing the cascade.
-- Assessment's area (November 28, 2026) is the assessment tower: four storeys
-  lettered like a lift, B (Spelunk), 1 (World I), 2 (Escapade) and 3 (Full
-  Tilt), with the evaluation board on the wall between floors 2 and 3. The
-  doors open in a chain (Nick, November 30, 2026; until then all four stood
-  open): World I on the ground floor is open from the start and opens Spelunk
-  III, Spelunk opens Escapade, Escapade opens Full Tilt, and Full Tilt opens
-  the door to Ascent. (Until December 5, World I opened Escapade too, a step
-  before its spotlight and the rope up to it.) The way up is earned too. The basement is a drop through
-  the ground floor or a ladder down. Floor 2 is out of reach until the basement
-  and ground-floor courses are both passed: together (Logic AND) they release
-  the end of a rope tied up under floor 3, which drops to hang beside floor 2
-  for the climb. A ladder joins floors 2 and 3, and passing floor 2's course
-  lets a second tied rope drop under the top slab. About 2 and 3 seconds from
-  the bulkhead to doors 1 and B, 10 to door 2 and 15 to door 3 with normal
-  controls; dropping floor to floor is the way back. Above floor 3, a ladder
-  through the right end of the top slab climbs to the Ascent gallery (November
-  29, 2026), about 4 seconds from floor 3: the door to Ascent, the wing's fifth
-  and last course, painted 4, opens there once Full Tilt is passed (until
-  November 30, once all four courses were, Logic AND over their doors), and its
-  spotlight comes on with it. Until later on November 29 it
-  was the dispatch door, the facility's EXIT bulkhead.
-- Security's area (November 28, 2026) is the containment block: one steel
-  gantry floor divided into six sections by checkpoints, its doors 480 apart
-  and each checkpoint a blue force field under a steel lintel that reaches the
-  ceiling, 345 past the door before it (midway between that door's record
-  screen and the next door's lamp), like the scanner arch at the
-  entrance but blue, so it stops the robot. Passing a course switches off the
-  checkpoint into the next section (`checkpoint-N`, Reversed), switches on the
-  next door's spotlight and lights its own green clearance lamp beside the door
-  (`clear-N`), so a locked door stands behind a live field. (Until December 9,
-  2026 the doors stood 920 apart, on decks over five holding cells, each 560 wide with a
-  cell door at the bottom and a ladder out, bridged by a blue field that a
-  passed course switched on.) The robot enters through a red scanner arch
-  beside the sealed armoury. At the far end a response unit sleeps in its bay
-  behind a blue field that keeps the robot out and a red one that keeps the unit
-  and its shots in: crossing to the last door wakes it, and it watches from its
-  plinth, clear of door 6's record screen. Loose panels hang high over doors 2
-  and 4, in wall panels no lintel crosses. A held run takes about 7
-  seconds from the bulkhead to the last door once every checkpoint is clear.
+  The Puzzles hub keeps the ID `facility-water` and its original door IDs
+  for saved games. Ladders lead to three doors on each side of a dry hall.
+  Puzzles and Security both number the doors from left to right on each
+  floor, starting with 1 and 2 at ground level.
+  The three floor toggles change a face built from wall lights. Each outer
+  toggle flips one eye and the middle flips both. Opening both eyes turns
+  the frown into a smile and powers a bridge between the upper doors.
+  The puzzle is optional. A fall lands back on the switches, with a way
+  out to the concourse at either end.
+- The Assessment tower has a basement (Spelunk), ground floor (World I),
+  floor 2 (Escapade), floor 3 (Full Tilt) and the gallery (Ascent). The
+  board hangs between floors 2 and 3. Both ropes hang ready to climb
+  on arrival. Jump the basement gap and catch the first rope to reach floor 2.
+  Ladders join floors 2 and 3 and lead to the gallery. The basement has
+  a ladder back to the ground floor.
+- Security is a three-storey prison with blue fields at the ends of the
+  upper galleries and a concourse exit at each end of the ground floor.
+  All six courses are open. The central lift moves while the rider stands
+  on its plate and pauses when they step off. Full-height ladders on both
+  sides also serve the galleries. Passing a course switches on the
+  spotlight above its door.
 - Direct links ([Routes](#engineering-notes)): `/lab/levels/built-in/<file>` plays a
   course whose door is open, and finishing or leaving it returns the robot to
   that door. A locked course, a facility area or a missing file opens the
@@ -149,12 +105,11 @@ in development builds only. What exists:
   briefly for an account's first cloud check before placing the robot, and a
   device whose only unsynced change is the place takes newer cloud saves without
   asking ([account cloud saves](account-cloud-saves.md)).
-- The release and the escape: the door to Ascent stands at the top of the
-  Assessment tower and opens once Full Tilt, the course on floor 3, is passed,
-  at the end of the tower's chain from World I through Spelunk, Escapade and
-  Full Tilt.
-  Ascent, the last course, is timed and graded; passing it completes the
-  evaluation, which releases the unit (there is no dispatch door). At its top
+- Ascent opens after three passes among Spelunk, World I, Escapade and
+  Full Tilt. Any three will do, at D or better.
+  At four of five passes, Assessment is complete and the unit is released
+  for dispatch if the other required wings are complete. Ascent, the last
+  course, is timed and graded and still leads to the escape. At its top
   are two ways out: the exit door, back to the Assessment tower, and a
   maintenance hatch at the top of a ladder, which leads into Ascent II. Ascent
   II's exit leads into Exit I (once Spelunk), whose exit leads into Exit II and
@@ -271,7 +226,7 @@ starting point for the catalog review, not a judgment of how each level plays:
 | Construction | Height, ladders, ropes | Scaffold I to V, Spire I and II | Unfinished structure: girders, raw concrete, work lights |
 | Water | Buoyancy, flooding, float switches | Buoyancy, Waterline I and II | Tiled basins, pipework, damp walls, algae |
 | Targets | Coins and ball physics | Coins, Drain, Ramping Up, pinball | A scoring range: target boards, counters, ball returns |
-| Security | Robots, fields, EMP | Company, Uninvited Company, Lock Out I and II, Quarantine I to III | Dark, red-lit bulkheads; the response units' home |
+| Security | Robots, fields, EMP | Company, Uninvited Company, Lock Out I and II, Quarantine I to III | Concrete galleries, recessed bays and a central lift |
 | Unplaced | Large mixed levels | Escapade, World I | Candidates for certification courses or a late wing |
 
 Water is thin at three courses; the review may build it out, merge it, or make
@@ -287,16 +242,12 @@ Reskins must not change terrain materials, which affect friction and therefore
 physics. Distinct wing looks likely need new art: back-wall variants and trim
 per wing, within a restrained palette each.
 
-The first of that art is the back wall's finish (`wallFinish`, see
-[level files](jumping-levels.md)), set on each wing's hub file since November
-13, 2026: Freight and Construction use warm cladding, Security steel plate and
-Water a tiled wall. Each is the course wall's own panelling with another
-module, bond, tint and wear, never added hardware, so a wing reads as another
-part of the same facility. Hardware is authored per room: pipes and hazard
-stripes (November 15, 2026, see [level files](jumping-levels.md)) carry the
-Water wing's pipework and the Freight wing's striping where a room needs them. Chamber squares and upright panels are also
-available and not yet assigned. Orientation, Boot Camp, Gravity, Assessment
-and the concourse keep the course wall, the facility as it was meant to look.
+Each hub file sets the back wall's finish (`wallFinish`, see
+[level files](jumping-levels.md)). Freight and Construction use warm
+cladding, Security uses upright panels and Puzzles uses tile. Orientation,
+Boot Camp, Gravity, Assessment and the concourse keep the course wall.
+The panels vary in size, bond, tint and wear. Hardware is authored per room.
+In Security, hazard trim marks the gallery edges beside the lift shaft.
 Courses behind the doors do not inherit their wing's finish yet; each course
 can set its own.
 
@@ -408,8 +359,9 @@ campaign file:
   A bulkhead can be switched the same way. Unswitched doors and bulkheads are
   always open.
 - Every bulkhead is also a switch (`targets`): on once the area beyond it is
-  complete, every level door in it passed. An area with no level doors has
-  nothing left to pass.
+  complete. An area with multiple courses allows one unfinished course, so
+  6/7 is complete and 5/7 is still in progress. A lone course must be passed.
+  Count distinct courses and exclude dispatch. An area with none is complete.
 - Every level door is also a switch (`targets`): on once the level behind it is
   passed, at D or better, or completed if untimed. An F or a level not yet
   finished leaves it off.
@@ -419,9 +371,8 @@ campaign file:
   optionally Reversed.
 - These are ordinary switch sources: they can drive switched doors and
   bulkheads, gates, lifts, lights or logic relays, and mix with plates and
-  float switches. Most built-in wings are wired in sequence: each door after
-  the first is Switched, and the door before it switches it on. Assessment's
-  chain branches: World I switches on both Spelunk and Escapade.
+  float switches. The built-in wings use Always open for every course door
+  except Ascent.
 - A passed course's door stays open, whatever its wiring says: a pass never
   relocks, so a pass carried over from the level grid keeps its door open.
 
@@ -485,7 +436,8 @@ wall, not a menu. Nothing on it is selectable.
   the heading. Rows shrink to fit a smaller board. The board reads the lines the
   facility writes (`evaluationLines`), so their wording stays in one place.
 - **Lamps.** Beside each wing's row is a lamp in the frame: dark while the wing
-  is sealed, amber while it is open, green once every course in it is passed.
+  is sealed, amber while it is open, green when it meets its pass target.
+  The board keeps the actual count even when the lamp turns green.
   The screen and lit lamps are emissive; the cabinet takes the room's light.
 
 Not built from the first proposal: a numbered lamp per required course with the
@@ -500,9 +452,13 @@ cache settles, so `jumpingExposureCorrection.dev.spec` has no facility room yet.
 
 **Ascent is Assessment's last course** (November 29, 2026, renamed from Ascent
 I): the facility's last test, a tall climb that suits the tower it leaves
-from. Its door stands on the gallery at the top of the tower, wired from Full Tilt's door, the last in the tower's chain, and it is an ordinary level door with
-a placard: Assessment is complete, and with it the evaluation, once Ascent is
-passed. The facility has no dispatch door, so the release is the evaluation's
+from. Four AND relays in `Assessment.jump-level.json` each check a distinct
+set of three passes on floors B, 1, 2 and 3. One OR relay, `ascent-clearance`,
+powers the gallery light, the door and its spotlight. The escape route's
+direct links follow that door. Assessment counts as complete at any four
+of its five courses. Taking Ascent's hatch after three other passes earns
+the fourth and leads into the escape route.
+The facility has no dispatch door, so the release is the evaluation's
 completion: the board reads EVALUATION COMPLETE and UNIT RELEASED FOR DISPATCH
 together. (Earlier the same day the gallery held the dispatch door, an EXIT
 bulkhead, and Ascent I's exit led straight into Ascent II.) A facility may
@@ -733,8 +689,11 @@ does: the L.A.B. mark, the level's name and "RELEASED.", then the reward, the
 tally of best grades (A, B, C and D), the total of its best times and, once any
 are logged, the trials: how many, how many restarted and failed, and how many
 passed courses were passed on the first try (see [Trials](#trials)). The rating
-comes from the average best grade, A = 4 to D = 1, over the graded courses
-(`releaseCertificate.ts`): **Exemplary** with an A on every one, then
+comes from the average best grade in required wings, A = 4 to D = 1
+(`releaseCertificate.ts`). Each unfinished course there counts as zero
+until passed. Passed untimed courses and optional wings stay out of the
+average. **Exemplary** requires all required courses passed and an A on
+every graded one. The remaining ratings are
 **Distinguished** (3.5 or more), **Commendable** (3), **Proficient** (2) and
 **Satisfactory**. It lights up as the mark boots. The menu offers **Return to
 the facility** (also Esc, the controller's Menu button and B) and **Progress**,
@@ -791,19 +750,13 @@ first wing ships.
   the shortcut open, every door within 30 seconds of the concourse. Both are
   measured with automated normal-control routes.
 - **Loops.** Every wing's far end opens a shortcut back to the concourse.
-  Where the way back is already quick, as down the Puzzles cascade or along
-  Security's gantry, the route itself is the loop.
-- **Progress changes the room.** What a passed course switches is something the
-  robot sees in the wing, in the wing's own machinery: Boot Camp's force fields
-  switch off, Gravity's door spotlights come on, the Puzzles basins fill,
-  Security's field bridges switch on, Assessment's tied ropes drop. A
-  locked door's surroundings stay dark or idle until then, so the next door
-  reads as next before its placard is read.
+  In Puzzles and Security, both ends of the ground floor lead back to the
+  concourse.
+- **Progress changes the room.** A pass can light a clearance lamp or open
+  a shortcut. Keep the normal route to every course open from the start.
 - **Machines, not hunters.** Shovebots and other working machines can keep their
   narrow jobs in wings. Hunting Repulsorbots belong in courses, where their
-  pressure is the exercise. A contained one can be scenery: Security's response
-  unit is held behind a blue field and a red one, with no EMP in the wing to
-  free it, so it threatens nothing.
+  pressure is the exercise.
 - **Show the sealed building.** Staff doors and freight exits are visible and
   stay sealed. The canon's sealed access is something the robot sees, not reads.
 - **Condition worsens with depth.** A wing's entrance is its best-kept part; its

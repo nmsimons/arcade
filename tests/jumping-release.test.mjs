@@ -19,6 +19,16 @@ test('the release certificate rates the unit from its best course grades', () =>
   assert.equal(certificate(['A', null, 'A']).rating, 'Exemplary')
 })
 
+test('an unfinished required course scores zero until passed, even when locked', () => {
+  const grades = Array(6).fill('A')
+  for (const course of [{ state: 'open', grade: null }, { state: 'open', grade: 'F' }, { state: 'locked' }]) {
+    const result = certificate(grades, [course])
+    assert.equal(result.rating, 'Commendable', '24 points over seven courses')
+    assert.equal(result.grades.A, 6)
+  }
+  assert.equal(certificate([...grades, 'A']).rating, 'Exemplary')
+})
+
 test('the release certificate tallies the grades, courses and best times behind the rating', () => {
   const open = { state: 'open', id: 'o', name: 'Open', best: null, grade: null, deadline: 30 }
   const result = certificate(['A', 'B', 'B', null], [open, { state: 'locked' }])

@@ -2,155 +2,275 @@
   "version": 2,
   "id": "facility-water",
   "name": "Puzzles",
-  "width": 5950,
-  "height": 1200,
+  "width": 1440,
+  "height": 820,
   "platforms": [
     {
+      "name": "West gallery",
       "x": 0,
-      "y": 900,
-      "w": 820,
-      "h": 300,
-      "material": "stone"
+      "y": 260,
+      "w": 480,
+      "h": 65,
+      "material": "steel",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          480,
+          0
+        ],
+        [
+          480,
+          30
+        ],
+        [
+          445,
+          30
+        ],
+        [
+          425,
+          50
+        ],
+        [
+          385,
+          50
+        ],
+        [
+          370,
+          35
+        ],
+        [
+          140,
+          35
+        ],
+        [
+          125,
+          50
+        ],
+        [
+          70,
+          50
+        ],
+        [
+          55,
+          65
+        ],
+        [
+          0,
+          65
+        ]
+      ]
     },
     {
-      "x": 820,
-      "y": 900,
-      "w": 60,
-      "h": 40,
-      "material": "stone"
+      "name": "East gallery",
+      "x": 960,
+      "y": 260,
+      "w": 480,
+      "h": 65,
+      "material": "steel",
+      "polygon": [
+        [
+          480,
+          0
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          30
+        ],
+        [
+          35,
+          30
+        ],
+        [
+          55,
+          50
+        ],
+        [
+          95,
+          50
+        ],
+        [
+          110,
+          35
+        ],
+        [
+          340,
+          35
+        ],
+        [
+          355,
+          50
+        ],
+        [
+          410,
+          50
+        ],
+        [
+          425,
+          65
+        ],
+        [
+          480,
+          65
+        ]
+      ]
     },
     {
-      "x": 1400,
-      "y": 750,
-      "w": 420,
-      "h": 450,
-      "material": "stone"
+      "name": "West landing",
+      "x": 0,
+      "y": 530,
+      "w": 480,
+      "h": 65,
+      "material": "steel",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          480,
+          0
+        ],
+        [
+          480,
+          30
+        ],
+        [
+          445,
+          30
+        ],
+        [
+          425,
+          50
+        ],
+        [
+          385,
+          50
+        ],
+        [
+          370,
+          35
+        ],
+        [
+          140,
+          35
+        ],
+        [
+          125,
+          50
+        ],
+        [
+          70,
+          50
+        ],
+        [
+          55,
+          65
+        ],
+        [
+          0,
+          65
+        ]
+      ]
     },
     {
-      "x": 1820,
-      "y": 750,
-      "w": 60,
-      "h": 40,
-      "material": "stone"
-    },
-    {
-      "x": 2400,
-      "y": 600,
-      "w": 420,
-      "h": 600,
-      "material": "stone"
-    },
-    {
-      "x": 2820,
-      "y": 600,
-      "w": 60,
-      "h": 40,
-      "material": "stone"
-    },
-    {
-      "x": 3400,
-      "y": 450,
-      "w": 420,
-      "h": 750,
-      "material": "stone"
-    },
-    {
-      "x": 3820,
-      "y": 450,
-      "w": 60,
-      "h": 40,
-      "material": "stone"
-    },
-    {
-      "x": 4400,
-      "y": 300,
-      "w": 420,
-      "h": 900,
-      "material": "stone"
-    },
-    {
-      "x": 1820,
-      "y": 1050,
-      "w": 580,
-      "h": 150,
-      "material": "stone"
-    },
-    {
-      "x": 2820,
-      "y": 900,
-      "w": 580,
-      "h": 300,
-      "material": "stone"
-    },
-    {
-      "x": 3820,
-      "y": 750,
-      "w": 580,
-      "h": 450,
-      "material": "stone"
-    },
-    {
-      "x": 4820,
-      "y": 300,
-      "w": 60,
-      "h": 40,
-      "material": "stone"
-    },
-    {
-      "x": 5400,
-      "y": 300,
-      "w": 550,
-      "h": 900,
-      "material": "stone"
-    },
-    {
-      "x": 4820,
-      "y": 600,
-      "w": 580,
-      "h": 600,
-      "material": "stone"
+      "name": "East landing",
+      "x": 960,
+      "y": 530,
+      "w": 480,
+      "h": 65,
+      "material": "steel",
+      "polygon": [
+        [
+          480,
+          0
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          30
+        ],
+        [
+          35,
+          30
+        ],
+        [
+          55,
+          50
+        ],
+        [
+          95,
+          50
+        ],
+        [
+          110,
+          35
+        ],
+        [
+          340,
+          35
+        ],
+        [
+          355,
+          50
+        ],
+        [
+          410,
+          50
+        ],
+        [
+          425,
+          65
+        ],
+        [
+          480,
+          65
+        ]
+      ]
     }
   ],
   "entrance": {
-    "name": "Water entrance",
-    "x": 200,
-    "y": 900
+    "name": "Puzzle hall entrance",
+    "x": 90,
+    "y": 800
   },
   "checkpoints": [],
   "climbables": {
     "ladders": [
       {
-        "x": 850,
-        "top": 885,
-        "bottom": 1200,
+        "x": 440,
+        "top": 515,
+        "bottom": 800,
         "platform": -1,
         "side": 1
       },
       {
-        "x": 1850,
-        "top": 735,
-        "bottom": 1050,
+        "x": 70,
+        "top": 245,
+        "bottom": 530,
         "platform": -1,
         "side": 1
       },
       {
-        "x": 2850,
-        "top": 585,
-        "bottom": 900,
+        "x": 1000,
+        "top": 515,
+        "bottom": 800,
         "platform": -1,
         "side": 1
       },
       {
-        "x": 3850,
-        "top": 435,
-        "bottom": 750,
-        "platform": -1,
-        "side": 1
-      },
-      {
-        "x": 4850,
-        "top": 285,
-        "bottom": 600,
+        "x": 1370,
+        "top": 245,
+        "bottom": 530,
         "platform": -1,
         "side": 1
       }
@@ -160,373 +280,533 @@
   "timing": "untimed",
   "wallFinish": "tile",
   "stains": "light",
-  "floor": 1200,
+  "floorMaterial": "steel",
+  "floor": 800,
   "kind": "hub",
   "optional": true,
-  "props": [
+  "props": [],
+  "mechanisms": [],
+  "triggers": [
     {
-      "kind": "ball",
-      "x": 3069.5,
-      "y": 875,
-      "size": 49
+      "name": "Left eye",
+      "mode": "weight",
+      "behavior": "toggle",
+      "x": 525,
+      "y": 800,
+      "w": 80,
+      "targets": [
+        "left-eye"
+      ]
+    },
+    {
+      "name": "Both eyes",
+      "mode": "weight",
+      "behavior": "toggle",
+      "x": 680,
+      "y": 800,
+      "w": 80,
+      "targets": [
+        "left-eye",
+        "right-eye"
+      ]
+    },
+    {
+      "name": "Right eye",
+      "mode": "weight",
+      "behavior": "toggle",
+      "x": 835,
+      "y": 800,
+      "w": 80,
+      "targets": [
+        "right-eye"
+      ]
     }
   ],
-  "mechanisms": [],
-  "triggers": [],
   "robots": [],
+  "logicRelays": [
+    {
+      "id": "left-eye",
+      "name": "Left eye",
+      "x": 505,
+      "y": 625,
+      "switchLogic": "xor",
+      "targets": [
+        "smile",
+        "left-600-420",
+        "left-690-420",
+        "left-630-360",
+        "left-660-360",
+        "left-630-390",
+        "left-660-390"
+      ]
+    },
+    {
+      "id": "right-eye",
+      "name": "Right eye",
+      "x": 935,
+      "y": 625,
+      "switchLogic": "xor",
+      "targets": [
+        "smile",
+        "right-750-420",
+        "right-840-420",
+        "right-780-360",
+        "right-810-360",
+        "right-780-390",
+        "right-810-390"
+      ]
+    },
+    {
+      "id": "smile",
+      "name": "Both eyes open",
+      "x": 720,
+      "y": 600,
+      "switchLogic": "and",
+      "targets": [
+        "grin-bridge",
+        "grin-600-485",
+        "frown-600-545",
+        "grin-660-545",
+        "frown-660-485",
+        "grin-690-545",
+        "frown-690-485",
+        "grin-720-545",
+        "frown-720-485",
+        "grin-750-545",
+        "frown-750-485",
+        "grin-780-545",
+        "frown-780-485",
+        "grin-840-485",
+        "frown-840-545"
+      ]
+    }
+  ],
   "courseDoors": [
     {
       "id": "door-waterline-i",
-      "x": 520,
-      "y": 900,
-      "course": "ecbb07bd-b1dd-476c-b09b-82eb321515e9",
-      "targets": [
-        "882e2de3-b389-4a8e-834d-abafcfd56a32",
-        "basin-2:fill",
-        "lamp-basin-2",
-        "lamp-door-2"
-      ]
+      "x": 250,
+      "y": 800,
+      "course": "ecbb07bd-b1dd-476c-b09b-82eb321515e9"
     },
     {
       "id": "882e2de3-b389-4a8e-834d-abafcfd56a32",
-      "x": 1580,
-      "y": 750,
-      "course": "7fdfaebe-18c3-431e-b9f4-3faba6b18cfe",
-      "power": "switched",
-      "targets": [
-        "door-waterline-ii",
-        "basin-3:fill",
-        "lamp-basin-3",
-        "lamp-door-3"
-      ]
+      "x": 255,
+      "y": 530,
+      "course": "7fdfaebe-18c3-431e-b9f4-3faba6b18cfe"
     },
     {
       "id": "door-waterline-ii",
-      "x": 2580,
-      "y": 600,
-      "course": "b2cb32ac-d5fd-4e76-bcc3-d07b2fc6cf6a",
-      "power": "switched",
-      "targets": [
-        "door-locks",
-        "basin-4:fill",
-        "lamp-basin-4",
-        "lamp-door-4"
-      ]
+      "x": 260,
+      "y": 260,
+      "course": "b2cb32ac-d5fd-4e76-bcc3-d07b2fc6cf6a"
     },
     {
       "id": "door-locks",
-      "x": 3580,
-      "y": 450,
-      "course": "5dcc2db5-5496-43dc-8d5a-ef487d4f6475",
-      "power": "switched",
-      "targets": [
-        "86a4e6f8-8529-4e33-b8d2-d1be95992f75",
-        "basin-5:fill",
-        "lamp-basin-5",
-        "lamp-door-5"
-      ]
+      "x": 1090,
+      "y": 260,
+      "course": "5dcc2db5-5496-43dc-8d5a-ef487d4f6475"
     },
     {
       "id": "86a4e6f8-8529-4e33-b8d2-d1be95992f75",
-      "x": 4580,
-      "y": 300,
-      "course": "92ed8a0f-d309-4b8f-b9ea-4174b8599b60",
-      "power": "switched",
-      "targets": [
-        "door-return-address",
-        "basin-6:fill",
-        "lamp-basin-6",
-        "lamp-door-6"
-      ]
+      "x": 1095,
+      "y": 530,
+      "course": "92ed8a0f-d309-4b8f-b9ea-4174b8599b60"
     },
     {
       "id": "door-return-address",
-      "x": 5580,
-      "y": 300,
-      "course": "e00abd51-1ada-4a83-b78f-3daf9d2dfb33",
-      "power": "switched"
+      "x": 1100,
+      "y": 800,
+      "course": "e00abd51-1ada-4a83-b78f-3daf9d2dfb33"
     }
   ],
   "bulkheads": [
     {
       "id": "water-to-concourse",
-      "x": 200,
-      "y": 900,
+      "x": 90,
+      "y": 800,
       "to": "facility-concourse"
     },
     {
       "id": "07330346-e27c-4513-86ff-73b07f030754",
-      "x": 5875,
-      "y": 300,
+      "x": 1350,
+      "y": 800,
       "to": "facility-concourse"
     }
   ],
   "evaluationBoards": [],
   "texts": [
     {
-      "x": 500,
-      "y": 720,
-      "w": 40,
-      "h": 105,
+      "x": 220,
+      "y": 620,
+      "w": 60,
+      "h": 75,
       "text": "1",
       "fontSize": 54,
-      "align": "center"
+      "align": "center",
+      "style": "official"
     },
     {
-      "x": 1560,
-      "y": 570,
-      "w": 40,
-      "h": 105,
-      "text": "2",
-      "fontSize": 54,
-      "align": "center"
-    },
-    {
-      "x": 2560,
-      "y": 420,
-      "w": 40,
-      "h": 105,
+      "x": 225,
+      "y": 350,
+      "w": 60,
+      "h": 75,
       "text": "3",
       "fontSize": 54,
-      "align": "center"
+      "align": "center",
+      "style": "official"
     },
     {
-      "x": 3560,
-      "y": 270,
-      "w": 40,
-      "h": 105,
-      "text": "4",
-      "fontSize": 54,
-      "align": "center"
-    },
-    {
-      "x": 4560,
-      "y": 120,
-      "w": 40,
-      "h": 105,
+      "x": 230,
+      "y": 80,
+      "w": 60,
+      "h": 75,
       "text": "5",
       "fontSize": 54,
-      "align": "center"
+      "align": "center",
+      "style": "official"
     },
     {
-      "x": 5560,
-      "y": 120,
-      "w": 40,
-      "h": 105,
+      "x": 1060,
+      "y": 80,
+      "w": 60,
+      "h": 75,
       "text": "6",
       "fontSize": 54,
-      "align": "center"
+      "align": "center",
+      "style": "official"
     },
     {
-      "x": 250,
-      "y": 625,
-      "w": 260,
-      "h": 40,
+      "x": 1065,
+      "y": 350,
+      "w": 60,
+      "h": 75,
+      "text": "4",
+      "fontSize": 54,
+      "align": "center",
+      "style": "official"
+    },
+    {
+      "x": 1070,
+      "y": 620,
+      "w": 60,
+      "h": 75,
+      "text": "2",
+      "fontSize": 54,
+      "align": "center",
+      "style": "official"
+    },
+    {
+      "x": 500,
+      "y": 90,
+      "w": 440,
+      "h": 85,
       "text": "PUZZLES",
-      "fontSize": 24,
-      "align": "left",
+      "fontSize": 62,
+      "align": "center",
       "style": "official"
     },
     {
-      "x": 250,
-      "y": 663,
+      "x": 540,
+      "y": 175,
       "w": 360,
-      "h": 24,
-      "text": "PUMP HALL · 6 COURSES · NOT ASSESSED",
-      "fontSize": 12,
-      "align": "left",
+      "h": 40,
+      "text": "OPTIONAL",
+      "fontSize": 20,
+      "align": "center",
       "style": "official"
+    },
+    {
+      "x": 545,
+      "y": 640,
+      "w": 350,
+      "h": 70,
+      "text": "make it smile",
+      "fontSize": 35,
+      "align": "center",
+      "style": "graffiti",
+      "rotation": -5
     }
   ],
-  "wallDoors": [],
   "pipes": [
     {
+      "name": "Display frame",
       "points": [
         [
-          2320,
-          40
+          720,
+          305
         ],
         [
-          2325,
-          1030
+          575,
+          305
+        ],
+        [
+          535,
+          345
+        ],
+        [
+          535,
+          545
+        ],
+        [
+          575,
+          585
+        ],
+        [
+          865,
+          585
+        ],
+        [
+          905,
+          545
+        ],
+        [
+          905,
+          345
+        ],
+        [
+          865,
+          305
+        ],
+        [
+          720,
+          305
         ]
-      ],
-      "size": "large"
+      ]
     },
     {
+      "name": "Left conduit",
+      "size": "small",
       "points": [
         [
-          3320,
-          40
+          480,
+          275
         ],
         [
-          3320,
-          880
+          505,
+          275
+        ],
+        [
+          505,
+          445
+        ],
+        [
+          535,
+          445
         ]
-      ],
-      "size": "large"
+      ]
     },
     {
+      "name": "Right conduit",
+      "size": "small",
       "points": [
         [
-          4320,
-          40
+          960,
+          275
         ],
         [
-          4320,
-          730
+          935,
+          275
+        ],
+        [
+          935,
+          445
+        ],
+        [
+          905,
+          445
         ]
-      ],
-      "size": "large"
-    },
-    {
-      "points": [
-        [
-          5780,
-          300
-        ],
-        [
-          5780,
-          40
-        ],
-        [
-          1320,
-          40
-        ],
-        [
-          1315,
-          1180
-        ]
-      ],
-      "size": "large"
-    },
-    {
-      "points": [
-        [
-          5320,
-          40
-        ],
-        [
-          5320,
-          580
-        ]
-      ],
-      "size": "large"
+      ]
     }
   ],
-  "loosePanels": [
+  "forceFields": [
     {
-      "x": 1815,
-      "y": 405,
-      "hang": "left",
-      "leak": true
-    },
-    {
-      "x": 4010,
-      "y": 170,
-      "contents": "pipes",
-      "leak": true
-    },
-    {
-      "x": 180,
-      "y": 180
+      "id": "grin-bridge",
+      "name": "Smile bridge",
+      "x": 480,
+      "y": 260,
+      "w": 480,
+      "h": 12,
+      "orientation": "horizontal",
+      "power": "switched"
     }
   ],
-  "gravityPlates": [
+  "wallLights": [
     {
-      "id": "basin-2",
-      "x": 820,
-      "y": 910,
-      "w": 580,
-      "h": 290,
-      "gravity": -1,
-      "effect": "water",
-      "waterLevel": 15,
-      "waterMinLevel": 15,
-      "waterRate": 25
+      "id": "left-600-420",
+      "x": 600,
+      "y": 420,
+      "switchReversed": true
     },
     {
-      "id": "basin-3",
-      "x": 1820,
-      "y": 760,
-      "w": 580,
-      "h": 290,
-      "gravity": -1,
-      "effect": "water",
-      "waterLevel": 15,
-      "waterMinLevel": 15,
-      "waterRate": 25
+      "id": "left-630-420",
+      "x": 630,
+      "y": 420,
+      "switchReversed": true
     },
     {
-      "id": "basin-4",
-      "x": 2820,
-      "y": 610,
-      "w": 580,
-      "h": 290,
-      "gravity": -1,
-      "effect": "water",
-      "waterLevel": 15,
-      "waterMinLevel": 15,
-      "waterRate": 25
+      "id": "left-660-420",
+      "x": 660,
+      "y": 420,
+      "switchReversed": true
     },
     {
-      "id": "basin-5",
-      "x": 3820,
-      "y": 460,
-      "w": 580,
-      "h": 290,
-      "gravity": -1,
-      "effect": "water",
-      "waterLevel": 15,
-      "waterRate": 25
+      "id": "left-690-420",
+      "x": 690,
+      "y": 420,
+      "switchReversed": true
     },
     {
-      "id": "basin-6",
-      "x": 4820,
-      "y": 310,
-      "w": 580,
-      "h": 290,
-      "gravity": -1,
-      "effect": "water",
-      "waterLevel": 15,
-      "waterRate": 25
-    }
-  ],
-  "levelGauges": [
-    {
-      "name": "Basin 2",
-      "id": "gauge-2",
-      "x": 1365,
-      "y": 910,
-      "targets": []
+      "id": "left-630-360",
+      "x": 630,
+      "y": 360
     },
     {
-      "name": "Basin 3",
-      "id": "gauge-3",
-      "x": 2365,
-      "y": 760,
-      "targets": []
+      "id": "left-660-360",
+      "x": 660,
+      "y": 360
     },
     {
-      "name": "Basin 4",
-      "id": "gauge-4",
-      "x": 3365,
-      "y": 610,
-      "targets": []
+      "id": "left-630-390",
+      "x": 630,
+      "y": 390
     },
     {
-      "name": "Basin 5",
-      "id": "gauge-5",
-      "x": 4365,
-      "y": 460,
-      "targets": []
+      "id": "left-660-390",
+      "x": 660,
+      "y": 390
     },
     {
-      "name": "Basin 6",
-      "id": "gauge-6",
-      "x": 5365,
-      "y": 310,
-      "targets": []
+      "id": "right-750-420",
+      "x": 750,
+      "y": 420,
+      "switchReversed": true
+    },
+    {
+      "id": "right-780-420",
+      "x": 780,
+      "y": 420,
+      "switchReversed": true
+    },
+    {
+      "id": "right-810-420",
+      "x": 810,
+      "y": 420,
+      "switchReversed": true
+    },
+    {
+      "id": "right-840-420",
+      "x": 840,
+      "y": 420,
+      "switchReversed": true
+    },
+    {
+      "id": "right-780-360",
+      "x": 780,
+      "y": 360
+    },
+    {
+      "id": "right-810-360",
+      "x": 810,
+      "y": 360
+    },
+    {
+      "id": "right-780-390",
+      "x": 780,
+      "y": 390
+    },
+    {
+      "id": "right-810-390",
+      "x": 810,
+      "y": 390
+    },
+    {
+      "id": "grin-600-485",
+      "x": 600,
+      "y": 485
+    },
+    {
+      "id": "frown-600-545",
+      "x": 600,
+      "y": 545,
+      "switchReversed": true
+    },
+    {
+      "id": "corner-630-515",
+      "x": 630,
+      "y": 515,
+      "switchReversed": true
+    },
+    {
+      "id": "grin-660-545",
+      "x": 660,
+      "y": 545
+    },
+    {
+      "id": "frown-660-485",
+      "x": 660,
+      "y": 485,
+      "switchReversed": true
+    },
+    {
+      "id": "grin-690-545",
+      "x": 690,
+      "y": 545
+    },
+    {
+      "id": "frown-690-485",
+      "x": 690,
+      "y": 485,
+      "switchReversed": true
+    },
+    {
+      "id": "grin-720-545",
+      "x": 720,
+      "y": 545
+    },
+    {
+      "id": "frown-720-485",
+      "x": 720,
+      "y": 485,
+      "switchReversed": true
+    },
+    {
+      "id": "grin-750-545",
+      "x": 750,
+      "y": 545
+    },
+    {
+      "id": "frown-750-485",
+      "x": 750,
+      "y": 485,
+      "switchReversed": true
+    },
+    {
+      "id": "grin-780-545",
+      "x": 780,
+      "y": 545
+    },
+    {
+      "id": "frown-780-485",
+      "x": 780,
+      "y": 485,
+      "switchReversed": true
+    },
+    {
+      "id": "corner-810-515",
+      "x": 810,
+      "y": 515,
+      "switchReversed": true
+    },
+    {
+      "id": "grin-840-485",
+      "x": 840,
+      "y": 485
+    },
+    {
+      "id": "frown-840-545",
+      "x": 840,
+      "y": 545,
+      "switchReversed": true
     }
   ],
   "lighting": {
@@ -534,103 +814,94 @@
     "ambient": 0,
     "lights": [
       {
-        "id": "lamp-basin-2",
-        "x": 1140,
-        "y": 590,
-        "intensity": 100,
-        "direction": 90,
-        "spread": 100,
-        "power": "switched"
-      },
-      {
-        "id": "lamp-basin-3",
-        "x": 2140,
-        "y": 440,
-        "intensity": 100,
-        "direction": 90,
-        "spread": 100,
-        "power": "switched"
-      },
-      {
-        "id": "lamp-basin-4",
-        "x": 3140,
-        "y": 290,
-        "intensity": 100,
-        "direction": 90,
-        "spread": 100,
-        "power": "switched"
-      },
-      {
-        "id": "lamp-basin-5",
-        "x": 4140,
-        "y": 140,
-        "intensity": 100,
-        "direction": 90,
-        "spread": 100,
-        "power": "switched"
-      },
-      {
         "id": "lamp-door-1",
-        "x": 520,
-        "y": 695,
+        "x": 250,
+        "y": 595,
         "intensity": 100,
         "direction": 90,
-        "spread": 70,
+        "spread": 60,
         "power": "always"
       },
       {
         "id": "lamp-door-2",
-        "x": 1580,
-        "y": 545,
+        "x": 255,
+        "y": 325,
         "intensity": 100,
         "direction": 90,
-        "spread": 70,
-        "power": "switched"
+        "spread": 60,
+        "power": "always"
       },
       {
         "id": "lamp-door-3",
-        "x": 2580,
-        "y": 395,
+        "x": 260,
+        "y": 55,
         "intensity": 100,
         "direction": 90,
-        "spread": 70,
-        "power": "switched"
+        "spread": 60,
+        "power": "always"
       },
       {
         "id": "lamp-door-4",
-        "x": 3580,
-        "y": 245,
+        "x": 1090,
+        "y": 55,
         "intensity": 100,
         "direction": 90,
-        "spread": 70,
-        "power": "switched"
+        "spread": 60,
+        "power": "always"
       },
       {
         "id": "lamp-door-5",
-        "x": 4580,
-        "y": 95,
+        "x": 1095,
+        "y": 325,
         "intensity": 100,
         "direction": 90,
-        "spread": 70,
-        "power": "switched"
-      },
-      {
-        "id": "lamp-basin-6",
-        "x": 5140,
-        "y": 95,
-        "intensity": 100,
-        "direction": 90,
-        "spread": 100,
-        "power": "switched"
+        "spread": 60,
+        "power": "always"
       },
       {
         "id": "lamp-door-6",
-        "x": 5580,
-        "y": 95,
+        "x": 1100,
+        "y": 595,
         "intensity": 100,
         "direction": 90,
-        "spread": 70,
-        "power": "switched"
+        "spread": 60,
+        "power": "always"
+      },
+      {
+        "id": "lamp-west",
+        "x": 90,
+        "y": 600,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 66,
+        "power": "always"
+      },
+      {
+        "id": "lamp-east",
+        "x": 1350,
+        "y": 600,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 66,
+        "power": "always"
+      },
+      {
+        "id": "lamp-puzzles",
+        "x": 720,
+        "y": 235,
+        "intensity": 100,
+        "direction": -90,
+        "spread": 150,
+        "power": "always"
+      },
+      {
+        "id": "lamp-center",
+        "x": 720,
+        "y": 600,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 135,
+        "power": "always"
       }
     ]
   }

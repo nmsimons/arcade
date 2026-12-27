@@ -1,3 +1,4 @@
+import { areaPassTarget } from './hubRules.ts'
 import { DIGITAL_GREEN } from './digitalDisplay.ts'
 import { DOT_ADVANCE, DOT_LINE, DOT_ROWS, dotTextWidth } from './dotText.ts'
 import { drawScreenLines, type ScreenLine } from './screenLayer.ts'
@@ -28,7 +29,7 @@ export function boardRows(lines: readonly string[]): BoardRow[] {
     if (heading) return { kind: 'heading', label: heading[1], value: heading[2] }
     const wing = /^(.+) (SEALED|(\d+)\/(\d+))$/.exec(line)
     if (wing) return { kind: 'wing', name: wing[1], status: wing[2],
-      lamp: wing[2] === 'SEALED' ? 'sealed' : +wing[3] >= +wing[4] ? 'complete' : 'open' }
+      lamp: wing[2] === 'SEALED' ? 'sealed' : +wing[3] >= areaPassTarget(+wing[4]) ? 'complete' : 'open' }
     return { kind: 'note', text: line }
   })
 }

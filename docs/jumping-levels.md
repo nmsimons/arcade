@@ -360,10 +360,12 @@ unready maps show repair messages and remain editable. Each tile has **Play**;
 local dev adds **Edit** and deletion. Controller or keyboard Y edits the selected
 level only in local dev.
 
-The library follows the facility's locks. A wing course is open when its door
-is: its wing is open, and it is the wing's first course or the course before it
-is passed (D or better; untimed levels need completion). The final course and escape levels open once every wing course is
-passed. Levels outside a valid campaign are always open. A complete collection
+The library follows the facility's locks. Built-in wings offer their courses
+in any order except Ascent, which opens after any three of the four other
+Assessment courses. Each wing with multiple courses allows one unfinished
+course for area completion. Custom level doors can have individual
+prerequisites through their switch wiring.
+Levels outside a valid campaign are always open. A complete collection
 without facility areas, such as a test fixture catalog, leaves every level
 open. An incomplete download or broken facility blocks play until the
 collection and campaign load successfully. Locked slots show only their number and a lock, with no thumbnail, name
@@ -918,7 +920,9 @@ clocks and time pickups stay in courses. Tools and EMP charges are allowed.
   bulkhead is always open. A level door whose course is passed stays open,
   whatever its wiring says.
 - `targets` on a bulkhead lists what it switches once the area beyond it is
-  complete: every level door in that area passed.
+  complete. Count distinct courses excluding dispatch. An area with two or more
+  courses allows one unfinished course. A lone course requires a pass. An area
+  with no courses is complete.
 - `targets` on a level door lists what it switches once the level behind it is
   passed: at D or better, or completed if untimed.
 - `gradeGates: [{ id, name?, x, y, doors, grade, switchReversed?, targets? }]`:

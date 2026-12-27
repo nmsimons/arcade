@@ -129,7 +129,7 @@ test('campaign problems: every area can be reached from the start, and left agai
 const campaign = { opening: 'wake', concourse: 'hall', escape: [], wings: [
   { level: 'movement', courses: ['m1', 'm2'] }, { level: 'freight', courses: ['f1', 'f2'] }, { level: 'water', courses: ['w1', 'w2'] }] }
 const wiring = passes => ({
-  wing: wing => wing.level !== 'water' || ['f1', 'f2'].every(course => passes.includes(course)),
+  wing: wing => wing.level !== 'water' || ['f1', 'f2'].some(course => passes.includes(course)),
   door: course => {
     const wing = campaign.wings.find(wing => wing.courses.includes(course)), i = wing ? wing.courses.indexOf(course) : -1
     return i === 0 || i > 0 && passes.includes(wing.courses[i - 1])
@@ -147,7 +147,7 @@ test('wings open by the wiring: the sealed one waits for it', () => {
 })
 
 test('a sealed wing opens once its wiring does', () => {
-  assert.equal(progress(['f1']).wings[2].open, false)
+  assert.equal(progress(['f1']).wings[2].open, true)
   const opened = progress(['f1', 'f2'])
   assert.equal(opened.wings[2].open, true)
   assert.deepEqual(doors(opened.wings[2]), ['open', 'locked'])
@@ -164,10 +164,13 @@ test('passes carried over from the level grid keep their doors and open the next
   assert.equal(behind.passed, 1)
 })
 
-test('the evaluation completes when every wing course is passed; with no dispatch door, that releases the unit', () => {
+test('each required wing can have one unfinished course, regardless of the overall pass count', () => {
   const all = ['m1', 'm2', 'f1', 'f2', 'w1', 'w2']
   assert.deepEqual([progress(all.slice(0, 4)).passed, progress(all.slice(0, 4)).required], [4, 6])
-  assert.deepEqual([progress(all.slice(0, 5)).complete, progress(all.slice(0, 5)).released], [false, false])
+  assert.equal(progress(all.slice(0, 4)).complete, false, 'two unfinished in water')
+  const minimum = progress(['m1', 'f1', 'w1'])
+  assert.deepEqual([minimum.complete, minimum.released, minimum.passed, minimum.required], [true, true, 3, 6])
+  assert.deepEqual([progress(all.slice(0, 5)).complete, progress(all.slice(0, 5)).released], [true, true])
   assert.deepEqual([progress(all).complete, progress(all).released], [true, true])
   // The dispatch door's wiring decides the release on its own.
   const early = facilityProgress(campaign, () => false, { ...wiring([]), dispatch: () => true })
@@ -207,10 +210,8 @@ test('the built-in Puzzles wing is optional, entered from the concourse, and not
   assert.deepEqual(ways.map(([area]) => area), ['Concourse'])
   // Neither entering nor completing Puzzles switches anything outside it, so Assessment and the dispatch door never wait on it.
   assert.ok(!ways.some(([, bulkhead]) => bulkhead.targets?.length), 'the way into Puzzles switches nothing')
-  // Its doors may switch its own doors, pumps and lamps (the pump hall fills a basin per passed course).
-  const pools = (puzzles.gravityPlates ?? []).filter(plate => plate.effect === 'water')
-  const own = new Set([...puzzles.courseDoors, ...puzzles.bulkheads, ...puzzles.lighting?.lights ?? []].map(d => d.id)
-    .concat(pools.flatMap(pool => [`${pool.id}:fill`, `${pool.id}:drain`])))
-  assert.ok(pools.length && puzzles.courseDoors.some(door => door.targets?.some(id => id.endsWith(':fill'))), 'passing a course fills a basin')
-  assert.deepEqual([...puzzles.courseDoors, ...puzzles.bulkheads].flatMap(d => d.targets ?? []).filter(id => !own.has(id)), [])
+  assert.equal(puzzles.courseDoors.length, 6)
+  assert.ok(puzzles.courseDoors.every(door => !door.power))
+  assert.ok(!puzzles.gravityPlates?.some(plate => plate.effect === 'water'))
+  assert.deepEqual([...puzzles.courseDoors, ...puzzles.bulkheads].flatMap(d => d.targets ?? []), [])
 })

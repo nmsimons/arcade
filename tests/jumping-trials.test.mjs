@@ -56,7 +56,9 @@ test('the release certificate tallies trials beside the rating, without changing
     { state: 'open', id: 'c', name: 'c', best: null, grade: null, deadline: 60, trials: log('fail', 0, 3, 5) }]))
   assert.deepEqual(clean.trials, { tries: 2, restarts: 0, fails: 0, firstTry: 2 })
   assert.deepEqual(ground.trials, { tries: 38, restarts: 29, fails: 5, firstTry: 1 }, 'courses not yet passed count their tries too')
-  assert.deepEqual([clean.rating, ground.rating], ['Exemplary', 'Exemplary'], 'the rating comes from the grades alone')
+  const unlogged = releaseCertificate(wing([passed('a', 'A', null), passed('b', 'A', null), { state: 'open', id: 'c' }]))
+  assert.equal(clean.rating, 'Exemplary')
+  assert.equal(ground.rating, unlogged.rating, 'the unfinished course counts the same with or without a trial log')
   assert.equal(releaseCertificate(wing([passed('a', 'A', null)])).trials, null, 'a save from before the log has no tally')
 })
 

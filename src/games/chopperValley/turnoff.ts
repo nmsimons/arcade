@@ -1,4 +1,4 @@
-import dialogue from './dialogue.json' with { type: 'json' }
+import dialogue from './gameDialogue.ts'
 import type { Flight } from './flight.ts'
 import type { WorkingFlight } from './workingDay.ts'
 import { fridge } from './bakery.ts'
@@ -51,7 +51,7 @@ export function cabinNote(day: Day) {
     return (c.stage === 'photos' ? 'Give the tin to Ruth.' : 'Ask Ruth about the cabin.') + ' She’s by the pump beside the sawdust at Mill yard.'
   if (c.stage === 'photos') return 'You’ve got the photographs. Give the tin to Ruth Cole. She works in the drying kiln at Mill yard most mornings.'
   if (c.stage === 'found') return 'Ask Ruth Cole about the empty cabin. She works in the drying kiln beside the sawmill at Mill yard. Try her in the morning.'
-  if (c.stage === 'offered') return 'Ruth Cole · ' + offer + ' Come get the key when you’re ready.'
+  if (c.stage === 'offered') return 'Ruth Cole · ' + offer + ' ' + dialogue.incidental.ruthKey
   if (c.stage === 'home') {
     const extras = day.morning.season?.extras
     return 'Home · No rent due. ' + (extras?.helipad
@@ -215,7 +215,7 @@ export function handleCabinAction(f: WorkingFlight) {
       break
     case 'key':
       if (f.day.shift?.firstWeek?.turn?.scene === 'rent') delete f.day.shift.firstWeek.turn
-      change({ stage: 'key' }, 'Ruth · Roofing’s outside the kiln. Pike Hardware has the grate. Take your SUV. I wrote it on the board.')
+      change({ stage: 'key' }, 'Ruth · ' + dialogue.incidental.ruthRoof)
       break
     case 'roofing':
     case 'grate': {

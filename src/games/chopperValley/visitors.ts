@@ -55,3 +55,10 @@ export function occupant(id: string, day: number) {
   if (day < 1 || day > seasonLength || !Object.hasOwn(stays, id)) return id
   return stays[id as Lodging].find(([last]) => day <= last)![1]
 }
+
+// Missions and appointments can only use guests while their room or
+// campsite is occupied by them. Regular residents are always available.
+export function presentOn(id: string, date: number) {
+  if (id === 'eddie') return date === 29 || date === 30
+  return occupant(isVisitor(id) ? visitors[id].lodging : id, date) === id
+}

@@ -1,3 +1,4 @@
+import dialogue from './gameDialogue.ts'
 import type { Flight, Controls } from './flight.ts'
 import type { Mesh } from './geometry.ts'
 import type { Rescue } from './rescue.ts'
@@ -97,8 +98,8 @@ export function guideDescent(f: Flight, r: Rescue, a: Person, input: Controls, d
     stand(a)
     r.stage = 'guide'
     notify(f.day!, f.time, r.id === 'tom' && Math.hypot(f.x - summit.x, f.y - summit.y) < 168 ?
-      (f.y > footbridge.y ? 'Tom · Take it slow over the bridge. See the yellow crosses? That board’s split.' :
-        'Tom · Glad you squeezed in here. I can make it to the door.') :
+      (f.y > footbridge.y ? 'Tom · ' + dialogue.incidental.tomBridge :
+        'Tom · ' + dialogue.incidental.tomDoor) :
       'Both down · Lead ' + a.profile.name.split(' ')[0] + ' to the helicopter')
   }
   return true

@@ -5,7 +5,7 @@ import { countingContext } from '../scripts/chopper-valley/countingContext.mjs'
 import { meterGeometry } from '../scripts/chopper-valley/geometryMeter.mjs'
 import { landscape } from '../src/games/chopperValley/geometry.ts'
 import { terrainTolerance, distantTerrain } from '../src/games/chopperValley/distantTerrain.ts'
-import { nearestScale } from '../src/games/chopperValley/runs.ts'
+import { nearestScale, rangeList } from '../src/games/chopperValley/runs.ts'
 import { sceneryBlocks } from '../src/games/chopperValley/sceneryBlocks.ts'
 import { mirrorScale, waterMirror, waterPlane } from '../src/games/chopperValley/waterMirror.ts'
 
@@ -61,16 +61,23 @@ test('only distant dry tiles switch to the smaller mesh in the cabin reflection'
   const plane = waterPlane(water, view, x, y, z)
   const near = nearestScale(plane.reflected, mirrorScale / 2)
   const ordinary = blocks.map(b => ({ ...b, cells: b.cells.map(c => ({ ...c, distant: undefined })) }))
-  function draw(terrain, scale, height = plane.height) {
-    const ranges = []
-    const mirror = waterMirror(countingContext(960, 540), {}, {}, terrain, {
-      add(first, count) { ranges.push([first, count]) },
-      flush() {},
-    })
+  function draw(terrain, scale, height = plane.height, group = true) {
+    const gl = countingContext(960, 540, false), draws = []
+    gl.drawArrays = (_, first, count) => draws.push([first, count])
+    const ranges = rangeList(gl)
+    if (!group) ranges.addDistant = ranges.add
+    const mirror = waterMirror(gl, {}, {}, terrain, ranges)
     mirror.landscape({ ...plane, height }, scale)
     mirror.dispose()
-    return ranges
+    return draws
   }
+  // Combining dry tiles must preserve the same triangles, including gaps
+  // left by culling. The mixed cells between them keep their own draw order.
+  const grouped = draw(blocks, near), separate = draw(blocks, near, plane.height, false)
+  const triangles = draws => draws.flatMap(([first, count]) =>
+    Array.from({ length: count / 3 }, (_, i) => first + i * 3)).sort((a, b) => a - b)
+  assert.ok(grouped.length < separate.length)
+  assert.deepEqual(triangles(grouped), triangles(separate))
   const vertices = terrain => draw(terrain, near).reduce((sum, [, count]) => sum + count, 0)
   assert.ok(vertices(blocks) < vertices(ordinary))
   const close = () => 1 / terrainTolerance

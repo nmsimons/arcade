@@ -1,7 +1,8 @@
 import { neighbours } from './district.ts'
 import { movedIn } from './home.ts'
 import { tents } from './camp.ts'
-import { contactBreak, fines, money, notify, phaseOfDay, type Violation } from './daybook.ts'
+import { contactBreak, fines, money, notify, pending, phaseOfDay, type Violation } from './daybook.ts'
+import { destination, order } from './jobs.ts'
 import { occupant } from './visitors.ts'
 import { people } from './residents.ts'
 import { upset } from './sentiment.ts'
@@ -91,10 +92,14 @@ export function checkFlying(f: WorkingFlight, wasGrounded: boolean) {
     if (ticks[id] === disturbanceTicks) upset(f, id)
   }
 
-  // Crossing town is fine at any height. Only speak up when the pilot is
-  // slowing down to land in the street.
-  if (landing === 'town' && z < 18 && Math.hypot(f.vx, f.vy) < 9)
-    record.advisory = 'Land on Town green · White corners north of Main Street'
-  else if (landing === 'road' && z < 12)
+  // Lifting out of the green and approaching it can look identical in
+  // plan view. Only warn on a low, slow descent outside the markings.
+  if (landing === 'town' && !wasGrounded && z < 18 && f.vz < -.35 && Math.hypot(f.vx, f.vy) < 9) {
+    // A heavy takeoff can dip again as Jason tilts forward. Don't send
+    // him back to a completed pickup. A tour's return leg still counts.
+    const job = day.jobs[day.selected]
+    if (job?.aboard && pending(job) && order(job).from === townGreen.name && destination(f, job) !== townGreen.name) return
+    record.advisory = money(fines.town.cents) + ' fine if you land here'
+  } else if (landing === 'road' && z < 12)
     record.advisory = 'Keep clear of the road'
 }

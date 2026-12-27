@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { dt, neutral } from '../src/games/chopperValley/flight.ts'
+import { engine } from '../src/games/chopperValley/engine.ts'
 import { workingSession } from '../src/games/chopperValley/autosave.ts'
 import { firstMorning } from '../src/games/chopperValley/workingDay.ts'
 import { checkJobs, jobHint, jobSites, order, passengerNames, selectJob } from '../src/games/chopperValley/jobs.ts'
@@ -326,18 +327,30 @@ test('an invitation blocked by the tail says what to move', () => {
   assert.equal(jobHint(f, f.day.jobs[0]), 'Leave a clear path to the rear door for Doug')
 })
 
-test('the flight to Box Canyon asks for height only while the ridge is in the way', () => {
+test('Doug’s destination stays on screen leaving Town green and flying around the ridge', () => {
   const job = { ...ride('doug', [], 'Box Canyon', 1), aboard: true }
-  const { f } = shift(false, [job])
-  const doug = f.staff.find(a => a.profile.id === 'doug')
+  const { f, tick } = shift(false, [job])
+  const [doug] = f.staff.splice(f.staff.findIndex(a => a.profile.id === 'doug'), 1)
   f.riders.push({ person: doug, side: 1, seat: 1, mode: 'riding', path: [], clock: 0, wait: 0, ground: 0 })
-  f.pilot.mode = 'seated'
+  const { x, y } = site('Box Canyon')
+  Object.assign(f, { yaw: Math.atan2(y - f.y, x - f.x), engine: engine(false), rpm: 1, lever: .54 })
+  Object.assign(f.pilot, { mode: 'seated', x: f.x, y: f.y, z: 0, focus: 0 })
+  f.rooms.resume(f, 0)
+  // Climb slowly out past the white corners at a typical approach speed.
+  for (let i = 0; i < 300; i++) {
+    tick(1, { collectiveTarget: i < 155 ? .69 : .62, forward: i > 50 ? .52 : 0 })
+    assert.equal(f.day.record.advisory, '')
+    assert.equal(jobHint(f, job), 'Fly Doug to Box Canyon')
+  }
+  assert.ok(f.x > green.x + 12 && f.z > 3 && f.z < 18 && !f.crash)
+  Object.assign(f, { vx: 4, vy: 0, vz: -.8 })
+  tick(1)
+  assert.ok(f.vz < -.35)
+  assert.equal(f.day.record.advisory, '')
+  f.z = 25
   assert.equal(jobHint(f, job), 'Fly Doug to Box Canyon')
-  Object.assign(f, { grounded: false, z: 25 })
-  assert.equal(jobHint(f, job), 'Climb over the ridge to Box Canyon')
   f.z = 145
   assert.equal(jobHint(f, job), 'Fly Doug to Box Canyon')
-  const { x, y } = site('Box Canyon')
   Object.assign(f, { x: x - 45, y, z: 30 })
   assert.equal(jobHint(f, job), 'Fly Doug to Box Canyon')
 })

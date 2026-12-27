@@ -271,6 +271,7 @@ function motionPose(p: Flight['pilot']): BoardingPose {
   if (t.driveStep) return drivePose(p, grip)
   if (t.mode === 'wall') {
     const press = ease((-t.vz + 1) / 3.25)
+    const land = ease(-t.vz / 4) * ease((1.13 - t.airGap) / 1.02)
     const face = t.wallDistance
     return {
       hips: 0.91 - 0.056 * press,
@@ -281,15 +282,15 @@ function motionPose(p: Flight['pilot']): BoardingPose {
       kneeOut: 1.13,
       look: 0.18 - 0.36 * press,
       hand(side) {
-        return [face - 0.025, side * 0.23, 1.46 - side * t.front * 0.17 - 0.055 * press]
+        return [face - 0.025 - 0.045 * land, side * 0.23, 1.46 - side * t.front * 0.17 + 0.07 * press - 0.15 * land]
       },
       foot(side) {
         const high = side === t.front
         return foot(
-          face - (high ? 0.258 : 0.375),
+          face - (high ? 0.258 + 0.076 * land : 0.375),
           side * (high ? 0.204 : 0.136),
-          high ? 0.34 - 0.11 * press : 0.045,
-          high ? -0.41 : -0.24,
+          (high ? 0.34 - 0.11 * press : 0.045) * (1 - land),
+          (high ? -0.41 : -0.24) * (1 - land),
         )
       },
     }

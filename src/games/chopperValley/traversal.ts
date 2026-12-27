@@ -2295,7 +2295,7 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
   // the pilot is in free flight, as on a walk-off or a released grip.
   if (t.vz < 0 && p.z < t.launchZ - 0.05) t.freeFall = true
   // A step off starts at the lip. A jump can rise above it. Measure
-  // the actual continuous drop, independent of gravity or wall drag.
+  // the actual continuous drop, independent of the jump's timing.
   t.apex = Math.max(t.apex ?? t.launchZ, p.z)
   const shaft = !f.region && inChimney(p)
   const ballistic = t.freeFall
@@ -2468,10 +2468,8 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
     wallContact(f, impact)
   t.mode = wall ? 'wall' : 'air'
   if (t.driveStep) return true
-  if (t.mode === 'wall') {
-    t.vz = Math.max(t.vz, -2.25)
-    next = p.z + t.vz * dt
-  }
+  // Bracing stops motion into the face, not the vertical arc. Only a
+  // deliberate wall step, kick or ledge catch can change that arc.
   if (t.vz < 0) clearSolids(f, next)
   let floor = bottom(f, p.x, p.y, walkingFloor(f, p.x, p.y, Math.max(next, p.z)))
   if (t.vz < 0 && !f.rooms?.cut) {

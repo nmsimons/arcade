@@ -1,4 +1,4 @@
-import dialogue from './dialogue.json' with { type: 'json' }
+import dialogue from './gameDialogue.ts'
 import { hoverBlocker, type Flight } from './flight.ts'
 import { highLine, lineCrew, stance } from './lineSurvey.ts'
 import { alignment, type SpanLens } from './lineWork.ts'
@@ -30,7 +30,7 @@ function label(c: Paint, text: string, x: number, y: number, size: number, color
 type Rejected = { rejected?: number }
 const spanRejected = (f: Flight, lens: Rejected) => lens.rejected !== undefined && f.time - lens.rejected < 2.4
 export const spanPrompt = (f: Flight, lens: Rejected) =>
-  spanRejected(f, lens) ? 'Ken · That one’s still there. Check again.' : 'Three orange balls per span · Report only a gap'
+  spanRejected(f, lens) ? 'Ken · ' + dialogue.incidental.kenRetry : 'Three orange balls per span · Report only a gap'
 
 export function spanScope(c: Paint, v: View, f: Flight, lens: SpanLens, pad: boolean) {
   const { w, h } = v, mid = w / 2
@@ -74,10 +74,10 @@ export function fieldPrompt(f: Flight, lens: FieldLens) {
   const job = f.day?.jobs[f.day.selected]
   const wrong = fieldRejected(f, lens)
   if (lens.field === 'smoke') return job?.terms?.client === 'nate'
-    ? wrong ? 'Nate · Follow the orange smoke down to the ground' : 'Nate · ' + dialogue.smoke.drill
-    : wrong ? 'Fran · Follow the darker plume down to the ground' : `Fran · ${dialogue.smoke.dark}`
-  return wrong ? lens.same ? 'Owen · Mark the other one too' : 'Owen · Look for two matching blocks of pale stone'
-    : job?.firstPier ? 'Owen · That’s one pier.' : 'Owen · ' + dialogue.survey.both
+    ? wrong ? 'Nate · ' + dialogue.incidental.natePlume : 'Nate · ' + dialogue.smoke.drill
+    : wrong ? 'Fran · ' + dialogue.incidental.franPlume : `Fran · ${dialogue.smoke.dark}`
+  return wrong ? lens.same ? 'Owen · ' + dialogue.incidental.owenOther : 'Owen · ' + dialogue.incidental.owenStone
+    : job?.firstPier ? 'Owen · ' + dialogue.incidental.owenPier : 'Owen · ' + dialogue.survey.both
 }
 
 export function fieldScope(c: Paint, v: View, f: Flight, lens: FieldLens, pad: boolean) {

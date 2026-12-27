@@ -14,6 +14,7 @@ import {
   gait,
   jumpHeight,
   jumpTime,
+  landingTime,
   strideLength,
   trot,
   turnDog,
@@ -315,7 +316,6 @@ function transfer(r: DogRide, truck: boolean) {
   const middle = ease(r.bench ?? 0)
   const span = 2 * cushion - (windowSeat - middleSeat) * middle
   const gather = Math.sin(Math.PI * ease(1 + elapsed / launch))
-  const absorb = Math.sin(Math.PI * ease((r.clock - land) / (out ? 0.23 : 0.19)))
   return {
     x: step.x + dx * travel + up[0] * lift + 0.08 * shuffle,
     y: step.y + dy * travel + up[1] * lift - side * span * slide,
@@ -329,7 +329,8 @@ function transfer(r: DogRide, truck: boolean) {
     grade: arc * ((out ? -0.24 : 0.24) + 0.66 * (0.5 - phase)),
     leap: arc,
     airPhase: phase,
-    compression: 0.8 * gather + absorb,
+    gather: 0.8 * gather,
+    landing: (r.clock - land) / (out ? landingTime : 0.19),
     stride: 0.17 + (out ? 1 - slide : slide) * (span / strideLength(0)),
     speed: 1.54 * shuffle * (1 - 0.5 * middle),
   }

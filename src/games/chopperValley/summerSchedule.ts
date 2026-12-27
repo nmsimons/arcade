@@ -1,9 +1,9 @@
-import dialogue from './dialogue.json' with { type: 'json' }
+import dialogue from './gameDialogue.ts'
 import { excursions, transfers } from './touristWork.ts'
 import { dispatchNotes, recurringJob } from './summerDispatch.ts'
 import { summerStory } from './summerStories.ts'
 import { story } from './story/book.ts'
-import { isRescue, type Call, type Mission } from './story/schema.ts'
+import { dayMissions, isRescue, type Call, type Mission } from './story/schema.ts'
 import { price } from './story/rates.ts'
 import { jobSites } from './jobs.ts'
 import { seasonLength, type Plan, type Summer } from './season.ts'
@@ -11,7 +11,6 @@ import type { Booking } from './daybook.ts'
 import { draw, restDates, roster, rounds, supperDay, type OwnerJob, type Round } from './summerCalendar.ts'
 
 const outings = new Set(['crag', 'tour', 'two-rolls', 'field-notes', 'north-traverse', 'hiking', 'one-star', 'visiting', 'postcards', 'picnic'])
-const holidays = new Set(['crag', 'tour', 'return', 'two-rolls', 'north-traverse', 'hiking', 'shore', 'postcards', 'picnic', 'boat-home'])
 const daysOff = [
   ['A slow morning', 'Kit has the radio. Take Pepper down to the river, try a few photos or sleep in.'],
   ['Gone fishing', 'The crew are fishing at the lake. Leave the engine cold if you like.'],
@@ -194,17 +193,17 @@ const mineRescue: Mission = {
   request: `${dialogue.dispatch.underground} Leave the chopper hovering over the chimney, rappel down and hoist him out. Sal’s waiting at Riverside.`,
 }
 
-export function summerPlan(s: Summer, date: number): Plan {
+export function defaultPlan(s: Summer, date: number): Plan {
   const firstTuesday = date === seasonLength + 1 && s.winterWeek
   const slot = roster(s.seed, date, s.winterWeek)
   if (slot === 'rest') {
     if (date === 51 && s.cabin?.stage === 'home' && s.cabin.swing) return {
       page: 0, off: true, title: 'Picnic weather', jobs: [],
-      note: 'Ruth · Don’t get up. I brought my own coffee. I’ll be out on the swing.',
+      note: 'Ruth · ' + dialogue.incidental.ruthCoffee,
     }
     if (s.winterWeek && date === supperDay) return {
       page: 0, off: true, title: 'A place at the table', jobs: [],
-      note: 'Fran · Come over to Hart House for dinner. Blue roof behind my cabin, south of Main Street. Nate’s making his chili. Bring Pepper.',
+      note: 'Fran · ' + dialogue.incidental.franDinner,
     }
     // Allow a quiet weekend after the gate is fixed. Don't send Joy
     // straight back to the hospital, or draw the same day off twice.
@@ -307,20 +306,13 @@ export function summerPlan(s: Summer, date: number): Plan {
       terms.title = 'One hand'
       terms.request = 'Joy ordered a latch you can open with one hand. Pick up her red toolbox at Pike Hardware and bring it to the shearing shed at South muster.'
     }
-    const q = price(terms, jobSites(), !!call || overnight)
-    const outing = terms.hitch || charter === id || outings.has(id) || !!excursions[id]
-    const holiday = holidays.has(id) || excursions[id] ? q.leisure : 0
-    const priority: Booking['priority'] = rescue ? 'rescue' : outing ? 'outing' : 'duty'
-    return {
-      id, terms, priority, agreed: q.fare + holiday, ...(holiday && { holiday }), ...(call && { call }),
-      ...(overnight && { overnight }), offer: call || overnight ? 'standby' as const : 'board' as const,
-    }
+    return quoteBooking(id, terms, call, overnight, charter === id)
   })
   const duty = jobs.find(j => j.terms.line)?.terms
   const title = firstTuesday ? 'Tuesday mail' : duty?.title ?? (part ? 'A morning with Bo' : date === seasonLength ? 'The last watch' :
     change && !night ? Object.values(change)[0].title : source?.title ?? jobs[0].terms.title)
   const note = firstTuesday ? 'Kit · ' + (charter ?
-    'Morning, Jason. One envelope, one passenger. I’ve kept your charter on the sheet too.' : dialogue.dispatch.mail) :
+    dialogue.incidental.kitCharterMail : dialogue.dispatch.mail) :
     part ? `I’ll need that ${part} before you can fly. Take the SUV down to the depot. Pick up the yellow case at Receiving.` :
     date === seasonLength ? 'Bring Nate down before the snow sets in. I’ll have the books ready tonight. Save a few minutes for me.' :
     date === 1 ? 'The valley has one helicopter. Work the summer and it can be yours. Bo pays an extra $100 for a check flight if you fly him home from the dam.' :
@@ -342,8 +334,8 @@ export function summerPlan(s: Summer, date: number): Plan {
     date === 41 ? 'There’s a wedding at Canyon camp. Val’s run out of chairs.' :
     date === 49 ? 'Hana’s asked us to keep her visit quiet. Don’t tell June.' :
     date === 58 ? 'Val’s booked the Quinns for tomorrow night. Bring your dancing shoes.' :
-    date === 59 && s.keepsakes?.roll ? 'June · Mind the butter. I left yours on the chart in your kitchen.' :
-    charter ? 'Kit · I saved you the ' + (duty ? 'Hydro flight with Ken' : 'sling job with Ray') + '. It’s yours if you still want it.' :
+    date === 59 && s.keepsakes?.roll ? 'June · ' + dialogue.incidental.juneButter :
+    charter ? 'Kit · ' + (duty ? dialogue.incidental.kitHydro : dialogue.incidental.kitSling) :
     date === 36 || date === 59 ? dispatchNotes[date] :
     ids.includes('watch') && ids.includes('smoke-test') ? 'Fly Nate up with fresh supplies. Fran will call for a lift down as soon as he takes over.' :
     date === 7 ? dispatchNotes[date] :
@@ -356,4 +348,65 @@ export function summerPlan(s: Summer, date: number): Plan {
 
 export function charterName(id: OwnerJob) {
   return id === 'generator' ? 'Ray · Lift to camp' : id === 'return-motor' ? 'Ray · Lift to mill' : 'Ken · ' + lineDuties[id].title
+}
+
+
+function quoteBooking(id: string, terms: Mission, call?: Call, overnight = false, chartered = false) {
+  const q = price(terms, jobSites(), !!call || overnight, id)
+  const outing = terms.hitch || chartered || outings.has(id) || !!excursions[id]
+  const holiday = q.holiday
+  const priority: Booking['priority'] = isRescue(terms.type) ? 'rescue' : outing ? 'outing' : 'duty'
+  return {
+    id, terms, priority, agreed: q.fare, ...(holiday && { holiday }), ...(call && { call }),
+    ...(overnight && { overnight }), offer: call || overnight ? 'standby' as const : 'board' as const,
+  }
+}
+
+// Only replace authored fields. An edit to a title must leave weather,
+// follow-ups, alternate routes and accepted charters in the pilot’s hands.
+export function summerPlan(s: Summer, date: number, book = story.summer): Plan {
+  const plan = defaultPlan(s, date)
+  const day = book?.days[date - 1]
+  const edits = book?.edition
+  if (!book || !edits || !day) return plan
+  if (edits.titles.includes(date)) plan.title = day.title
+  if (edits.notes.includes(date)) plan.note = day.note
+  const original = (id: string) => edits.originals[id] ?? id
+  const booked = new Map(plan.jobs.flatMap(j => typeof j === 'string' ? [] : [[j.id, j] as const]))
+  const pinned = edits.schedules.includes(date)
+  const keys = dayMissions(day)
+  const byId = new Map(keys.map(k => [original(k), k]))
+  for (const [key, option] of Object.entries(edits.alternatives))
+    if (option.date === date && !byId.has(original(key))) byId.set(original(key), key)
+  const roster = pinned ? keys.map(original) : [...booked.keys()]
+  if (pinned) {
+    for (const [id, row] of booked) {
+      if (roster.includes(id)) continue
+      if (s.charter?.date === date && s.charter.id === id ||
+          date === 31 && row.terms?.hitch && row.call && 'after' in row.call && roster.includes(row.call.after)) roster.push(id)
+    }
+  }
+  plan.jobs = roster.map(id => {
+    const key = byId.get(id)
+    const old = booked.get(id)
+    if (!key) return old!
+    const fields = edits.fields[key]
+    if (!pinned && !fields) return old!
+    const template = book.missions[key]
+    const sameBooking = old && edits.dates[key] === date && !fields?.includes('type')
+    const terms = { ...(sameBooking ? old.terms : template) } as Mission
+    if (sameBooking) for (const field of fields ?? []) {
+      if (template[field] === undefined) delete terms[field]
+      else Object.assign(terms, { [field]: template[field] })
+    }
+    if (terms.eitherBank && terms.to !== 'North bank') delete terms.eitherBank
+    const trigger = day.calls?.find(c => c.id === key) ?? (terms.hitch ? old?.call : undefined)
+    const call = !pinned ? old?.call : trigger && { ...trigger, id,
+      ...('after' in trigger && { after: original(trigger.after) }) }
+    return quoteBooking(id, terms, call, edits.nights[date] === key && isRescue(terms.type) && !call, s.charter?.id === id && s.charter.date === date)
+  })
+  if (!plan.jobs.some(j => typeof j !== 'string' && j.overnight)) delete plan.clock
+  if (plan.jobs.length) delete plan.off
+  else plan.off = true
+  return plan
 }

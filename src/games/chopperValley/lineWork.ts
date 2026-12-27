@@ -1,3 +1,4 @@
+import dialogue from './gameDialogue.ts'
 import { missionUpdate, notify, type Booking } from './daybook.ts'
 import type { Controls, Flight } from './flight.ts'
 import { earlySurvey, highLine, inspections, missingBall, nearestSpan, outstanding, platformJob, platformPoint, searching, station, type Station } from './lineSurvey.ts'
@@ -66,10 +67,10 @@ export function surveyControls(f: WorkingFlight, input: Controls) {
       f.lineLens = undefined
       if (early && day.shift) {
         day.shift.reported = lens.span * 3 + lens.slot
-        notify(day, f.time, 'Ken · Span ' + (lens.span + 1) + '. I’ll have the spare ready tomorrow.')
+        notify(day, f.time, 'Ken · ' + dialogue.incidental.kenSpan.replace('{span}', String(lens.span + 1)))
       } else {
         job.visits = 1
-        missionUpdate(day, day.selected, f.time, 'Ken · I’ve got your fix. Pick me up at Dam works.')
+        missionUpdate(day, day.selected, f.time, 'Ken · ' + dialogue.incidental.kenPickup)
       }
     } else lens.rejected = f.time
   }

@@ -27,36 +27,61 @@ export function devStoryMiddleware(project: string) {
     if (!stats.isFile() || stats.nlink !== 1 || stats.size > limit || (await realpath(path)) !== path)
       throw failure(400, 'Expected a local Blackwood story file.')
     const text = await readFile(path, 'utf8')
-    return { path, revision: revision(text), data: JSON.parse(text) as Story | Lines }
+    return { path, text, revision: revision(text), data: JSON.parse(text) as Story | Lines }
   }
-  async function save(kind: Book, request: { revision: string; story?: unknown; changes?: unknown }) {
-    const book = await read(kind)
-    if (book.revision !== request?.revision)
-      throw failure(409, `The ${kind} changed on disk. Your draft is safe. Review the new version before saving.`)
-    let data
-    if (kind === 'dialogue') {
-      try {
-        data = patchLines(book.data as Lines, request.changes)
-      } catch (error) {
-        throw failure(400, error instanceof Error ? error.message : 'Invalid changes.')
+  type Request = { revision: string; story?: unknown; changes?: unknown; dialogueRevision?: string }
+  async function save(kind: Book, request: Request) {
+    const pending = []
+    // Validate both revisions before replacing either file. The teleplay
+    // and the season editor share this queue and the same line checks.
+    const combined = kind === 'story' && request?.dialogueRevision !== undefined
+    const targets: Book[] = combined ? ['story', 'dialogue'] : [kind]
+    for (const target of targets) {
+      const book = await read(target)
+      const expected = target === kind ? request?.revision : request.dialogueRevision
+      if (book.revision !== expected)
+        throw failure(409, `The ${target} changed on disk. Your draft is safe. Review the new version before saving.`)
+      let data
+      if (target === 'dialogue') {
+        if (combined && !request.changes) continue
+        try {
+          data = patchLines(book.data as Lines, request.changes)
+        } catch (error) {
+          throw failure(400, error instanceof Error ? error.message : 'Invalid changes.')
+        }
+      } else {
+        if (combined && !request.story) continue
+        const problem = validateStory(request.story, book.data as Story)[0]
+        if (problem) throw failure(400, problem.message)
+        data = request.story
       }
-    } else {
-      const problem = validateStory(request.story, book.data as Story)[0]
-      if (problem) throw failure(400, problem.message)
-      data = request.story
+      const text = JSON.stringify(data, null, 2) + '\n'
+      if (Buffer.byteLength(text) > limit) throw failure(413, 'The story file is too large.')
+      pending.push({ target, book, text, temp: book.path + '.' + randomUUID() + '.tmp' })
     }
-    const text = JSON.stringify(data, null, 2) + '\n'
-    if (Buffer.byteLength(text) > limit) throw failure(413, 'The story file is too large.')
-    const temp = book.path + '.' + randomUUID() + '.tmp'
-    await writeFile(temp, text, { flag: 'wx' })
+    const result = { revision: request.revision, dialogueRevision: request.dialogueRevision }
+    const written = []
     try {
-      if ((await read(kind)).revision !== book.revision) throw failure(409, `The ${kind} changed during the save.`)
-      await rename(temp, book.path)
+      for (const { temp, text } of pending) await writeFile(temp, text, { flag: 'wx' })
+      for (const item of pending) {
+        const { book, temp, target, text } = item
+        if ((await read(target)).revision !== book.revision) throw failure(409, `The ${target} changed during the save.`)
+        await rename(temp, book.path)
+        written.push(item)
+        if (target === kind) result.revision = revision(text)
+        else result.dialogueRevision = revision(text)
+      }
     } catch (error) {
-      await unlink(temp).catch(() => {})
+      for (const { target, book, text, temp } of written) {
+        if ((await read(target)).revision !== revision(text)) continue
+        await writeFile(temp, book.text, { flag: 'wx' })
+        await rename(temp, book.path)
+      }
       throw error
+    } finally {
+      for (const { temp } of pending) await unlink(temp).catch(() => {})
     }
-    return revision(text)
+    return result
   }
   return (req: IncomingMessage, res: ServerResponse, next: () => void) => {
     const endpoint = req.url?.split('?')[0]
@@ -108,7 +133,7 @@ export function devStoryMiddleware(project: string) {
         () => {},
         () => {},
       )
-      send(200, { revision: await result })
+      send(200, await result)
     })().catch((error) => {
       if (error.status) send(error.status, { error: error.message })
       else if (error instanceof SyntaxError) send(400, { error: 'The story contains invalid JSON.' })

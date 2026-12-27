@@ -192,3 +192,18 @@
   .bw-top .bw-actions { gap:3px }
   .bw-pager .bw-show-list { margin-right:auto }
 }
+
+.bw-related { margin:18px 0; padding:14px 16px; background:#edf3ea; border-radius:8px }
+.bw-related .bw-cap { display:flex; align-items:center; gap:6px }
+.bw-related .bw-links { margin:6px 0 0; gap:6px 16px }
+.bw-speech { padding:14px 16px 1px; border-left:3px solid #9ab5a9; margin:16px 0; background:#f1f4ee; border-radius:0 8px 8px 0 }
+.bw-speech[data-pilot=true] { border-color:#cd8730; margin-left:5%; background:#f9f0e0 }
+.bw-speech small { display:block; color:var(--soft); margin:-6px 0 12px }
+.bw-reading { padding:10px 0; border-top:1px solid var(--rule); overflow-wrap:anywhere }
+.bw-reading b { display:block; font-size:12px; color:var(--accent) }
+.bw-library footer .bw-link { font-size:12px; margin-right:6px }
+@media(min-width:981px) and (max-width:1240px) {
+  .bw-top { gap:10px; padding:0 12px }
+  .bw-top nav button { padding-inline:9px }
+  .bw-top nav button svg { display:none }
+}

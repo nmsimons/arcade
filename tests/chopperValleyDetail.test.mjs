@@ -310,8 +310,22 @@ test('neighbouring ranges merge, and browsers without multi-draw submit the same
     ranges.flush(); ranges.flush()
     assert.deepEqual(drawn, [[0, 9], [30, 3]])
     drawn.length = 0
-    for (let i = 0; i < 600; i++) ranges.add(i * 9, 3)
+    // A mixed tile interrupts the visit order, but not the dry survey in
+    // the buffer. Leave holes in the survey and pass boundaries intact.
+    ranges.addDistant(9000, 9)
+    ranges.add(12, 3)
+    ranges.addDistant(9009, 6)
+    ranges.add(15, 6)
+    ranges.addDistant(9021, 3)
     ranges.flush()
-    assert.deepEqual(drawn, Array.from({ length: 600 }, (_, i) => [i * 9, 3]))
+    ranges.addDistant(9024, 3)
+    ranges.flush()
+    assert.deepEqual(drawn, [[9000, 15], [12, 9], [9021, 3], [9024, 3]])
+    drawn.length = 0
+    ranges.addDistant(9000, 3)
+    for (let i = 0; i < 600; i++) ranges.add(i * 9, 3)
+    ranges.addDistant(9003, 3)
+    ranges.flush()
+    assert.deepEqual(drawn, [[9000, 3], ...Array.from({ length: 600 }, (_, i) => [i * 9, 3]), [9003, 3]])
   }
 })

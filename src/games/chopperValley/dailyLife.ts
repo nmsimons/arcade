@@ -24,6 +24,8 @@ import { passenger, type Period } from './story/schema.ts'
 type Person = Flight['staff'][number]
 type PeriodOfWork = NonNullable<Journey['period']>
 type Shift = NonNullable<Flight['day']>
+const datedStops = (day: Shift, id: string, part: Period) => day.shift && !day.morning.arriving &&
+  story.summer?.edition?.stops[day.morning.number]?.[id]?.includes(part) ? story.summer : undefined
 const schedule = (day: Shift) => day.shift?.page ?? day.morning.number
 
 function mark(previous: Point, step: Activity, call?: string) {
@@ -241,7 +243,9 @@ export function startPeople(f: Flight & { day: Shift }) {
 // unrelated payment can never send them home while the pilot is en route.
 export function meetPilot(day: Shift, a: Person, job: Booking, meeting: Point, rescue: boolean) {
   const radio = !!job.call || job.offer === 'standby' || job.offer === 'radio'
-  const steps = beforeHandOff(day, a.profile.id) ?? beforePickup(story, schedule(day), a.profile.id, rescue, radio)
+  const book = datedStops(day, a.profile.id, 'morning')
+  const steps = book ? beforePickup(book, day.morning.number, a.profile.id, rescue, radio) :
+    beforeHandOff(day, a.profile.id) ?? beforePickup(story, schedule(day), a.profile.id, rescue, radio)
   if (rescue && !radio) a.injury = (job.terms ?? story.missions[job.id]).injury
   const stops = stopsFor(steps, meeting, job.id)
   if (!rescue && !radio) {
@@ -468,7 +472,8 @@ export function reportForDuty(a: Person, point: Point) {
 export function bedsideActivity(f: Flight, a: Person, part: Period) {
   const j = a.trip
   if (!f.day || j?.motion !== 'cot') return
-  const activity = onWard(story, schedule(f.day), a.profile.id, part)
+  const book = datedStops(f.day, a.profile.id, part)
+  const activity = onWard(book ?? story, book ? f.day.morning.number : schedule(f.day), a.profile.id, part)
   j.action = activity.action
   j.recovery = { when: part, motion: activity.motion }
 }

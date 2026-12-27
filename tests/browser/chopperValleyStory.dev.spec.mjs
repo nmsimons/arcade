@@ -1,7 +1,8 @@
 import { book } from './helpers/blackwood.mjs'
 import { test, expect } from './helpers/test.mjs'
 
-const editor = '/chopper-valley/story'
+// These fixtures exercise the original repeating calendar.
+const editor = '/chopper-valley/story?classic'
 const slot = 'chopper-valley:blackwood:day:2'
 const field = (page, label) => page.getByLabel(label, { exact: true })
 const button = (page, name) => page.getByRole('button', { name, exact: true })

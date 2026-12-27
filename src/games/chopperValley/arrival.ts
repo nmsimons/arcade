@@ -1,4 +1,4 @@
-import dialogue from './dialogue.json' with { type: 'json' }
+import dialogue from './gameDialogue.ts'
 import { pilotName } from './pilotName.ts'
 import { rideInTruck } from './dogRide.ts'
 import { takeWalk, walkBetween } from './dailyLife.ts'
@@ -75,23 +75,23 @@ const approach = 150
 const lines: Record<Arrival['stage'], Line[]> = {
   road: [
     [f => f.truck.y < 622 && f.truck.y >= approach, { scene: 'road' }],
-    [f => f.truck.y < approach && f.pilot.mode === 'driving', 'Park beside Dispatch. Leave the pad clear.'],
+    [f => f.truck.y < approach && f.pilot.mode === 'driving', dialogue.incidental.kitPark],
   ],
   greet: [],
-  walk: [[after(3.8), 'Come on, I’ll show you where you’re sleeping.', 4.6]],
+  walk: [[after(3.8), dialogue.incidental.kitWalk, 4.6]],
   home: [
     [after(.6), { scene: 'keys' }],
     [after(6.9), { scene: 'couch' }],
     [after(13.2), dialogue.arrival.light, 5],
   ],
   flight: [[(f) => f.pilot.mode === 'walking' && !f.rooms?.cut && gap(f.pilot, f) < 8,
-    'She’s not much to look at, but she flies. Take me over town first.', 5],
+    dialogue.incidental.kitFly, 5],
     [seen(1), dialogue.arrival.town],
     [seen(2), dialogue.arrival.home.replace('{pilot}', pilotName), 5]],
   bed: [
     [after(3.4), { scene: 'price' }],
     [after(9), { scene: 'sixty' }],
-    [after(16), 'Get some sleep. There’ll be work on the board in the morning.'],
+    [after(16), dialogue.incidental.kitSleep],
   ],
 }
 
@@ -105,7 +105,7 @@ export function stepArrival(f: WorkingFlight) {
   if (!a || !kit) return
   if (day.repairs) {
     // Nobody gets a bill on their first evening.
-    if (p.mode === 'seated') say(f, 'Well, we’re down. Bo’s seen worse.', 4.4)
+    if (p.mode === 'seated') say(f, dialogue.incidental.kitLanding, 4.4)
     delete day.repairs
   }
   const waited = f.time - a.since
@@ -129,7 +129,7 @@ export function stepArrival(f: WorkingFlight) {
   const settled = lines[a.stage].length === a.line
   // Someone who can't wait to fly can skip the tour of the cabin.
   if (p.mode === 'seated' && (a.stage === 'greet' || a.stage === 'walk' || a.stage === 'home')) {
-    say(f, 'Straight to it? Fine by me. Come and let me in.', 5)
+    say(f, dialogue.incidental.kitSeat, 5)
     return showHelicopter(f)
   }
   if (a.stage === 'road') {

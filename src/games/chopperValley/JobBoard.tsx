@@ -1,5 +1,5 @@
 import { breadAvailable } from './bread'
-import dialogue from './dialogue.json' with { type: 'json' }
+import dialogue from './gameDialogue.ts'
 import { breadDone, breadStops, meteorShower } from './summerStories'
 import { invitation } from './wedding'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -230,7 +230,7 @@ function TuckedAway({ day }: { day: Day }) {
   if (morning.number === 45 && past?.portrait?.image) return (
     <figure className="valley-scrap" data-paper="print">
       <img src={past.portrait.image} alt="Fran and Nate at the pier on their wedding day" />
-      <figcaption>{past.portrait.withJason ? 'One for you, Jason. — Val' : 'Photo by Jason · Canyon camp'}</figcaption>
+      <figcaption>{past.portrait.withJason ? dialogue.incidental.valPrint : 'Photo by Jason · Canyon camp'}</figcaption>
     </figure>
   )
   if (morning.number === 57 && past?.winterList) return (
@@ -578,7 +578,7 @@ export function JobBoard({
         <b>Jo’s bread route · A favor for June</b>
         {breadDone(day) ? <p>Empty trays back at the bakery. June’s on her way to see Jo.</p> : day.dusk !== null
           ? <p>June’s finished the rounds for today.</p> : <>
-            <p>June · I’ve got the oven going and Jo’s still at Riverside. I wish I could be in two places at once.</p>
+            <p>June · {dialogue.incidental.juneOven}</p>
             <p>No fare · Take the SUV to June’s Bakery. Hand off the bread at Stockyard, Riverside and Mill yard. Bring the trays back to June.</p>
             <div className="summer-presets">
               <button data-slot="button" disabled={!breadAvailable(flight)} onClick={() => send('bread')}>
@@ -606,7 +606,7 @@ export function JobBoard({
               <button data-slot="button" aria-pressed={!!day.shift.landmarks} onClick={() => send('landmarks', true)}>
                 {day.shift.landmarks ? 'Restore full route' : 'Fly by landmarks'}
               </button>
-              {directionsFor(flight) && <button data-slot="button" onClick={() => send('directions')}>Say again, Kit</button>}
+              {directionsFor(flight)?.clue && <button data-slot="button" onClick={() => send('directions')}>Say again, Kit</button>}
             </div>
           </div>
         </div>}

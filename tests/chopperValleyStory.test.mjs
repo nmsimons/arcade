@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
@@ -39,7 +39,7 @@ test('the chart, board, calendar, cast and story share a single versioned asset'
 })
 
 test('the editor stores mission briefs, notes and routines without dialogue or assigned reactions', () => {
-  assert.deepEqual(Object.keys(story).sort(), ['cast', 'days', 'missions', 'version'])
+  assert.deepEqual(Object.keys(story).filter(k => k !== 'summer').sort(), ['cast', 'days', 'missions', 'version'])
   const scripts = /"(opening|choices|replies|scene|mood|speaker|dialogue|heard)":/
   assert.doesNotMatch(JSON.stringify(story), scripts)
   assert.equal(Object.values(story.missions).flatMap(m => m.briefs ?? []).length, 6)
@@ -363,12 +363,12 @@ test('dev saves are local, validated, atomic and conflict-safe across tabs', asy
   await mkdir(dir, { recursive: true })
   await writeFile(file, JSON.stringify(story))
   const handler = devStoryMiddleware(root)
-  function request(body, headers = {}, ip = '127.0.0.1') {
+  function request(body, headers = {}, ip = '127.0.0.1', kind = 'story') {
     return new Promise((resolve, reject) => {
       const req = Object.assign(Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []), {
         method: body ? 'POST' : 'GET',
         socket: { remoteAddress: ip },
-        url: '/__arcade/blackwood-story',
+        url: '/__arcade/blackwood-' + kind,
         headers: {
           host: 'localhost:4210',
           origin: 'http://localhost:4210',
@@ -410,4 +410,27 @@ test('dev saves are local, validated, atomic and conflict-safe across tabs', asy
     writes[0].status === 200 ? 'The morning call' : 'The early bell',
   )
   assert.deepEqual((await request()).story, JSON.parse(await readFile(file)))
+
+  const { seasonBook, markEdits } = await import('../src/games/chopperValley/story/edition.ts')
+  const reference = seasonBook(story)
+  const draft = structuredClone(reference)
+  draft.days[59].title = 'Closing time'
+  const script = join(root,'src/games/chopperValley')
+  await mkdir(script, { recursive:true })
+  await writeFile(join(script,'dialogue.json'), JSON.stringify({ arrival: { welcome: 'Hello' } }))
+  const dialogue = () => request(undefined, {}, '127.0.0.1', 'dialogue')
+  const current = await request()
+  const both = { revision:current.revision, dialogueRevision:(await dialogue()).revision,
+    story:{ ...current.story, summer:markEdits(draft,reference) }, changes:{ 'arrival.welcome': 'Hi, {pilot}!' } }
+  assert.equal((await request({ ...both, dialogueRevision:'stale' }, headers)).status,409)
+  assert.equal((await request({ ...both, changes:{ 'arrival.welcome': '' } }, headers)).status,400)
+  assert.equal((await request()).revision,current.revision)
+  assert.equal((await dialogue()).dialogue.arrival.welcome,'Hello')
+  const saved = await request(both,headers)
+  assert.equal(saved.status,200)
+  assert.equal((await request()).story.summer.days[59].title,'Closing time')
+  assert.equal((await dialogue()).revision,saved.dialogueRevision)
+  assert.equal((await dialogue()).dialogue.arrival.welcome,'Hi, {pilot}!')
+  assert.deepEqual(await readdir(dir),['blackwood.json'])
+  assert.deepEqual(await readdir(script),['dialogue.json'])
 })

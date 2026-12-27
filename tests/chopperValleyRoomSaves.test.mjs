@@ -47,8 +47,11 @@ test('a jump beside the rear jamb at Pike Hardware can walk clear before and aft
   for (let i = 0; i < 2; i++) f.rooms.update(f, 1 / 60)
   stand(f.pilot)
   for (let i = 0; i < 110; i++) {
-    const walk = i < 60 ? { ...toward, jump: i >= 7 && i < 25 } : { x: 0, y: 0 }
+    // With a normal fall he lands sooner and brakes on the pavement.
+    // Finish the last few inches on foot to reach the same jamb as the old save.
+    const walk = i < 64 ? { ...toward, jump: i >= 7 && i < 25 } : { x: 0, y: 0 }
     session.tick({ ...neutral(), walk }, 0)
+    if (i === 60) assert.equal(f.pilot.travel.mode, 'ground')
   }
   const copy = reload()
   const old = reload(state => Object.assign(state.pilot, { x: 325.54594085, y: 95.31, z: 0 }))

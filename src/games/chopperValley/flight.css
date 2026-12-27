@@ -63,17 +63,13 @@
 .valley-radio svg { flex: none; color: #ffa376; }
 .valley-radio span { text-wrap: balance; }
 .valley-dialogue {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 5px 9px;
+  display: block;
   color: #fff5dd;
   text-wrap: pretty;
 }
-.valley-dialogue > span { flex: 1 1 19ch; }
 .valley-job-note + .valley-dialogue { margin-top: 5px; }
 .valley-task[data-pair] .valley-dialogue { padding: 6px 9px; }
-.valley-radio kbd, .valley-dialogue kbd {
+.valley-radio kbd {
   margin-left: auto;
   white-space: nowrap;
   border-radius: 4px;
@@ -83,7 +79,7 @@
   color: #311a10;
   background: #ffb283;
 }
-.valley-dialogue kbd { background: #91f4ce; color: #0c2c25; }
+.chopper-valley-prompt .valley-reply { color: #91f4ce; white-space: pre; }
 .valley-subtitles {
   position: absolute;
   left: 50%;
@@ -102,8 +98,6 @@
   text-wrap: pretty;
   pointer-events: none;
 }
-.valley-subtitles .valley-dialogue { gap: .45em 1em; }
-.valley-subtitles .valley-dialogue kbd { font-size: .85em; }
 .chopper-valley .valley-subtitles ~ .chopper-valley-tip:not([data-tone='danger']) {
   bottom: 5%;
   max-width: min(540px, max(44%, 100% - 426px));

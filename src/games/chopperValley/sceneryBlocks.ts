@@ -14,12 +14,19 @@ type Range = Box & { start: number; end: number; runs: Runs; lists: DetailLists;
 type Block = Box & { detail: number; cells: Range[] }
 type Light = { x: number; y: number; radius: number; sunX: number; sunY: number }
 
-// Keep the vertex buffer in draw order. A block spans up to 16 consecutive
-// 32 m cells in one column and never straddles a ground-cover detail band.
-const blockLength = 512
+// Short rows keep the banks together across the valley without splitting
+// the near shadow maps as often as full-width rows do.
+const cellSize = 32
+const stripWidth = 3 * cellSize
 
 export function sceneryBlocks(cells: ReturnType<typeof landscape>) {
-  cells.sort((a, b) => a.detail - b.detail || a.x - b.x || a.y - b.y)
+  cells.sort((a, b) => {
+    // Keep the original blend order for the fine ground marks.
+    if (a.detail || b.detail) return a.detail - b.detail || a.x - b.x || a.y - b.y
+    // Reverse alternate rows so the next row starts beside the last cell.
+    return Math.floor(a.x / stripWidth) - Math.floor(b.x / stripWidth) ||
+      a.y - b.y || (a.y & cellSize ? b.x - a.x : a.x - b.x)
+  })
   const data = new Float32Array(cells.reduce((n, b) => n + b.m.data.length, 0))
   const blocks: Block[] = []
   const water: WetCell[] = []
@@ -27,13 +34,16 @@ export function sceneryBlocks(cells: ReturnType<typeof landscape>) {
   let offset = 0
   for (let i = 0; i < cells.length;) {
     const { detail, x, y } = cells[i]
-    const limit = (Math.floor(y / blockLength) + 1) * blockLength
+    const width = detail ? cellSize : stripWidth
+    const height = (detail ? 16 : 5) * cellSize
+    const column = Math.floor(x / width), row = Math.floor(y / height)
     const ranges: Range[] = []
     let x0 = Infinity, y0 = Infinity, z0 = Infinity
     let x1 = -Infinity, y1 = -Infinity, z1 = -Infinity
     // A cliff or building can project well outside its nominal grid cell.
     // Enclose the actual geometry, including its full elevation range.
-    while (i < cells.length && cells[i].detail === detail && cells[i].x === x && cells[i].y < limit) {
+    while (i < cells.length && cells[i].detail === detail &&
+      Math.floor(cells[i].x / width) === column && Math.floor(cells[i].y / height) === row) {
       const { m } = cells[i++]
       let left = Infinity, top = Infinity, lo = Infinity
       let right = -Infinity, bottom = -Infinity, hi = -Infinity

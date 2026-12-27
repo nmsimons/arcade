@@ -155,7 +155,8 @@ test('the paid helipad sits in the clearing with the windsock and bowser', async
   await page.setViewportSize({ width: 1344, height: 840 })
   await page.keyboard.press('p')
   await advanceFlight(page, 350)
-  await expect(page.locator('body')).toContainText('Land and shut down')
+  await expect(page.locator('.valley-task')).toContainText('Day off')
+  await expect(page.locator('body')).not.toContainText('shut down')
   await page.screenshot({ path: info.outputPath('helipad.png') })
 })
 

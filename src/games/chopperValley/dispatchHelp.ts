@@ -1,3 +1,4 @@
+import dialogue from './gameDialogue.ts'
 import type { WorkingFlight } from './workingDay.ts'
 import { activeCall, fuelBudget, focusJob, fuelBill, litrePrice, missionUpdate, money, notify, pending, recoveryFee, cabinRent, resumeJob, food, serviceBase, takeHome } from './daybook.ts'
 import { inCharge, limited } from './extraWork.ts'
@@ -103,7 +104,7 @@ export function helpAction(f: WorkingFlight, action: HelpAction) {
       break
     case 'truck':
       recoverTruck(f)
-      notify(day, f.time, 'Bo · The SUV is back beside the Riverside pad.')
+      notify(day, f.time, 'Bo · ' + dialogue.incidental.boSUV)
       break
     case 'supply': {
       const litres = Math.min(100, tankLitres - f.engine.fuel)
@@ -126,7 +127,7 @@ export function helpAction(f: WorkingFlight, action: HelpAction) {
       }
       if (shift.recovery && !shift.recovery.retrieved) shift.recovery.retrieved = true
       else shift.towing = (shift.towing ?? 0) + recoveryFee
-      notify(day, f.time, 'Bo · You’re back. Your helicopter is on the pad.')
+      notify(day, f.time, 'Bo · ' + dialogue.incidental.boPad)
       break
     }
   }

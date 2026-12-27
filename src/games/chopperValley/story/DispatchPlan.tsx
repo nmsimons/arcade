@@ -14,7 +14,7 @@ import {
   timings,
   type Timing,
 } from './planning'
-import { callPremium, dayQuote, price } from './rates'
+import { callPremium, dayQuote, nightRescue, storyQuote } from './rates'
 import { dayMissions, forecasts, kinds, serviceFor, travelLabel, type Story, type Selection } from './schema'
 import { RouteMap } from './RouteMap'
 import { brief } from './brief'
@@ -35,12 +35,13 @@ export function TimingFields({ book, n, id, edit }: Slot) {
           delay: timings.delay,
         }
   const title = book.missions[id].title
+  const overnight = nightRescue(book, n, id)
   return (
     <div className="bw-timing">
       <Pick
         label={'Timing for ' + title + ' on day ' + n}
         compact
-        options={options}
+        options={overnight ? { ...options, board: 'Overnight rescue' } : options}
         value={call?.when ?? 'board'}
         set={(value) => edit((b) => schedule(b.days[n - 1], id, value as Timing))}
       />
@@ -133,7 +134,7 @@ function SlotCard({ slot, inDay }: { slot: Slot; inDay?: boolean }) {
             Day {n} · {day.title}
           </LinkTo>
         )}
-        <strong>{money(price(m, jobSites(), !!call).fare)}</strong>
+        <strong>{money(storyQuote(book, id, jobSites(), !!call || nightRescue(book, n, id)).fare)}</strong>
       </div>
       {inDay && <p className="bw-route">{route(m)}</p>}
       <TimingFields {...slot} />
@@ -225,9 +226,9 @@ function MissionPreview({ book, id }: { book: Story; id: string }) {
   const m = book.missions[id]
   const days = dayIDs(book, id)
   const [choice, setChoice] = useState<string>()
-  const first = days[0] && callFor(book.days[days[0] - 1], id) ? 'radio' : 'booked'
+  const first = days[0] && (callFor(book.days[days[0] - 1], id) || nightRescue(book, days[0], id)) ? 'radio' : 'booked'
   const radio = (choice ?? first) === 'radio'
-  const quote = price(m, jobSites(), radio)
+  const quote = storyQuote(book, id, jobSites(), radio)
   const caller = m.contacts?.find((c) => c.role === 'caller')
   return (
     <>
@@ -330,7 +331,7 @@ function PlanPreview({ book, n }: { book: Story; n: number }) {
             {item.call ? <Radio size={15} /> : <CalendarDays size={15} />}
             <span>
               <b>{item.m.title}</b>
-              <small>{describeCall(book, item.call)}</small>
+              <small>{!item.call && nightRescue(book, n, item.id) ? 'Overnight rescue' : describeCall(book, item.call)}</small>
             </span>
           </button>
         ))}

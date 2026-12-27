@@ -1,6 +1,7 @@
+import { stageWork } from './dailyLife.ts'
 import { breadStop, handleBread } from './bread.ts'
 import { clearWedding, gather, stepWedding, weddingAction } from './wedding.ts'
-import { atTurnoff, homeLot, movedIn, returnCabinKey, yard } from './home.ts'
+import { atTurnoff, homeLot, movedIn, parkedForNight, returnCabinKey, yard } from './home.ts'
 import { cabinPrompt, handleCabinAction, morningFromKit, visitPorch } from './turnoff.ts'
 import { sandingTime, workbench } from './tableLeaf.ts'
 import { passengerAction } from './passenger.ts'
@@ -156,7 +157,11 @@ export function startDay(
   setUpJobs(f)
   if (day.shift?.ceremony) gather(f)
   const visit = eddieRoute(f)
-  if (visit) f.staff.push(staffMember(profileFor('eddie'), visit))
+  if (visit) {
+    const eddie = staffMember(profileFor('eddie'), visit)
+    f.staff.push(eddie)
+    if (morning.number === 30) stageWork(f, eddie, 'morning')
+  }
   visitPorch(f)
   returnCabinKey(f)
   stageParts(f)
@@ -215,7 +220,7 @@ export function boardGoal(f: WorkingFlight) {
   // With the work done, home means the front door and then the bed. The
   // middle of the cabin floor isn't somewhere to go.
   const mark = shiftMark(f)
-  if (mark?.favour || visitingFriends(f)) return
+  if (mark?.favour || mark?.vehicles === 'helicopter' || visitingFriends(f)) return
   if (offDuty(f.day) || mark?.label === 'Home') {
     if (atHome(f)) return { site: bed, radius: 0, subject: bed.prop }
     return exitGoal(f, cabin) ?? { site: cabin, radius: 0, door: cabin }
@@ -392,7 +397,7 @@ export function stepDay(f: WorkingFlight, input: Controls, ambient: number) {
     const p = f.pilot
     const arrived =
       p.mode === 'seated'
-        ? f.grounded && (atRiverside(f, 'air') || atTurnoff(day, f))
+        ? parkedForNight(f)
         : (p.mode === 'driving' || (p.mode === 'walking' && p.travel.mode === 'ground')) &&
           (atRiverside(p, 'road') || atTurnoff(day, p))
     if (arrived && day.shift && breadStop(f)) return

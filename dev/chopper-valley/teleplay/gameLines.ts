@@ -5,6 +5,10 @@ export type Lines = Record<string, Record<string, string>>
 // Only these game call sites substitute a value. Keep their templates
 // available even after a rewrite that drops the name or price entirely.
 export function variableFor(id: string) {
+  if (id === 'incidental.kitPier' || id === 'incidental.kitCove') return 'patient'
+  if (id === 'incidental.kenSpan') return 'span'
+  if (id === 'incidental.passengerHitch') return 'destination'
+  if (id === 'incidental.kitDays') return 'days'
   if (id === 'arrival.price') return 'price'
   if (['arrival.welcome', 'arrival.home', 'handoff.lou', 'handoff.bridge'].includes(id)) return 'pilot'
 }

@@ -1,3 +1,4 @@
+import dialogue from './gameDialogue.ts'
 import { activeCall, dayClear, dispatchCalls, focusJob, missionUpdate, money, notify, pending, quote, resumeJob, type Booking, type Day } from './daybook.ts'
 import { draw, seasonLength } from './summerCalendar.ts'
 import { aimLens, briefs, cameraReady, expose, practiceSubjects, subjects, timberBrief, type Camera, type Exposure, type Subject } from './aerial.ts'
@@ -228,7 +229,7 @@ function finishOrder(day: Day, book: OrderBook, now: number) {
   const cents = accuracy !== undefined ? rackPay(accuracy) : orderQuote(book, order)
   const note = order === 'rack' ? cents > orderPrice.rack ? 'Straight stack bonus · Leon' : 'Strapped and ready · Leon' :
     order === 'photos' && book.camera.brief === timberBrief && availableSeconds(book) >= minimumTime.angle ?
-      'Evie · Lovely pair! I’ve put $36 under Extra work for a picture of the springs.' :
+      'Evie · ' + dialogue.incidental.evieSprings :
     order === 'photos' ? 'Postcards delivered · Evie' : 'Extra print · Evie'
   day.earnings += cents
   book.receipts.push({ order, cents, ...(order === 'rack' && { rack: rackNumber(book), accuracy }) })

@@ -1,3 +1,4 @@
+import dialogue from './gameDialogue.ts'
 import type { Flight, Controls } from './flight.ts'
 import { chimneyFoot, inChimney, rappelEdge } from './chimney.ts'
 import { winchGoal, winchSite } from './rescueWinch.ts'
@@ -308,11 +309,11 @@ export function rescueTask(f: Flight, r: Rescue, a: Person, clue?: string, picku
     const condition = a.injury ? ' · ' + injuryLabel(a.injury) : ''
     if (f.day?.shift?.alarm && p.mode === 'seated' && !f.grounded &&
         (r.call === 'pier' || r.call === 'cove') && distance(f, a) < 150) {
-      const place = r.call === 'pier' ? 'end of the pier' : 'cabin path'
+      const pier = r.call === 'pier'
       if (r.torch !== undefined && f.time - r.torch >= 1.05 && f.time - r.torch < 6)
-        return 'Kit · Two flashes. ' + first + ' at the ' + place + '.'
+        return 'Kit · ' + (pier ? dialogue.incidental.kitPier : dialogue.incidental.kitCove).replace('{patient}', first)
       if (r.torch === undefined || f.time - r.torch < 1.05)
-        return first + ' · Sweep the ' + place + ' with your searchlight. I’ll flash twice.'
+        return first + ' · ' + (pier ? dialogue.incidental.patientPier : dialogue.incidental.patientCove)
     }
     if (r.call === 'medevac') {
       if (pickup && (p.mode !== 'walking' || distance(p, a) > 30))
@@ -559,9 +560,8 @@ export function updateRescue(f: Flight, job: Booking, person: Person, dt: number
       Math.abs(f.pilot.z - person.z) < 1 && distance(f.pilot, person) < 4) {
     r.found = true
     const name = person.profile.name.split(' ')[0]
-    notify(f.day!, f.time, name + (winchSite(f) ?
-      ' · I can’t walk. Can we ride up together?' :
-      ' · I can’t walk. We’ll need a chopper over the chimney.'))
+    notify(f.day!, f.time, name + ' · ' + (winchSite(f) ?
+      dialogue.incidental.patientRide : dialogue.incidental.patientChimney))
   }
   const ride = riderFor(f, r.id)
   if (r.call === 'woods' && r.id === 'willa' && (r.stage === 'search' || r.stage === 'guide'))

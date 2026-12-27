@@ -117,17 +117,21 @@ test('after the last job the guide points at the front door and then the bed, ne
   assert.ok(boardGoal(f).door)
 })
 
-test('crossing town is quiet and only a slow approach to a street is told to use the green', () => {
+test('departing the green, hovering and crossing town stay quiet until a slow descent outside the green', () => {
   const { f } = open(2)
   const place = { x: 403, y: 100 }
-  const advisory = (z, vx) => {
-    Object.assign(f, { ...place, z, vx, vy: 0, grounded: false })
+  const advisory = (z, vx, vz = -1) => {
+    Object.assign(f, { ...place, z, vx, vy: 0, vz, grounded: false })
     checkFlying(f, false)
     return f.day.record.advisory
   }
   assert.equal(advisory(30, 0), '')
   assert.equal(advisory(15, 20), '')
-  assert.match(advisory(12, 4), /Land on Town green/)
+  assert.equal(advisory(6, 3, 2), '')
+  assert.equal(advisory(7, 0, 0), '')
+  assert.equal(advisory(8, 5, -.1), '')
+  assert.match(advisory(12, 4), /\$85 fine/)
+  assert.equal(advisory(12, 4, 1), '')
   f.grounded = true
   checkFlying(f, false)
   assert.equal(f.day.record.counts.town, 1)

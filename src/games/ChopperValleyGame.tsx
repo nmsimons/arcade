@@ -1325,7 +1325,8 @@ function FlightSession({
       const mark = !refuel && target < 0 ? lesson : undefined
       const via = session && followJob && !refuel ? jobVia(session.flight) : undefined
       const shiftTarget = session && followJob && !refuel ? shiftMark(session.flight) : undefined
-      const bearing = orders?.active || shiftTarget?.favour || (shiftTarget?.label === 'Home' && movedIn(f.day)) ? shiftTarget : undefined
+      const bearing = orders?.active || shiftTarget?.favour || shiftTarget?.vehicles === 'helicopter' ||
+        (shiftTarget?.label === 'Home' && movedIn(f.day)) ? shiftTarget : undefined
       const line = session && followJob && !refuel && f.day ? lineSite(f, f.day.jobs[f.day.selected]) : undefined
       const kerb = session && followJob && !refuel ? drivingMark(session.flight) : undefined
       const routes = session && !incident && !mill && !camera && !lens && f.time >= wakeTime ? trackedJobs(session.flight, padHints) : undefined
@@ -1646,12 +1647,12 @@ function FlightSession({
   const subtitle = showSubtitles && !dialogueLine && dialogueCaption(task) ? task : ''
   const captions = showSubtitles ? updates.filter(n => dialogueCaption(n.message)) : []
   const notices = captions.length ? updates.filter(n => !captions.includes(n)) : updates
-  const line = dialogueLine && (
-    <span className="valley-dialogue">
-      <span>{dialogueLine.text}</span>
-      {dialogueLine.reply && <kbd>Tap {controllerActive ? actionButton.label : 'X'} · Reply</kbd>}
-    </span>
-  )
+  const line = dialogueLine && <span className="valley-dialogue">{dialogueLine.text}</span>
+  const reply = dialogueLine?.reply
+  // In a vehicle the other speaker stays on the radio. Jason answers
+  // where the player just tapped X. On foot both share the subtitles.
+  const answer = !showSubtitles && dialogueLine?.pilot && line
+  const radioLine = !showSubtitles && !dialogueLine?.pilot && line
   return (
     <main className="chopper-valley" data-working={working || undefined} data-training={training || undefined}
       data-paging={!!pageTime && menu === 'Flying' || undefined}>
@@ -1723,14 +1724,14 @@ function FlightSession({
             {saveProblem.kind === 'storage' ? 'Autosave unavailable · Retrying' : saveProblem.message}
           </span>
         )}
-        {working && menu === 'Flying' && ((task && !subtitle) || (line && !showSubtitles) || radio || rows.length > 0 || notices.length > 0) && (
+        {working && menu === 'Flying' && ((task && !subtitle) || radioLine || radio || rows.length > 0 || notices.length > 0) && (
           <output ref={missionPanel} className="valley-readout valley-task" data-pair={rows.length || notices.length ? '' : undefined}>
             <MissionStrip rows={rows} updates={notices} pad={controllerActive} switchJob={() => {
               changeJob.current()
               overlay.current?.focus({ preventScroll: true })
             }} />
             {task && !subtitle && <span className="valley-job-note">{task}</span>}
-            {!showSubtitles && line}
+            {radioLine}
             {radio && (
               <span className="valley-radio" role="status">
                 <Radio size={16} /> <span>{radio}</span>
@@ -1751,11 +1752,12 @@ function FlightSession({
           {captions.length > 0 && <MissionUpdates updates={captions} />}
         </output>
       )}
-      {menu === 'Flying' && (message || showPixels || (intro && !onFootMode && !coach && (settings.help || engineOff))) && (
+      {menu === 'Flying' && (message || reply || answer || showPixels || (intro && !onFootMode && !coach && (settings.help || engineOff))) && (
         <div ref={tip} className="chopper-valley-tip" data-tone={message?.tone}>
-          {message ? (
+          {answer}
+          {message || reply ? (
             <>
-              {message.tone === 'danger' && (
+              {message?.tone === 'danger' && (
                 <strong className="chopper-valley-danger">
                   <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
                     <path fill="currentColor" d="M10.3 3a2 2 0 0 1 3.4 0l9.1 15.5A2 2 0 0 1 21.1 22H2.9a2 2 0 0 1-1.7-3.5Z" />
@@ -1765,11 +1767,12 @@ function FlightSession({
                 </strong>
               )}
               <div className="chopper-valley-prompt">
-                {message.text.split(/ {4,}/).map((part, index) => <span key={index}>{part}</span>)}
+                {reply && <span className="valley-reply">Tap {controllerActive ? actionButton.label : 'X'}  Reply</span>}
+                {message?.text.split(/ {4,}/).map((part, index) => <span key={index}>{part}</span>)}
               </div>
-              {message.detail && settings.help && <span data-soft={message.softLanding}>{message.detail}</span>}
+              {message?.detail && settings.help && <span data-soft={message.softLanding}>{message.detail}</span>}
             </>
-          ) : !showPixels && (
+          ) : !showPixels && !answer && (
             <div className="chopper-valley-intro">
               {engineOff ? (
                 <>Hold <b>{controllerActive ? powerButton.label : 'I'}</b> to start the turbine</>

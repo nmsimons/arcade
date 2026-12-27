@@ -38,7 +38,7 @@ export function Stops({
   )
   const people = Object.fromEntries(
     Object.entries(names)
-      .filter(([key]) => key !== id)
+      .filter(([key]) => key !== id && book.cast[key])
       .map(([key, name]) => [key, 'Wait for ' + name]),
   )
   if (ride && !accident && !call) {

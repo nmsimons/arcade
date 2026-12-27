@@ -114,21 +114,22 @@ export async function advanceFlight(page, ms) {
 // when the player can see the invitation. Let the other lines finish.
 export async function talkInPerson(page, lines, onLine) {
   const box = page.locator('.valley-dialogue')
+  const prompt = page.locator('.chopper-valley-prompt .valley-reply')
   await page.keyboard.press('e')
   await simulateFlight(page, 300)
   for (const [i, line] of lines.entries()) {
-    await expect(box.locator('span')).toHaveText(line)
+    await expect(box).toHaveText(line)
     const reply = lines[i + 1]?.startsWith('Jason · ')
-    await expect(box.locator('kbd')).toHaveCount(reply ? 1 : 0)
+    await expect(prompt).toHaveCount(reply ? 1 : 0)
     await expect(page.locator('body')).not.toContainText(/Pick up (the )?ball|Pet Pepper/)
     await onLine?.(line)
     if (reply) {
       await simulateFlight(page, 1300)
-      await expect(box.locator('span')).toHaveText(line)
+      await expect(box).toHaveText(line)
       await page.keyboard.press('x')
       await simulateFlight(page, 200)
     } else {
-      for (let n = 0; n < 20 && (await box.locator('span').allTextContents()).includes(line); n++)
+      for (let n = 0; n < 20 && (await box.allTextContents()).includes(line); n++)
         await simulateFlight(page, 500)
     }
   }

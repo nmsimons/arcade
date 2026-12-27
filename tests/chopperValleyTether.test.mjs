@@ -7,7 +7,7 @@ import { summerPlan } from '../src/games/chopperValley/summerSchedule.ts'
 import { settleSummer } from '../src/games/chopperValley/season.ts'
 import { bookings, firstBooking, jobs, jobSites, jobSite } from '../src/games/chopperValley/jobs.ts'
 import { neutral } from '../src/games/chopperValley/flight.ts'
-import { atGenerator, cargoHint, eyeHeight, hookHeight, slingTrim, tetherLength } from '../src/games/chopperValley/tether.ts'
+import { atGenerator, cargoHint, eyeHeight, hookHeight, slingTrim, stepCargo, tetherLength } from '../src/games/chopperValley/tether.ts'
 
 function fly(session, frames, controls = {}) {
   const input = { ...neutral(), ...controls }
@@ -25,7 +25,7 @@ function rig(session) {
   assert.ok(atGenerator(f))
   assert.equal(q.line, null)
   const lowered = f.pilot.rappel.tether
-  assert.ok(lowered.length > 8)
+  assert.ok(Math.abs(lowered.length - (f.z + hookHeight - q.z - eyeHeight)) < .01)
   fly(session, 1, { interact: true })
   assert.equal(q.line, lowered)
   fly(session, 30, { releaseCargo: true })
@@ -35,6 +35,50 @@ function rig(session) {
   assert.equal(q.x, q.from.x)
   assert.equal(q.y, q.from.y)
 }
+
+test('the hook travels to the lifting eye without a snap on an off-center pickup in a crosswind', () => {
+  const s = practiceSession('tether')
+  const f = s.flight, q = f.cargo
+  f.y = q.y - 2.5
+  const tick = controls => s.tick({ ...neutral(), ...controls }, 3)
+  tick({ toggleHover: true })
+  for (let i = 0; i < 40; i++) tick()
+  tick({ vehicle: true })
+  let previous
+  for (let i = 0; i < 360; i++) {
+    tick(atGenerator(f) ? { interact: true } : { walk: { x: 0, y: 0, climb: -1 } })
+    const r = q.line ?? f.pilot.rappel?.tether
+    if (!r || r.age < 2) continue
+    const points = r.p.slice(0, r.n + 1)
+    if (previous) points.forEach(([x, y, z], j) => {
+      const a = previous[j]
+      assert.ok(Math.hypot(x - a[0], y - a[1], z - a[2]) < .1)
+    })
+    previous = points.map(p => [...p])
+  }
+  assert.ok(q.line && q.grounded && f.autoHover)
+  assert.deepEqual(previous.at(-1), [q.x, q.y, q.z + eyeHeight])
+})
+
+test('the clipped line stays clear of the bridle and settles while the pilot returns to the aircraft', () => {
+  const s = practiceSession('tether')
+  rig(s)
+  const f = s.flight, q = f.cargo, r = q.line
+  for (const [height, offset, wind] of [[5, 0, 0], [7, 3.9, -5], [9, 0, 4], [10.5, -3.8, 8]]) {
+    Object.assign(f, { x: q.x + offset, y: q.y, z: q.z + height })
+    for (let i = 0; i < 120; i++) {
+      stepCargo(f, 1 / 60, wind)
+      assert.ok(q.grounded && q.line === r)
+      assert.deepEqual(r.p[0], [f.x, f.y, f.z + hookHeight])
+      assert.deepEqual(r.p[r.n], [q.x, q.y, q.z + eyeHeight])
+      for (let j = 1; j <= r.n; j++) {
+        assert.ok(r.p[j][2] < r.p[j - 1][2], 'no folded links')
+        if (i) assert.deepEqual(r.p[j], r.old[j], 'steady hover has no jitter')
+      }
+      assert.ok(r.length <= tetherLength && r.length >= height + hookHeight - eyeHeight - 1e-6)
+    }
+  }
+})
 
 function climb(session) {
   fly(session, 1, { vehicle: true })

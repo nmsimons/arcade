@@ -1,3 +1,4 @@
+import dialogue from './gameDialogue.ts'
 import { movedIn } from './home.ts'
 import type { Call, StoryDay } from './story/schema.ts'
 import { acknowledgement } from './summerDispatch.ts'
@@ -143,7 +144,7 @@ export const wakeTime = 2.15
 
 export type Assignment = Booking['id'] | Pick<Booking,'id'|'terms'|'offer'|'call'|'agreed'|'priority'|'holiday'|'overnight'>
 
-export const standbyMessage = 'Kit · I’ll call if anything comes up.'
+export const standbyMessage = 'Kit · ' + dialogue.incidental.kitStandby
 export const pending = (job: Booking) => !job.paid && !job.closed
 export function tracking(day: Day, index: number) {
   if (index === -1) return !!day.shift?.orders.active || (day.shift?.recovery?.stops ?? 4) < 4

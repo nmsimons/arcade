@@ -1,6 +1,6 @@
 import { converse, startConversation } from '../src/games/chopperValley/conversation.ts'
 import dialogue from '../src/games/chopperValley/dialogue.json' with { type: 'json' }
-import { neighbours } from '../src/games/chopperValley/district.ts'
+import { cabinClearing, neighbours } from '../src/games/chopperValley/district.ts'
 import { breadPrompt, breadStop, carryingTrays } from '../src/games/chopperValley/bread.ts'
 import { breadStops, breadDone, collectKeepsakes, summerLetters, winterTalk } from '../src/games/chopperValley/summerStories.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
@@ -20,7 +20,7 @@ import { activeCall, acceptOffer, balance, bonus, checkBoard, checkFlight, fines
 import { jobGoal, jobSites, order, selectJob } from '../src/games/chopperValley/jobs.ts'
 import { dt, neutral } from '../src/games/chopperValley/flight.ts'
 import { handToBo, mechanic } from '../src/games/chopperValley/maintenance.ts'
-import { groundPower, updateFuel } from '../src/games/chopperValley/engine.ts'
+import { groundPower, powerHint, updateFuel } from '../src/games/chopperValley/engine.ts'
 import { filler } from '../src/games/chopperValley/hose.ts'
 import { fuelCredit, helpAction, roadManifest, stepManifest, reconcileFuel } from '../src/games/chopperValley/dispatchHelp.ts'
 import { serviceFor, party } from '../src/games/chopperValley/story/schema.ts'
@@ -1540,6 +1540,31 @@ test('opening a newer survey cannot downgrade it on save, restart or sleep', () 
   assert.equal(store.value, original)
 })
 
+test('the last fare still needs a flight home before shutdown, even over the pad', () => {
+  const f = startDay(morning(6))
+  finish(f)
+  f.time = 60
+  f.pilot.mode = 'seated'
+  const { x, y, z } = jobSites().find(s => s.name === 'Town green')
+  Object.assign(f, { x, y, z, lever: 0 })
+  for (const stage of ['running', 'cooling', 'idle', 'off']) {
+    f.engine.stage = stage
+    assert.equal(shiftHint(f, false), 'Fly back to Riverside')
+    assert.doesNotMatch(powerHint(f, false), /shut down/)
+  }
+  f.engine.stage = 'running'
+  Object.assign(f, { grounded: false, x: 0, y: 0, z: 23 })
+  assert.equal(shiftHint(f, true), 'Land at Riverside')
+  assert.equal(shiftMark(f).label, 'Base')
+  Object.assign(f, { grounded: true, z: 0 })
+  assert.match(shiftHint(f, true), /Hold RB \/ R1 to shut down/)
+  Object.assign(f.pilot, { mode: 'driving', x, y })
+  assert.equal(shiftHint(f, true), 'Return to the helicopter')
+  assert.equal(shiftMark(f).vehicles, 'helicopter')
+  f.engine.stage = 'off'
+  assert.equal(shiftMark(f).label, 'Home')
+})
+
 test('the evening guide waits for shutdown before sending the pilot to bed', () => {
   const f = startDay(morning(6))
   finish(f)
@@ -1551,6 +1576,32 @@ test('the evening guide waits for shutdown before sending the pilot to bed', () 
   assert.match(shiftHint(f, true), /Hold RB \/ R1/)
   f.engine.stage = 'off'
   assert.match(shiftHint(f, false), /Sleep at your cabin/)
+})
+
+test('a pilot living at Turnoff can finish on either pad or in the basic clearing', () => {
+  const f = startDay(morning(24, { cabin: { stage: 'home', roof: 'fixed', stove: 'fixed' } }))
+  finish(f)
+  f.time = 60
+  f.pilot.mode = 'seated'
+  f.engine.stage = 'running'
+  const { x, y } = jobSites().find(s => s.name === 'Town green')
+  Object.assign(f, { x, y, z: 75, grounded: false })
+  f.parking.upgrades.helipad = true
+  assert.equal(shiftHint(f, false), 'Fly home to Turnoff Cabin')
+  assert.equal(shiftMark(f).x, cabinClearing.x)
+  Object.assign(f, { x: 0, y: 0, z: 0, grounded: true })
+  assert.match(shiftHint(f, false), /shut down/)
+  assert.equal(shiftMark(f).label, 'Base')
+  Object.assign(f, { grounded: false, z: 8 })
+  assert.equal(shiftHint(f, false), 'Fly home to Turnoff Cabin')
+  for (const helipad of [true, false]) {
+    f.parking.upgrades.helipad = helipad
+    Object.assign(f, cabinClearing, { grounded: false, z: cabinClearing.z + 4 })
+    assert.equal(shiftHint(f, false), helipad ? 'Land at Turnoff Cabin' : 'Land in the clearing at Turnoff Cabin')
+    assert.equal(shiftMark(f).x, cabinClearing.x)
+    Object.assign(f, { grounded: true, z: cabinClearing.z })
+    assert.match(shiftHint(f, false), /shut down/)
+  }
 })
 
 test('each summer gives the pilot distinct requests, a morning note and personal rescue handoffs', () => {

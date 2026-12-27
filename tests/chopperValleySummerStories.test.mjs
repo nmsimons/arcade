@@ -344,8 +344,48 @@ test('Kit holds one request across a night, restart, save and a busy morning, wi
   assert.equal(tomorrow(again.flight).season.charter, undefined)
 })
 
-test('a familiar run can use visual directions, ask Kit again and keep the full approach', () => {
-  const m = morning(2)
+test('Town green stays quiet in landmark mode without giving back the route or costing a tip', () => {
+  for (const number of [2, 3, 6, 21]) {
+    const m = morning(number)
+    m.season.worked = number - 1
+    m.season.landmarks = true
+    const { f, s, restore } = open(m)
+    s.board('open')
+    assert.ok(s.board(0))
+    const job = f.day.jobs[0]
+    assert.equal(order(job).from, 'Town green')
+    hover(f, { x: 0, y: 0, z: 57 })
+    noteDirections(f)
+    assert.ok(unmarkedFlight(f))
+    if (!job.terms.pass) assert.equal(job.guide, 'landmarks')
+    assert.equal(job.clue, undefined)
+    assert.equal(landmarkHint(f, true), undefined)
+    assert.equal(repeatDirections(f), undefined)
+    // Even an old save in the middle of Kit's six-second hint stays quiet.
+    job.clue = { place: 'Town green', until: f.time + 4 }
+    s.save()
+    const back = restore()
+    assert.equal(back.warning, '')
+    assert.equal(landmarkHint(back.flight, false), undefined)
+    assert.ok(unmarkedFlight(back.flight))
+    hover(f, { ...site('Town green'), z: 35 })
+    assert.equal(unmarkedFlight(f), false)
+  }
+  // On the way back from the dam the passengers have their own
+  // dialogue. Don't give them Kit's old directions to read out, either.
+  const { f, s, job } = passengers(3, 'birthday')
+  assert.ok(s.board('landmarks'))
+  job.visits = order(job).sights.length
+  hover(f, { ...site('Dam works'), z: 67 })
+  noteDirections(f)
+  assert.equal(jobSites()[jobSite(f)].name, 'Town green')
+  assert.ok(unmarkedFlight(f))
+  assert.equal(landmarkHint(f, false), undefined)
+  assert.equal(s.board('directions'), false)
+})
+
+test('a flight to Granite crown can use visual directions, ask Kit again and keep the full approach', () => {
+  const m = morning(4)
   m.season.worked = 1
   const { f, s, restore } = open(m)
   s.board('open')
@@ -353,15 +393,15 @@ test('a familiar run can use visual directions, ask Kit again and keep the full 
   hover(f, { x: 0, y: 0, z: 57 })
   assert.equal(landmarkHint(f, false), undefined)
   assert.ok(s.board('landmarks'))
-  assert.match(landmarkHint(f, false), /Pike Hardware.*Hold C/)
+  assert.match(landmarkHint(f, false), /canyon footbridge.*Hold C/)
   assert.match(landmarkHint(f, true), /Hold X/)
   assert.ok(s.board('directions'))
-  assert.match(f.day.notice, /370 m east.*Main Street/)
+  assert.match(f.day.notice, /1000 m east.*canyon footbridge/)
   const back = restore()
   assert.equal(back.warning, '')
   assert.equal(back.flight.day.shift.landmarks, true)
   assert.equal(tomorrow(f).season.landmarks, true)
-  hover(f, { ...site('Town green'), z: 50 })
+  hover(f, { ...site('Granite crown'), z: 150 })
   assert.equal(landmarkHint(f, false), undefined)
   assert.match(repeatDirections(f), /right there/)
   assert.ok(s.board('landmarks'))

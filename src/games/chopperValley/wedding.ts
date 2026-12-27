@@ -1,5 +1,5 @@
 import { beginScene } from './exchanges.ts'
-import dialogue from './dialogue.json' with { type: 'json' }
+import dialogue from './gameDialogue.ts'
 import { stageWork, takeWalk } from './dailyLife.ts'
 import { activeCall, type Day } from './daybook.ts'
 import type { SummerScene } from './summerDialogue.ts'
@@ -118,8 +118,8 @@ export function invitation(day: Day) {
   const date = day.morning.number
   if (date >= 37 && date <= 42 && !day.shift.ceremony?.photo)
     return date === 37 && !day.jobs.some(j => j.id === 'relief' && j.paid)
-      ? 'Mel · Nate left a lunch tin at Dispatch. There’s an invitation inside with your name on it.'
-      : 'Jason, come as you are. Walk past the tents at Canyon camp to the pier. Bring Pepper. — Fran & Nate'
+      ? 'Mel · ' + dialogue.incidental.melLunch
+      : dialogue.incidental.franInvitation
 }
 
 export function atWedding(f: Flight) {
@@ -143,7 +143,7 @@ export function weddingHint(f: Flight) {
   if (w.photo && inGap(f) && !valReady(f)) return `Val · ${dialogue.wedding.holdStill}`
   if (w.photo) return `Val · ${dialogue.wedding.gap}`
   if (w.line === vows.length && !atCamera(f))
-    return 'Val · Stand in the ring at the end of the aisle for the picture.'
+    return 'Val · ' + dialogue.incidental.valPicture
   return w.line ? vows[w.line - 1] : 'Fran & Nate · Walk down the aisle to join the wedding.'
 }
 

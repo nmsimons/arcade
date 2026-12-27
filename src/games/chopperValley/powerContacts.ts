@@ -142,7 +142,7 @@ export function beforeSlingMove(q: Cargo, day?: Flight['day']) {
   const members = local.filter(m => !(m.a === m.b && m.a === gap) && nearby(m, q.x, q.y, q.z, 12, 10, 14))
   if (!members.length) return
   const origin: Point = [q.x, q.y, q.z]
-  // feed() and integrate() overwrite both the live and Verlet histories.
+  // Capture the span before the hook and the load move to their next positions.
   const line = q.line?.p.slice(0, q.line.n + 1).map((p): Point => [...p])
   return { members, origin, line, taut: q.line && q.line.straight === q.line.n }
 }

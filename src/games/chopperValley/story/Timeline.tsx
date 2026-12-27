@@ -1,3 +1,4 @@
+import { presentOn } from '../visitors'
 import { pilotName } from '../pilotName'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { CalendarDays, ChevronLeft, ChevronRight, Plus, Radio, Search, X } from 'lucide-react'
@@ -27,6 +28,11 @@ type Crossings = ReturnType<typeof crossings>[number]
 function PersonalPlan({ tools, person, n }: { tools: Tools; person: string; n: number }) {
   const { book, edit, create } = tools
   const plan = book.days[n - 1].lives?.[person]
+  if (book.edition && !presentOn(person,n)) return <>
+    <p className="bw-hint">{people[person]} is away on day {n}. Choose a day in the valley.</p>
+    <div className="bw-links">{book.days.map((_,i) => presentOn(person,i+1) &&
+      <a key={i} className="bw-link" href={'#timeline/'+(i+1)+'/'+person+'/morning'}>Day {i+1}</a>)}</div>
+  </>
   function change(part: Period, patch: Partial<PeriodPlan>) {
     edit((b) => {
       const day = b.days[n - 1]
@@ -71,7 +77,8 @@ function PersonalPlan({ tools, person, n }: { tools: Tools; person: string; n: n
               limit={1500}
               set={(note) => change(part, { note })}
             />
-            <Stops book={book} n={n} id={person} part={part} set={steps=>change(part,{steps})}/>
+            {n === 29 && person === 'eddie' ? <p className="bw-hint">Eddie’s movements follow the generator and hook on this shift.</p> :
+              <Stops book={book} n={n} id={person} part={part} set={steps=>change(part,{steps})}/>}
             <Visit book={book} id={person} n={n} part={part} />
           </section>
         )
@@ -94,6 +101,7 @@ function Moment({
   part?: Period
 }) {
   const day = book.days[n - 1]
+  if (book.edition && !presentOn(who,n)) return <span className="bw-ordinary">Away</span>
   const plan = day.lives?.[who]
   const beat = part && plan?.[part]
   const story = part ? beat?.note : parts.map((p) => plan?.[p]?.note).find(Boolean)
@@ -161,7 +169,7 @@ export function Timeline({ tools, person, period }: { tools: Tools; person: stri
   const rows = Object.keys(people).filter(
     (who) =>
       who === 'pilot' ||
-      ((!focus || matrix[who][n - 1].length || day.lives?.[who]) &&
+      (!!book.cast[who] && (!focus || matrix[who][n - 1].length || day.lives?.[who]) &&
         (people[who] + ' ' + profiles[who].job).toLowerCase().includes(query.trim().toLowerCase())),
   )
   const work = matrix[person][n - 1]

@@ -1,3 +1,4 @@
+import dialogue from './gameDialogue.ts'
 import { beforeSlingMove, slingContact } from './powerContacts.ts'
 import { cord, feed, integrate, type Cord } from './cord.ts'
 import { activeCall, notify } from './daybook.ts'
@@ -63,19 +64,65 @@ function newLine(f: Flight) {
   return cord({ x: f.x, y: f.y, top }, top, tetherLength)
 }
 
-// The pilot line and the cargo hook have different anchors. Pay out the
-// empty hook alongside the pilot. Until clipped it has no effect on lift.
-function lowerHook(f: Flight, q: Cargo, dt: number, wind: number) {
-  const r = f.pilot.rappel
-  if (!r || riggingBlocker(f, q)) return
-  const line = (r.tether ??= newLine(f))
+// The empty hook swings freely until Jason descends or Eddie reaches
+// the load. Draw it across to the eye while they work so that clipping
+// in off-center never teleports the hook across the whole bridle.
+function lowerHook(f: Flight, q: Cargo, line: Cord, guiding: boolean, dt: number, wind: number) {
   const top = f.z + hookHeight
-  const length = Math.min(tetherLength, top - q.z - 0.25, 0.2 + line.age * 4.8)
-  feed(line, [f.x, f.y, top], length)
-  integrate(line, undefined, dt, (a) => {
-    const cover = overCargo(q, a[0], a[1], 0.05) ? 1.65 : 0
-    a[2] = Math.max(a[2], q.z + cover + 0.1)
-  }, wind)
+  const drop = top - q.z - eyeHeight
+  const paid = 0.2 + line.age * (q.crewLine ? 3.6 : 4.8)
+  if (!line.held && (!guiding || paid < drop)) {
+    feed(line, [f.x, f.y, top], Math.min(drop, paid))
+    integrate(line, undefined, dt, (a) => {
+      const cover = overCargo(q, a[0], a[1], 0.05) ? 1.65 : 0
+      a[2] = Math.max(a[2], q.z + cover + 0.1)
+    }, wind)
+    return false
+  }
+  line.age += dt
+  const tip = line.p[line.n]
+  const dx = tip[0] - q.x, dy = tip[1] - q.y, dz = tip[2] - q.z - eyeHeight
+  const left = Math.max(0, 1 - 3.6 * dt / Math.max(.001, Math.hypot(dx, dy, dz)))
+  tendSling(f, line, wind, q.x + dx * left, q.y + dy * left, q.z + eyeHeight + dz * left)
+  return left === 0
+}
+
+// The winch tends the loose cable up to its 10 m stop. Once clipped,
+// neither end is free. Paying all ten metres into the free-hook solver
+// piles the surplus up on the bridle and kicks it back out each frame.
+// A lightly tensioned span bows under its own weight and crosswind.
+// Use that same curve for drawing and for the sweep against power lines.
+function tendSling(f: Flight, line: Cord, wind: number, x: number, y: number, z: number) {
+  const top = f.z + hookHeight
+  const dx = x - f.x, dy = y - f.y, dz = z - top
+  const span = Math.hypot(dx, dy, dz)
+  const slack = Math.max(0, tetherLength - span)
+  const bow = span * .055 * Math.min(1, slack / 1.5)
+  // Only force across the cable can bend it. Gravity along a vertical
+  // line must not slide every sample down on the frame the hook seats.
+  const airX = Math.max(-1, Math.min(1, (wind - f.vx) * .08))
+  const airY = Math.max(-1, Math.min(1, -f.vy * .08))
+  const along = (airX * dx + airY * dy - dz) / (span * span || 1)
+  const { p, old, n, at } = line
+  line.height = top
+  line.held = n
+  line.straight = slack < .004 ? n : 0
+  for (let i = 0; i <= n; i++) {
+    const u = i / n
+    const sag = line.straight ? 0 : 4 * u * (1 - u) * bow
+    const a = p[i]
+    old[i][0] = a[0]
+    old[i][1] = a[1]
+    old[i][2] = a[2]
+    a[0] = f.x + u * dx + sag * (airX - along * dx)
+    a[1] = f.y + u * dy + sag * (airY - along * dy)
+    a[2] = top + u * dz - sag * (1 + along * dz)
+    if (i) {
+      const b = p[i - 1]
+      at[i] = at[i - 1] + Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+    }
+  }
+  line.length = at[n]
 }
 
 export function releaseTether(f: Flight) {
@@ -155,7 +202,7 @@ export function callGroundCrew(f: Flight) {
   j.next = 1
   j.wait = j.elapsed = 0
   j.action = 'Walking in to hook up the generator'
-  notify(f.day!, f.time, 'Eddie · Hold it right there, Jay. Wait for my hand.')
+  notify(f.day!, f.time, 'Eddie · ' + dialogue.incidental.eddieSteady)
 }
 
 function crewHook(f: Flight, q: Cargo, dt: number, wind: number) {
@@ -168,20 +215,12 @@ function crewHook(f: Flight, q: Cargo, dt: number, wind: number) {
       trip.wait = 0
     }
     delete q.crewLine
-    if (!f.crash && f.day && !activeCall(f.day)) notify(f.day, f.time, 'Eddie · Backing out. Give me another call when you’re steady.')
+    if (!f.crash && f.day && !activeCall(f.day)) notify(f.day, f.time, 'Eddie · ' + dialogue.incidental.eddieBack)
     return
   }
-  const top = f.z + hookHeight
-  const eye = q.z + eyeHeight
-  const distance = Math.hypot(range(f, q), top - eye)
-  const length = Math.min(distance, .2 + line.age * 3.6)
-  feed(line, [f.x, f.y, top], length)
   // Eddie draws the loose hook to the eye, then walks out before
   // signaling. Only then does the load pull on the aircraft.
-  const seated = j.next >= 2 && length >= distance
-  const age = line.age
-  integrate(line, seated ? { x: q.x, y: q.y, z: eye, length } : undefined, dt, undefined, wind)
-  if (seated) line.age = age + dt
+  const seated = lowerHook(f, q, line, j.next >= 2, dt, wind)
   if (j.next === 2 && seated && j.elapsed >= 1.3) j.wait = 0
   if (j.next !== 3) return
   j.motion = 'signal'
@@ -190,7 +229,7 @@ function crewHook(f: Flight, q: Cargo, dt: number, wind: number) {
   delete q.crewLine
   const day = f.day!
   day.shift!.eddie = { ...day.shift!.eddie, rigged: true }
-  notify(day, f.time, 'Eddie · Hook’s on. I’m clear. Easy on the collective, just like old times.')
+  notify(day, f.time, 'Eddie · ' + dialogue.incidental.eddieClear)
 }
 
 export function stepCargo(f: Flight, dt: number, wind: number) {
@@ -201,7 +240,10 @@ export function stepCargo(f: Flight, dt: number, wind: number) {
   if (f.crash) q.line = null
   if (!q.line && q.grounded) {
     if (q.crewLine) crewHook(f, q, dt, wind)
-    else if (!f.crash) lowerHook(f, q, dt, wind)
+    else if (!f.crash && f.pilot.rappel && !riggingBlocker(f, q)) {
+      const line = f.pilot.rappel.tether ??= newLine(f)
+      lowerHook(f, q, line, f.pilot.mode === 'walking', dt, wind)
+    }
     return
   }
   const before = !f.region && beforeSlingMove(q, f.day)
@@ -226,12 +268,7 @@ export function stepCargo(f: Flight, dt: number, wind: number) {
     q.vx = q.vy = q.vz = 0
   } else if (q.z > q.from.z + 0.3) q.lifted = true
 
-  if (q.line && !hard) {
-    feed(q.line, [f.x, f.y, f.z + hookHeight], tetherLength)
-    integrate(q.line, { x: q.x, y: q.y, z: q.z + eyeHeight, length: tetherLength }, dt, (a) => {
-      a[2] = Math.max(a[2], floor + 0.04, overCargo(q, a[0], a[1], 0.03) ? q.z + 1.55 : -Infinity)
-    }, wind)
-  }
+  if (q.line && !hard) tendSling(f, q.line, wind, q.x, q.y, q.z + eyeHeight)
   const hit = before && slingContact(q, before, eyeHeight)
   if (hit) {
     const [x, y, z] = hit.point
@@ -251,7 +288,7 @@ export function cargoHint(f: Flight, q: Cargo) {
     const reason = riggingBlocker(f, q)
     if (reason) return p.rappel ? 'Hoist back up · ' + reason : reason
     if (q.crewLine) return 'Hold your hover · Wait for Eddie’s all clear'
-    if (crewReady(f)) return 'Eddie · Need a hand? I can take the hook.'
+    if (crewReady(f)) return 'Eddie · ' + dialogue.incidental.eddieOffer
     if (!p.rappel && q.lift === 'return' && f.day?.morning.number === 29 && range(q, q.from) <= .35)
       return 'For Eddie’s help, center over the tag at 7–10 m or rappel down to rig it yourself'
     if (!p.rappel) return 'Rappel down beside the ' + load

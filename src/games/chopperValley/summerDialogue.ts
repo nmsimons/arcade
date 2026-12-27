@@ -1,4 +1,4 @@
-import dialogue from './dialogue.json' with { type: 'json' }
+import dialogue from './gameDialogue.ts'
 import { pilotName } from './pilotName.ts'
 import { money } from './daybook.ts'
 import { purchasePrice, seasonLength } from './season.ts'
@@ -19,23 +19,23 @@ const evie = (text: string) => 'Evie · ' + text
 const openingScenes = {
   road: [kit(dialogue.arrival.welcome.replace('{pilot}', pilotName)),
     jason(dialogue.firstLook.how), kit(dialogue.firstLook.wool)],
-  luggage: [kit(dialogue.firstLook.hand), jason('I’ve got my toothbrush. ' + dialogue.firstLook.structural)],
+  luggage: [kit(dialogue.firstLook.hand), jason(dialogue.incidental.jasonBag + ' ' + dialogue.firstLook.structural)],
   keys: [kit(dialogue.arrival.summer), jason(dialogue.firstLook.where)],
   couch: [kit(dialogue.arrival.couch), jason(dialogue.firstLook.couch), kit(dialogue.firstLook.likes)],
   six: [kit(dialogue.firstLook.six), jason(dialogue.firstLook.howMany), kit(dialogue.firstLook.down)],
-  four: [kit('Four.'), jason(dialogue.firstLook.four), kit(dialogue.firstLook.fly)],
+  four: [kit(dialogue.incidental.kitFour), jason(dialogue.firstLook.four), kit(dialogue.firstLook.fly)],
   price: [kit(dialogue.arrival.price.replace('{price}', money(purchasePrice))), jason(dialogue.firstLook.wrong),
     kit(dialogue.firstLook.door), jason(dialogue.firstLook.fifteen)],
-  sixty: [kit('That gives you ' + seasonLength + ' days.'), jason(dialogue.firstLook.math), kit(dialogue.firstLook.off), jason(dialogue.firstLook.never)],
+  sixty: [kit(dialogue.incidental.kitDays.replace('{days}', String(seasonLength))), jason(dialogue.firstLook.math), kit(dialogue.firstLook.off), jason(dialogue.firstLook.never)],
 
-  wheels: ['Bo · ' + dialogue.hydro.car, jason('You fixed the truck, right?'), 'Bo · Runs great. Look how far he got.'],
-  ride: ['Bo · Oh, good. Somebody with a car.', jason('You fixed the truck, right?'), 'Bo · Runs great. Look how far he got.'],
+  wheels: ['Bo · ' + dialogue.hydro.car, jason(dialogue.incidental.jasonTruck), 'Bo · ' + dialogue.incidental.boTruck],
+  ride: ['Bo · ' + dialogue.incidental.boCar, jason(dialogue.incidental.jasonTruck), 'Bo · ' + dialogue.incidental.boTruck],
   rattle: ['Bo · ' + dialogue.hydro.hear, jason(dialogue.hydro.yes), 'Bo · ' + dialogue.hydro.worried,
     jason(dialogue.hydro.lunch), 'Bo · ' + dialogue.hydro.again, jason(dialogue.hydro.howFar), 'Bo · ' + dialogue.hydro.gas],
   fuel: ['Bo · ' + dialogue.hydro.keep, jason(dialogue.hydro.cheap), 'Bo · ' + dialogue.hydro.her],
   rope: ['Doug · ' + dialogue.climb.climb, jason(dialogue.climb.stay),
-    'Doug · My partner called this morning. New baby. First I’d heard of it.', jason(dialogue.climb.luck), 'Doug · ' + dialogue.climb.showed],
-  form: ['Lucia · Where do I sign?', jason(dialogue.climb.rescue), 'Lucia · ' + dialogue.climb.choice, jason(dialogue.climb.comments)],
+    'Doug · ' + dialogue.incidental.dougPartner, jason(dialogue.climb.luck), 'Doug · ' + dialogue.climb.showed],
+  form: ['Lucia · ' + dialogue.incidental.luciaSign, jason(dialogue.climb.rescue), 'Lucia · ' + dialogue.climb.choice, jason(dialogue.climb.comments)],
   pour: ['Sylvie · ' + dialogue.spillway.third, 'Robin · ' + dialogue.spillway.where, 'Sylvie · ' + dialogue.spillway.pour,
     jason(dialogue.spillway.watch)],
   generator: ['Ray · ' + dialogue.spillway.solar, jason(dialogue.spillway.circle), 'Ray · ' + dialogue.spillway.logging,
@@ -49,8 +49,8 @@ const openingScenes = {
     'Mel · ' + dialogue.rolls.date, jason(dialogue.rolls.filters)],
   pack: ['Ray · ' + dialogue.whistles.bird, jason(dialogue.whistles.whichBird), 'Ray · ' + dialogue.whistles.birding,
     'Ray · ' + dialogue.whistles.crew, jason(dialogue.whistles.howLong), 'Ray · ' + dialogue.whistles.long],
-  bird: ['Lou · Hear that? ' + dialogue.whistles.years, jason(dialogue.whistles.breath)],
-  found: ['Lou · There. On that branch.', jason(dialogue.whistles.found), 'Ray · ' + dialogue.whistles.whichOne, jason(dialogue.whistles.both)],
+  bird: ['Lou · ' + dialogue.incidental.louHearThat + ' ' + dialogue.whistles.years, jason(dialogue.whistles.breath)],
+  found: ['Lou · ' + dialogue.incidental.louBranch, jason(dialogue.whistles.found), 'Ray · ' + dialogue.whistles.whichOne, jason(dialogue.whistles.both)],
   guide: ['Lou · ' + dialogue.whistles.guide, 'Ray · ' + dialogue.whistles.guy, 'Ray · ' + dialogue.whistles.show],
 }
 
@@ -71,7 +71,7 @@ const seasonScenes = {
   runner: [kit(dialogue.cabin.runner), jason(dialogue.dispatch.name), kit(dialogue.dispatch.know)],
   miles: ['Robin · ' + dialogue.trail.miles, jason(dialogue.trail.three), mina(dialogue.trail.air)],
   reunion: [mina(dialogue.mina.pocket), jason(dialogue.mina.left)],
-  weekend: [mina('Jason? Where’s Pepper?'), jason(dialogue.mina.weekend)],
+  weekend: [mina(dialogue.incidental.minaPepper), jason(dialogue.mina.weekend)],
   thisMorning: [mina(dialogue.mina.question), jason(dialogue.mina.summer), mina(dialogue.mina.morning)],
   table: [mina(dialogue.mina.table), jason(dialogue.mina.parking)],
   stairs: [mina(dialogue.mina.stairs), jason(dialogue.mina.help), mina(dialogue.mina.answer)],
@@ -89,7 +89,7 @@ const seasonScenes = {
   signals: [eddie(dialogue.eddie.lean), jason(dialogue.eddie.hand)],
   sugar: [eddie(dialogue.eddie.promise), jason(dialogue.eddie.start)],
   roof: [eddie(dialogue.eddie.sheets), jason(dialogue.eddie.leak), eddie(dialogue.eddie.roof)],
-  sheets: [eddie('Grab the other end.'), jason(dialogue.eddie.leak), eddie(dialogue.eddie.roof)],
+  sheets: [eddie(dialogue.incidental.eddieSheets), jason(dialogue.eddie.leak), eddie(dialogue.eddie.roof)],
   swing: [eddie(dialogue.eddie.straight), jason(dialogue.eddie.swing), eddie(dialogue.eddie.level),
     jason(dialogue.eddie.surveyor), eddie(dialogue.eddie.truck)],
   rooms: [eddie(dialogue.eddie.rooms), jason(dialogue.eddie.door), eddie(dialogue.eddie.yard)],
@@ -140,15 +140,15 @@ const seasonScenes = {
   seventeen: ['Omar · ' + dialogue.stars.seventeen, jason(dialogue.stars.two)],
   payday: ['Vera · ' + dialogue.mill.notice, jason(dialogue.mill.glad), 'Vera · ' + dialogue.mill.wednesday],
   address: ['Jo · ' + dialogue.card.address, jason(dialogue.card.form)],
-  cards: ['Jo · ' + dialogue.card.address, jason('I’m down to my last three. I keep putting off the order.')],
+  cards: ['Jo · ' + dialogue.card.address, jason(dialogue.incidental.jasonCards)],
   books: [kit(dialogue.cabin.phone), jason(dialogue.dispatch.books), kit(dialogue.dispatch.figured)],
   snow: [nate(dialogue.handoff.snow), jason(dialogue.lookout.thursday), nate(dialogue.lookout.chili)],
   forwarding: [evie(dialogue.post.end), jason(dialogue.post.know)],
   supper: [nate(dialogue.visit.thursday), jason(dialogue.visit.nextWeek), 'Mel · ' + dialogue.visit.table],
   space: ['Fran · ' + dialogue.visit.space, jason(dialogue.visit.sure), 'Fran · ' + dialogue.visit.everybody],
-  savedSpot: ['Fran · Val made us save you that spot next to Nate.', jason(dialogue.visit.sure), 'Fran · ' + dialogue.visit.everybody],
-  firstPrint: ['Fran · I love this one. Wish we’d got you in it, too.', jason('I was there. I took it.')],
-  seat: ['Fran · Go on in. We left you a seat.', jason('You need a hand?'), 'Fran · You know where the bowls are.'],
+  savedSpot: ['Fran · ' + dialogue.incidental.franSpot, jason(dialogue.visit.sure), 'Fran · ' + dialogue.visit.everybody],
+  firstPrint: ['Fran · ' + dialogue.incidental.franPhoto, jason(dialogue.incidental.jasonPhoto)],
+  seat: ['Fran · ' + dialogue.incidental.franSeat, jason(dialogue.incidental.jasonSeat), 'Fran · ' + dialogue.incidental.franBowls],
 }
 
 export type SummerScene = keyof typeof seasonScenes

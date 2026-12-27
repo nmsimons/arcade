@@ -2,7 +2,7 @@ import type { Flight, Point } from './flight.ts'
 import type { Mesh } from './geometry.ts'
 import { dogBed, dogBedCentre, movedIn } from './home.ts'
 import { ease } from './gait.ts'
-import { aussieScale, gait, limited, pawArc, type DogPose } from './dogMotion.ts'
+import { aussieScale, gait, landingTime, limited, pawArc, type DogPose } from './dogMotion.ts'
 import { shepherd } from './shepherd.ts'
 import { dressed } from './tourists.ts'
 import { steeringWheel } from './roadFrame.ts'
@@ -87,9 +87,17 @@ export function drawShepherd(m: Mesh, f: Flight, d: DogPose) {
   const off = d === f.pepper && !jump && f.pepper.trail[1]?.arc && f.pepper.trail[0]
   const gather =
     off && d.speed > 1 ? Math.sin(pi * ease(Math.hypot(off.x - d.x, off.y - d.y) / (0.165 * d.speed))) : 0
-  const compress = d.compression ?? Math.sin(pi * ease(Math.min(1, (d.footfalls?.spring ?? 0) / 0.25) ** 1.6))
+  // The leading forepaw catches her first. The hocks fold a few frames
+  // later as the shoulders start to rise. Keep the planted pads in place
+  // and take this motion out of the gallop until her weight is through.
   const pattern = gait(d)
   const { walk, trot, run } = pattern
+  const landing = d.landing ?? (1 - (d.footfalls?.spring ?? 0) / landingTime)
+  const weightThrough = 1 - .27 * walk * run
+  const fore = ease(landing / .24) * ease((.81 - landing) / .57) * weightThrough
+  const rear = ease((landing - .12) / .34) * ease((1 - landing) / .54) * weightThrough
+  const compress = (d.gather ?? 0) + fore
+  const flexBack = (d.gather ?? 0) + rear
   const bend = d.footfalls?.turn ?? 0
   const phase = (d.stride + 0.1935 * run) % 1,
     cycle = phase * tau
@@ -98,8 +106,9 @@ export function drawShepherd(m: Mesh, f: Flight, d: DogPose) {
   // A diagonal trot has two soft contacts per cycle. At a gallop
   // the forefeet take weight first, followed by the hind pair.
   const pulse = -Math.sin(2 * cycle - 0.77)
-  const load = Math.sin(cycle + 1.02)
-  const bounce = walk * (1 - run) * (0.013 + 0.017 * trot) * pulse
+  const recover = 1 - .8 * Math.max(fore, rear)
+  const load = Math.sin(cycle + 1.02) * recover
+  const bounce = walk * (1 - run) * (0.013 + 0.017 * trot) * pulse * recover
   const collect = walk * run * roll
   const eager = ease((d.interest - 0.33) / 0.95) * (1 - nap) * (1 - d.fold) * (1 - brace)
   const wag = Math.sin(d.tail)
@@ -118,7 +127,7 @@ export function drawShepherd(m: Mesh, f: Flight, d: DogPose) {
     0.063 * run * load -
     0.225 * grade +
     0.042 * stretch -
-    0.042 * compress -
+    0.042 * flexBack - .062 * rear -
     0.094 * gather -
     paddle * (0.027 + 0.016 * Math.sin(stroke * 2))
   const shoulder =
@@ -132,7 +141,7 @@ export function drawShepherd(m: Mesh, f: Flight, d: DogPose) {
     0.219 * grade +
     weight -
     0.201 * stretch -
-    0.097 * compress -
+    0.097 * compress - .032 * fore -
     0.037 * gather -
     0.139 * scoop +
     paddle * (0.031 + 0.019 * Math.sin(stroke * 2 - 0.4))
@@ -332,7 +341,7 @@ export function drawShepherd(m: Mesh, f: Flight, d: DogPose) {
   for (let i = 0; i < 4; i++) {
     const side = i < 2 ? -1 : 1,
       front = i % 2 === 0
-    const { x: u, y: v, flex, rise, up, stride } = pawArc(d, pattern, side, front)
+    const { x: u, y: v, flex, rise, up, stride, track } = pawArc(d, pattern, side, front)
     const anchor = d.footfalls?.paws[i]
     // The forelegs gather as the rear pair pushes off. Reach down
     // with one leading forepaw, then bring the back feet underneath.
@@ -385,16 +394,18 @@ export function drawShepherd(m: Mesh, f: Flight, d: DogPose) {
     }
     const foot: Point = [x, y, z + 0.058]
     const fold = flex * (1 - rise) * 1.63
+    // A paw already swinging through is carrying no weight.
+    const press = (front ? compress : flexBack) * (1 - flex)
     if (front) {
       const elbow: Point = [
-        mix(root[0], x, 0.54) - 0.023 - 0.096 * fold - 0.048 * nap - 0.132 * stretch - 0.106 * compress,
-        side * 0.122,
-        root[2] - 0.183 + 0.134 * nap + 0.106 * flex + 0.027 * leap + 0.051 * stretch + 0.039 * compress,
+        mix(root[0], x, 0.54) - 0.023 - 0.096 * fold - 0.048 * nap - 0.132 * stretch - 0.106 * press,
+        side * (0.122 + .75 * track),
+        root[2] - 0.183 + 0.134 * nap + 0.106 * flex + 0.027 * leap + 0.051 * stretch + 0.039 * press,
       ]
       const wrist: Point = [
-        x - 0.015 - 0.21 * stride + 0.069 * fold - 0.107 * stretch - 0.43 * reach,
+        x - 0.015 - 0.21 * stride + 0.069 * fold - 0.107 * stretch - 0.43 * reach - .031 * fore,
         y,
-        z + 0.115 + 0.035 * fold - 0.054 * stretch,
+        z + 0.115 + 0.035 * fold - 0.054 * stretch - .026 * fore,
       ]
       if (hop) {
         elbow[0] -= .052 * hop
@@ -418,14 +429,14 @@ export function drawShepherd(m: Mesh, f: Flight, d: DogPose) {
       }
     } else {
       const knee: Point = [
-        root[0] + 0.112 - 0.094 * wheel + 0.033 * sit + 0.044 * nap + 0.34 * stride + 0.041 * flex + 0.032 * compress,
-        side * (0.136 + 0.024 * sit),
-        hips - 0.146 + 0.102 * sit + 0.104 * nap + 0.095 * flex + 0.067 * leap + 0.026 * compress,
+        root[0] + 0.112 - 0.094 * wheel + 0.033 * sit + 0.044 * nap + 0.34 * stride + 0.041 * flex + 0.05 * press,
+        side * (0.136 + 0.024 * sit + .75 * track),
+        hips - 0.146 + 0.102 * sit + 0.104 * nap + 0.095 * flex + 0.067 * leap + 0.046 * press,
       ]
       const hock: Point = [
-        x - 0.08 + 0.161 * wheel - 0.132 * sit - 0.114 * nap - 0.43 * stride - 0.016 * flex,
+        x - 0.08 + 0.161 * wheel - 0.132 * sit - 0.114 * nap - 0.43 * stride - 0.016 * flex - .042 * rear,
         y,
-        z + 0.149 - 0.087 * sit - 0.08 * nap - 0.039 * flex,
+        z + 0.149 - 0.087 * sit - 0.08 * nap - 0.039 * flex - .04 * rear,
       ]
       bone(near ? kit.thigh : kit.smallThigh, root, knee)
       bone(near ? kit.shin : kit.smallShin, knee, hock)

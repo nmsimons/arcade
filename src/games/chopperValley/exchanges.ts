@@ -75,7 +75,8 @@ export function exchange(f: Flight) {
   const t = f.day?.shift?.firstWeek?.turn
   if (!t || t.until <= f.time || occupied(f, t)) return
   if (t.scene === 'waybill' && !atWaybill(f)) return
-  return { text: scenes[t.scene][t.index], until: t.until, reply: !!invitation(t) }
+  const text = scenes[t.scene][t.index]
+  return { text, until: t.until, pilot: !!myTurn(text), reply: !!invitation(t) }
 }
 
 function leftConversation(f: WorkingFlight, turn: Turn) {

@@ -1,7 +1,7 @@
 import type { Flight } from './flight.ts'
 import { worldPoint } from './buildings/axes.ts'
 import type { Day } from './daybook.ts'
-import { inCabinClearing, neighbours, turnoff } from './district.ts'
+import { atRiverside, inCabinClearing, neighbours, turnoff } from './district.ts'
 
 // The key is permission to work on the house. Changing address is a
 // separate decision, even after the last repair. Supplies ride on the SUV
@@ -52,3 +52,4 @@ export const dogBedCentre = worldPoint(turnoff, dogBed.x, dogBed.y)
 export const yard = { x: turnoff.x + 1, y: turnoff.y - 14, z: turnoff.z }
 export const atTurnoff = (day: Day | undefined, p: { x: number; y: number }) =>
   movedIn(day) && (inCabinClearing(p) || Math.hypot(p.x - yard.x, p.y - yard.y) < 29)
+export const parkedForNight = (f: Flight) => f.grounded && (atRiverside(f, 'air') || atTurnoff(f.day, f))

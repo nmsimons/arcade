@@ -96,10 +96,10 @@ function treatment(f: WorkingFlight, actor: Person, id: string) {
   const r = job.rescue!
   if (!actor.injury) {
     Object.assign(actor, { x: checkIn.x - 1.35, y: checkIn.y - .63, z: 0 })
-    admit(f, r, actor, story.missions[id].arrival)
+    admit(f, r, actor, (job.terms ?? story.missions[id]).arrival)
   } else {
     Object.assign(actor, entrance, { trip: undefined })
-    admit(f, r, actor, story.missions[id].arrival)
+    admit(f, r, actor, (job.terms ?? story.missions[id]).arrival)
     const trip = actor.trip!
     const bed = trip.path.at(-1)!
     Object.assign(trip, {

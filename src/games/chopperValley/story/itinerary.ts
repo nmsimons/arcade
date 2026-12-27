@@ -6,7 +6,11 @@ import type { Activity } from './stations.ts'
 // working day. A booking takes over as soon as the person asks for a ride.
 export function itinerary(book: Story, n: number, id: string, part: Period, meeting = false) {
   const page = book.days[dayOf(book, n) - 1]
-  return page?.lives?.[id]?.[part]?.steps ?? (meeting ? undefined : book.cast[id]?.routine?.[part])
+  const steps = page?.lives?.[id]?.[part]?.steps ?? (meeting ? undefined : book.cast[id]?.routine?.[part])
+  const ids = book.edition?.originals
+  if (!ids || !steps?.some(s => s.after && ids[s.after.mission])) return steps
+  return steps.map(s => s.after && ids[s.after.mission] ?
+    { ...s, after: { ...s.after, mission: ids[s.after.mission] } } : s)
 }
 
 export const bedside = {

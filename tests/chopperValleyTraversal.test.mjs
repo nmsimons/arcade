@@ -266,6 +266,24 @@ test('jumping to a rope preserves sideways momentum when pushing off', () => {
   assert.equal(t.mode, 'air')
 })
 
+test('bracing against the mill stops horizontal travel without prolonging a jump', () => {
+  const wall = outside(-4, -72, Math.PI), open = outside(12, 54, Math.PI)
+  let pressed = false, down = false
+  for (let i = 0; i < 100; i++) {
+    const input = { x: -1, jump: i >= 33 && i < 47 }
+    wall.tick(input)
+    open.tick(input)
+    pressed ||= wall.t.mode === 'wall'
+    if (wall.t.mode === 'wall') {
+      assert.equal(wall.p.vx, 0)
+      down ||= wall.t.vz < -6
+    }
+    assert.ok(Math.abs(wall.p.z - open.p.z) < 1e-6, 'same rise and fall on tick ' + i)
+  }
+  assert.ok(pressed && down)
+  assert.equal(wall.t.mode, 'ground')
+})
+
 test('a wall needs a fresh press for a kick', () => {
   for (const kick of [false, true]) {
     const { p, t, advance, tick } = outside(-32, 42, Math.PI)

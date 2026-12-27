@@ -18,8 +18,14 @@ function drawn(blocks, view, bank, light) {
 
 test('Blackwood skips whole blocks without losing or reordering cells in either shadow map or the camera', () => {
   const cells = landscape()
-  const order = [...cells].sort((a, b) => a.detail - b.detail || a.x - b.x || a.y - b.y)
+  const order = [...cells].sort((a, b) => {
+    if (a.detail || b.detail) return a.detail - b.detail || a.x - b.x || a.y - b.y
+    const strip = Math.floor(a.x / 96), other = Math.floor(b.x / 96)
+    if (strip !== other) return strip - other
+    return a.y - b.y || (a.y % 64 === 0 ? a.x - b.x : b.x - a.x)
+  })
   const { blocks, data } = sceneryBlocks(cells)
+  assert.ok(blocks.every(block => block.cells.length <= 16))
   // Give each cell its own exact box for a reference scan with no neighbours.
   const individual = blocks.flatMap(({ detail, cells }) => cells.map(cell => ({ ...cell, detail, cells: [cell] })))
   assert.equal(individual.length, cells.length)

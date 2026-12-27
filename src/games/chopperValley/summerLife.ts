@@ -169,6 +169,19 @@ export const kitHome: Activity = { at: 'kitCabin', motion: 'letter', action: 'Re
 // journey is drawn for a new date. Keep the authored opening intact.
 export function activitiesFor(day: Day, id: string, period: Period, authoredOnly = false): Activity[] | undefined {
   const { shift, morning } = day
+  const book = story.summer
+  if (shift && book?.edition && !morning.arriving && morning.number <= seasonLength) {
+    if (book.edition.stops[morning.number]?.[id]?.includes(period))
+      return itinerary(book, morning.number, id, period, authoredOnly)
+    if (!authoredOnly && book.edition.routines[id]?.includes(period) &&
+        !book.days[morning.number - 1].lives?.[id]?.[period]?.steps)
+      return book.cast[id]?.routine?.[period]
+  }
+  return defaultActivities(day, id, period, authoredOnly)
+}
+
+export function defaultActivities(day: Day, id: string, period: Period, authoredOnly = false): Activity[] | undefined {
+  const { shift, morning } = day
   if (shift && morning.number === 43 && period !== 'evening') {
     if (id === 'jo') return [{ at: 'patient', motion: 'rest', action: 'Resting her arm at Riverside' }]
     if (id === 'june') return [breadDone(day) ? visitingJo :

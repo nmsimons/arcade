@@ -276,6 +276,23 @@ test('Pepper springs up to a stopped guest, touches with her paws and drops back
   }
 })
 
+test('at a gallop Pepper’s hind paws pass outside the forepaws as she gathers', () => {
+  const d = { ...shift().f.pepper, speed: 7, nap: 0, sit: 0, footfalls: undefined }
+  const gaitCycle = gait(d)
+  for (const side of [-1, 1]) {
+    let passed = false
+    for (let i = 0; i < 60; i++) {
+      d.stride = i / 60
+      const fore = pawArc(d, gaitCycle, side, true)
+      const rear = pawArc(d, gaitCycle, side, false)
+      if (rear.x <= fore.x) continue
+      assert.ok(side * (rear.y - fore.y) * aussieScale > .05)
+      passed = true
+    }
+    assert.ok(passed)
+  }
+})
+
 test('loaded paws stay planted when Pepper brakes and turns to follow the pilot', () => {
   const game = shift(),
     f = game.f,
@@ -802,6 +819,34 @@ test('when the dam building blocks the landing, walk around the nose and call he
   game.run(4, (_, i) => ({ callPepper: i === 0 }))
   assert.equal(f.pepper.ride, undefined)
   assert.ok(f.pepper.x < x - 1.45 && gap(f.pepper, f.pilot) < 1.7)
+})
+
+test('Pepper absorbs a jump down with her front legs first, then her hocks, without lifting her pads', () => {
+  const { f } = shift()
+  const mesh = new LiveMesh()
+  mesh.pixelsPerMetre = 64
+  for (const kind of ['truck', 'aircraft']) {
+    const ride = { kind, stage: 'leaving', side: -1, clock: 0, angle: 0, ground: 0 }
+    const poses = []
+    let airborne = false
+    for (; ride.clock < 1.5 && poses.length < 17; ride.clock += dt) {
+      const d = { ...f.pepper, awake: true, nap: 0, ...seatPose(ride) }
+      if (d.leap) airborne = true
+      if (!airborne || d.leap) continue
+      // Each close leg has three joint origins followed by the paw.
+      const heights = []
+      mesh.stamp = () => heights.push(mesh.transform([0, 0, 0])[2] - d.z)
+      drawDog(mesh, f, d, true)
+      const legs = heights.slice(-16)
+      for (const pad of [3, 7, 11, 15]) assert.ok(Math.abs(legs[pad]) < 0.005)
+      poses.push(legs)
+    }
+    assert.equal(poses.length, 17)
+    const front = poses[3], rear = poses[7], standing = poses.at(-1)
+    assert.ok(front[0] < standing[0] - 0.075 && front[2] < rear[2])
+    assert.ok(rear[4] < standing[4] - 0.06 && rear[6] < front[6] - 0.015)
+    assert.ok(standing[0] > 0.32 && standing[4] > 0.31)
+  }
 })
 
 test('one door opens once, Pepper jumps onto the near cushion and clears it before the pilot sits', () => {

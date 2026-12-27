@@ -11,8 +11,8 @@ import { mechanic, serviceHint } from './maintenance.ts'
 import { atControls, controls, inMill, millClosed, millDoor } from './millStation.ts'
 import { roadManifest } from './dispatchHelp.ts'
 import { collection } from './consignments.ts'
-import { atTurnoff, homeLot, movedIn, tinSite, yard } from './home.ts'
-import { cabinClearing, cabinPad, mainStreet, riverside, turnoff } from './district.ts'
+import { atTurnoff, homeLot, movedIn, parkedForNight, tinSite, yard } from './home.ts'
+import { atRiverside, cabinClearing, cabinPad, mainStreet, riverside, turnoff } from './district.ts'
 import { local, worldPoint } from './buildings/axes.ts'
 import { walkAt } from './buildings/walking.ts'
 import type { WorkingFlight } from './workingDay.ts'
@@ -75,6 +75,17 @@ function walkingWithHana({ day, pilot }: WorkingFlight) {
     visit?.answered.includes('sister') && !visit.seen.includes('atBakery') &&
     day.jobs.some(j => j.id === 'park-sisters' && j.paid) &&
     Math.hypot(pilot.x - shop.x, pilot.y - shop.y) < 130
+}
+
+// The last fare can end with Jason outside the aircraft, or even at
+// the wheel of the SUV. Get him back to the controls before cueing flight.
+function returnToAircraft(f: WorkingFlight) {
+  return f.day.finished != null && !f.day.shift?.off && f.pilot.mode !== 'seated' &&
+    f.engine.stage !== 'off' && f.engine.stage !== 'stopping' && !f.rider
+}
+
+function flyingToCabin(f: WorkingFlight) {
+  return atTurnoff(f.day, f) || (movedIn(f.day) && f.parking.upgrades.helipad && !parkedForNight(f))
 }
 
 export function shiftMark(f: WorkingFlight, extra = false): Guide | undefined {
@@ -149,11 +160,13 @@ export function shiftMark(f: WorkingFlight, extra = false): Guide | undefined {
   }
   const host = !extra && dinnerHost(f)
   if (host) return visit(f, host, 'Town green', 'Nate', 'Hart House')
+  if (!extra && returnToAircraft(f))
+    return { x: f.x, y: f.y, z: f.z, pad: 'Riverside', label: 'Heli', vehicles: 'helicopter' }
+  if (day.finished != null && pilot.mode === 'seated' && !(f.grounded && atTurnoff(day, f)) && (!shift.off || movedIn(day))) {
+    if (flyingToCabin(f)) return { ...cabinPad, label: 'Home', pad: 'South muster' }
+    return { x: 0, y: 0, z: 0, label: 'Base', pad: 'Riverside' }
+  }
   if (day.finished != null && movedIn(day)) {
-    if (pilot.mode === 'seated' && !(f.grounded && atTurnoff(day, f))) {
-      if (f.parking.upgrades.helipad) return { ...cabinPad, label: 'Home', pad: 'South muster' }
-      return { x: 0, y: 0, z: 0, label: 'Base', pad: 'Riverside' }
-    }
     const door = homeLot(day)
     return { ...(pilot.mode === 'driving' ? yard : door), door, label: 'Home', pad: 'Riverside' }
   }
@@ -212,10 +225,10 @@ export function shiftHint(f: WorkingFlight, pad: boolean, extra = false) {
   if (!extra && walkingWithHana(f)) return 'Hana · Walk with her to June’s Bakery'
   if (day.finished !== null || offDuty(day)) {
     if (f.rider) return 'See your passenger off before bed'
-    if (!f.grounded) return 'Land and shut down before bed'
-    if (f.engine.stage !== 'off') return f.pilot.mode === 'seated'
-      ? 'Lower collective · Hold ' + (pad ? 'RB / R1' : 'I') + ' to shut down'
-      : 'Return to the helicopter and shut down before bed'
+    if (parkedForNight(f) && f.engine.stage !== 'off' && f.engine.stage !== 'stopping') {
+      if (f.pilot.mode === 'seated') return 'Lower collective · Hold ' + (pad ? 'RB / R1' : 'I') + ' to shut down'
+      if (Math.hypot(f.pilot.x - f.x, f.pilot.y - f.y) < 42) return 'Return to the helicopter and shut down before bed'
+    }
   }
   if (!extra && day.dusk === null && shift.cabin?.stage === 'search') {
     if (f.pilot.mode === 'seated') return 'Before the Rain · Land on the grass west of the cabin'
@@ -227,6 +240,12 @@ export function shiftHint(f: WorkingFlight, pad: boolean, extra = false) {
   if (!extra && day.dusk === null && shift.cabin?.stage === 'photos')
     return 'Before the Rain · Take the photographs to Ruth Cole'
   if (!extra && dinnerHost(f)) return 'Dinner at Hart House · Say hi to Fran or Nate'
+  if (!extra && returnToAircraft(f)) return 'Return to the helicopter'
+  if (day.finished != null && !shift.off && !parkedForNight(f) && f.pilot.mode === 'seated') {
+    if (atTurnoff(day, f)) return f.parking.upgrades.helipad ? 'Land at Turnoff Cabin' : 'Land in the clearing at Turnoff Cabin'
+    if (flyingToCabin(f)) return 'Fly home to Turnoff Cabin'
+    return atRiverside(f, 'air') ? 'Land at Riverside' : 'Fly back to Riverside'
+  }
   if (day.finished != null && movedIn(day) && !shift.off && f.rooms?.cut?.lot !== homeLot(day)) {
     if (atTurnoff(day, f.pilot.mode === 'seated' ? f : f.pilot)) return 'Home · Turn in at the bedroom'
     return 'Head home · Turn west at the red mailbox north of South muster'

@@ -55,7 +55,7 @@ test('all linked speeches use real game keys, including the repeated lines on di
   const sources = (await readdir(game)).filter(name => /\.tsx?$/.test(name))
   const code = (await Promise.all(sources.map(file => readFile(new URL(file, game), 'utf8')))).join('\n')
   const keys = Object.entries(dialogue).flatMap(([group, lines]) => Object.keys(lines).map(key => group + '.' + key))
-  assert.deepEqual(new Set([...book.lines.values()].map(b => b.source).filter(Boolean)), new Set(keys))
+  assert.deepEqual(new Set([...book.lines.values()].map(b => b.source).filter(Boolean)), new Set(keys.filter(id => !id.startsWith('incidental.'))))
   for (const id of keys) {
     assert.ok(code.includes('dialogue.' + id), id)
     assert.equal(problemWithLine(id, lookup(dialogue, id)), undefined, id)

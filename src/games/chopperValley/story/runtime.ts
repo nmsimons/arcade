@@ -79,10 +79,12 @@ export function requestFor(book: Story, day: number, id: string, memories?: Memo
   // trail or imply that yesterday's delivery was made weeks ago.
   const start = terms ? day - (id === 'ledge' ? 2 : 6) : day - dayOf(book, day)
   const match = mission.briefs?.slice().reverse().find(b => {
-    const client = book.missions[b.after]?.client
+    const prior = terms && book.summer
+    const client = (prior && prior.missions[b.after]?.client) || book.missions[b.after]?.client
+    const key = (prior && prior.edition?.originals[b.after]) || b.after
     const m = memories?.[client]
-    const paid = m?.helped?.[b.after]
-    return paid && paid > start && paid <= day && (!b.visit || m?.visited?.[b.after] === paid)
+    const paid = m?.helped?.[key]
+    return paid && paid > start && paid <= day && (!b.visit || m?.visited?.[key] === paid)
   })
   return match?.request ?? brief(mission)
 }

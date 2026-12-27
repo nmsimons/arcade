@@ -8,6 +8,7 @@ export const distance = (a: Track, b: Track) => Math.hypot(a.x - b.x, a.y - b.y)
 // Use the pilot's active jump timing. The much longer free-fall
 // timing makes a small dog hang in the air beside a running vault.
 const gravity = 22
+export const landingTime = 0.25
 
 // Time to the apex plus time down from it. The clearance is measured
 // above the higher paw contact, whichever way the jump goes.
@@ -49,7 +50,8 @@ export type DogPose = ReturnType<typeof dogAt> & {
   sniff?: number
   footfalls?: Footfalls
   paddle?: number
-  compression?: number
+  gather?: number
+  landing?: number
   airPhase?: number
   perch?: number
   atWheel?: number
@@ -205,10 +207,13 @@ export function pawArc(d: DogPose, g: ReturnType<typeof gait>, side: number, fro
     (front ? 0.019 : 0.188) * sit +
     (front ? 0.288 : 0.178) * nap +
     (front ? 0.129 : -0.15) * leap
-  const y = side * (0.105 + 0.024 * sit + 0.039 * nap - 0.028 * perch)
+  // Through the gathered part of a gallop the hind feet pass outside
+  // the forefeet. Set the track here so a planted pad never slides.
+  const track = (front ? -.027 : .066 * ease(.5 + 1.6 * stride)) * run * travel
+  const y = side * (0.105 + track + 0.024 * sit + 0.039 * nap - 0.028 * perch)
   // Short steps around the centre of the body on a standing pivot.
   const pivot = reach * 1.32 * turn
-  return { x: x - y * pivot, y: y + pivot * x, up, flex, stride, rise, stance: step < stance }
+  return { x: x - y * pivot, y: y + pivot * x, up, flex, stride, rise, track, stance: step < stance }
 }
 
 export function pawContacts(d: DogPose, x: number, y: number, yaw: number, dt: number) {
@@ -224,7 +229,7 @@ export function pawContacts(d: DogPose, x: number, y: number, yaw: number, dt: n
   feet.turn += (turn - feet.turn) * Math.min(1, dt * 13)
   if (Math.abs(feet.turn) < 0.001) feet.turn = 0
   feet.pivot = feet.turn * stopped
-  feet.spring = d.leap > 0 ? 0.25 : Math.max(0, feet.spring - dt)
+  feet.spring = d.leap > 0 ? landingTime : Math.max(0, feet.spring - dt)
   d.stride += Math.abs(angle) * 0.76 * stopped * (1 - d.sit) * (1 - d.leap)
   const g = gait(d)
   const c = Math.cos(d.yaw),

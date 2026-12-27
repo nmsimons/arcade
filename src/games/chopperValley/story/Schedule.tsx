@@ -1,3 +1,5 @@
+import { RelatedScenes } from './Dialogue'
+import { presentOn } from '../visitors'
 import { useRef } from 'react'
 import { Stops } from './Stops'
 import type { Period } from './schema'
@@ -78,6 +80,7 @@ export function DayDetails(tools: Tools) {
       ...Object.keys(day.lives ?? {}),
     ]),
   ]
+  const alternatives = Object.entries(book.edition?.alternatives ?? {}).filter(([, option]) => option.date === n)
   const days = book.days.length
   const shift = (by: number) => {
     edit((b) => shiftDay(b, n - 1, by))
@@ -114,6 +117,24 @@ export function DayDetails(tools: Tools) {
           Open this day on the timeline →
         </a>
       </div>
+      {book.edition && <p className="bw-hint">
+        {!ids.length ? 'Day off. Add a booking to make this a workday.' :
+          'The story note appears on the dispatch board. Changing the schedule fixes the bookings for this date.'}
+      </p>}
+      {alternatives.map(([key, option]) => <div className="bw-related" key={key}>
+        <div className="bw-cap">{option.replaces ? 'Alternate booking' : 'Optional passenger'}</div>
+        <LinkTo section="missions" id={key}>{book.missions[key].title}</LinkTo>
+        {option.replaces ? <>
+          <p className="bw-hint">The summer can draw this trip instead of {book.missions[option.replaces].title}. Change the schedule to choose one for every summer.</p>
+          {day.jobs.some(k => k === key || k === option.replaces) &&
+            <button className="bw-add" onClick={() => edit(b => {
+              const jobs = b.days[n-1].jobs
+              const i = jobs.findIndex(k => k === key || k === option.replaces)
+              jobs[i] = jobs[i] === key ? option.replaces! : key
+            })}>Use {book.missions[day.jobs.includes(key) ? option.replaces : key].title}</button>}
+        </> : <p className="bw-hint">Art asks for a lift after delivery if the pilot helped with the shears earlier.</p>}
+      </div>)}
+      <RelatedScenes book={book} day={n} />
       <DaySlots {...tools} />
       {cast.length > 0 && (
         <Block title="People involved">
@@ -126,7 +147,7 @@ export function DayDetails(tools: Tools) {
           </div>
         </Block>
       )}
-      <div className="bw-foot">
+      {!book.edition && <div className="bw-foot">
         <Order
           name={'day ' + n}
           index={n - 1}
@@ -154,13 +175,14 @@ export function DayDetails(tools: Tools) {
         <span>
           Day {pad(n)} of {days} · The schedule repeats.
         </span>
-      </div>
+      </div>}
     </>
   )
 }
 
 export function PersonDetails({ selected, book, edit, create }: Tools) {
   const { id } = selected
+  const first = book.edition ? book.days.findIndex((_, i) => presentOn(id,i+1)) + 1 : 1
   const p = profiles[id],
     person = book.cast[id]
   return (
@@ -170,7 +192,7 @@ export function PersonDetails({ selected, book, edit, create }: Tools) {
         {p.job} · {p.visitor ? 'Visitor' : 'Resident'}
       </p>
       <div className="bw-links">
-        <a className="bw-link" href={'#timeline/1/' + id}>
+        <a className="bw-link" href={'#timeline/' + first + '/' + id}>
           Follow {p.name.split(' ')[0]} across {book.days.length} days →
         </a>
       </div>
@@ -195,6 +217,7 @@ export function PersonDetails({ selected, book, edit, create }: Tools) {
         rows={3}
         limit={1500}
       />
+      <RelatedScenes book={book} person={id} />
       <Block title="Usual routine">
         <p className="bw-hint">Applies to every day unless a booking or a personal plan takes its place.</p>
         {(['morning','afternoon','evening'] as Period[]).map(part=>
@@ -272,6 +295,10 @@ export function MissionDetails({ book, selected, edit }: Tools) {
           </button>
         )}
       </p>
+      {book.edition?.alternatives[id] && <LinkTo section="days" id={String(book.edition.alternatives[id].date)}>
+        Optional on day {book.edition.alternatives[id].date}
+      </LinkTo>}
+      <RelatedScenes book={book} mission={id} />
       <RouteMap mission={m} />
       <Block
         title="Mission details"
@@ -291,7 +318,7 @@ export function MissionDetails({ book, selected, edit }: Tools) {
           <Pick
             label={isRescue(m.type) ? 'Person to rescue' : 'Client'}
             value={m.client}
-            options={{ ...clients(m), [m.client]: names[m.client] }}
+            options={{ ...clients(m, book), [m.client]: names[m.client] }}
             set={(v) => edit((b) => assignClient(b, id, v))}
           />
         </div>
@@ -347,20 +374,20 @@ export function MissionDetails({ book, selected, edit }: Tools) {
             options={m.type === 'freight' ? collectionPoints : m.type === 'medevac' ? medicalStops : stops}
             value={m.from}
             set={(from) => change({ from })}
-            disabled={!meetsAtLanding(m) && m.type !== 'freight'}
+            disabled={!!m.line || !meetsAtLanding(m) && m.type !== 'freight'}
           />
           <Pick
             label="To"
             options={m.type === 'freight' ? handoffs : stops}
             value={m.to}
             set={(to) => change({ to })}
-            disabled={!flexible && m.type !== 'freight'}
+            disabled={!!m.line || !flexible && m.type !== 'freight'}
           />
         </div>
         {!meetsAtLanding(m) && m.type !== 'freight' && (
           <p className="bw-hint">This operation uses fixed locations in the valley.</p>
         )}
-        {m.type === 'ride' && !remote.length && (
+        {m.type === 'ride' && !m.line && !remote.length && (
           <label className="bw-choice">
             <input
               type="checkbox"
@@ -384,7 +411,7 @@ export function MissionDetails({ book, selected, edit }: Tools) {
                 label={i ? 'Third passenger' : 'Second passenger'}
                 value={m.companions?.[i] ?? ''}
                 empty={i ? 'No third passenger' : 'Travelling solo'}
-                options={Object.fromEntries(Object.entries(names).filter(([who]) =>
+                options={Object.fromEntries(Object.entries(names).filter(([who]) => !!book.cast[who] && who !== 'eddie' &&
                   who !== m.client && !m.contacts?.some(c => c.person === who) &&
                   !m.companions?.some((other, slot) => slot !== i && other === who)))}
                 set={(who) => {
@@ -469,6 +496,12 @@ export function MissionDetails({ book, selected, edit }: Tools) {
           )}
         </div>
         <AlternateBriefs book={book} id={id} change={change} />
+        {book.edition && <>
+          <Field label="Completion dialogue" rows={2} limit={160} value={m.completion ?? ''}
+            placeholder="Use the usual handoff"
+            set={line => change({ completion: line || undefined })} />
+          <p className="bw-hint">{names[m.client]} says this when the job pays. Leave blank for the usual handoff.</p>
+        </>}
       </Block>
       <ScheduleJob book={book} edit={edit} id={id} addToDay={addToDay} />
       <Block title="Other people">
@@ -557,7 +590,7 @@ function AlternateBriefs({ book, id, change }: {
 function Contacts({ book, id, edit }: { book: Story; id: string; edit: Edit }) {
   const m = book.missions[id]
   const involved = participants(m)
-  const available = Object.fromEntries(Object.entries(names).filter(([who]) => !involved.has(who)))
+  const available = Object.fromEntries(Object.entries(names).filter(([who]) => !!book.cast[who] && !involved.has(who)))
   const patient = isRescue(m.type)
   const assigned = m.contacts ?? []
   const caller = assigned.some((c) => c.role === 'caller')

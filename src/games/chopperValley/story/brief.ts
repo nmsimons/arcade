@@ -1,5 +1,5 @@
 import { injuryLabel } from '../injury.ts'
-import { people } from '../residents.ts'
+import { directory } from '../residents.ts'
 import { consignments, party, partyNames, type Mission, type RescueType, type collectionPoints, type handoffs } from './schema.ts'
 
 // Collection hints and dispatch refer to the same piece of furniture.
@@ -37,7 +37,7 @@ export function brief(m: Mission) {
   }
   if (m.type === 'sling')
     return 'Hover over the generator at the mill, rappel down and attach the tether. Lower it into the circle at Logging camp.'
-  const resident = (id: string) => people.find((p) => p.id === id)?.name ?? id
+  const resident = (id: string) => directory.find((p) => p.id === id)?.name ?? id
   const name = partyNames(party(m).map(resident))
   const meet =
     'Meet ' + name + ' on the ' + (m.side === -1 ? 'west' : 'east') + ' side of the landing at ' + m.from + '.'

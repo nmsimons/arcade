@@ -12,7 +12,7 @@ import { jogSpeed, runSpeed, stand } from '../src/games/chopperValley/footwork.t
 import { ankleHeight, plant } from '../src/games/chopperValley/gait.ts'
 import { helicopter, landingPad, LiveMesh, Mesh } from '../src/games/chopperValley/geometry.ts'
 import { onFoot } from '../src/games/chopperValley/input.ts'
-import { pilotId, updatePilot } from '../src/games/chopperValley/pilot.ts'
+import { pilotId, updatePilot, walkSpeed } from '../src/games/chopperValley/pilot.ts'
 import { soleSound } from '../src/games/chopperValley/pilotAudio.ts'
 import { support } from '../src/games/chopperValley/traversal.ts'
 import { outdoorPose } from '../src/games/chopperValley/traversalPose.ts'
@@ -135,6 +135,24 @@ test('both soles meet the paint at a prepared pad and the terrain in clearings',
   }
 })
 
+test('a walking arm stays soft behind the hip and the elbow leads the hand through the forward swing', () => {
+  const { p, control, joints } = outside()
+  const walk = () => control({ x: walkSpeed / runSpeed, y: 0 })
+  for (let i = 0; i < 58; i++) walk()
+  const frames = []
+  for (let i = 0; i < 56; i++) {
+    walk()
+    const [, , , , , shoulder, elbow, hand] = joints()
+    const angle = (a, b) => Math.atan2(b[0] - a[0], a[2] - b[2])
+    const bend = angle(elbow, hand) - angle(shoulder, elbow)
+    frames.push({ elbow: elbow[0] - p.x, hand: hand[0] - p.x, bend })
+  }
+  const peak = key => frames.reduce((best, frame, i) => frame[key] > frames[best][key] ? i : best, 0)
+  assert.ok(frames.every(frame => frame.bend > 0.28 && frame.bend < 1.25))
+  assert.ok(frames[peak('bend')].bend > 0.9)
+  assert.ok(peak('hand') > peak('elbow') && peak('hand') - peak('elbow') < 7)
+})
+
 test('the heel folds up on a sprint without folding the toe into the shin', () => {
   for (const pace of [0.55, 0.8, 1]) {
     const { p, control, joints } = outside()
@@ -236,11 +254,12 @@ test('sprinting carries the hips and shoulders forward without a hitch at heel s
     let current = joints()
     const start = p.x
     let hip = 0, neck = 0, strikes = 0, locked = 0, flight = 0
-    let flat = 0, push = 0
+    let flat = 0, push = 0, heels = 0
     for (let i = 0; i < 120; i++) {
       const anchors = p.feet.map((b) => !b.start && [b.x, b.y, b.z, b.yaw])
       control(input)
-      const next = joints()
+      const boots = []
+      const next = joints(boots)
       hip += next[0][0] - p.x
       neck += next[1][0] - p.x
       // Measure changes in displacement on the drawn rig. A perfectly
@@ -252,9 +271,13 @@ test('sprinting carries the hips and shoulders forward without a hitch at heel s
       if (p.feet.every((b) => b.lift > 0.045)) flight++
       p.feet.forEach((b, side) => {
         if (b.start) return
+        if (boots[side].heel[2] < 0.01) heels++
         if (Math.abs(b.pitch) < 0.07) flat++
         if (b.pitch < -0.4 && p.x - b.x > 0.29) push++
-        if (!anchors[side]) strikes++
+        if (!anchors[side]) {
+          assert.ok(boots[side].heel[2] < 0.01, 'landing on tiptoe at ' + pace)
+          strikes++
+        }
         else {
           assert.deepEqual([b.x, b.y, b.z, b.yaw], anchors[side])
           locked++
@@ -265,6 +288,7 @@ test('sprinting carries the hips and shoulders forward without a hitch at heel s
     }
     assert.ok(Math.abs(p.x - start - 2 * pace) < 0.001)
     assert.ok(strikes >= 7 && strikes <= 10 && locked > 18 && flight > 26)
+    assert.ok(heels >= 0.45 * (strikes + locked), 'heel rises too early at ' + pace)
     if (pace === runSpeed) {
       assert.ok((p.x - start) / strikes > 2.5)
       assert.ok(locked >= 31 && flat >= 15 && push >= 5)

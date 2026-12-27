@@ -1,3 +1,4 @@
+import dialogue from './gameDialogue.ts'
 import { beginScene } from './exchanges.ts'
 import type { Flight } from './flight.ts'
 import { activeCall, type Day } from './daybook.ts'
@@ -34,11 +35,11 @@ export function minaNote(day: Day) {
   const seen = day.shift?.mina
   if (meetingMina(day)) return day.shift?.firstWeek?.answered.includes('bus')
     ? 'Kit got through. Mina’s waiting by the picnic table on the east side of Town green.'
-    : 'Mina Cho · Meet me at our picnic table on Town green at noon? My bus leaves at twelve fifteen.'
+    : 'Mina Cho · ' + dialogue.incidental.minaPicnic
   if (seen === 'pinned') return
   if (seen === 'race') return 'You’ve got Mina’s race card. You can put it on the fridge at home.'
   if (breakfastMorning(day))
-    return 'Mina Cho · I’ll be at the picnic table on the east side of Town green most mornings through day 27. Bring Pepper if she’s up.'
+    return 'Mina Cho · ' + dialogue.incidental.minaBreakfast
 }
 
 type Person = Flight['staff'][number]

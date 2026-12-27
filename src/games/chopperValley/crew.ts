@@ -564,6 +564,9 @@ function worker(
       (1 - listen) *
       ((action?.swing ?? walk * Math.cos(cycle - 0.15)) + 0.35 * (gait?.pivot ?? 0) * Math.cos(cycle - 0.4))
     const follow = side * (1 - listen) * (action?.follow ?? walk * Math.sin(cycle - 0.15))
+    // At a walk the elbow changes direction before the hand. Keep a
+    // soft bend behind the hip and let the forearm fold on its way up.
+    const stroll = walk * (1 - pace) * (1 - listen)
     const root: Point = [
       chestX + span * side * lateralAxis[0],
       chestY + span * side * lateralAxis[1],
@@ -583,6 +586,7 @@ function worker(
       0.27 * brake -
       0.33 * side * bank +
       -0.172 +
+      stroll * (-0.13 - 0.065 * swing - 0.11 * follow) +
       (0.5 + 0.35 * pace) * swing -
       0.32 * pace +
       0.035 * Math.sin(time * 2.1 + side) * (1 - walk) +
@@ -597,6 +601,7 @@ function worker(
       0.13 * brake +
       (pose?.reach ?? 0) * 0.38 +
       0.09 * walk +
+      stroll * (0.27 + 0.078 * swing + 0.086 * follow) +
       1.02 * pace +
       (0.18 + 0.26 * pace) * swing +
       (0.15 + 0.07 * pace) * follow
@@ -607,7 +612,7 @@ function worker(
       idle * (loaded ? -0.016 : -0.04) +
       0.056 * relaxed +
       0.05 * pace +
-      0.1 * Math.max(0, -swing) +
+      (0.1 - 0.09 * stroll) * Math.max(0, -swing) +
       0.24 * listen +
       0.41 * brake +
       0.96 * Math.max(0, -side * bank) +
@@ -615,7 +620,7 @@ function worker(
     const lower = 0.04 + 1.72 * Math.max(0, (action?.spread ?? 0) - 0.75) + 0.61 * listen
     // A shallow diagonal carries the elbow clear of the pack on the way
     // back, then brings the hand inward without crossing the midline.
-    const plane = twist - side * (0.13 + 0.065 * pace) * Math.abs(swing)
+    const plane = twist - side * ((0.13 + 0.065 * pace) * Math.abs(swing) + 0.075 * stroll * Math.min(0, swing))
     const cx = Math.cos(plane),
       sy = Math.sin(plane)
     function extend(start: Point, length: number, angle: number, out: number): Point {

@@ -1,4 +1,4 @@
-import dialogue from './dialogue.json' with { type: 'json' }
+import dialogue from './gameDialogue.ts'
 import { movedIn } from './home'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { summerLetters, winterTalk } from './summerStories'

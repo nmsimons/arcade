@@ -1,4 +1,5 @@
-import { people } from '../residents.ts'
+import { presentOn } from '../visitors.ts'
+import { directory, people } from '../residents.ts'
 import {
   consignments,
   dayMissions,
@@ -9,18 +10,18 @@ import {
 } from './schema.ts'
 import type { Mission, Section, Selection, Story } from './schema.ts'
 
-export const profiles = Object.fromEntries(people.map((p) => [p.id, p]))
+export const profiles = Object.fromEntries(directory.map((p) => [p.id, p]))
 export const names = Object.fromEntries(
-  [...people].sort((a, b) => a.name.localeCompare(b.name)).map((p) => [p.id, p.name]),
+  [...directory].sort((a, b) => a.name.localeCompare(b.name)).map((p) => [p.id, p.name]),
 )
-export const tabs = { missions: 'Missions', days: 'Days', cast: 'People' }
+export const tabs = { missions: 'Missions', days: 'Days', cast: 'People', dialogue: 'Dialogue' }
 export const vehicles = { truck: 'SUV', helicopter: 'Helicopter' }
 export const pad = (n: number) => String(n).padStart(2, '0')
 export const dayIDs = (b: Story, job: string) =>
   b.days.flatMap((day, i) => (dayMissions(day).includes(job) ? [i + 1] : []))
 export const route = (m: Mission) => [m.from, ...(m.stopover ? [m.stopover] : []), ...(m.sights ?? []), m.to].join(' → ')
 export type Entry = Selection & { title: string; sub: string; search: string }
-export function library(book: Story): Record<Section, Entry[]> {
+export function library(book: Story) {
   const entry = (section: Section, id: string, title: string, sub: string, more: unknown): Entry => ({
     section,
     id,
@@ -34,7 +35,7 @@ export function library(book: Story): Record<Section, Entry[]> {
         'days',
         String(i + 1),
         d.title,
-        d.jobs.length + ' booked · ' + (d.calls?.length ?? 0) + (d.calls?.length === 1 ? ' call' : ' calls'),
+        !dayMissions(d).length ? 'Day off' : d.jobs.length + ' booked · ' + (d.calls?.length ?? 0) + (d.calls?.length === 1 ? ' call' : ' calls'),
         [
           d.note,
           d.lives,
@@ -43,12 +44,12 @@ export function library(book: Story): Record<Section, Entry[]> {
         ],
       ),
     ),
-    cast: Object.entries(names).map(([k, name]) =>
+    cast: Object.entries(names).filter(([id]) => book.cast[id]).map(([k, name]) =>
       entry('cast', k, name, profiles[k].job, [book.cast[k], profiles[k].home.name, profiles[k].work.name]),
     ),
     missions: [...new Set([...book.days.flatMap(dayMissions), ...Object.keys(book.missions)])].map((k) => {
       const m = book.missions[k]
-      return entry('missions', k, m.title, names[m.client] + ' · ' + kinds[m.type], [
+      return entry('missions', k, m.title, names[m.client] + ' · ' + kinds[m.type] + (book.edition && dayIDs(book,k).length ? ' · Day ' + dayIDs(book,k).join(', ') : ''), [
         m,
         ...(m.companions?.map(id => names[id]) ?? []),
         ...(m.contacts?.map((c) => names[c.person]) ?? []),
@@ -78,14 +79,20 @@ export function shiftDay(book: Story, index: number, by: number) {
   move(book.days, index, by)
 }
 
-export function clients(m: Pick<Mission, 'type' | 'injury'>) {
-  return Object.fromEntries(Object.entries(names).filter(([id]) => !treating(m, id)))
+export function clients(m: Pick<Mission, 'type' | 'injury'>, book?: Story) {
+  return Object.fromEntries(Object.entries(names).filter(([id]) => id !== 'eddie' && (book ? book.cast[id] : people.some(p => p.id === id)) && !treating(m, id)))
 }
 
 // Preserve the brief and reset only the fields specific to the previous job.
 export function reconfigure(m: Mission, type: Mission['type']) {
   const wasPassenger = m.type === 'ride' || m.type === 'tour'
   m.type = type
+  delete m.line
+  delete m.lift
+  delete m.stopover
+  delete m.pass
+  delete m.hitch
+  delete m.eitherBank
   if (type !== 'freight') delete m.parcel
   if (type !== 'tour') delete m.sights
   if (type !== 'ride') delete m.helicopter
@@ -175,5 +182,6 @@ export function dayFor(book: Story, selection: Selection) {
     const m = book.missions[key]
     return m.client === id || m.companions?.includes(id) || m.contacts?.some(c => c.person === id)
   }))
-  return day < 0 ? 1 : day + 1
+  if (day >= 0) return day + 1
+  return book.edition ? book.days.findIndex((_, i) => presentOn(id, i + 1)) + 1 : 1
 }

@@ -54,6 +54,7 @@ export type Mission = {
   weather?: keyof typeof winds
   contacts?: Contact[]
   request: string
+  completion?: string
   briefs?: AlternateBrief[]
   parcel?: 'relay' | 'shears' | 'bolts' | 'filters'
   plan?: string
@@ -67,7 +68,24 @@ export type Mission = {
 }
 
 export type Transport = 'truck' | 'helicopter'
+// A summer edition uses a separate identity for each return trip. The
+// original booking ID still drives the simulation and old saves.
+export type Edition = {
+  originals: Record<string, string>
+  dates: Record<string, number>
+  alternatives: Record<string, { date: number; replaces?: string }>
+  nights: Record<number, string>
+  titles: number[]
+  notes: number[]
+  schedules: number[]
+  fields: Record<string, (keyof Mission)[]>
+  routines: Record<string, Period[]>
+  stops: Record<number, Record<string, Period[]>>
+}
 export type Story = {
+  summer?: Story
+  edition?: Edition
+  dialogue?: Record<string, Record<string, string>>
   version: 3
   days: StoryDay[]
   cast: Record<string, { note: string; routine?: Partial<Record<Period, Activity[]>> }>
@@ -140,7 +158,7 @@ export function migrateStory(value: unknown) {
   return copy
 }
 
-export type Section = 'days' | 'cast' | 'missions'
+export type Section = 'days' | 'cast' | 'missions' | 'dialogue'
 export type Selection = { section: Section; id: string; timeline?: string; period?: Period }
 export type Problem = Selection & { message: string }
 

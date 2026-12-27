@@ -1,10 +1,23 @@
 # Writing Blackwood
 
-Open [the story editor](/chopper-valley/story) on the local Arcade development server. Start with a job someone needs done. Write the brief, put the job on a day and decide how the pilot hears about it. Use the timeline to see where the people involved will be. The editor and the game share [one versioned story file](../public/stories/blackwood.json).
+Open [the story editor](/chopper-valley/story) on the local Arcade development server. The five tabs share one draft, undo history and **Save** button. Start with [Day 1](/chopper-valley/story#days/1) or jump straight to [Day 60](/chopper-valley/story#days/60).
 
-## Write a scene with Jason
+## Write a summer
 
-Open [The Turnoff](/dev/chopper-valley/teleplay/) on the same local server, or choose **Season one teleplay** from the Chopper Valley developer panel. The eight short episodes follow one possible summer. Each scene names its day and the missions behind it. **Story choices** lets you change the aircraft payment and the winter decision independently.
+1. In **Days**, choose a date. Edit the title and the story note the pilot sees at dispatch. Add a booking or a radio call, change the timing or leave the board empty for a day off. The summer has 60 fixed dates.
+2. Follow a job’s title into **Missions**. Edit the route, people, forecast and brief. **Completion dialogue** adds a line when the job pays. Repeated trips can have different passengers and wording on different dates. The links under each mission show which dates use that version.
+3. In **People**, set a usual routine. In **Timeline**, choose a person and a particular morning, afternoon or evening to change just that shift. Edit **Stops** to direct the character. Personal notes are private. A visitor marked **Away** has links to dates when they’re here.
+4. In **Dialogue**, search for a speaker or a phrase. Or follow **Dialogue on this day** from the calendar. Edit the words under the speaker’s name and check the read-through. A shared line changes everywhere it plays. [Flying by landmarks](/chopper-valley/story#dialogue/directions) includes directions shared by Kit and passengers. [Search and rescue](/chopper-valley/story#dialogue/rescue-radio) includes the night calls and mine rescue. Keep the spelling and braces of any placeholders you use, such as `{pilot}`. The existing scenes keep their speakers, cues and branching rules.
+5. Choose **Play day** to try the draft in a separate tab. For example, open [The only road in](/chopper-valley/story#dialogue/tunnel), change Kit’s first line, choose **Play arrival** and drive out of the tunnel. Your regular save is safe. Launch a fresh rehearsal after making another edit.
+6. **Save** writes your edits to the local [story](../public/stories/blackwood.json) and [game dialogue](../src/games/chopperValley/dialogue.json). If another tab changed either file, download your draft before reloading.
+
+The calendar shows one possible summer. Unedited bookings can still vary with the weather, the pilot’s choices and the particular summer. Editing a title or a line leaves that variation in place. Changing a date’s schedule fixes the listed bookings for that date. On dates such as [Day 22](/chopper-valley/story#days/22), you can choose an alternate booking. Conditional rides and previously accepted charters can still appear. A fresh practice morning has no earlier decisions, so some conversations need a playthrough to hear.
+
+The **Original** link opens the [original repeating rotation](/chopper-valley/story?classic) with its own draft. Those 12 days supplied part of the summer schedule. Use the main editor for the playable summer.
+
+## Write for the screen
+
+For a separate screenplay draft, open [The Turnoff](/dev/chopper-valley/teleplay/) on the same local server, or choose **Season one teleplay** from the Chopper Valley developer panel. The eight short episodes follow one possible summer. Each scene names its day and the missions behind it. **Story choices** lets you change the aircraft payment and the winter decision independently.
 
 Select any speech. Edit the words, change the speaker, add a direction, cut the line or add a new speech. **Enter** finishes and **Esc** cancels. **My edits** lists changes in the current cut. The draft saves in this browser. **Export → Back up draft** keeps both endings, including edits to scenes outside the current cut. Export an episode or the season as Fountain, or print it to PDF.
 
@@ -26,11 +39,13 @@ To check a callback, ask Kit how many of her six pilots could fly, then listen a
 
 ## Try a shift in a minute
 
-1. Open [day 9, In pencil](/chopper-valley/story#days/9). Sal needs to get back to the hospital. Robin wants a one-way trip into Box Canyon. **Day plan** shows the paid distance and the gross fares if the pilot finishes everything.
+This example uses the original rotation, where the rescue follows In pencil the next day.
+
+1. Open [day 9, In pencil](/chopper-valley/story?classic#days/9). Sal needs to get back to the hospital. Robin wants a one-way trip into Box Canyon. **Day plan** shows the paid distance and the gross fares if the pilot finishes everything.
 2. Choose **Try dispatch** and **Check in**. Accept **A long walk home**. Fran calls as soon as Robin books. Nate has volunteered to watch the way out of the canyon. His binoculars are still in town.
 3. Answer **Keep an eye out**. You can finish the errand while Robin waits, or take Robin first. Compare the earnings with the original plan. Rehearsal uses the game’s dispatch rules. Only **Wait** advances its clock.
-4. Under **What changes later**, compare [the next day’s rescue brief](/chopper-valley/story#missions/ledge) with **Without this job**. **Play this version of day 10** opens the game with the work you chose on record.
-5. Open [Nate’s afternoon](/chopper-valley/story#timeline/9/nate/afternoon). Follow the others involved in the same job. Or try [day 2](/chopper-valley/story#days/2) and wait 45 seconds instead of finishing Doug’s trip.
+4. Under **What changes later**, compare [the next day’s rescue brief](/chopper-valley/story?classic#missions/ledge) with **Without this job**. **Play this version of day 10** opens the game with the work you chose on record.
+5. Open [Nate’s afternoon](/chopper-valley/story?classic#timeline/9/nate/afternoon). Follow the others involved in the same job. Or try [day 2](/chopper-valley/story?classic#days/2) and wait 45 seconds instead of finishing Doug’s trip.
 
 **Play day** opens a clean morning with the current draft. **Try mission** gives an unscheduled job its own practice day. **Visit** starts beside a person on the timeline. Open a new practice tab after editing. The pilot’s regular save stays untouched.
 
@@ -68,7 +83,7 @@ Dispatch prices the work when it is posted. Choice of vehicle, detours and time 
 
 ## Put work on a day
 
-**Days** controls the order of the repeating schedule. Use **New mission** or **New call** inside a day, or put an existing job on the schedule. The same job can be booked on one day and called in on another. The timing control belongs to each appearance.
+**Days** controls the work on each date. Use **New mission** or **New call** inside a day, or put an existing job on the schedule. The same job can be booked on one day and called in on another. The timing control belongs to each appearance.
 
 | Timing | When dispatch tells the pilot |
 | --- | --- |
@@ -99,11 +114,11 @@ Search by name or occupation. **Active on day** filters to people with work or a
 
 People use the walking routes, stairs, ladders and climbing pitches between stops. Ken also has a drive to the valves in the Hydro truck. Scheduled passengers head straight to the pickup. A radio request interrupts the current activity. The passenger finishes any crossing, stair or doorway safely and goes to meet the pilot. The pilot can invite them on the way. A rescue call interrupts activity at the incident site. Once an injured patient reaches Treatment, the later stops take place at the cot.
 
-Try [Kit on the last evening](/chopper-valley/story#timeline/12/kit/evening). A local who balances the books has a good reason to wonder why nobody in Blackwood can stay put.
+Try [Kit on the last evening](/chopper-valley/story#timeline/60/kit/evening). A local who balances the books has a good reason to wonder why nobody in Blackwood can stay put.
 
 ## Let earlier work change a brief
 
-On the later mission, add an **alternate brief**. Choose the earlier job and write what someone who finished it should read. You can also require a visit to that job’s client after payment on the same day. If several conditions match, the last matching brief wins. The next rotation starts fresh.
+On the later mission, add an **alternate brief**. Choose the earlier job and write what someone who finished it should read. You can also require a visit to that job’s client after payment on the same day. If several conditions match, the last matching brief wins. Summer callbacks use recent work. In the original schedule the next rotation starts fresh.
 
 A glowing passenger accepts an invitation on the usual interaction button. Greeting someone else produces a short gesture and a wordless reply. The game chooses the reaction. Residents start happy and visitors can be awkward. A low pass over someone’s home, a rough ride or a hard touchdown can make them grumpy that day and cooler the next. They recover on the second morning. Injury takes precedence while someone is hurt.
 
@@ -113,10 +128,10 @@ A glowing passenger accepts an invitation on the usual interaction button. Greet
 - **Save** or **⌘ S** / **Ctrl S** validates the file and writes it to the checkout. The first problem links to the relevant item. When session storage is available, a draft survives a refresh in the same tab.
 - If another writer saved first, download your draft before reloading. Compare it with the new file and bring over the changes you want.
 - Reload the game to read changed content. A shift already in progress retains its work and agreed terms. A fresh rehearsal or **Restart day** uses the revised schedule. A crash rolls back the day’s decisions along with its accounts.
-- The game fetches the JSON separately from the game code. Format version 3 keeps days, people and missions. A day holds `jobs`, `calls` and `lives`. A mission can contain alternate `briefs`, `companions` and an explicit `helicopter` request. Older drafts are upgraded on read. The upgrade retains applicable alternate briefs and discards scripted exchanges. Keep mission IDs stable for saves. Remove a booking from a day to retire it.
+- The game fetches the JSON separately from the game code. Format version 3 keeps days, people and missions. The optional `summer` calendar records which dates, mission fields and shifts the writer changed. A day holds `jobs`, `calls` and `lives`. A mission can contain alternate `briefs`, `companions` and an explicit `helicopter` request. Older drafts are upgraded on read. The upgrade retains applicable alternate briefs and discards scripted exchanges. Keep mission IDs stable for saves. Remove a booking from a day to retire it.
 
-Run `node scripts/review-blackwood-days.mjs` to follow the checked-in residents through the rotation. Add day numbers to limit the run, as in `node scripts/review-blackwood-days.mjs 1 4 --reverse`. Use `--reverse` to take available jobs in reverse order or `--full-rate` for 60 simulation steps per second. The review simulates the pilot’s handoffs and checks for missed personal stops, stuck walks, sudden changes of position and unfinished routes. Use **Visit** to judge the movement and the scene in the game.
+Run `node scripts/review-blackwood-days.mjs` to follow the checked-in residents through the original rotation. Add day numbers to limit the run, as in `node scripts/review-blackwood-days.mjs 1 4 --reverse`. Use `--reverse` to take available jobs in reverse order or `--full-rate` for 60 simulation steps per second. The review simulates the pilot’s handoffs and checks for missed personal stops, stuck walks, sudden changes of position and unfinished routes. Use **Visit** to judge the movement and the scene in the game.
 
 Add `--reload` to save and resume every 37 seconds of valley time. The review checks that everyone resumes in the same place, doing the same activity, then follows them from that save to the next one. These saves stay in memory and leave your game untouched.
 
-Run `node --test tests/chopperValley{Story,Planning,Fares,Conversation,Sentiment,Day,Rescue,Hoist,Lives,Pepper}.test.mjs` to check schedules, pay, references, memory, handoffs, local saving and rehearsals. The browser checks in `tests/browser/chopperValleyStory*.spec.mjs` and `tests/browser/chopperValleyPlanning.dev.spec.mjs` cover authoring, practice tabs, narrow screens and loading the production story.
+Run `node --test tests/chopperValley{SummerEditor,Story,Planning,Fares,Conversation,Sentiment,Day,Rescue,Hoist,Lives,Pepper}.test.mjs` to check schedules, pay, references, memory, handoffs, local saving and rehearsals. The browser checks in `tests/browser/chopperValleySummerEditor.dev.spec.mjs`, `tests/browser/chopperValleyStory*.spec.mjs` and `tests/browser/chopperValleyPlanning.dev.spec.mjs` cover authoring, practice tabs, narrow screens and loading the production story.

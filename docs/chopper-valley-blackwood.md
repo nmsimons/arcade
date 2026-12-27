@@ -77,6 +77,8 @@ This is a working premise for the cast and layout. It should be possible to disc
 
 ## Meeting people
 
+When **Reply** appears at the bottom center, tap **X / □** on the controller or **X** on the keyboard to answer as Jason. You can also let the moment pass. In a vehicle, Kit and the passengers speak in the upper left and Jason’s answer appears where you saw **Reply**. On foot, both sides of the conversation appear above the controls.
+
 Walk up and press **X / □** or **E**. A glowing customer accepts an invitation, including while walking to the pickup. A highlighted rescue has its own help action. People involved in a job offer only actions and conversations related to it. You can greet other residents to exchange gestures and wordless sounds, then walk away whenever you like.
 
 Most people are pleased to see you. Tourists can be a little awkward. Injured people sound anxious. Buzz someone’s home, throw them around on the road or land hard with them aboard and they may give you a curt reply. They soften the next day and are back to normal the morning after that.
@@ -95,7 +97,7 @@ An extra order can take a slot too. Following a third job keeps the previous foc
 
 In flight, the arrow shows the bearing to the next stop. In the SUV, it follows the road and calls out turns. Miss one and it updates the route. Accept a flight at the wheel and it leads you to the parked helicopter. On foot, follow the arrow around obstacles and through doors and stairways.
 
-After your first paid day, choose **Fly by landmarks** on the Jobs tab to hide the sky markers. The setting stays on across shifts and reloads until you choose **Restore full route**. Hold **C** or **X / □** to check the chart, or ask **Say again, Kit** for a distance and bearing. Landing markers return on approach. Fly one routine job at a time this way for a 15% tip.
+After your first paid day, choose **Fly by landmarks** on the Jobs tab to hide the sky markers. The setting stays on across shifts and reloads until you choose **Restore full route**. Hold **C** or **X / □** to check the chart. Where Kit offers a clue, choose **Say again, Kit** for a distance and bearing. Kit shows you Town green on your first flight and leaves you to find it after that. Landing markers return on approach. Fly one routine job at a time this way for a 15% tip.
 
 On a tour, passengers ask for the next sight once. They’ll speak up if you fly off course for a while or if they need a better view. With landmarks on, the sight stays unmarked even when you’re directly over it.
 

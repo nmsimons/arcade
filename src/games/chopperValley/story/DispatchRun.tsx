@@ -6,7 +6,7 @@ import { firstMorning } from '../workingDay'
 import { IconButton, LinkTo, Pick } from './controls'
 import { names, route } from './library'
 import { describeCall } from './planning'
-import { price } from './rates'
+import { nightRescue, storyQuote } from './rates'
 import { receipts, laterChanges } from './rehearsal'
 import { rehearse } from './storage'
 import { validateStory } from './validate'
@@ -122,7 +122,7 @@ export function DispatchRun({ book, n }: { book: Story; n: number }) {
       if (acceptOffer(shift, job, now)) {
         next.log.push('Accepted “' + m.title + '”')
       } else {
-        const value = price(m, jobSites(), !!job.call).fare
+        const value = storyQuote(book, job.id, jobSites(), !!job.call || nightRescue(book, n, job.id)).fare
         settle(shift, job, value, now, m.title)
         next.log.push(money(value) + ' earned · ' + m.title)
       }
@@ -203,7 +203,7 @@ export function DispatchRun({ book, n }: { book: Story; n: number }) {
             </header>
             <div className="bw-heading">
               <b>{m.title}</b>
-              <strong>{money(price(m, jobSites(), !!j.call).fare)}</strong>
+              <strong>{money(storyQuote(book, j.id, jobSites(), !!j.call || nightRescue(book, n, j.id)).fare)}</strong>
             </div>
             <p className="bw-route">{route(m)}</p>
             {j.offer === 'radio' && <p className="bw-request">{requestFor(book, n, j.id, memories)}</p>}

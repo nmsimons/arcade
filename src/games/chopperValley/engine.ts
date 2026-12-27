@@ -220,6 +220,7 @@ export function groundPower(f: Flight, button: boolean, dt: number) {
 export function powerHint(f: Flight, controller: boolean, last = false) {
   const key = controller ? powerButton.label : 'I'
   const e = f.engine
+  const returning = f.day?.finished != null && !last
   switch (e.stage) {
     case 'flameout': return ''
     case 'off': return (controller ? 'Y / △' : 'E') + '  Exit    Hold ' + key + ' to start turbine'
@@ -230,11 +231,13 @@ export function powerHint(f: Flight, controller: boolean, last = false) {
       if (idleCollectiveRaised(f)) return 'Low rotor RPM · Lower collective'
       if (e.held) return 'Idle · Release ' + key
       if (last) return 'Hold ' + key + ' to shut down'
-      return (controller ? 'Y / △' : 'E') + '  Exit    ' + key + ' · Tap to fly, hold to shut down'
+      return (controller ? 'Y / △' : 'E') + '  Exit    ' + key + ' · Tap to fly' + (returning ? '' : ', hold to shut down')
     case 'spooling': return 'Building flight RPM'
-    case 'cooling': return last ? (e.held ? 'Keep holding ' : 'Hold ') + key + ' to shut down' : 'Reducing to idle · Hold to shut down'
+    case 'cooling': return last ? (e.held ? 'Keep holding ' : 'Hold ') + key + ' to shut down' :
+      returning ? 'Reducing to idle' : 'Reducing to idle · Hold to shut down'
     case 'stopping': return 'Fuel off · Rotor coasting'
-    case 'running': return f.grounded && f.lever <= 0.05 ? last ? 'Hold ' + key + ' to shut down' :
-      'Tap ' + key + ' for ground idle before exit · Hold to shut down' : ''
+    case 'running':
+      if (!f.grounded || f.lever > 0.05 || returning) return ''
+      return last ? 'Hold ' + key + ' to shut down' : 'Tap ' + key + ' for ground idle before exit · Hold to shut down'
   }
 }

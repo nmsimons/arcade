@@ -1,3 +1,4 @@
+import dialogue from './gameDialogue.ts'
 import { beginScene } from './exchanges.ts'
 import type { SummerScene } from './summerDialogue.ts'
 import { worldPoint } from './buildings/axes.ts'
@@ -49,8 +50,8 @@ export function eddieRoute(f: Flight): Point[] | undefined {
 export function eddieNote(day: Day) {
   if (!day.shift || day.morning.number !== 30 || day.shift.eddie?.talk === 'offer') return
   return uphill(day)
-    ? 'Eddie Mercer · I’m by your porch at Turnoff Cabin. Ruth showed me an old picture. I brought my tools.'
-    : 'Eddie Mercer · I’m out front at Riverside Dispatch. I’ve got two coffees and the winter schedule.'
+    ? 'Eddie Mercer · ' + dialogue.incidental.eddiePorch
+    : 'Eddie Mercer · ' + dialogue.incidental.eddieDispatch
 }
 
 type Person = Flight['staff'][number]
@@ -88,7 +89,7 @@ export function talkToEddie(f: Flight, person: Person) {
   if (repair && day.shift.cabin) {
     if (repair === 'swing' && Math.abs(f.pilot.x - porchSwing.x) < porchSwing.w + .35 &&
         Math.abs(f.pilot.y - porchSwing.y) < porchSwing.d + .35) {
-      notify(day, f.time, 'Eddie · Step off the faded boards so we can hang it there.')
+      notify(day, f.time, 'Eddie · ' + dialogue.incidental.eddieBoards)
       return
     }
     day.shift.cabin = repair === 'roof' ? { ...day.shift.cabin, roof: 'fixed' } : { ...day.shift.cabin, swing: true }

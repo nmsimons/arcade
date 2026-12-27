@@ -1,4 +1,4 @@
-import dialogue from './dialogue.json' with { type: 'json' }
+import dialogue from './gameDialogue.ts'
 import { draw } from './summerCalendar.ts'
 import { pilotName } from './pilotName.ts'
 import type { Exposure } from './aerial.ts'
@@ -138,7 +138,7 @@ export function winterTalk({ final, winter, winterReplies = 0 }: Shift) {
   const answers: Answer[] = !winter ? [{ text: dialogue.winter.sheet, then: dialogue.winter.invitation }] :
     winter.choice === 'north' ? [
       { text: dialogue.winter.room, then: dialogue.winter.june },
-      { text: race ? dialogue.winter.water : 'Leave June open. I want to be back here when they open the lookout.' },
+      { text: race ? dialogue.winter.water : dialogue.incidental.jasonJune },
     ] : [
       { text: dialogue.winter.newGuy, then: dialogue.winter.howLong },
       { text: dialogue.winter.minutes, then: dialogue.winter.staying },
@@ -146,7 +146,7 @@ export function winterTalk({ final, winter, winterReplies = 0 }: Shift) {
     ]
   if (winter?.choice === 'stay') {
     if (race) answers.push({ call: 'Mina', text: dialogue.winter.pen, then: dialogue.winter.listen })
-    else if (final.cabin?.stage === 'home') answers.push({ call: 'Ruth', text: 'How much firewood do you go through in a winter?' })
+    else if (final.cabin?.stage === 'home') answers.push({ call: 'Ruth', text: dialogue.incidental.jasonWinter })
   }
   return { speaker: winter ? 'Eddie' : 'Kit', first: winter ? dialogue.winter.closed : dialogue.winter.mail,
     spoken: answers.slice(0, winterReplies), next: answers[winterReplies] }
@@ -159,17 +159,17 @@ export function summerLetters(final: Summer) {
   const m = final.keepsakes
   if (!m) return []
   const letters: { from: string; text: string }[] = []
-  if (m.birthday?.image) letters.push({ from: 'Sylvie', text: 'Dad put our picture up in the shed. He points out the bit he poured to everyone who comes in.' })
-  if (m.mina === 'race' || m.mina === 'pinned') letters.push({ from: 'Mina', text: 'Robin painted a sign for your water stop. We left a space for your name. Pepper’s is dry already.' })
+  if (m.birthday?.image) letters.push({ from: 'Sylvie', text: dialogue.incidental.sylvieLetter })
+  if (m.mina === 'race' || m.mina === 'pinned') letters.push({ from: 'Mina', text: dialogue.incidental.minaLetter })
   if (m.bridge) letters.push({ from: 'Nell', text: dialogue.summer.crossing })
-  if (m.fernView) letters.push({ from: 'Ines', text: 'Pressed the fern between pages 14 and 15. I drew the view from my window in the margin.' })
-  if (m.bread) letters.push({ from: 'June', text: 'Jo pinned your list above the oven. First time anybody got all five trays back from the mill.' })
-  else if (m.roll) letters.push({ from: 'June', text: 'Jo still gets three rolls out every morning. Come by before the butter melts.' })
-  if (m.survey) letters.push({ from: 'Owen', text: 'I went over our pencil line in ink. Kept the other map, mind you.' })
-  if (m.marker) letters.push({ from: 'Ken', text: 'That broken orange shell makes a fine dish for the little nuts and washers.' })
-  if (m.motor) letters.push({ from: 'Ray', text: 'Got the old motor running. You could hear Vera laugh all the way up the haul road.' })
-  if (m.wedding) letters.push({ from: 'Lena', text: 'I pressed my boutonniere in a book at the Switchback. Val says it’s the best bookmark in the place.' })
-  if (m.lookout) letters.push({ from: 'Fran', text: 'Nate washed both lunch tins. Took him all summer to work out which was his.' })
+  if (m.fernView) letters.push({ from: 'Ines', text: dialogue.incidental.inesLetter })
+  if (m.bread) letters.push({ from: 'June', text: dialogue.incidental.juneLetter })
+  else if (m.roll) letters.push({ from: 'June', text: dialogue.incidental.juneLetterRolls })
+  if (m.survey) letters.push({ from: 'Owen', text: dialogue.incidental.owenLetter })
+  if (m.marker) letters.push({ from: 'Ken', text: dialogue.incidental.kenLetter })
+  if (m.motor) letters.push({ from: 'Ray', text: dialogue.incidental.rayLetter })
+  if (m.wedding) letters.push({ from: 'Lena', text: dialogue.incidental.lenaLetter })
+  if (m.lookout) letters.push({ from: 'Fran', text: dialogue.incidental.franLetter })
   if (letters.length <= 2) return letters
   // Save a place beside the photograph for the person who took it.
   const first = m.birthday ? 0 : final.seed % letters.length

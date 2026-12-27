@@ -1,9 +1,11 @@
-import { consignments, kinds, party, remoteLandings, serviceFor, winds, type Mission, type Story, type StoryDay } from './schema.ts'
+import { excursions } from '../touristWork.ts'
+import { isRescue, consignments, kinds, party, remoteLandings, serviceFor, winds, type Mission, type Story, type StoryDay } from './schema.ts'
 import { crossesPass, flightPath } from '../timberRoute.ts'
 
 // All rates are in whole dollars. Round each component once, then convert
 // to cents for the same ledger used by dispatch and the evening report.
 export const callPremium = 20
+const holidays = new Set(['crag', 'tour', 'return', 'two-rolls', 'north-traverse', 'hiking', 'shore', 'postcards', 'picnic', 'boat-home'])
 const base = {
   ride: 105,
   tour: 120,
@@ -27,7 +29,7 @@ export function routeMetres(path: Pick<Stop, 'x' | 'y'>[]) {
   return path.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - path[i].x, p.y - path[i].y), 0)
 }
 
-export function price(m: Mission, sites: Stop[], radio = false) {
+export function price(m: Mission, sites: Stop[], radio = false, summerId?: string) {
   const stops = [m.from, ...(m.stopover ? [m.stopover] : []), ...(m.sights ?? []), m.to]
     .map(name => sites.find(p => p.name === name)!)
   const metres = routeMetres(flightPath(stops))
@@ -67,7 +69,17 @@ export function price(m: Mission, sites: Stop[], radio = false) {
   const regular = lines.reduce((sum, l) => sum + l.cents, 0)
   const extra = radio ? Math.round((regular * callPremium) / 10000) : 0
   add('Short notice · +' + callPremium + '%', extra)
-  return { metres, lines, regular, fare: regular + extra * 100, leisure }
+  const holiday = summerId && (holidays.has(summerId) || excursions[summerId]) ? leisure : 0
+  if (holiday) lines.push({ label: 'Holiday flight', cents: holiday })
+  return { metres, lines, regular, fare: regular + extra * 100 + holiday, leisure, holiday }
+}
+
+export function nightRescue(book: Story, n: number, id: string) {
+  return book.edition?.nights[n] === id && isRescue(book.missions[id].type)
+}
+
+export function storyQuote(book: Story, id: string, sites: Stop[], radio: boolean) {
+  return price(book.missions[id], sites, radio, book.edition ? book.edition.originals[id] ?? id : undefined)
 }
 
 export function dayQuote(book: Story, day: StoryDay, sites: Stop[]) {
@@ -75,12 +87,12 @@ export function dayQuote(book: Story, day: StoryDay, sites: Stop[]) {
     radio = 0,
     metres = 0
   for (const id of day.jobs) {
-    const q = price(book.missions[id], sites)
+    const q = storyQuote(book, id, sites, nightRescue(book, book.days.indexOf(day) + 1, id))
     booked += q.fare
     metres += q.metres
   }
   for (const { id } of day.calls ?? []) {
-    const q = price(book.missions[id], sites, true)
+    const q = storyQuote(book, id, sites, true)
     radio += q.fare
     metres += q.metres
   }

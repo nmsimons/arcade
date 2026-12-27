@@ -5,7 +5,7 @@ import { oldRoutes, pierOffset, type OldRoute } from './oldCrossings.ts'
 import { northBank } from './summit.ts'
 import { southPad } from './lake.ts'
 import { millWatch, smokeSource } from './sawdust.ts'
-import dialogue from './dialogue.json' with { type: 'json' }
+import dialogue from './gameDialogue.ts'
 import type { WorkingFlight } from './workingDay.ts'
 
 export type SurveyKind = OldRoute | 'smoke'

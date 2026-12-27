@@ -54,7 +54,7 @@ The [returning passengers](../src/games/chopperValley/summerStories.ts) remember
 - **Night calls.** Sweep the pier for Jo or the bank for Val with the searchlight. A pair of torch flashes and the radio confirm contact. The rescue itself still needs a pickup and handoff.
 - **A quiet stretch of shore.** Play fetch in the water at the same spot a few times. Bring Pepper back with the ball on a later day and give her time to lead.
 
-After a working day, open **Jobs → Fly by landmarks** or take Kit up on her offer in the first week’s evening report. Your choice lasts across shifts and reloads until you select **Restore full route**. It covers passenger views, including Sylvie’s birthday flight, even with two jobs on the board. Hold **C** or **X / □** for the chart or ask **Say again, Kit**. Landing markers return within 115 m. Sightseeing stops stay unmarked. Rescue, sling load, power line and safety cues remain available.
+After a working day, open **Jobs → Fly by landmarks** or take Kit up on her offer in the first week’s evening report. Your choice lasts across shifts and reloads until you select **Restore full route**. It covers passenger views, including Sylvie’s birthday flight, even with two jobs on the board. Hold **C** or **X / □** for the chart. Use **Say again, Kit** to repeat a clue where available. Town green stays quiet after the introductory flight. Landing markers return within 115 m. Sightseeing stops stay unmarked. Rescue, sling load, power line and safety cues remain available.
 
 The 15% tip on the evening work log applies to routine jobs flown by landmarks from start to finish. Take one job at a time and fly every leg, including the passenger pickup.
 

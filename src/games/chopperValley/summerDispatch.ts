@@ -1,4 +1,5 @@
-import dialogue from './dialogue.json' with { type: 'json' }
+import { profileFor } from './residents.ts'
+import dialogue from './gameDialogue.ts'
 import { pilotName } from './pilotName.ts'
 import type { Booking } from './daybook.ts'
 import type { Mission } from './story/schema.ts'
@@ -21,6 +22,7 @@ const handoffs: Record<string, string> = {
 }
 
 export function acknowledgement(job: Booking, date?: number, seen?: readonly string[]) {
+  if (job.terms?.completion) return profileFor(job.terms.client).name.split(' ')[0] + ' · ' + job.terms.completion
   // A short flight, an incoming call or a transfer can skip a conversation.
   // Keep its first line at the handoff only when it hasn't been heard yet.
   if ((date === 6 && job.id === 'watch' && seen?.includes('pier')) ||
@@ -37,7 +39,7 @@ export function acknowledgement(job: Booking, date?: number, seen?: readonly str
   if (!t) return
   if (job.id === 'first-look') return `Kit · ${dialogue.handoff.firstLook}`
   if (date === 5 && job.id === 'field-notes' && t.client === 'ray')
-    return 'Ray · I’ll be in the waiting room with Lou. Come see what he found.'
+    return 'Ray · ' + dialogue.incidental.rayWaitingRoom
   if (job.priority === 'rescue') return handoffs[t.client]
   if (t.pass === 'birthday') return `Sylvie · ${dialogue.handoff.birthday}`
   if (t.lift === 'deck') return `Ray · ${dialogue.handoff.bridge.replace('{pilot}', pilotName)}`

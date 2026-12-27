@@ -18,7 +18,7 @@ export function Create({ tools, target, close }: { tools: Tools; target: Add; cl
   const [day, setDay] = useState(target.day ?? 0)
   const [radio, setRadio] = useState(target.radio)
   const route = isRescue(type) || type === 'sling' ? fixedRoutes[type] : undefined
-  const available = clients({ type, injury: type === 'medevac' ? { kind: 'arm', side: -1 } : undefined })
+  const available = clients({ type, injury: type === 'medevac' ? { kind: 'arm', side: -1 } : undefined }, book)
   const needsClient = section === 'missions' && !available[person]
   useEffect(() => {
     const el = dialog.current!

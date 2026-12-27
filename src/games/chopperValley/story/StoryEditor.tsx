@@ -1,6 +1,8 @@
+import { tryBooking } from './edition'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import {
   CalendarDays,
+  MessageCircle,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -26,9 +28,11 @@ import { DispatchRun } from './DispatchRun'
 import { Timeline } from './Timeline'
 import { DayDetails, PersonDetails, PersonMissions, MissionDetails } from './Schedule'
 import { dayFor, library, names, pad, tabs } from './library'
-import { exportDraft, keepDraft, loadSource, previousDraft, rehearse, writeSource, type Source } from './storage'
+import { draftRevision, exportDraft, keepDraft, loadSource, previousDraft, rehearse, writeSource, type Source } from './storage'
 import { validateStory } from './validate'
 import { periods, type Period, type Section, type Selection, type Story } from './schema'
+import { Dialogue, DialoguePreview } from './Dialogue'
+import { dialogueIssues, dialogueLibrary, script } from './script'
 import './editor.css'
 import './planning.css'
 
@@ -38,13 +42,15 @@ const icons = {
   days: CalendarDays,
   timeline: CalendarRange,
   cast: Users,
+  dialogue: MessageCircle,
 }
 const pages = {
   days: DayDetails,
   cast: PersonDetails,
+  dialogue: Dialogue,
   missions: MissionDetails,
 }
-const singular = { days: 'Day', cast: 'Person', missions: 'Mission' }
+const singular = { days: 'Day', cast: 'Person', missions: 'Mission', dialogue: 'Scene' }
 
 function address(): Selection {
   const [section, id, person, moment] = location.hash.slice(1).split('/')
@@ -58,8 +64,13 @@ function address(): Selection {
   return { section: sections.find((k) => k === section) ?? 'missions', id: id || '' }
 }
 
+function indexBook(book: Story) {
+  return { ...library(book), dialogue: book.dialogue ? dialogueLibrary(book.dialogue) : [] }
+}
+
 function Inspector({ book, selected }: Pick<Tools, 'book' | 'selected'>) {
   const [running, run] = useState(false)
+  if (selected.section === 'dialogue') return <DialoguePreview book={book} selected={selected} />
   if (selected.section === 'cast') return <PersonMissions book={book} id={selected.id} />
   if (selected.section === 'missions') return <PlanPreviewPanel book={book} selected={selected} />
   return (
@@ -130,16 +141,17 @@ export default function StoryEditor() {
 type Snapshot = { book: Story; selected: Selection }
 function Workspace({ file }: { file: Source }) {
   const [source, setSource] = useState(file)
-  const [draft] = useState(previousDraft)
+  const [draft] = useState(() => previousDraft(file.story))
   const [book, setBook] = useState(draft?.story ?? file.story)
   const [conflict, setConflict] = useState(
-    !!draft && draft.revision !== file.revision && JSON.stringify(draft.story) !== JSON.stringify(file.story),
+    !!draft && draft.revision !== draftRevision(file) && JSON.stringify(draft.story) !== JSON.stringify(file.story),
   )
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [selection, setSelection] = useState(() => {
     const start = address()
-    if (!start.id) start.id = library(book)[start.section][0]?.id ?? ''
+    if (!location.hash && book.edition) return { section: 'days' as const, id: '1' }
+    if (!start.id) start.id = indexBook(book)[start.section][0]?.id ?? ''
     return start
   })
   const [past, setPast] = useState<Snapshot[]>([])
@@ -151,19 +163,23 @@ function Workspace({ file }: { file: Source }) {
   const group = useRef<Element | null>(null)
   const search = useRef<HTMLInputElement>(null)
   const libraryPane = useRef<HTMLDivElement>(null)
-  const lists = useMemo(() => library(book), [book])
-  const issues = useMemo(() => validateStory(book, source.story), [book, source])
+  const lists = useMemo(() => indexBook(book), [book])
+  const issues = useMemo(() => [...validateStory(book, source.story), ...(book.dialogue ? dialogueIssues(book.dialogue) : [])], [book, source])
   const changed = useMemo(() => JSON.stringify(book) !== JSON.stringify(source.story), [book, source])
   const selected =
     lists[selection.section].find((e) => e.id === selection.id) ?? lists[selection.section][0] ?? lists.days[0]
   const { section, id } = selected
-  const { timeline, period } = selection
+  const { period } = selection
+  const timeline = selection.timeline && (selection.timeline === 'pilot' || book.cast[selection.timeline]) ? selection.timeline : undefined
   const focus = section + '/' + id
   const list = lists[section]
   const cursor = list.indexOf(selected)
   const term = query.toLowerCase().trim()
   const results = term ? sections.flatMap((k) => lists[k]).filter((e) => e.search.includes(term)) : list
-  const page = dayFor(book, selected)
+  const sceneDay = parseInt(script.find(s => s.id === id)?.day ?? '')
+  const arrival = section === 'dialogue' && sceneDay === 0
+  const page = section !== 'dialogue' ? dayFor(book, selected) :
+    sceneDay > 0 && sceneDay <= book.days.length ? sceneDay : undefined
   const Page = pages[section]
   // Pin the opening job, even when its first scheduled day changes or
   // a call moves ahead of it. A reload should reopen the same draft.
@@ -219,7 +235,7 @@ function Workspace({ file }: { file: Source }) {
       setSource(await writeSource(source, book))
     } catch (e) {
       const msg = (e as Error).message
-      if (msg.includes('story changed')) setConflict(true)
+      if (msg.includes('changed')) setConflict(true)
       else setMessage(msg)
     } finally {
       setBusy(false)
@@ -256,7 +272,7 @@ function Workspace({ file }: { file: Source }) {
   useEffect(() => {
     if (
       !keepDraft(
-        changed ? { revision: conflict ? (draft?.revision ?? '') : source.revision, story: book } : undefined,
+        changed ? { revision: conflict ? (draft?.revision ?? '') : draftRevision(source), story: book } : undefined,
       ) &&
       changed
     )
@@ -314,6 +330,7 @@ function Workspace({ file }: { file: Source }) {
         <Mark />
         <nav aria-label="Story sections">
           {(Object.keys(icons) as (keyof typeof icons)[]).map((key) => {
+            if (key === 'dialogue' && !book.dialogue) return null
             const Icon = icons[key]
             return (
               <button
@@ -340,18 +357,24 @@ function Workspace({ file }: { file: Source }) {
           <IconButton title="Redo" click={redo} disabled={!future.length}>
             <Redo2 size={17} />
           </IconButton>
-          <button className="bw-save" onClick={save} disabled={!canSave} title="Save blackwood.json (⌘ / Ctrl S)">
+          <button className="bw-save" onClick={save} disabled={!canSave} title="Save the story and game dialogue (⌘ / Ctrl S)">
             {changed ? <Save size={16} /> : <Check size={16} />}
             {busy ? 'Saving' : changed ? 'Save' : 'Saved'}
           </button>
-          {(page || section === 'missions') && (
+          {(page || arrival || section === 'missions') && (
             <button
               className="bw-primary"
               title="Play this draft in a new tab with a separate save"
               onClick={() => {
                 try {
-                  if (page) rehearse(book, page)
-                  else {
+                  if (arrival) rehearse(book, 0)
+                  else if (page) rehearse(book, page)
+                  else if (book.edition) {
+                    const trial = tryBooking(book, id)
+                    const problem = validateStory(trial.book)[0]
+                    if (problem) throw Error(problem.message)
+                    rehearse(trial.book, trial.date)
+                  } else {
                     // Give an unscheduled draft a private test day.
                     const day = { title: book.missions[id].title, jobs: [id], note: '' }
                     rehearse({ ...book, days: [...book.days, day] }, book.days.length + 1)
@@ -363,7 +386,7 @@ function Workspace({ file }: { file: Source }) {
               disabled={!!problem}
             >
               <Play size={14} fill="currentColor" />
-              {page ? 'Play day ' + page : 'Try mission'}
+              {arrival ? 'Play arrival' : page ? 'Play day ' + page : 'Try mission'}
             </button>
           )}
         </div>
@@ -390,7 +413,7 @@ function Workspace({ file }: { file: Source }) {
           ) : (
             problem && (
               <>
-                <button onClick={() => go(problem.section, problem.id)}>
+                <button onClick={() => go(problem.section, problem.id, problem.timeline, problem.period)}>
                   {lists[problem.section].find((e) => e.id === problem.id)?.title || tabs[problem.section]}
                 </button>
                 {problem.message}
@@ -409,7 +432,7 @@ function Workspace({ file }: { file: Source }) {
               <h2>
                 {term ? 'Results' : tabs[section]} <small>{results.length}</small>
               </h2>
-              {section !== 'cast' && (
+              {(section === 'missions' || section === 'days' && !book.edition) && (
                 <button className="bw-add" onClick={() => setAdding({ section })}>
                   <Plus size={15} />
                   New {singular[section].toLowerCase()}
@@ -453,7 +476,8 @@ function Workspace({ file }: { file: Source }) {
               {!results.length && <p>No matches for “{query}”.</p>}
             </div>
             <footer>
-              <span>{changed ? 'Unsaved changes' : 'Saved locally'}</span>
+              <span>{changed ? 'Unsaved changes' : book.edition ? 'Summer · 60 days' : 'Original schedule'}</span>
+              <a className="bw-link" href={book.edition ? '?classic' : '?summer'} target="_blank" rel="noreferrer">{book.edition ? 'Original ↗' : 'Summer ↗'}</a>
               <IconButton title="Download story" click={() => exportDraft(book)}>
                 <Download size={15} />
               </IconButton>

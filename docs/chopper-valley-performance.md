@@ -287,3 +287,16 @@ In low sunlight, a ridge behind the camera can fill most of the outer shadow map
 The test uses the allocated map size. A landscape quadrant has half the atlas width, and the close map uses its full width. The guard includes receiver motion, three texels for the widest bilinear filter and the maximum depth shift from the cliff shader. Keep these bounds in sync with [the shadow filters](../src/games/chopperValley/shadowAtlas.ts). Short daylight and moon shadows keep the cheaper light-space test.
 
 In a separate development build with terrain and crop detail held constant, directional culling reduced mean shadow geometry from 166,804 to 113,834 triangles over the 315-frame dusk canyon turn. At tick 218 the 432 m map drew 9,126 terrain triangles, down from 53,904. The daylight turn was unchanged. The [regression tests](../tests/chopperValleyDirectionalShadows.test.mjs) check offscreen casters, filter margins, both atlas sizes and the canyon opening. When changing the test, compare both directions along the valley and check the transition to moonlight.
+
+### Cabin draw calls
+
+At the cabin, a view along the river alternates between ordinary scenery and dry tiles in a separate part of the vertex buffer. Previously each switch ended the current draw. The [scenery builder](../src/games/chopperValley/sceneryBlocks.ts) now packs opaque cells in three-cell rows, reversing direction on alternate rows. Five rows form a block for visibility checks. Blended ground marks keep their original order. The [range collector](../src/games/chopperValley/runs.ts) can extend the last dry terrain draw across intervening objects when the survey vertices are consecutive. Both the mirror and the camera use it. A skipped span or a flush ends the run.
+
+These 1920 × 1080 Node counts compare the same local build at `d463086c` before and after repacking. Each turn covers 144 frames. The most expensive angle for calls differs from the one for triangles.
+
+| Cabin turn | Median fallback calls | Peak fallback calls | Peak grouped calls | Peak triangles |
+|---|---:|---:|---:|---:|
+| Daylight | 407 → 363 | 617 → 530 | 102 | 788,112 |
+| Dusk | 442 → 389 | 653 → 567 | 107 | 832,407 |
+
+Every cabin frame needed fewer fallback calls and kept the same triangle count per pass. Across 53 scenes, peak fallback calls fell in 29, rose in 18 and stayed level in six. Homeward flight had the largest increase, from 172 to 189. All budgets passed unchanged. Grouped call peaks and buffer memory stayed level. In Chromium on the M5 Pro both paths held 16.7 ms median frame intervals and 16.8 ms at the 99th percentile. Repeated GPU timings varied too much to establish a speedup.

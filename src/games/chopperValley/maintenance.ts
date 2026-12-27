@@ -1,3 +1,4 @@
+import dialogue from './gameDialogue.ts'
 import { collection } from './consignments.ts'
 import { dayClear, notify, tracking } from './daybook.ts'
 import { waitHere } from './jobs.ts'
@@ -79,7 +80,7 @@ export function stepService(f: WorkingFlight, handoff: boolean) {
   const bearing = Math.atan2(person.y - f.pilot.y, person.x - f.pilot.x)
   const placed = [0, 1, -1, 2, -2, 3, -3, 4].some(i => startTransfer(f, 'put', bearing + i * Math.PI / 4))
   if (!placed) {
-    notify(day, time, 'Bo · Give the case a little room. Step back and try again.')
+    notify(day, time, 'Bo · ' + dialogue.incidental.boSpace)
     return
   }
   service.stage = 'fitting'

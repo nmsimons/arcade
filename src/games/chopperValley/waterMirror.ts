@@ -130,7 +130,7 @@ export function waterMirror(
         // when the reflecting pool is higher than the river downstream.
         const list = cell.distant && scale * terrainTolerance < 1 && cell.z - cell.dz > plane.height + .004
           ? cell.distant : cell.lists[detailLevel(scale, 1.6)]
-        if (list) visitCell(list.runs, list.first, list.end, cell, plane.test, ranges.add)
+        if (list) visitCell(list.runs, list.first, list.end, cell, plane.test, list === cell.distant ? ranges.addDistant : ranges.add)
         else visitCell(cell.runs, cell.start, cell.end, cell, plane.test, ranges.add)
       })
       ranges.flush()

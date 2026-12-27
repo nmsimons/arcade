@@ -1,3 +1,5 @@
+import { presentOn, visitors } from '../visitors.ts'
+import { seasonLength } from '../summerCalendar.ts'
 import {
   collectionPoints,
   consignments,
@@ -43,7 +45,19 @@ function dayConflict(jobs: Mission[]) {
     return 'Two people are waiting in the same spot. Change the meeting side.'
 }
 
-function checkRoute(m: Mission) {
+function checkRoute(m: Mission, summer: boolean) {
+  if (m.line && !(summer && ['patrol','marker','connection'].includes(m.line) && m.type === 'ride' &&
+      m.helicopter && m.from === 'Dam works' && m.to === m.from && m.client === 'ken'))
+    return 'Keep Ken’s helicopter circuit at Dam works.'
+  if (m.stopover && !(summer && m.stopover === 'Lost Timber' && m.type === 'tour' &&
+      m.client === 'vera' && m.sights?.length === 1 && m.sights[0] === 'Mill yard'))
+    return 'Keep Vera’s Lost Timber stop and mill flyover.'
+  if (m.pass && !(summer && m.type === 'tour' && ['birthday','ridge','channel','crossing','smoke'].includes(m.pass)))
+    return 'Keep the special flyover on a sightseeing mission.'
+  if (m.hitch && m.type !== 'ride') return 'A spare seat requires a passenger trip.'
+  if (m.lift && !(summer && m.type === 'sling' && ['deck','return'].includes(m.lift)))
+    return 'Choose the original sling load.'
+
   if (!has(kinds, m.type)) return 'Choose a mission type.'
   if (!landings.includes(m.from) || !landings.includes(m.to)) return 'Choose two known stops.'
   if (m.type === 'freight') {
@@ -52,7 +66,8 @@ function checkRoute(m: Mission) {
       return 'Choose a collection counter and a delivery site.'
   }
   if (m.type === 'sling' || isRescue(m.type)) {
-    const route = fixedRoutes[m.type]
+    const route = m.lift === 'deck' ? { from: 'Mill yard', to: 'North bank' } :
+      m.lift === 'return' ? { from: 'Logging camp', to: 'Mill yard' } : fixedRoutes[m.type]
     if ((m.type !== 'medevac' && route.from !== m.from) || route.to !== m.to)
       return 'Keep the surveyed sites for this operation.'
     if (m.type === 'medevac' && m.from === route.to) return 'Choose a pickup away from the hospital.'
@@ -63,7 +78,7 @@ function checkRoute(m: Mission) {
     return 'Give the search a clue of up to 44 characters or leave it blank.'
   if (m.helicopter !== undefined && (m.type !== 'ride' || m.helicopter !== true))
     return 'Only a passenger can request a helicopter. Leave it unset for the usual service.'
-  if (m.type === 'ride' && m.from === m.to) return 'Give this passenger a destination.'
+  if (m.type === 'ride' && !m.line && m.from === m.to) return 'Give this passenger a destination.'
   if (
     (m.waitingPose !== undefined && (!passenger(m) || !['read', 'watch', 'pour'].includes(m.waitingPose))) ||
     (m.arrivalPose !== undefined && (!passenger(m) || !['read', 'watch'].includes(m.arrivalPose)))
@@ -130,7 +145,32 @@ export function validateStory(input: unknown, previous?: Story): Problem[] {
     fail('This is not a Blackwood story file.')
     return results
   }
-  const { days, cast, missions } = book
+  const { days, cast, missions, edition } = book
+  if (book.summer !== undefined) {
+    if (!object(book.summer) || !book.summer.edition || book.summer.summer || edition)
+      return [{ section: 'days', id: '1', message: 'Check the summer calendar.' }]
+    const expected = { ...cast, eddie: { note: '' }, ...Object.fromEntries(Object.keys(visitors).map(k => [k, { note: '' }])) }
+    results.push(...validateStory(book.summer, { ...book.summer, cast: expected, missions: previous?.summer?.missions ?? {} }))
+  }
+  if (edition && (!object(edition) || days.length !== seasonLength ||
+      ![edition.titles, edition.notes, edition.schedules].every(list => Array.isArray(list) &&
+        list.every(n => Number.isInteger(n) && n >= 1 && n <= seasonLength)) ||
+      !object(edition.dates) || Object.entries(edition.dates).some(([id, date]) =>
+        !has(missions,id) || !Number.isInteger(date) || !days[date-1]) ||
+      !object(edition.nights) || !object(edition.alternatives) ||
+      Object.entries(edition.alternatives).some(([id, option]) => !has(missions,id) || !object(option) ||
+        !Number.isInteger(option.date) || !days[option.date-1] || option.replaces && !has(missions,option.replaces)) ||
+      !object(edition.stops) || Object.values(edition.stops).some(row => !object(row) ||
+        Object.entries(row).some(([id,parts]) => !has(cast,id) || !Array.isArray(parts) || parts.some(p => !has(periods,p)))) ||
+      !object(edition.originals) || !object(edition.fields) || !object(edition.routines) ||
+      Object.entries(edition.originals).some(([alias,id]) => !has(missions,alias) || !has(missions,id)) ||
+      Object.entries(edition.fields).some(([id, fields]) => !has(missions,id) || !Array.isArray(fields) ||
+        fields.some(field => typeof field !== 'string' || !/^[a-z][a-zA-Z]*$/.test(field) || Object.hasOwn(Object.prototype,field))) ||
+      Object.entries(edition.routines).some(([id, parts]) => !has(cast,id) || !Array.isArray(parts) ||
+        parts.some(part => !has(periods,part))))) {
+    fail('Check the 60 summer dates and their changes.')
+    return results
+  }
   if (previous) {
     if (
       Object.keys(previous.cast).some((id) => !has(cast, id)) ||
@@ -151,7 +191,19 @@ export function validateStory(input: unknown, previous?: Story): Problem[] {
     else if (new Set(roster).size < roster.length) issue('Schedule this mission only once per day.')
     else {
       const problem = dayConflict(roster.map((id) => missions[id]))
-      if (problem) issue(problem)
+      if (problem && (!edition || roster.length)) issue(problem)
+      if (edition) {
+        if (new Set(roster.map(id => edition.originals[id] ?? id)).size !== roster.length)
+          issue('Use only one version of the same booking per day.')
+        for (const key of roster) {
+          const mission = missions[key]
+          if (party(mission).includes('eddie')) issue('Eddie is on the ground crew. Choose another passenger.')
+          if (mission.hitch && !d.calls?.some(c => c.id === key && c.when === 'completed'))
+            issue('A spare seat must follow a completed mission.')
+          for (const person of party(mission)) if (typeof person === 'string' && !presentOn(person,i+1))
+            issue(person.charAt(0).toUpperCase()+person.slice(1)+' is away on day '+(i+1)+'. Choose someone in the valley.')
+        }
+      }
     }
     const pending = new Map(d.calls?.map((c) => [c.id, c]))
     for (const call of d.calls ?? []) {
@@ -214,6 +266,8 @@ export function validateStory(input: unknown, previous?: Story): Problem[] {
     if (!text(m.title, 64)) issue('Give the mission a title of up to 64 characters.')
     if (typeof m.request !== 'string' || m.request.length > 360)
       issue('Use up to 360 characters or leave the mission brief blank for dispatch.')
+    if (m.completion !== undefined && (!text(m.completion,160) || /[\r\n]/.test(m.completion)))
+      issue('Keep the completion dialogue to one line of up to 160 characters.')
     if (!has(cast, m.client)) issue('Choose a member of the cast.')
     if (m.companions !== undefined) {
       if (!passenger(m)) issue('Only a passenger trip or tour can have companions.')
@@ -257,7 +311,7 @@ export function validateStory(input: unknown, previous?: Story): Problem[] {
         }
       }
     }
-    const badRoute = checkRoute(m)
+    const badRoute = checkRoute(m, !!book.edition)
     if (badRoute) issue(badRoute)
   }
   return results

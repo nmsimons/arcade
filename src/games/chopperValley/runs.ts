@@ -230,22 +230,33 @@ export function rangeList(gl: WebGL2RenderingContext) {
   const multi: { multiDrawArraysWEBGL(mode: number, firsts: Int32Array, a: number, counts: Int32Array, b: number, draws: number): void } | null =
     gl.getExtension('WEBGL_multi_draw')
   const firsts = new Int32Array(256), counts = new Int32Array(256)
-  let length = 0
+  let length = 0, distant = -1
   function flush() {
     if (length > 1 && multi) multi.multiDrawArraysWEBGL(gl.TRIANGLES, firsts, 0, counts, 0, length)
     else for (let i = 0; i < length; i++) gl.drawArrays(gl.TRIANGLES, firsts[i], counts[i])
     length = 0
+    distant = -1
+  }
+  function append(first: number, count: number, previous: number) {
+    if (previous >= 0 && firsts[previous] + counts[previous] === first) {
+      counts[previous] += count
+      return previous
+    }
+    if (length === firsts.length) flush()
+    firsts[length] = first
+    counts[length] = count
+    return length++
   }
   return {
     flush,
     add(first: number, count: number) {
-      if (length && firsts[length - 1] + counts[length - 1] === first) {
-        counts[length - 1] += count
-        return
-      }
-      if (length === firsts.length) flush()
-      firsts[length] = first
-      counts[length++] = count
+      append(first, count, length - 1)
+    },
+    // Dry survey tiles have their own contiguous section of the buffer.
+    // They can join across intervening scenery, but never across a gap in
+    // the survey, a change of render state or an automatic batch flush.
+    addDistant(first: number, count: number) {
+      distant = append(first, count, distant)
     },
   }
 }

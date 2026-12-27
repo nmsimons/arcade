@@ -1,3 +1,4 @@
+import dialogue from './gameDialogue.ts'
 import { breadAvailable } from './bread.ts'
 import { breadStops, meteorShower, winterTalk } from './summerStories.ts'
 import { endSkywatch } from './exchanges.ts'
@@ -671,7 +672,7 @@ function applyBoardAction(f: WorkingFlight, action: BoardAction) {
     if (step === 'available') day.shift.cabin = { stage: 'search' }
     focusJob(day, -1)
     notify(day, time, step === 'photos' ? 'Take the tin to Ruth Cole.' :
-      'Ruth · Turn west at the red mailbox north of South muster. The door’s open.')
+      'Ruth · ' + dialogue.incidental.ruthDirections)
   } else if (action === 'safe-stops') {
     if (day.shift.savedJobs === undefined) day.shift.savedJobs = 0
     else delete day.shift.savedJobs
@@ -866,7 +867,7 @@ function restartMorning({ day: { morning, shift } }: WorkingFlight) {
 // slot so neither a reload nor a crash can alter the player's real day.
 export function practiceSession(name: string | null) {
   // Even a client-side navigation from a draft must not open the real save.
-  if (preview) name = 'day-' + preview.day
+  if (preview) name = preview.day === 0 ? 'one-spare-seat' : 'day-' + preview.day
   if (name === 'one-spare-seat') return rehearsal(newGameSave())
   if (name?.match(/^opening-[1-5]$/)) {
     const morning = summerMorning(7)
@@ -876,8 +877,12 @@ export function practiceSession(name: string | null) {
   }
   if (name?.startsWith('day-')) {
     const day = Number(name.slice(4))
-    const morning = firstMorning()
-    if (Number.isInteger(day) && day > 0 && day <= story.days.length) morning.number = day
+    const summer = preview?.story.summer && preview.story.dialogue && day >= 1 && day <= seasonLength
+    const morning = summer ? summerMorning(7) : firstMorning()
+    if (summer && morning.season) {
+      morning.number = day
+      morning.season.plan = summerPlan(morning.season, day)
+    } else if (Number.isInteger(day) && day > 0 && day <= story.days.length) morning.number = day
     if (preview?.memories) morning.memories = preview.memories
     if (preview?.resident) {
       const isolated=rehearsal(JSON.stringify({morning}))

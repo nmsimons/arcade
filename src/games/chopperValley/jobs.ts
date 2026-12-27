@@ -1,3 +1,4 @@
+import dialogue from './gameDialogue.ts'
 import { cargoHint, cargoName, generator } from './tether.ts'
 import { roadStops } from './roadStops.ts'
 import { admit, cot, entrance, inTreatment, onDuty, treatmentCot } from './admission.ts'
@@ -19,7 +20,7 @@ import { pads } from './valley.ts'
 import { pitch, trailhead } from './northWoods.ts'
 import { dam } from './lake.ts'
 import { profileFor } from './residents.ts'
-import { atTurnoff, homeLot } from './home.ts'
+import { homeLot, parkedForNight } from './home.ts'
 import { mainStreet, onForecourt, riverside } from './district.ts'
 import { begin, journeyFloor, pause, trail, type Motion } from './errands.ts'
 import { afterFlight } from './summerLife.ts'
@@ -153,7 +154,7 @@ export function caller(job: Booking) {
 }
 export function incomingMessage(job: Booking) {
   const task = order(job)
-  if (job.terms?.hitch) return client(job).name.split(' ')[0] + ' · Any room to ' + task.to + '? No worries if you’re heading on.'
+  if (job.terms?.hitch) return client(job).name.split(' ')[0] + ' · ' + dialogue.incidental.passengerHitch.replace('{destination}', task.to)
   if (task.kind === 'passenger' && task.call) return 'Rescue call for ' + client(job).name + ' · ' + task.from
   return 'Late request at ' + task.from + ' · ' + (caller(job) ?? client(job)).name
 }
@@ -467,7 +468,7 @@ export function checkJobs(f: WorkingFlight) {
         if (job.aboard && !rider && readLedger(f, guest)) {
           job.visits++
           missionUpdate(day, day.jobs.indexOf(job), f.time,
-            'Vera · Here it is! June the third. I’ll meet you outside for the flight over the mill.')
+            'Vera · ' + dialogue.incidental.veraDate)
         }
         continue
       }
@@ -494,9 +495,9 @@ export function checkJobs(f: WorkingFlight) {
           }
           // The wayfinder already advances to the next stop. Only break
           // in for a choice or something the passenger actually noticed.
-          const remark = task.eitherBank ? 'June · Either bank’s fine. I can walk the basket across.' :
-            job.id === 'old-route' && next === mailTrain.name ? 'Abe · That’s our engine, Ivy!' :
-            fernTrip && next === steamPools.name && !lookingOut ? 'Ines · Could we stay over the steam a little longer?' :
+          const remark = task.eitherBank ? 'June · ' + dialogue.incidental.juneBank :
+            job.id === 'old-route' && next === mailTrain.name ? 'Abe · ' + dialogue.incidental.abeEngine :
+            fernTrip && next === steamPools.name && !lookingOut ? 'Ines · ' + dialogue.incidental.inesSteam :
             undefined
           if (remark) missionUpdate(day, day.jobs.indexOf(job), f.time, remark)
         }
@@ -598,7 +599,7 @@ export function landingRange(f: WorkingFlight) {
 export function lastLanding(f: WorkingFlight) {
   const { day } = f
   if (!f.grounded) return false
-  if (day.finished != null && !f.rider && atTurnoff(day, f)) return true
+  if (day.finished != null && !f.rider) return parkedForNight(f)
   if (!inRange(f, site('Riverside'), 14)) return false
   const endsHere = (job: Booking) => {
     const task = order(job)
@@ -666,21 +667,6 @@ function nextDoor(f: Flight, task: BookingInfo) {
     guests.find(r => r.mode === 'boarding' || r.slide) ??
     guests.find(r => !r.getOut && r.mode === 'riding') ?? guests[0]
 }
-
-// The bearing is a straight line, even where a ridge stands in the way.
-// Say so while there's still room to climb. Stop short of the pad, where
-// the walls of the canyon are part of the landing.
-function ridgeAhead(f: WorkingFlight, stop: Spot) {
-  if (f.pilot.mode !== 'seated' || f.grounded) return false
-  const range = distance(f, stop)
-  for (let d = 16; d < range - 60; d += 16) {
-    const u = d / range
-    const rock = f.terrain(f.x + (stop.x - f.x) * u, f.y + (stop.y - f.y) * u)
-    if (rock > 40 && rock > f.z - 6) return true
-  }
-  return false
-}
-const overRidge = (place: string) => 'Climb over the ridge to ' + place
 
 // The next stop for a flight accepted at the wheel is the aircraft,
 // wherever the pilot last parked it. On foot, keep real handoffs available.
@@ -791,7 +777,6 @@ export function jobHint(f: WorkingFlight, job: Booking, pad = false): string {
       if (!road && f.grounded) return 'Step out to unload the ' + name
       return road ? 'Park near ' + task.porch.name : 'Land at ' + task.to
     }
-    if (!road && ridgeAhead(f, target)) return overRidge(task.to)
     return (road ? 'Drive to ' : 'Fly to ') + task.to + ' · ' + task.porch.name
   }
   const rider = nextDoor(f, task)
@@ -833,8 +818,7 @@ export function jobHint(f: WorkingFlight, job: Booking, pad = false): string {
     if (guest && approaching(guest) && distance(p, guest) > 12 && distance(p,site(task.from))<65)
       return first + ' is on the way to ' + task.from
     if (!guest || (!job.aboard && distance(p, guest) > 48))
-      return ridgeAhead(f, site(task.from)) ? overRidge(task.from) :
-        'Meet ' + client(job).name + ' at ' + task.from
+      return 'Meet ' + client(job).name + ' at ' + task.from
     const vehicle = pickupVehicle(f, guest, task)
     if (!vehicle) return (task.charter || (!job.aboard && offRoad.has(task.from)) ? 'Land' : 'Bring the SUV or land') + ' within 20 m of ' + first
     return 'Walk over to ' + first + (vehicle === 'truck' ? ' and invite them into the SUV' : ' and invite them aboard')
@@ -884,8 +868,7 @@ export function jobHint(f: WorkingFlight, job: Booking, pad = false): string {
     return state
   }
   if (!job.aboard || !inRange(f, site(landingFor(f, task)), 14) || (p.mode === 'seated' && !f.grounded))
-    return ridgeAhead(f, site(landingFor(f, task))) ? overRidge(task.to) :
-      task.eitherBank ? 'Land at North bank or in Box Canyon' : 'Fly ' + first + ' to ' + task.to
+    return task.eitherBank ? 'Land at North bank or in Box Canyon' : 'Fly ' + first + ' to ' + task.to
   if (park) return parked('letting ' + first + ' off')
   if (rider.assisted) return p.mode === 'seated' ? 'Step out to help ' + first : 'Lift ' + first + ' out at the ' + door
   return p.mode === 'seated' ? 'Step out to let ' + first + ' off' : 'Open the ' + door + ' for ' + first

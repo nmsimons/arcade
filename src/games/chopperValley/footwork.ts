@@ -619,7 +619,7 @@ function swing(
   const steer = stairs ? 0.04 + 0.96 * t * t : 0.11 + 0.89 * progress
   if (t > 0) foot.yaw += t >= 1 ? turn : Math.max(-0.34, Math.min(0.34, turn * steer))
   // Lift from the toe, fold behind the hip, then carry the knee high
-  // while the other boot leaves the ground. Land on the ball of the foot.
+  // while the other boot leaves the ground. Level the boot for contact.
   const knee = 0.09 * ease((t - 0.53) / 0.26) * ease((1 - t) / 0.175)
   // Steepen the pickup and the downswing at speed. The ankle can
   // clear the extended leg at each end without a higher mid-stride.
@@ -636,7 +636,9 @@ function swing(
   if (foot.startLift && !stairs) {
     foot.lift -= Math.min(foot.lift * 0.67, foot.startLift * (1 - progress) * ease(t / 0.32))
   }
-  foot.heel = (0.22 - run * 0.11 - 0.21 * sprint - 0.105 * fast) * strength
+  // A walk reaches with the heel. At speed the whole sole takes the
+  // runner's weight, with the toe just clear on the way in.
+  foot.heel = (0.22 - 0.11 * run - 0.055 * sprint - 0.028 * fast) * strength
   const plantTime = 0.23 + 0.09 * sprint
   foot.pitch = foot.toeOff * (1 - ease((t - 0.23) / 0.52)) + foot.heel * ease(1 - (1 - t) / plantTime)
   foot.pitch -=
@@ -1024,7 +1026,7 @@ export function stride(
   const arms = p.arms
   const pivot = turnLoad(t)
   const carry = p.effort * (1 - 0.46 * Math.abs(p.corner)) * (1 - 0.55 * pivot)
-  const phase = p.phase * Math.PI + 0.16 + 1.55 * p.strideLean
+  const phase = p.phase * Math.PI + 0.16 + 1.06 * p.strideLean
   const response = 1 - Math.exp(-dt / (0.052 + 0.038 * fast * Math.abs(p.drive)))
   arms.swing += (carry * Math.cos(phase) - arms.swing) * response
   arms.follow += (carry * Math.sin(phase) - arms.follow) * response
@@ -1234,7 +1236,8 @@ export function stride(
       // Settle the heel, take the weight over a flat sole, then rise
       // on the ball of the foot. soleFrame keeps that toe planted.
       const load = 1 - ease(age / (0.2 - 0.09 * fast))
-      const lift = ease((age - push + 0.38 - 0.211 * fast) / (0.49 - 0.218 * fast))
+      const roll = 0.38 - 0.103 * sprint - 0.108 * fast
+      const lift = ease((age - push + roll) / (roll + 0.11 - 0.038 * sprint + 0.032 * fast))
       foot.pitch = foot.heel * load - (0.62 + 0.41 * run) * lift * p.effort
     }
   }
@@ -1290,7 +1293,7 @@ export function pilotPose(p: Walker) {
   const level = 1 - ease(hill / 0.75)
   const sprint = sprintAmount(p.speed) * level
   const rebound = (delay: number) =>
-    sprint * (0.009 - (0.038 - 0.022 * stride) * Math.cos(2 * beat - 1.09 - delay))
+    sprint * (0.002 - (0.018 - 0.006 * stride) * Math.cos(2 * beat - 1.09 - delay))
   gait.height += rebound(0) + stepRise(beat, walking, run, 0) - stepRise(cycle, walking, run, 0)
   const rise = stepRise(beat, walking, run, 0) + rebound(0)
   const chest = stepRise(beat, walking, run, 0.16 + 0.12 * run) * 0.9 + rebound(0.2) * 0.86 - rise
@@ -1329,7 +1332,7 @@ export function pilotPose(p: Walker) {
     raise: -0.142 * dash,
     fold: 0.19 * dash,
     spread: 0.178 * ease(Math.abs(p.corner) / 0.259) + 0.174 * ease(p.drive),
-    lean: push + cornerLean + 0.09 * load + 0.086 * sprint + 0.22 * dash + grade * (0.11 + 0.27 * walk),
+    lean: push + cornerLean + 0.09 * load + 0.052 * sprint + 0.22 * dash + grade * (0.11 + 0.27 * walk),
     bank: p.corner * (0.41 + 0.13 * cut) + 0.115 * across,
     brake: Math.max(brake, -grade * 0.77 * walk),
     ...p.arms,

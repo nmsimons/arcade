@@ -2001,7 +2001,7 @@ void main(){
                 list = cell.crops
             }
             if (list && !(separate && omitted.some(p => p.first < cell.end && p.end > cell.start)))
-              visitCell(list.runs, list.first, list.end, cell, sceneryTest, add)
+              visitCell(list.runs, list.first, list.end, cell, sceneryTest, list === cell.distant ? ranges.addDistant : add)
             else visitCell(cell.runs, cell.start, cell.end, cell, sceneryTest, add)
           })
           ranges.flush()

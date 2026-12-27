@@ -4,7 +4,7 @@ import type { Period, Section, Selection, Story } from './schema'
 
 export type Edit = (mutate: (draft: Story) => void) => void
 export type Add = {
-  section: Exclude<Section, 'cast'>
+  section: Exclude<Section, 'cast' | 'dialogue'>
   person?: string
   day?: number
   radio?: boolean

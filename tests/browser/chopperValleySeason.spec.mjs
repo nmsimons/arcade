@@ -92,6 +92,29 @@ test('Kit asks a pilot who is running short to take extra work', async ({ page }
   await expect(page.getByRole('dialog')).toContainText('Kit · Take some extra work today.')
 })
 
+test('after the last drop at Town green the controls help Jason fly home', async ({ page }, info) => {
+  const data = shift(6, f => {
+    evening(f)
+    const { x, y, z } = jobSites().find(site => site.name === 'Town green')
+    Object.assign(f, { x, y, z, time: 52, grounded: true, rpm: 1, lever: 0 })
+    Object.assign(f.engine, { stage: 'running', turbine: 1 })
+    Object.assign(f.pilot, { x, y, z, mode: 'seated', focus: 0 })
+    f.rooms.resume(f, 0)
+  })
+  const { hud, advance } = await load(page, data)
+  await expect(hud).toHaveAttribute('data-pad', 'Riverside')
+  await expect(page.locator('.valley-task')).toContainText('Fly back to Riverside')
+  await expect(page.locator('body')).not.toContainText(/shut down|ground idle/i)
+  await page.keyboard.down('i')
+  await advance(80)
+  await page.keyboard.up('i')
+  await advance(2400)
+  await expect(hud).toHaveAttribute('data-engine', 'idle')
+  await expect(page.locator('.chopper-valley-prompt')).toContainText('Tap to fly')
+  await expect(page.locator('body')).not.toContainText(/shut down/i)
+  await page.screenshot({ path: info.outputPath('return-flight.png') })
+})
+
 test('the only pilot cannot turn in before the first essential delivery', async ({ page }) => {
   const { hud, advance, button } = await load(page)
   await page.keyboard.press('j')
@@ -1029,10 +1052,12 @@ test('safe stops start enabled, are persistent and reversible from Dispatch help
   }
 })
 
-test('Kit gives landmarks, the held chart restores the route, and a call gets the bearing back', async ({ page }, info) => {
+for (const town of [true, false]) test(town
+  ? 'the chart stays available for Doug’s pickup without Kit repeating directions to Town green'
+  : 'Kit gives landmarks, the held chart restores the route, and a call gets the bearing back', async ({ page }, info) => {
   test.setTimeout(60_000)
   await page.setViewportSize({ width: 800, height: 500 })
-  const data = shift(2, (f, s) => {
+  const data = shift(town ? 2 : 4, (f, s) => {
     s.board('open')
     s.board(0)
     const x = 0, y = 0
@@ -1052,22 +1077,28 @@ test('Kit gives landmarks, the held chart restores the route, and a call gets th
   await page.keyboard.press('Escape')
   await advance(180)
   const task = page.locator('.valley-task')
-  await expect(task).toContainText('Hold C for chart')
+  const pickup = 'Meet Doug North at Town green'
+  await expect(task).toContainText(town ? pickup : 'Hold C for chart')
+  if (town) await expect(task).not.toContainText(/Kit ·|Pike Hardware|Main Street/)
   await page.screenshot({ path: info.outputPath('landmarks.png') })
   await page.keyboard.down('c')
   await advance(300)
   await expect(page.getByText(/Hold C for chart/)).toHaveCount(0)
   await page.keyboard.up('c')
   await advance(200)
-  await expect(task).toContainText('Pike Hardware')
+  await expect(task).toContainText(town ? pickup : 'canyon footbridge')
   await page.keyboard.press('j')
   await advance(80)
-  await button('Say again, Kit').click()
-  await advance(180)
-  await expect(task).toContainText(/m east.*Main Street/)
+  if (town) {
+    await expect(button('Say again, Kit')).toHaveCount(0)
+  } else {
+    await button('Say again, Kit').click()
+    await advance(180)
+    await expect(task).toContainText(/m east.*canyon footbridge/)
+    await page.keyboard.press('j')
+    await advance(100)
+  }
   expect((await read()).state.day.shift.landmarks).toBe(true)
-  await page.keyboard.press('j')
-  await advance(100)
   await button('Restore full route').click()
   expect((await read()).state.day.shift.landmarks).toBeUndefined()
 })

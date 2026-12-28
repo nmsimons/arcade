@@ -1,4 +1,4 @@
-import { app } from '@azure/functions'
+import functions from '@azure/functions'
 import { oauthClient } from './oauth.mjs'
 import { sessionStore, sessionTable, vault } from './sessions.mjs'
 import { cloudService, unavailable } from './service.mjs'
@@ -16,7 +16,7 @@ function configure(env) {
 }
 
 let service
-app.http('cloud', {
+functions.app.http('cloud', {
   authLevel: 'anonymous', route: 'cloud/{provider}/{action}', methods: ['GET', 'POST'],
   async handler(request) {
     try {

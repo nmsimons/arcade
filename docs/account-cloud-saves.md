@@ -65,7 +65,9 @@ same signed subject. No application permissions are used.
 
 The API keeps the renewal grant in Azure. The browser receives short-lived
 access only when sync needs it. It never sends game files through the API.
-Within a tab, simultaneous operations share a request. Across instances, a
+Within a tab, simultaneous operations share a request. If a drive rejects
+access early with HTTP 401, the browser requests one renewal of that token
+generation and retries once. Across instances, a
 conditional Table update leases rotation to one worker. A lost worker’s lease
 expires after 20 seconds. An invalid grant drops the record and asks for
 consent. Temporary failures keep the prior grant and retry. A disconnected
@@ -420,7 +422,7 @@ Run `npm ci --prefix api --ignore-scripts` and `npm test --prefix api`
 to check signed identity fixtures, PKCE, cookie attributes, origin checks,
 concurrent rotation, expiry and deletion. After the root install, run
 `npm run test:browser -- --config=playwright.cloud.config.mjs` to exercise
-popups, browser restarts, renewal, outages and cross-tab sign-out with
+popups, browser restarts, renewal, outages and cross-tab sign-out in Chromium and WebKit with
 simulated services. These tests use no real provider or storage credentials.
 
 Unit tests cover namespace isolation, session ownership, concurrent cloud heads,

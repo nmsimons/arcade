@@ -1,4 +1,4 @@
-import { HttpRequest } from '@azure/functions'
+import functions from '@azure/functions'
 import { generateKeyPair, SignJWT } from 'jose'
 import { randomId, oauthClient } from '../src/oauth.mjs'
 import { sessionStore, vault } from '../src/sessions.mjs'
@@ -52,7 +52,7 @@ export function memoryTable() {
 }
 
 export function request(provider, action, { method = 'POST', data, headers, cookie = '', query = '', raw } = {}) {
-  return new HttpRequest({
+  return new functions.HttpRequest({
     method, url: origin + '/api/cloud/' + provider + '/' + action + query, params: { provider, action },
     headers: { origin, cookie, 'sec-fetch-site': 'same-origin', 'x-bac-cloud': '1', 'content-type': 'application/json', ...headers },
     body: method === 'GET' ? undefined : { string: raw ?? JSON.stringify(data ?? {}) },

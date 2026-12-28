@@ -43,6 +43,19 @@ export function retryDisconnect() {
   } catch { /* Storage may be blocked. */ }
 }
 
+// WebKit can leave an aborted fetch pending until the first response arrives.
+// Let the player close the popup and continue even during a cold start.
+async function cancellable<T>(task: Promise<T>, signal: AbortSignal) {
+  let cancel: () => void
+  const cancelled = new Promise<never>((_, reject) => {
+    cancel = () => reject(signal.reason)
+    if (signal.aborted) cancel()
+    else signal.addEventListener('abort', cancel, { once: true })
+  })
+  try { return await Promise.race([task, cancelled]) }
+  finally { signal.removeEventListener('abort', cancel!) }
+}
+
 async function authorizeCloud(identity: Identity, signal: AbortSignal) {
   if (!window.BroadcastChannel) throw new Error('Use a browser with support for connected tabs to enable cloud saves.')
   // Open synchronously inside the click. A cold function may take long enough
@@ -51,15 +64,14 @@ async function authorizeCloud(identity: Identity, signal: AbortSignal) {
   if (!popup) throw new Error('Allow popups from this site and try connecting again.')
   popup.opener = null
   try {
-    const { url, state } = await request(identity.provider, 'start', { id: identity.id }, signal)
+    const { url, state } = await cancellable(request(identity.provider, 'start', { id: identity.id }, signal), signal)
     signal.throwIfAborted()
     const target = new URL(url)
     const origin = identity.provider === 'google' ? 'https://accounts.google.com' : 'https://login.microsoftonline.com'
     if (target.origin !== origin || !correlation.test(state) || target.searchParams.get('state') !== state) throw unavailable()
     const channel = new BroadcastChannel('bac-cloud-' + state)
     try {
-      await new Promise<void>((resolve, reject) => {
-        signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+      await cancellable(new Promise<void>((resolve, reject) => {
         channel.onmessage = ({ data }) => {
           if (data === 'connected') resolve()
           else if (data === 'wrong_account') reject(wrongAccount())
@@ -67,7 +79,7 @@ async function authorizeCloud(identity: Identity, signal: AbortSignal) {
           else reject(new Error('Cloud access wasn’t approved. You can keep playing on this device.'))
         }
         popup.location.replace(target.href)
-      })
+      }), signal)
       return state as string
     } finally { channel.close() }
   } finally { popup.close() }

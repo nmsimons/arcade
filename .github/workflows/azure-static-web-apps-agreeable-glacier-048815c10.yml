@@ -30,6 +30,29 @@ jobs:
           submodules: true
           lfs: false
           fetch-depth: 0 # Compare the entire change against a successful deployment.
+      - name: Set up the managed Functions runtime
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - name: Check cloud session service
+        working-directory: api
+        run: |
+          npm ci --omit=dev --ignore-scripts
+          npm audit --omit=dev --audit-level=moderate
+          npm test
+      - name: Package tested Functions code and dependencies
+        if: github.event_name == 'push'
+        run: tar -czf cloud-api.tar.gz -C api host.json package.json package-lock.json src node_modules
+      - name: Retain production API
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v7
+        with:
+          name: validated-api
+          path: cloud-api.tar.gz
+          retention-days: 1
+          if-no-files-found: error
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
@@ -56,23 +79,6 @@ jobs:
         run: npm ci
       - name: Check dependency advisories
         run: npm run security:check
-      - name: Check cloud session service
-        working-directory: api
-        run: |
-          npm ci --omit=dev --ignore-scripts
-          npm audit --omit=dev --audit-level=moderate
-          npm test
-      - name: Package tested Functions code and dependencies
-        if: github.event_name == 'push'
-        run: tar -czf cloud-api.tar.gz -C api host.json package.json package-lock.json src node_modules
-      - name: Retain production API
-        if: github.event_name == 'push'
-        uses: actions/upload-artifact@v7
-        with:
-          name: validated-api
-          path: cloud-api.tar.gz
-          retention-days: 1
-          if-no-files-found: error
       - name: Lint
         run: npm run lint
       - name: Build
@@ -242,6 +248,11 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@v7
+        # Keep the Functions source out of preview uploads even if the
+        # deployment action starts auto-discovering an api/ directory.
+        with:
+          sparse-checkout: /staticwebapp.config.json
+          sparse-checkout-cone-mode: false
       - &download-site
         uses: actions/download-artifact@v7
         with:

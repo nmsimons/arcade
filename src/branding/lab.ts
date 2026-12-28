@@ -1,6 +1,6 @@
 /** The approved L.A.B. mark, shared by SVG UI and Canvas world artwork. */
 import { ArtPath } from '../games/jumping/webgl/artPath.ts'
-export const LAB_NAME = 'L.A.B. Experiments'
+export { LAB_NAME } from './names.ts'
 export const LAB_PATH = '/lab'
 export const LAB_LOGO_WIDTH = 876
 export const LAB_LOGO_HEIGHT = 318

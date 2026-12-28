@@ -178,8 +178,8 @@ test('OneDrive sync publishes progress and reads remote progress back through th
   await page.getByRole('button', { name: 'Account settings', exact: true }).click()
   await expect(page.getByText('Arcade Test Registration', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Back to cloud saves' }).click()
-  expect(drive.find('Untitled Jumping Game/personal-bests.json').text).toBe('{"Tower":123}')
-  drive.put('Untitled Jumping Game/personal-bests.json', '{"Tower":111}')
+  expect(drive.find('L.A.B. Experiments/personal-bests.json').text).toBe('{"Tower":123}')
+  drive.put('L.A.B. Experiments/personal-bests.json', '{"Tower":111}')
   await page.getByRole('button', { name: 'Sync now', exact: true }).click()
   await expect(page.locator('.account-status')).toContainText('Synced with OneDrive')
   await expect.poll(() => page.evaluate(async () => {

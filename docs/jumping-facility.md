@@ -597,13 +597,13 @@ mid-course, or in a course an exit led it into. A place that has since closed or
 disappeared resumes at the start. The autosaved place is the only new saved value; doors, lamps,
 bulkheads and shortcuts are all derived from best times and completions. All
 three sync through [account cloud saves](account-cloud-saves.md); the place is
-`Untitled Jumping Game/facility-place.json`. With cloud saves on, the facility
+`L.A.B. Experiments/facility-place.json`. With cloud saves on, the facility
 waits up to eight seconds for the account's first cloud check ("Checking your
 cloud saves…") so a place saved on another device is where the robot appears. A
 download that arrives later, while the robot stands in an area, updates the
 saves but leaves the robot where it is. Each untimed place keeps its state
 between visits (see [Autosave](#autosave)), saved as
-`Untitled Jumping Game/facility-areas.json`.
+`L.A.B. Experiments/facility-areas.json`.
 
 #### The start screen
 

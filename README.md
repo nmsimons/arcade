@@ -14,9 +14,10 @@ A retro-style arcade with five featured games optimized for controllers. You can
 Players can play anonymously or sign in with Google or a personal Microsoft
 account. Optional Google Drive or OneDrive sync keeps game saves, personal bests
 and L.A.B. completion available across devices. Account controls live in game
-menus. Conflicts retain both versions; no player database or save service is
-required. Accounts stay selected until sign-out or clearing site data, and
-expired cloud access offers an explicit Reconnect.
+menus. Conflicts retain both versions. Files go directly to the player’s drive.
+The production site uses a small Azure Functions API to renew access for up
+to 90 days after the player connects. The selected local profile and its saves
+remain available if the provider needs fresh consent or the service is offline.
 
 Level authoring is a localhost development tool. Player accounts have no level
 library, file importer or custom-level folder picker. Legacy level data in old
@@ -852,7 +853,9 @@ This repo includes a GitHub Actions workflow for Azure Static Web Apps deploymen
 
 Pushes to `main` and pull requests targeting `main` automatically select deployment
 checks. Both paths run Node 24, `npm ci`, dependency advisory checks, lint, and the
-production build (including TypeScript and level-asset checks).
+production build (including TypeScript and level-asset checks). The cloud session
+API has its own lockfile, audit and tests. The deployment packages it separately
+from the web files and deploys it to production only.
 
 - **Fast homepage path:** only modifications to `src/arcade/ArcadeMenu.tsx`,
   `src/arcade/arcade.css`, `public/arcade-logo.svg`, and `public/favicon.svg` qualify.
@@ -860,7 +863,7 @@ production build (including TypeScript and level-asset checks).
   `npm run test:homepage` in one browser job instead. These smoke checks cover
   320px, 390px, 768px, and desktop layouts, keyboard navigation, Sign in controls,
   and policy links without starting a game.
-- **Full path:** every other change runs `npm test` and all three browser shards.
+- **Full path:** every other change runs `npm test` and the full browser matrix.
   `npm test` has its own job beside the browser shards, so the shards start as
   soon as the build is uploaded.
   Changes to shared styles, accounts, games, levels, dependencies, tests, or CI

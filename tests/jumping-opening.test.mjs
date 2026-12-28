@@ -114,7 +114,7 @@ test('untimed completions persist separately, older finishes still count, and cl
   assert.equal(readCompleted(storage, 'older'), true)
   const workspace = parseWorkspace(JSON.stringify({ ...emptyWorkspace(), slots: { [COMPLETION_KEY]: storage.getItem(COMPLETION_KEY) } }))
   const files = workspaceFiles(workspace)
-  assert.equal(files.get('Untitled Jumping Game/completed-levels.json'), storage.getItem(COMPLETION_KEY))
+  assert.equal(files.get('L.A.B. Experiments/completed-levels.json'), storage.getItem(COMPLETION_KEY))
   assert.deepEqual(filesWorkspace(files), workspace)
   for (const invalid of [{ wake: false }, { wake: 0 }, []]) assert.throws(() => parseWorkspace(JSON.stringify({ ...emptyWorkspace(), slots: { [COMPLETION_KEY]: JSON.stringify(invalid) } })))
 })

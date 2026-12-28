@@ -1,18 +1,28 @@
+import { HARD_VACUUM_NAME, LAB_NAME } from '../branding/names.ts'
 import { emptyWorkspace, parseWorkspace, serializeWorkspace } from './data.ts'
 import type { Workspace } from './data.ts'
 import { isLevelFileName } from '../games/jumping/levelCollection.ts'
 
-export const GAME_FOLDERS = ['Hard Vacuum', 'Untitled Jumping Game'] as const
-export const LEVEL_FOLDER = 'Untitled Jumping Game/Levels'
+// Both spellings were used for the app registration and the visible Drive root.
+export const isLegacyRoot = (name: string) => name === 'Dream Large Arcade' || name === 'Dreamlarge Arcade'
+export const LEGACY_LAB_FOLDER = 'Untitled Jumping Game'
+export const GAME_FOLDERS = [HARD_VACUUM_NAME, LAB_NAME] as const
+export const LEVEL_FOLDER = `${LAB_NAME}/Levels`
+
+/** Historical manifests are immutable. Only their first path component changed. */
+export function currentGamePath(path: string) {
+  return path.startsWith(`${LEGACY_LAB_FOLDER}/`) ? LAB_NAME + path.slice(LEGACY_LAB_FOLDER.length) : path
+}
+
 const slots: Record<string, string> = {
-  'hard-vacuum-expedition-v1': 'Hard Vacuum/expedition.json',
-  'hard-vacuum-expedition-v1-backup': 'Hard Vacuum/expedition.backup.json',
-  'hard-vacuum-expedition-v1-unreadable': 'Hard Vacuum/expedition.unreadable.json',
-  'arcade.jumping.times.v1': 'Untitled Jumping Game/personal-bests.json',
-  'arcade.jumping.completed.v1': 'Untitled Jumping Game/completed-levels.json',
-  'arcade.jumping.trials.v1': 'Untitled Jumping Game/trials.json',
-  'arcade.jumping.facility.v1': 'Untitled Jumping Game/facility-place.json',
-  'arcade.jumping.areas.v1': 'Untitled Jumping Game/facility-areas.json',
+  'hard-vacuum-expedition-v1': `${HARD_VACUUM_NAME}/expedition.json`,
+  'hard-vacuum-expedition-v1-backup': `${HARD_VACUUM_NAME}/expedition.backup.json`,
+  'hard-vacuum-expedition-v1-unreadable': `${HARD_VACUUM_NAME}/expedition.unreadable.json`,
+  'arcade.jumping.times.v1': `${LAB_NAME}/personal-bests.json`,
+  'arcade.jumping.completed.v1': `${LAB_NAME}/completed-levels.json`,
+  'arcade.jumping.trials.v1': `${LAB_NAME}/trials.json`,
+  'arcade.jumping.facility.v1': `${LAB_NAME}/facility-place.json`,
+  'arcade.jumping.areas.v1': `${LAB_NAME}/facility-areas.json`,
 }
 const deletedDirectory = /^(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z)-([a-zA-Z0-9-]{1,100})$/
 export const isDeletedDirectory = (name: string) => deletedDirectory.test(name)
@@ -23,7 +33,7 @@ export function portablePath(path: string) {
 export function isGameFile(path: string) {
   if (Object.values(slots).includes(path)) return true
   const parts = path.split('/')
-  return parts[0] === GAME_FOLDERS[1] && parts[1] === 'Levels' && (
+  return parts[0] === LAB_NAME && parts[1] === 'Levels' && (
     parts.length === 3 && (parts[2] === 'index.json' || isLevelFileName(parts[2])) ||
     parts.length === 5 && parts[2] === 'Deleted levels' && isDeletedDirectory(parts[3]) && isLevelFileName(parts[4]))
 }

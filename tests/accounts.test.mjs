@@ -380,6 +380,13 @@ test('production hosts apply restrictive scripts, frame protection, and matching
   const config = readFileSync(new URL('../public/staticwebapp.config.json', import.meta.url), 'utf8')
   assert.equal(config, readFileSync(new URL('../staticwebapp.config.json', import.meta.url), 'utf8'))
   const headers = JSON.parse(config).globalHeaders, policy = headers['Content-Security-Policy']
+  const { platform, navigationFallback, routes } = JSON.parse(config)
+  assert.equal(platform.apiRuntime, 'node:22')
+  assert.ok(navigationFallback.exclude.includes('/api/*'))
+  const bridge = routes.find(rule => rule.route === '/cloud-connection*')
+  assert.equal(bridge.headers['Referrer-Policy'], 'no-referrer')
+  assert.equal(bridge.headers['Cache-Control'], 'no-store')
+  assert.match(bridge.headers['Content-Security-Policy'], /script-src 'self';/)
   assert.deepEqual(JSON.parse(config).routes.find(rule => rule.route === '/lab/*'), {
     route: '/lab/*', rewrite: '/index.html', methods: ['GET', 'HEAD'],
   }, 'LAB page links ending in .json must reach the app even though missing JSON assets are excluded from fallback')

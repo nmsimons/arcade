@@ -14,6 +14,30 @@ export interface CloudStore {
   publish?(entry: CloudEntry, text: string, signal: AbortSignal): Promise<void>
   recoveryRequired?(): boolean
 }
+export type StorageToken = (rejected?: string) => Promise<string>
+
+/** Call only after the adapter has checked the provider origin and path.
+ * A 401 can arrive before advertised expiry. Replay only a rejected request,
+ * once, with fresh access. Never put authorization on signed download URLs. */
+export async function storageRequest(url: URL, signal: AbortSignal, init: RequestInit, token: StorageToken, fetcher: typeof fetch) {
+  const send = (access: string) => {
+    signal.throwIfAborted()
+    return fetcher(url.href, {
+      ...init, signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
+      cache: 'no-store', credentials: 'omit', redirect: 'error',
+      headers: { ...init.headers, Authorization: `Bearer ${access}` },
+    })
+  }
+  const access = await token()
+  const response = await send(access)
+  if (response.status !== 401) return response
+  signal.throwIfAborted()
+  const renewed = await token(access)
+  if (renewed === access) return response
+  await response.body?.cancel()
+  return send(renewed)
+}
+
 export async function boundedText(response: Response, max = MAX_WORKSPACE_BYTES): Promise<string> {
   if (!response.ok) {
     let reasons: string[] = []
@@ -55,6 +79,6 @@ export function oneDriveDownloadUrl(value: unknown) {
   if (!supported) throw new Error(`OneDrive returned an unsupported download host (${url.hostname}).`)
   return url.href
 }
-export function createCloudStore(provider: Provider, token: () => Promise<string>, fetcher: typeof fetch = fetch, onFolder?: (folder: CloudFolder) => void, progress?: (value: CloudProgress) => void): CloudStore {
+export function createCloudStore(provider: Provider, token: StorageToken, fetcher: typeof fetch = fetch, onFolder?: (folder: CloudFolder) => void, progress?: (value: CloudProgress) => void): CloudStore {
   return provider === 'microsoft' ? createOneDriveStore(token, fetcher, onFolder, progress) : createGoogleDriveStore(token, fetcher, onFolder, progress)
 }

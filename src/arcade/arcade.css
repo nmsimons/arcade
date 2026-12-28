@@ -13,18 +13,20 @@
 .game-art { display: block; width: 100%; height: auto; aspect-ratio: 360 / 230; object-fit: cover; pointer-events: none; }
 .game-art[hidden] { display: none; }
 
-.arcade-home {
+.arcade-home, .account-overlay {
   --ink: #182335;
   --paper: #fbf5e6;
   --gold: #ffc341;
   --red: #f54f32;
   --teal: #199e94;
+  font-family: Archivo, Arial, sans-serif;
+}
+.arcade-home {
   --space: clamp(16px, 2vw, 26px);
   padding: 0 clamp(16px, 5vw, 76px);
   color: var(--ink); background: var(--paper);
   background-image: radial-gradient(#53380909 .85px, transparent 1px);
   background-size: 4px 4px;
-  font-family: Archivo, Arial, sans-serif;
   scrollbar-color: #ada999 var(--paper);
   scroll-padding: 12px;
 }
@@ -36,16 +38,17 @@
 .arcade-logo { width: clamp(238px, 24vw, 320px); height: auto; }
 .arcade-heading .account-surface { min-width: 0; }
 .arcade-heading .arcade-account-bar {
-  margin: 0; justify-content: flex-end; gap: 10px 20px; flex-wrap: wrap;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 20px;
   text-align: right; font-size: 14px; font-weight: 500; color: #455060;
 }
 .arcade-heading .arcade-account-bar button, .arcade-footer button {
-  order: 1; display: flex; align-items: center; justify-content: center; gap: 8px;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
   padding: 9px 18px; border: 2px solid var(--ink); border-radius: 9px;
   border-bottom-width: 4px; box-shadow: none; color: var(--ink); background: var(--paper);
   font-weight: 750; font-size: 15px; max-width: 100%;
 }
-.arcade-home .arcade-heading button:is(:hover, :focus):not(:disabled),
+.arcade-heading .arcade-account-bar button { grid-area: 1 / 2; min-width: 0; max-width: min(28vw, 260px); }
+.arcade-home .arcade-account-bar button:is(:hover, :focus):not(:disabled),
 .arcade-home .arcade-footer button:is(:hover, :focus):not(:disabled) {
   color: var(--ink); background: var(--gold); border-color: var(--ink); border-bottom-width: 4px; box-shadow: none;
 }
@@ -205,11 +208,9 @@
   .arcade-logo { width: clamp(208px, 58vw, 256px); }
   .arcade-heading .account-surface { width: 100%; min-height: 42px; }
   .arcade-heading .arcade-account-bar {
-    display: grid; grid-template-columns: minmax(0, 1fr) auto; text-align: left;
-    gap: 8px 14px; font-size: 12px; line-height: 1.35;
+    gap: 14px; text-align: left; font-size: 12px; line-height: 1.35;
   }
-  .arcade-heading .arcade-account-bar button { grid-area: 1 / 2; max-width: 38vw; font-size: 14px; padding: 8px 12px; }
-  .arcade-heading .arcade-account-bar a { grid-column: 1 / -1; }
+  .arcade-heading .arcade-account-bar button { max-width: min(44vw, 260px); font-size: 14px; padding: 8px 12px; }
   .arcade-home .arcade-choice-jumping { justify-content: flex-end; --art-space: min(48vw, 282px); min-height: 0; }
   .arcade-choice-jumping .game-art {
     width: 100%; height: auto; aspect-ratio: 16 / 9; mask-image: linear-gradient(black 80%, transparent);
@@ -237,7 +238,7 @@
 }
 @media (max-width: 480px) {
   .arcade-help { font-size: 12px; }
-  .arcade-heading .arcade-account-bar > span { max-width: 19ch; }
+  .arcade-heading .arcade-account-bar > span { text-wrap: balance; }
   .arcade-footer p { max-width: 32ch; }
 }
 @media (max-height: 475px) and (min-width: 540px) and (max-width: 740px) and (orientation: landscape) {

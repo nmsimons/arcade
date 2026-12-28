@@ -1,15 +1,19 @@
-# Dream Large Arcade accounts and player-owned cloud storage
+# Bring a Controller accounts and player-owned cloud storage
 
-Implemented on `codex/account-cloud-saves`. Real Google/MSA consent and API
-isolation still require testing with registered OAuth clients and test accounts.
-Provider documentation was checked October 2, 2026.
+The browser syncs directly with the player’s Google Drive or OneDrive.
+A same-origin Azure Functions service renews storage access on demand.
+Live consent and permission boundaries require dedicated provider test accounts.
 
 ## Player behavior
 
 Players can play without signing in. Guest progress stays on the device. Signing
 in selects a separate profile; connecting Google Drive or OneDrive optionally
 syncs game progress across devices. Disconnecting or signing out keeps existing
-saves. Backups and recovery remain available under **Manage saves**.
+saves. Open the account from the arcade or L.A.B. menu with the account button
+or F8. Escape and controller Back go up one screen. **Manage saves** offers
+backup downloads, imports and version history. Guest import and local recovery
+are available when this browser has the corresponding data. The confirmed
+current version is marked in **Cloud history**.
 
 L.A.B. ships one built-in collection. Level authoring belongs to the localhost
 development studio and writes to the checkout. The game and account panel have
@@ -22,57 +26,76 @@ Cloud sync continues across navigation. Frequent gameplay saves are grouped into
 one automatic upload per 30 seconds and still save locally immediately. **Sync
 now** and safe menus can sync sooner. Incoming saves apply at a safe menu or
 through **Load cloud saves**, which restarts the game. Expiry, offline mode,
-denied consent and provider failures leave local progress available. Reconnect
-is explicit. Wait for the account indicator to confirm sync before closing a tab.
+denied consent and provider failures leave local progress available. Temporary
+outages retry automatically. After a player connects, normal token expiry is
+handled silently for up to 90 days on that browser and origin. **Reconnect**
+is for lost or expired sessions and revoked permissions. Existing browser-only
+grants keep working until expiry. **Account settings → Keep me connected**
+offers an opt-in upgrade. Wait for the account indicator to confirm sync
+before closing a tab.
 
 Hard Vacuum expedition/recovery, L.A.B. best times, L.A.B. completion, L.A.B.'s
-trial log (`Untitled Jumping Game/trials.json`), the robot's place in L.A.B.'s facility and the state of the untimed places it left
-(`Untitled Jumping Game/facility-areas.json`) are allowlisted save slots. L.A.B. opens
+trial log (`L.A.B. Experiments/trials.json`), the robot's place in L.A.B.'s facility and the state of the untimed places it left
+(`L.A.B. Experiments/facility-areas.json`) are allowlisted save slots. L.A.B. opens
 into the facility, so with cloud saves on it waits up to eight seconds
 for the account's first cloud check before placing the robot. Restart on
 L.A.B.'s start screen erases its best times, completions, trials and place; the erased
-save syncs like any other change, and earlier versions stay in the history. Other games do not currently persist progress. Arbitrary
+save syncs like any other change, and earlier versions stay in the history.
+Only L.A.B. Experiments and Hard Vacuum use cloud saves. Arbitrary
 browser storage and credentials are never uploaded. Historical level-library
 storage and version metadata remain supported solely for backup compatibility.
 
 ## Provider permissions and authentication
 
-- Google uses Google Identity Services' supported browser token flow. Sign-in
-  requests `openid profile email`; storage adds only
-  `https://www.googleapis.com/auth/drive.file`. Tokens are checked for the
-  required grant, and the provider user-info endpoint confirms the account again
-  after storage consent and before reusing cached access after a reload. Only a
-  short-lived access token is cached in tab session storage, bound to the client
-  ID, account ID and expiry. No refresh token or client secret is stored. Access
-  renewal requires a user gesture. Sign-out and Disconnect clear cached access.
-- Microsoft uses MSAL Browser 5 with authorization code + PKCE, a dedicated
-  redirect bridge, the `consumers` authority and a localStorage cache. Login
-  requests identity scopes, and storage requests delegated
-  `Files.ReadWrite.AppFolder`. The app verifies the personal-account tenant and
-  account ID. MSAL manages its protocol state, nonce and token renewal; failures
-  requiring interaction lead to Reconnect. Restoration uses the exact remembered
-  personal account, never the first arbitrary cached account. If credentials are
-  unavailable, only the local profile is restored; a verified same-account
-  reconnection is required before accessing OneDrive.
-  Disconnect stops cloud access without clearing sign-in; sign-out clears the
-  selected account's SDK cache and the persistent account selection. No application permissions are used.
+The first sign-in selects a local save profile. Google Identity Services
+requests `openid profile email` and verifies the identity through userinfo.
+Microsoft uses MSAL Browser with PKCE, the `consumers` authority and a dedicated
+SPA redirect bridge. Restore matches the selected personal account exactly,
+even if a different account comes first in the cache.
+
+Connecting is a separate player action. The site explains the grant and its
+duration before opening the popup. Both providers use the authorization code
+flow with PKCE, a random state and an OpenID nonce. Google requests offline
+access with `drive.file` and the sign-in scopes. Microsoft requests
+`openid profile offline_access` and delegated `Files.ReadWrite.AppFolder`.
+The API verifies signed ID tokens against the provider’s published keys,
+issuer, audience, nonce and the expected account. It matches Google’s subject
+and MSAL’s personal home account ID. A Microsoft refresh stays bound to the
+same signed subject. No application permissions are used.
+
+The API keeps the renewal grant in Azure. The browser receives short-lived
+access only when sync needs it. It never sends game files through the API.
+Within a tab, simultaneous operations share a request. Across instances, a
+conditional Table update leases rotation to one worker. A lost worker’s lease
+expires after 20 seconds. An invalid grant drops the record and asks for
+consent. Temporary failures keep the prior grant and retry. A disconnected
+session cannot be recreated by a late refresh.
+
+Without `VITE_CLOUD_SESSIONS=true`, local development uses the existing
+browser-only flows. Google access is bound to the selected client and subject
+in session storage and rechecked against userinfo before use after a reload.
+MSAL handles silent renewal until interaction is required. These older grants
+are never silently transferred to the service.
 
 OneDrive's `/me/drive/special/approot` creates the provider-enforced app folder,
-`Apps/Dream Large Arcade` for this app registration. Users can add files to that folder,
+under `Apps`, initially named by Microsoft. Users can add files to that folder,
 which gives the app access to them. Microsoft's current delegated permission
 reference still labels AppFolder **preview**, despite documenting MSA support.
-Test the actual consent and Graph operations before release.
+Verify real consent and Graph operations with a dedicated personal test account.
 
 Google's `drive.file` scope permits visible app-created or user-selected files;
-it is a per-file grant, not a recursive folder grant. Arcade creates
-`My Drive/Dream Large Arcade` and records a private app property on that folder
+it is a per-file grant. Bring a Controller creates
+`My Drive/Bring a Controller` and records a private app property on that folder
 to find it again, including after a rename. Files copied into it outside Arcade
 are not automatically accessible. The current game does not import custom
 levels from Drive or expose a file picker. No full-Drive scopes are requested.
 
 Sources: [Google file metadata](https://developers.google.com/workspace/drive/api/reference/rest/v2/files),
 [Drive scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth),
-[Google token flow](https://developers.google.com/identity/oauth2/web/guides/use-token-model),
+[Google web server authorization](https://developers.google.com/identity/protocols/oauth2/web-server),
+[Google token expiration](https://developers.google.com/identity/protocols/oauth2),
+[Microsoft authorization code flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow),
+[Microsoft refresh tokens](https://learn.microsoft.com/en-us/entra/identity-platform/refresh-tokens),
 [MSAL Browser](https://learn.microsoft.com/en-us/entra/msal/javascript/browser/about-msal-browser),
 [redirect bridge](https://learn.microsoft.com/en-us/entra/msal/javascript/browser/redirect-bridge),
 [OneDrive app folders](https://learn.microsoft.com/en-us/graph/onedrive-sharepoint-appfolder),
@@ -80,18 +103,25 @@ Sources: [Google file metadata](https://developers.google.com/workspace/drive/ap
 
 ## Setup
 
-1. The canonical HTTPS production origin is `https://arcade.dreamlarge.com`.
-   Use **Dream Large Arcade** as the OAuth app name, matching the visible homepage
+1. The canonical HTTPS production origin is `https://bringacontroller.com`.
+   Keep the existing client registrations and callbacks for
+   `https://arcade.dreamlarge.com` while serving both origins. Browser storage
+   is separate on each. Use **Bring a Controller** as the OAuth app name, matching the visible homepage
    name and document title. Use separate development clients and do not allow
    arbitrary preview domains on production clients.
 2. In Google Cloud, enable the Drive API, configure the external OAuth consent
    screen, and create a **Web application** OAuth client. Register the exact
    Authorized JavaScript origins, including scheme and port for development.
-   Configure only the identity scopes and `drive.file`. Use the canonical origin
+   Add `/api/cloud/google/callback` as an absolute authorized redirect URI on
+   each production origin. Configure only identity and `drive.file` scopes.
+   A Google external project in Testing can issue grants lasting just seven
+   days for this scope. Check the audience publishing status separately from
+   brand verification. Use the canonical origin
    plus `/privacy.html` for the privacy-policy URL and `/terms.html` for the
    terms-of-service URL after reviewing both pages for your deployment. Both
    pages are public static HTML, linked from the arcade without signing in.
-   Set the authorized domain to `dreamlarge.com`. Verify ownership of that parent
+   Add `bringacontroller.com` as an authorized domain and keep `dreamlarge.com`
+   for the existing domain. Verify ownership of each
    domain in Google Search Console using an account that is an Owner or Editor
    of the OAuth project. A Search Console Domain property verified with its DNS
    TXT record covers the arcade subdomain. Keep the verification record in DNS;
@@ -103,22 +133,23 @@ Sources: [Google file metadata](https://developers.google.com/workspace/drive/ap
 3. In Microsoft Entra, register an app supporting **personal Microsoft accounts**.
    Add a **Single-page application** redirect URI exactly matching
    `https://YOUR-ORIGIN/auth-redirect.html` (including any configured Vite base
-   path). Add delegated `Files.ReadWrite.AppFolder`; remove unneeded default
-   Graph permissions such as `User.Read`. Do not create a client secret or enable
-   the legacy implicit grant. Name the registration **Dream Large Arcade** for that
-   OneDrive app-folder name.
+   path). Add a **Web** redirect at `/api/cloud/microsoft/callback` on each
+   production origin. Keep the SPA and Web URLs distinct. Declare only the
+   delegated `Files.ReadWrite.AppFolder` Graph permission. Keep implicit grants
+   disabled and the confidential credential in Azure only. Preserve the app ID
+   and [test the effect on existing OneDrive folders](rebrand-bring-a-controller.md#33-cloud-folders)
+   before changing the registration’s display name.
 4. Copy `.env.example` to `.env.local` and set `VITE_GOOGLE_CLIENT_ID` and
    `VITE_MICROSOFT_CLIENT_ID`. For local development, register the exact local
    origin, such as `http://localhost:5173`, and Microsoft's matching
    `/auth-redirect.html` SPA callback. These are public client IDs, never secrets.
 5. For the existing Azure deployment, set repository Actions **variables** with
-   the configured client ID names. The build injects
-   them only on main push builds. PR preview
-   builds intentionally have sign-in disabled. Environment values are baked
-   into the Vite build; changing a variable requires rebuilding.
-6. Deploy the generated `auth-redirect.html`, `privacy.html`, `terms.html`, their
-   stylesheet and logo, and hosting config
-   alongside the rest of `dist`. Do not redirect the auth bridge through React.
+   the configured client ID names and `VITE_CLOUD_SESSIONS=true`. The build
+   injects these only on main pushes. PR previews have sign-in disabled and
+   receive no Functions deployment. Changing a variable requires a rebuild.
+6. Deploy the generated `auth-redirect.html`, `cloud-connection.html`,
+   `cloud-connection.js`, `privacy.html`, `terms.html`, their stylesheet and
+   logo, and hosting config alongside the rest of `dist/web`. Do not redirect the auth bridge through React.
    Do not add a Cross-Origin-Opener-Policy header to the bridge: MSAL documents
    that it breaks its response channel. Verify the final host's response headers.
    Open both legal URLs on the production origin and check that they show the
@@ -127,23 +158,71 @@ Sources: [Google file metadata](https://developers.google.com/workspace/drive/ap
    HTML files are excluded from that fallback so incomplete deployments fail
    visibly instead of presenting the game as a policy.
 
+## Operating the session service
+
+The existing Free Azure Static Web App runs the HTTP-only Functions API on
+Node 22. The only separate resource is a Standard LRS storage account in
+Central US. There is no always-on worker or scheduled renewal. Table storage
+and operations are metered. See [Static Web Apps pricing](https://azure.microsoft.com/en-us/pricing/details/app-service/static/)
+and [Table Storage pricing](https://azure.microsoft.com/en-us/pricing/details/storage/tables/).
+
+Use an HTTPS-only StorageV2 account with public blob access disabled. Create
+the `CloudSessions` table. Configure the following **Azure application
+settings** on the Static Web App. Keep the values out of Git, Vite, build
+artifacts, diagnostic output and preview environments.
+
+| Azure setting | Value |
+| --- | --- |
+| `CLOUD_TABLE_ENDPOINT` | HTTPS account endpoint ending in `.table.core.windows.net` without a trailing slash |
+| `CLOUD_TABLE_SAS` | HTTPS-only service SAS for the table, read/add/update/delete on partition `sessions` only |
+| `CLOUD_SESSION_KEY` | 32 random bytes encoded as base64url, independent of the SAS |
+| `CLOUD_GOOGLE_ID`, `CLOUD_MICROSOFT_ID` | Same registered clients as the public IDs |
+| `CLOUD_GOOGLE_SECRET`, `CLOUD_MICROSOFT_SECRET` | Server credentials from those registrations |
+
+Rotate the production table SAS and Microsoft credential **before 1 October
+2028 UTC**. Issue replacements, update the app settings, test a renewal and
+retire the old credentials. Rotate Google credentials through the same
+overlapping process. Preserve the session key during ordinary rotations.
+Replacing that key makes existing records unreadable. For emergency
+invalidation, retire affected provider credentials, change the key, clear the
+invalid session records and require fresh consent.
+
+CI tests and audits the locked API, packages only runtime files and dependencies,
+and deploys them from `dist/api` alongside the separately validated static
+site. The functions run under `/api/cloud/{google|microsoft}/` on both allowed
+origins. `GET status` reports configuration only. `POST start` creates a
+ten-minute authorization flow. `GET callback` completes it and returns a 303
+to the local completion page. `POST token` supplies short-lived access and
+`POST disconnect` deletes the matching grant. Restrict POSTs to same-origin
+JSON with the custom header. Never log a request body, cookie, callback query,
+authorization code, access token, SAS, or raw provider error.
+
+After deployment check both provider status URLs, cancellation, and a missing
+cookie returning 401 rather than an HTML fallback. Use separate test accounts
+for full consent. To stop offering new server connections, remove the build
+flag and rebuild. This switches the browser back to client-only grants and can
+require players to reconnect. It does not revoke previous grants. For a
+service shutdown, disable the API and retire its stored credentials too.
+
 ## Save versions and conflicts
 
 Both providers store current data as ordinary files under each game's folder.
-OneDrive's root is `Apps/Dream Large Arcade`; Google's is `My Drive/Dream Large Arcade`:
+The default root is under `Apps` on OneDrive and `My Drive` on Google Drive.
+**Account settings** uses the provider’s actual folder name and link.
 
 ```text
-Apps/Dream Large Arcade/
+Bring a Controller/
   Hard Vacuum/
     expedition.json
     expedition.backup.json
     expedition.unreadable.json
     History/
-  Untitled Jumping Game/
+  L.A.B. Experiments/
     personal-bests.json
     completed-levels.json
     trials.json
     facility-place.json
+    facility-areas.json
     Levels/
       index.json
       My level.jump-level.json
@@ -153,6 +232,20 @@ Apps/Dream Large Arcade/
     Versions/<uuid>.json
     Older versions/<uuid>.json
 ```
+
+On first sync with an older folder, the adapter finds the existing root by its
+private Google property or [OneDrive special folder](https://learn.microsoft.com/en-us/graph/api/drive-get-specialfolder?view=graph-rest-1.0).
+It tries to rename the default `Dream Large Arcade` or `Dreamlarge Arcade` root in place. Custom names,
+visible name conflicts and provider restrictions leave the original root in use.
+The `Untitled Jumping Game` folder becomes `L.A.B. Experiments` in place, including
+its history. A conditional rename preserves item IDs and checks for competing
+updates. If both game folders exist, sync stops for review before writing game
+data. Back up both and move the extra tree out of the app folder before retrying.
+
+Existing version manifests stay immutable. Readers translate the old game
+path prefix before validating paths, hashes and duplicate entries. Keep the
+`Dream Large Arcade v2 ` format marker, the `dreamLargeArcade` private Drive
+property, the OAuth project and browser storage keys stable to preserve access.
 
 Files and folders are created as needed. Only games with persistent data get
 files. The `Levels` directory is the same collection format as local folders and
@@ -259,28 +352,31 @@ personal high scores, not a verified competitive leaderboard.
 
 ## Security and privacy boundaries
 
-The static site has no account database, token service or save upload endpoint.
-Browser requests go directly to the identity/storage providers. The selected
-provider, account ID, display name and cloud-connection choice are held in
-localStorage until sign-out or clearing site data; account IDs namespace browser
-caches. This record restores local saves and does not grant provider access.
-Hosting request logs may
-still contain IP addresses and requested paths. Review hosting retention before
-making broader privacy promises.
+The selected provider, account ID, display name, cloud choice and a random
+connection reference are remembered with the local profile. This reference
+cannot authenticate API calls. A host-only Secure, HttpOnly, SameSite=Lax
+cookie identifies a session on one browser and domain. The 90-day limit is
+absolute. Sign-out and Disconnect stop local sync and request server deletion.
+Other tabs discard cached access on account changes. An offline browser queues
+only the connection reference and provider for deletion on a later visit or
+when it comes online. That retry cannot disconnect a newer connection.
 
-The production configurations add a restrictive script policy, fixed provider
-connection origins, frame protection, `nosniff`, referrer policy and disabled
-camera/microphone/location access. The local production preview uses the same
-global headers. OAuth tokens are not logged or placed in application URLs.
-Google access tokens use memory and tab session storage until their expiry, sign-out
-or disconnect. The app does not persist them in localStorage or IndexedDB.
-Microsoft's SDK manages authentication artifacts,
-including tokens and account details, in its localStorage cache. MSAL encrypts
-these artifacts with a key in a session cookie unless the player selects
-**Keep me signed in**; encrypted credentials cannot be reused after that browser
-session ends. The app separately remembers the selected identity and cloud
-choice without copying tokens into its account record. This
-follows the SDK's [cache guidance](https://learn.microsoft.com/en-us/entra/msal/javascript/browser/caching).
+Table keys are SHA-256 hashes of random session handles. A record contains
+one AES-256-GCM encrypted payload bound to the row, plus an expiry time, an
+optional lease and service metadata. The service checks the encrypted lifetime
+before use. Expired records are removed on access and in batches of up to ten
+on new connections. A quiet site can retain expired ciphertext until activity
+resumes. If clearing site data prevents a disconnect, revoke the grant through
+the provider. Deleting an Azure session never deletes a player’s files.
+
+The production configs set a restrictive script policy, fixed provider origins,
+frame protection, `nosniff`, referrer policy and disabled camera, microphone and
+location access. Hosting request logs can include IP addresses and paths. The
+completion page relays only a random correlation ID and status through a
+same-origin broadcast channel. No access or renewal credentials are sent via
+the page URL. New drive access tokens live in page memory. MSAL separately
+manages identity and its own [browser cache](https://learn.microsoft.com/en-us/entra/msal/javascript/browser/caching).
+Sign-out clears the selected account’s SDK cache and remembered profile.
 
 Downloaded data passes byte limits before parsing and schema validation before
 use. Game-specific migration/validation still runs when an expedition loads;
@@ -320,6 +416,13 @@ same scripts would not fix this threat.
 
 ## Verification
 
+Run `npm ci --prefix api --ignore-scripts` and `npm test --prefix api`
+to check signed identity fixtures, PKCE, cookie attributes, origin checks,
+concurrent rotation, expiry and deletion. After the root install, run
+`npm run test:browser -- --config=playwright.cloud.config.mjs` to exercise
+popups, browser restarts, renewal, outages and cross-tab sign-out with
+simulated services. These tests use no real provider or storage credentials.
+
 Unit tests cover namespace isolation, session ownership, concurrent cloud heads,
 explicit recovery, cancellation, concurrent local edits, malformed/oversized
 content, invalid destinations, bearer-token confinement and level-library
@@ -331,7 +434,11 @@ Mocks do not prove real consent or provider scope enforcement.
 Folder-layout coverage exercises portable collection round trips, byte-preserved
 level/manifest imports, external changes, recycle/restore, competing writers,
 conditional moves, interrupted publication, stale leases, tampered archives and
-bearer-token confinement. The account browser flow exercises the OneDrive layout
+bearer-token confinement. Migration fixtures verify conditional renames,
+collisions, custom names and restoring older versions on both providers.
+Browser tests check button and text positions through hover, focus and press,
+keyboard and controller navigation, short screens, backups, recovery and
+temporary failures during identity checks. The account browser flow exercises the OneDrive layout
 through mocked Graph and Google Drive boundaries, concurrent same-profile tabs, edits made during
 uploads, and autosave batching with explicit sync. History tests cover file reuse,
 more than 2,000 versions, clock skew and interrupted archiving. Real provider behavior still requires a signed-in
@@ -344,13 +451,7 @@ and sign-out surviving a later visit. Google tests cover persistent-storage
 failure; Microsoft tests use the real SDK cache and discard its session-cookie
 encryption key to exercise credential expiry separately from profile persistence.
 
-On the Windows development host, the production build and account-file lint pass.
-The broader unit run encounters two existing symlink tests that require Windows
-symlink privileges. Repository-wide lint also includes existing lighting scratch
-files and jumping-game React-hook violations. These are separate from the
-account-folder checks.
-
-Before enabling broadly, use dedicated Google/MSA test accounts to verify:
+Use dedicated Google and Microsoft test accounts for live checks of the following.
 
 - Actual consent, cancellation, partial consent, expiry, revocation and reconnect
   in Chrome/Edge, Firefox and Safari, including popup and privacy restrictions.
@@ -359,4 +460,4 @@ Before enabling broadly, use dedicated Google/MSA test accounts to verify:
 - Two-device conflict/recovery, quota exhaustion and externally removed data.
 - App-folder naming, OneDrive download-host compatibility and the deployed CSP.
 - Consent-screen publication, privacy notice, domain ownership and final callback
-  origins. No live registrations or provider accounts were created by this change.
+  origins.

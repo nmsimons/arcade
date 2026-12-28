@@ -1,0 +1,13 @@
+{
+  "version": "2.0",
+  "logging": {
+    "logLevel": { "default": "Warning" },
+    "applicationInsights": {
+      "enableDependencyTracking": false,
+      "enableLiveMetrics": false
+    }
+  },
+  "extensions": {
+    "http": { "routePrefix": "api" }
+  }
+}

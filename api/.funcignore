@@ -1,0 +1,6 @@
+local.settings.json
+.env*
+test/
+coverage/
+.git*
+*.log

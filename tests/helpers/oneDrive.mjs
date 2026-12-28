@@ -6,7 +6,7 @@ export const escapeDescription = text => text.replace(/[&"{}<>']/g, character =>
 export function oneDrive({ descriptionResponse = escapeDescription, downloadOrigin = 'https://files.1drv.com' } = {}) {
   let sequence = 0
   const items = new Map(), requests = []
-  const root = { id: 'root', name: 'Dream Large Arcade', webUrl: 'https://onedrive.live.com/?id=test-app-folder', folder: {}, eTag: '"root"' }
+  const root = { id: 'root', name: 'Bring a Controller', webUrl: 'https://onedrive.live.com/?id=test-app-folder', folder: {}, eTag: '"root"' }
   items.set(root.id, root)
   const stamp = entry => { entry.eTag = `"${++sequence}"`; return entry }
   const child = (parent, name) => [...items.values()].find(entry => entry.parent === parent && entry.name.toLowerCase() === name.toLowerCase())
@@ -97,6 +97,12 @@ export function oneDrive({ descriptionResponse = escapeDescription, downloadOrig
         if (data.parentReference) {
           if (child(data.parentReference.id, data.name ?? base.name)) return error(409, 'nameAlreadyExists')
           base.parent = data.parentReference.id; base.name = data.name ?? base.name
+        }
+        if (!data.parentReference && data.name !== undefined) {
+          if (data['@microsoft.graph.conflictBehavior'] !== 'fail') throw new Error('Unsafe rename')
+          const other = child(base.parent, data.name)
+          if (other && other !== base) return error(409, 'nameAlreadyExists')
+          base.name = data.name
         }
         if (data.description !== undefined) base.description = data.description
         return Response.json(view(stamp(base)))

@@ -1,7 +1,8 @@
 import type { CloudEntry, CloudProgress, CloudStore } from './cloudStore.ts'
 import { CloudBusyError, CloudChangedError } from './errors.ts'
 import { digest, MAX_WORKSPACE_BYTES, object, parseWorkspace, serializeWorkspace } from './data.ts'
-import { filesWorkspace, GAME_FOLDERS, isDeletedDirectory, isGameFile, LEVEL_FOLDER, portablePath, workspaceFiles } from './cloudLayout.ts'
+import { LAB_NAME } from '../branding/names.ts'
+import { currentGamePath, filesWorkspace, GAME_FOLDERS, LEGACY_LAB_FOLDER, isDeletedDirectory, isGameFile, LEVEL_FOLDER, portablePath, workspaceFiles } from './cloudLayout.ts'
 import { readInBatches, textBytes } from '../games/jumping/levelLimits.ts'
 import { cloudHeads } from './sync.ts'
 
@@ -14,13 +15,16 @@ export interface PortableStorage {
   download(file: Item, signal: AbortSignal): Promise<string>
   upload(path: string, text: string, signal: AbortSignal, beforeWrite?: () => Promise<void>): Promise<Item>
   describe(file: Item, description: string, signal: AbortSignal): Promise<unknown>
+  rename(folder: Item, name: string, signal: AbortSignal): Promise<Item>
   move(file: Item, parent: string, signal: AbortSignal, name?: string): Promise<unknown>
 }
 interface LiveFile { item: Item; text: string }
 interface State { version: 2; current?: string; hash?: string; pending?: { id: string; hash: string; at: number; failed?: boolean } }
 interface Observation { state: State; files: Map<string, LiveFile> }
 interface VersionFile { path: string; hash: string; source: string }
-const SYNC = 'Sync history', VERSIONS = `${SYNC}/Versions`, PREFIX = 'Dream Large Arcade v2 '
+const SYNC = 'Sync history', VERSIONS = `${SYNC}/Versions`
+// A v2 format marker shared with older clients. Changing it would hide existing history.
+const PREFIX = 'Dream Large Arcade v2 '
 const OLDER_VERSIONS = `${SYNC}/Older versions`
 export const ACTIVE_HISTORY_LIMIT = 100
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
@@ -54,14 +58,33 @@ const signature = (files: Map<string, LiveFile>) => JSON.stringify([...files].ma
 const historyPath = (id: string, path: string) => { const [game, ...rest] = path.split('/'); return `${game}/History/${id}/${rest.join('/')}` }
 
 
+/** Rename the directory as a unit so recovery payloads, levels and current files
+ * keep their IDs. Never merge two trees or mistake a failed rename for an empty save.
+ */
+export async function prepareGameFolder(io: PortableStorage, signal: AbortSignal) {
+  const old = await io.lookup(LEGACY_LAB_FOLDER, signal)
+  if (!old?.folder || old.name !== LEGACY_LAB_FOLDER) return
+  const existing = await io.lookup(LAB_NAME, signal)
+  if (existing) {
+    if (existing.id === old.id) throw changed()
+    throw new Error(`Both “${LEGACY_LAB_FOLDER}” and “${LAB_NAME}” exist. Back up both folders, then move the extra one outside the save folder and try again.`)
+  }
+  const renamed = await io.rename(old, LAB_NAME, signal)
+  const current = await io.lookup(LAB_NAME, signal)
+  if (renamed.id !== old.id || renamed.name !== LAB_NAME || !current?.folder || current.id !== old.id) throw changed()
+}
+
 /** Shared publication, file reuse, conflict recovery and bounded active history. */
 export function createPortableStore(io: PortableStorage, progress: (value: CloudProgress) => void = () => {}): CloudStore {
   const { lookup, directory, children, download, upload, describe, move } = io
   let observed: Observation | undefined, recovery = false
   const knownEntries = new Map<string, CloudEntry>(), versionItems = new Map<string, Item>()
   async function stateFolder(signal: AbortSignal) {
-    await directory(SYNC, signal)
-    const folder = await lookup(SYNC, signal)
+    let folder = await lookup(SYNC, signal)
+    if (!folder) {
+      await directory(SYNC, signal)
+      folder = await lookup(SYNC, signal)
+    }
     if (!folder?.folder) throw changed()
     return folder
   }
@@ -184,9 +207,11 @@ export function createPortableStore(io: PortableStorage, progress: (value: Cloud
     if (!object(manifest) || manifest.version !== 2 || !Array.isArray(manifest.files) || manifest.files.length > 1005 || JSON.stringify(meta(manifest.entry)) !== JSON.stringify(meta(entry))) throw new Error('Invalid cloud version manifest.')
     const paths = new Set<string>()
     return manifest.files.map(descriptor => {
-      if (!object(descriptor) || typeof descriptor.path !== 'string' || !isGameFile(descriptor.path) || typeof descriptor.hash !== 'string' || !sha.test(descriptor.hash) || paths.has(descriptor.path.toLowerCase()) || (descriptor.source !== undefined && (typeof descriptor.source !== 'string' || !uuid.test(descriptor.source)))) throw new Error('Invalid or duplicate cloud version path.')
-      portablePath(descriptor.path); paths.add(descriptor.path.toLowerCase())
-      return { path: descriptor.path, hash: descriptor.hash, source: descriptor.source as string ?? entry.id }
+      if (!object(descriptor) || typeof descriptor.path !== 'string') throw new Error('Invalid cloud version path.')
+      const path = currentGamePath(descriptor.path)
+      if (!isGameFile(path) || typeof descriptor.hash !== 'string' || !sha.test(descriptor.hash) || paths.has(path.toLowerCase()) || (descriptor.source !== undefined && (typeof descriptor.source !== 'string' || !uuid.test(descriptor.source)))) throw new Error('Invalid or duplicate cloud version path.')
+      portablePath(path); paths.add(path.toLowerCase())
+      return { path, hash: descriptor.hash, source: descriptor.source as string ?? entry.id }
     })
   }
   async function create(entry: Omit<CloudEntry, 'fileId'>, text: string, signal: AbortSignal) {
@@ -236,7 +261,9 @@ export function createPortableStore(io: PortableStorage, progress: (value: Cloud
       progress({ stage: 'checking' })
       let state = readState(await stateFolder(signal))
       if (state.pending && !state.pending.failed && Date.now() - state.pending.at < 120000) throw new CloudBusyError('Another device is publishing to cloud storage. Waiting for it to finish.')
-      const [history, current] = await Promise.allSettled([versions(signal), currentFiles(signal)])
+      const [history, current] = await Promise.allSettled([
+        versions(signal), prepareGameFolder(io, signal).then(() => currentFiles(signal)),
+      ])
       if (history.status === 'rejected') throw history.reason
       if (current.status === 'rejected') throw current.reason
       const entries = await archiveVersions(history.value, state, signal), files = current.value

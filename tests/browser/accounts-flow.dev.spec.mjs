@@ -83,7 +83,7 @@ test('OneDrive setup explains consent, slow checks and uploads, then gives a cle
   expect(panel.x).toBeGreaterThanOrEqual(0); expect(panel.x + panel.width).toBeLessThanOrEqual(390)
   expect(await page.locator('.account-panel').evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true)
   await page.screenshot({ path: testInfo.outputPath('synced-mobile.png') })
-  expect(drive.find('Untitled Jumping Game/personal-bests.json').text).toBe('{"Tower":123}')
+  expect(drive.find('L.A.B. Experiments/personal-bests.json').text).toBe('{"Tower":123}')
   const downloads = drive.requests.filter(request => request.url.host === 'my.microsoftpersonalcontent.com')
   // New uploads are verified by their returned IDs/eTags, without downloading
   // their bytes again. The two-browser test below exercises signed downloads.
@@ -125,9 +125,10 @@ test('conflicts focus the choice, keep cancellation safe and restore the selecte
   await page.getByRole('button', { name: 'Connect OneDrive', exact: true }).click()
   await expect(page.locator('.account-status')).toContainText('Your saves are up to date')
   await page.evaluate(() => localStorage.setItem('arcade.player.microsoft%3Aflow-test.arcade.jumping.times.v1', '{"Tower":100}'))
-  drive.put('Untitled Jumping Game/personal-bests.json', '{"Tower":110}')
+  drive.put('L.A.B. Experiments/personal-bests.json', '{"Tower":110}')
   await page.getByRole('button', { name: 'Sync now', exact: true }).click()
   await expect(page.locator('.account-status')).toContainText('Which progress would you like to keep playing?')
+  await expect(page.getByRole('button', { name: /^Use this device/ })).toBeFocused()
   await expect(page.getByRole('button', { name: 'Sync now', exact: true })).toHaveCount(0)
   await page.screenshot({ path: testInfo.outputPath('conflict-desktop.png') })
   await page.getByRole('button', { name: /^Use cloud version/ }).click()
@@ -231,12 +232,12 @@ test('completing an older upload keeps the newer edit visibly pending', async ({
     finishUpload()
     await expect(page.locator('.account-indicator.is-waiting')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Alex Player', exact: true })).toHaveAttribute('title', /Saved locally.*Waiting to sync/)
-    expect(JSON.parse(drive.find('Untitled Jumping Game/Levels/Level.json').text).name).toBe('Snapshot A')
+    expect(JSON.parse(drive.find('L.A.B. Experiments/Levels/Level.json').text).name).toBe('Snapshot A')
     await expect(page.locator('.account-indicator.is-synced')).toHaveCount(0)
     drive.before = undefined
     await page.clock.runFor(800)
     await expect(page.locator('.account-indicator.is-synced')).toBeVisible()
-    expect(JSON.parse(drive.find('Untitled Jumping Game/Levels/Level.json').text).name).toBe('Newer edit B')
+    expect(JSON.parse(drive.find('L.A.B. Experiments/Levels/Level.json').text).name).toBe('Newer edit B')
   } finally { finishUpload() }
 })
 
@@ -298,12 +299,12 @@ test('frequent game saves are batched, remain local immediately, and Sync now by
   await page.clock.runFor(16000)
   await expect(page.locator('.account-status')).toContainText('Your saves are up to date')
   expect(versions()).toBe(initialVersions + 1)
-  expect(drive.find('Untitled Jumping Game/personal-bests.json').text).toBe('{"Tower":5}')
+  expect(drive.find('L.A.B. Experiments/personal-bests.json').text).toBe('{"Tower":5}')
   await autosave(6)
   await expect(page.locator('.account-status')).toContainText('Your latest changes are saved on this device')
   await page.getByRole('button', { name: 'Sync now', exact: true }).click()
   await expect(page.locator('.account-status')).toContainText('Your saves are up to date')
-  expect(drive.find('Untitled Jumping Game/personal-bests.json').text).toBe('{"Tower":6}')
+  expect(drive.find('L.A.B. Experiments/personal-bests.json').text).toBe('{"Tower":6}')
 })
 
 test('another device opens L.A.B. where the robot last stood, once its first cloud check loads', async ({ page }) => {
@@ -316,7 +317,7 @@ test('another device opens L.A.B. where the robot last stood, once its first clo
   await page.evaluate(([name, value]) => localStorage.setItem(name, value), [key('arcade.jumping.facility.v1'), place])
   await page.getByRole('button', { name: 'Sync now', exact: true }).click()
   await expect(page.locator('.account-status')).toContainText('Your saves are up to date')
-  expect(drive.find('Untitled Jumping Game/facility-place.json').text).toBe(place)
+  expect(drive.find('L.A.B. Experiments/facility-place.json').text).toBe(place)
   // Another device holds nothing and has never synced. Its first check is slow.
   await page.evaluate(async keys => {
     const { disconnectCloud } = await import('/src/accounts/session.ts')

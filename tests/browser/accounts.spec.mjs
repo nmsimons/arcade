@@ -9,7 +9,12 @@ test('anonymous play stays available and providers load only after opening the a
   expect(external).toEqual([])
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByRole('dialog', { name: 'Player account' })).toBeVisible()
-  await expect(page.getByRole('list', { name: 'Cloud save setup' })).toBeVisible()
+  const setup = page.getByRole('list', { name: 'Cloud save setup' })
+  if (await page.locator('.account-provider').count()) await expect(setup).toBeVisible()
+  else {
+    await expect(setup).toHaveCount(0)
+    await expect(page.getByText(/Sign-in isn’t available here yet/)).toBeVisible()
+  }
   await expect(page.getByRole('button', { name: 'Keep playing as a guest' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Import backup', exact: true })).toHaveCount(0)
   await page.keyboard.press('Escape')

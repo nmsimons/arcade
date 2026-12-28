@@ -92,13 +92,13 @@ test('OneDrive layout is per game and level collections load unchanged with the 
   const before = readWorkspace(local)
   await createSync(local, connect(drive)).sync(signal())
   assert.equal(drive.find('Hard Vacuum/expedition.json').text, before.slots[SAVE_SLOTS[0]])
-  assert.equal(drive.find('Untitled Jumping Game/personal-bests.json').text, '{"tower":12.3}')
-  assert.equal(drive.find('Untitled Jumping Game/completed-levels.json').text, '{"wake":true}')
-  assert.equal(drive.find('Untitled Jumping Game/facility-place.json').text, local.getItem('arcade.jumping.facility.v1'))
+  assert.equal(drive.find('L.A.B. Experiments/personal-bests.json').text, '{"tower":12.3}')
+  assert.equal(drive.find('L.A.B. Experiments/completed-levels.json').text, '{"wake":true}')
+  assert.equal(drive.find('L.A.B. Experiments/facility-place.json').text, local.getItem('arcade.jumping.facility.v1'))
   for (const [name, text] of Object.entries(before.levels.files)) assert.equal(drive.find(`${LEVEL_FOLDER}/${name}`).text, text)
   const collection = await loadLocalLevelFiles(Object.entries(before.levels.files).map(([name, text]) => ({ name, size: Buffer.byteLength(text), text: async () => text })))
   assert.deepEqual(collection.errors, []); assert.equal(collection.files.length, 1)
-  assert.ok(drive.paths().every(path => path.startsWith('Hard Vacuum/') || path.startsWith('Untitled Jumping Game/') || path.startsWith('Sync history/')))
+  assert.ok(drive.paths().every(path => path.startsWith('Hard Vacuum/') || path.startsWith('L.A.B. Experiments/') || path.startsWith('Sync history/')))
   assert.ok(drive.paths().filter(path => path.startsWith('Sync history/')).every(path => !drive.find(path).text.includes('banked')))
   const remote = store(); await createSync(remote, connect(drive)).sync(signal())
   assert.equal(save(remote), 42)
@@ -217,7 +217,7 @@ test('progress-only snapshots reuse unchanged level history and every version re
   await accountLevelRepository(local).save('Level.json', JSON.parse(fixture))
   const entries = []
   for (let n = 0; n < 8; n++) { setSave(local, n); entries.push((await sync.sync(signal())).heads[0]) }
-  const levelCopies = drive.paths().filter(path => /^Untitled Jumping Game\/History\/[^/]+\/Levels\/Level.json$/.test(path))
+  const levelCopies = drive.paths().filter(path => /^L\.A\.B\. Experiments\/History\/[^/]+\/Levels\/Level.json$/.test(path))
   assert.equal(levelCopies.length, 1)
   for (const [n, entry] of entries.entries()) {
     const text = await cloud.read(entry, signal())
@@ -373,7 +373,7 @@ test('tampered recovery files and manifests cannot restore or read outside the g
 test('current and archive files reject unsafe paths, duplicates, oversized and malformed levels', async () => {
   const data = emptyWorkspace(); data.levels.files = { 'x.json': fixture, 'X.json': JSON.stringify({ ...JSON.parse(fixture), id: 'other' }) }
   assert.throws(() => workspaceFiles(data), /capitalization/)
-  assert.throws(() => filesWorkspace(new Map([['Untitled Jumping Game/Levels/../escape.json', fixture]])), /filename/)
+  assert.throws(() => filesWorkspace(new Map([['L.A.B. Experiments/Levels/../escape.json', fixture]])), /filename/)
   const drive = oneDrive(); drive.put(`${LEVEL_FOLDER}/bad.json`, '{}')
   await assert.rejects(connect(drive).list(signal()))
   drive.put(`${LEVEL_FOLDER}/bad.json`, ' '.repeat(4_000_001))

@@ -73,6 +73,32 @@ async function microsoftSession(page, context) {
   return drive
 }
 
+test('Microsoft retries a failed silent check and only asks to reconnect for lost access', async ({ page, context }) => {
+  const drive = await microsoftSession(page, context)
+  await page.evaluate(async () => {
+    const app = await (await import('/src/accounts/auth.ts')).prepareAuth('microsoft')
+    const { InteractionRequiredAuthError } = await import('/node_modules/.vite/deps/@azure_msal-browser.js')
+    const silent = app.acquireTokenSilent.bind(app)
+    let failed = false
+    app.acquireTokenSilent = async options => {
+      if (!failed) { failed = true; throw new TypeError('Failed to fetch') }
+      if (window.testConsentExpired) throw new InteractionRequiredAuthError('consent_required')
+      return silent(options)
+    }
+  })
+  await page.getByRole('button', { name: 'Connect OneDrive', exact: true }).click()
+  const status = page.locator('.account-status')
+  await expect(status).toContainText('We’ll try syncing again automatically')
+  await expect(page.getByRole('button', { name: 'Reconnect OneDrive' })).toHaveCount(0)
+  expect(drive.requests.length).toBe(0)
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect(status).toContainText('Synced with OneDrive')
+  await page.evaluate(() => { window.testConsentExpired = true })
+  await page.getByRole('button', { name: 'Sync now' }).click()
+  await expect(status).toContainText('Reconnect OneDrive to keep syncing')
+  await expect(page.getByRole('button', { name: 'Reconnect OneDrive' })).toBeEnabled()
+})
+
 test('Microsoft refresh restores the selected account and consent; disconnect and sign-out stay effective', async ({ page, context }) => {
   await microsoftSession(page, context)
   await page.getByRole('button', { name: 'Connect OneDrive', exact: true }).click()

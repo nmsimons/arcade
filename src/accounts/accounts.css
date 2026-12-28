@@ -1,72 +1,175 @@
-.arcade-account-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: -8px 0 24px; color: #455060; font-size: 12px; }
-.arcade-account-bar button { border: 2px solid #182335; border-bottom-width: 4px; border-radius: 9px; background: #fbf5e6; color: #182335; padding: 10px 15px; font: inherit; font-weight: 700; }
-.arcade-account-bar span { max-width: 70ch; }
-.account-surface { min-width: 0; }
-.arcade-account-bar .account-name { display: block; min-width: 0; max-width: 20ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.arcade-account-bar a, :root .account-overlay .account-option a { color: #182335; text-decoration: underline; text-underline-offset: 3px; }
-.account-compact { margin: 0; color: inherit; }
-.account-compact > button { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; white-space: nowrap; }
-.arcade-account-bar .account-indicator { display: block; flex: none; width: 18px; height: 18px; color: inherit; }
-.arcade-account-bar .account-indicator.is-busy { animation: account-spin 1s linear infinite; }
-@media (prefers-reduced-motion: reduce) { .arcade-account-bar .account-indicator.is-busy { animation: none; } }
-.account-overlay { position: fixed; inset: 0; z-index: 100; background: #182335cc; color: #182335; display: flex; align-items: center; justify-content: center; padding: 20px; font: 15px/1.55 Archivo, Arial, sans-serif; letter-spacing: normal; text-transform: none; }
-/* These controls also live inside game menus and native library dialogs. Keep
-   their typography and actions consistent despite inherited game styles. */
-:root .account-overlay .account-panel { width: min(560px, 100%); max-height: calc(100dvh - 40px); overflow: auto; border: 2px solid #182335; border-bottom-width: 5px; border-radius: 16px; background: #fbf5e6; color: #182335; padding: clamp(20px, 4vw, 32px); box-shadow: var(--ui-shadow-overlay); }
-:root .account-overlay .account-panel header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-:root .account-overlay .account-panel h2 { margin: 0; color: #182335; font: 750 26px/1.2 Archivo, Arial, sans-serif; letter-spacing: normal; overflow-wrap: anywhere; }
-:root .account-overlay .account-panel h3 { color: inherit; font-size: 17px; font-weight: 700; margin-top: 24px; }
-:root .account-overlay .account-panel p { margin: 14px 0; }
-:root .account-overlay .account-panel header > div { min-width: 0; }
-:root .account-overlay .account-panel .account-logo { display: block; width: min(178px, 100%); height: auto; margin-bottom: 12px; }
-:root .account-overlay .account-panel header > button { flex-shrink: 0; }
-:root .account-overlay .account-panel .account-identity { margin: 6px 0 0; font-size: 13px; color: #455060; }
-:root .account-overlay .account-panel button { display: inline-block; min-width: 0; min-height: 44px; padding: 10px 14px; border: 2px solid #182335; border-bottom-width: 4px; border-radius: 9px; background: #fbf5e6; color: #182335; font: 700 14px/1.55 Archivo, Arial, sans-serif; text-align: left; white-space: normal; cursor: pointer; }
-:root .account-overlay .account-panel button:focus-visible:not(:disabled), .arcade-account-bar button:focus-visible { outline: 3px solid #dc4626; outline-offset: 3px; }
-:root .account-overlay .account-panel button:disabled { opacity: .5; cursor: default; }
-:root .account-overlay .account-panel button:is(:hover, :focus-visible):not(:disabled) { background: #ffc341; color: #182335; }
-:root .account-overlay .account-panel button.account-primary { background: #182335; border-color: #182335; color: #fff; font-weight: 650; text-align: center; }
-:root .account-overlay .account-panel button.account-primary:is(:hover, :focus-visible):not(:disabled) { background: #314765; color: #fff; }
-:root .account-overlay .account-panel button.account-text-button, :root .account-overlay .account-panel button.account-back { border: 0; background: transparent; padding-inline: 0; text-decoration: underline; text-underline-offset: 4px; }
-:root .account-overlay .account-panel .account-back { margin-top: 16px; }
-:root .account-overlay .account-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
-:root .account-overlay .account-actions > .account-primary { flex: 1; }
-:root .account-overlay .account-provider-actions { flex-direction: column; }
-:root .account-overlay .account-panel button.account-provider { display: flex; align-items: center; justify-content: center; gap: 12px; background: #fff; border: 1px solid #747775; color: #1f1f1f; font-weight: 500; text-align: center; }
-:root .account-overlay .account-panel button.account-provider:is(:hover, :focus-visible):not(:disabled) { background: #fff; color: #1f1f1f; border-color: #182335; box-shadow: inset 0 0 0 1px #182335; }
-:root .account-overlay .account-panel .account-provider img { display: block; flex: none; width: 20px; height: 20px; object-fit: contain; }
-:root .account-overlay .account-note { color: #455060; font-size: 13px; }
-:root .account-overlay .account-note a { text-decoration: underline; }
-:root .account-overlay .account-steps { display: flex; list-style: none; padding: 0; gap: 12px; margin: 28px 0 20px; color: #546072; font-size: 12px; }
-:root .account-overlay .account-steps li { flex: 1; border-top: 3px solid #d2ccbd; padding-top: 8px; }
-:root .account-overlay .account-steps .is-current { border-color: #182335; color: #182335; font-weight: 700; }
-:root .account-overlay .account-steps .is-complete { border-color: #199e94; }
-:root .account-overlay .account-status { display: flex; align-items: flex-start; gap: 14px; padding: 20px; margin: 24px 0; border: 1px solid #85b5ad; border-radius: 10px; background: #e1f2ec; overflow-wrap: anywhere; }
-:root .account-overlay .account-status strong { display: block; font-size: 18px; line-height: 1.35; }
-:root .account-overlay .account-status p { margin: 8px 0 0; font-size: 14px; color: #284948; }
-:root .account-overlay .account-status-icon { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 26px; height: 26px; border: 1px solid #246860; border-radius: 50%; font-size: 16px; font-weight: 700; }
-:root .account-overlay .account-status.is-busy .account-status-icon { border: 3px solid #99c6bd; border-top-color: #182335; animation: account-spin 1s linear infinite; }
-:root .account-overlay .account-status.is-error, :root .account-overlay .account-status.is-warning { background: #fff1dc; border-color: #c69d65; }
-:root .account-overlay .account-status.is-error p, :root .account-overlay .account-status.is-warning p { color: #745129; }
-:root .account-overlay .account-status.is-error .account-status-icon, :root .account-overlay .account-status.is-warning .account-status-icon { border-color: #aa7336; color: #81501e; }
-:root .account-overlay .account-secondary { display: flex; flex-wrap: wrap; gap: 12px; padding-top: 20px; margin-top: 24px; border-top: 1px solid #ccc6b7; }
-:root .account-overlay .account-secondary button { flex: 1; text-align: center; }
-:root .account-overlay .account-option { padding: 20px 0; border-bottom: 1px solid #ccc6b7; }
-:root .account-overlay .account-option h3 { margin: 0; }
-:root .account-overlay .account-option p { margin: 6px 0 14px; color: #455060; font-size: 14px; overflow-wrap: anywhere; }
-:root .account-overlay .account-option .account-actions { margin-bottom: 0; }
-:root .account-overlay .account-option:last-of-type { border-bottom: 0; }
-:root .account-overlay .account-panel footer { border-top: 1px solid #ccc6b7; margin-top: 20px; padding-top: 8px; }
-:root .account-overlay .account-conflict > button, :root .account-overlay .account-history > button { display: block; width: 100%; margin-top: 10px; }
-:root .account-overlay .account-conflict > button span { display: block; font-size: 13px; margin-top: 4px; color: #455060; }
-.account-confirmation { z-index: 110; }
+/* Only the account trigger lives in the host menu. */
+.account-surface, .account-summary { min-width: 0; }
+.account-summary { line-height: 1.4; font-variant-numeric: tabular-nums; }
+.account-summary > span { display: block; }
+.account-summary .account-brief { display: none; }
+@media (max-width: 960px) {
+  .account-summary .account-detail { display: none; }
+  .account-summary .account-brief { display: inline; }
+}
+.account-summary a {
+  display: inline-flex; align-items: center; gap: 2px; font-weight: 700;
+  color: var(--ink); text-decoration: underline; text-underline-offset: 3px;
+}
+.account-summary a:hover { text-decoration-color: var(--red); }
+.arcade-account-bar .account-name {
+  display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.arcade-account-bar svg { flex: none; }
+.account-compact > button { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; }
+.account-compact .account-indicator { width: 18px; height: 18px; }
+.account-indicator.is-busy, .account-status.is-busy .account-status-icon { animation: account-spin 1s linear infinite; }
 @keyframes account-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { :root .account-overlay .account-status.is-busy .account-status-icon { animation: none; } }
-@media (max-width: 420px) {
-  .account-overlay { padding: 12px; }
-  :root .account-overlay .account-panel { max-height: calc(100dvh - 24px); padding: 20px; }
-  :root .account-overlay .account-steps { gap: 8px; font-size: 11px; }
-  :root .account-overlay .account-status { padding: 16px; gap: 10px; }
-  :root .account-overlay .account-actions { flex-direction: column; }
-  :root .account-overlay .account-actions > button { flex: 1 1 auto; text-align: center; }
+@media (prefers-reduced-motion: reduce) {
+  .account-indicator.is-busy, .account-status.is-busy .account-status-icon { animation: none; }
+}
+
+/* Match the homepage's paper, type and button depth in both entry points.
+   The header stays reachable when the body scrolls on a short screen. */
+.account-overlay {
+  --muted: #455060; --rule: #18233535; --focus: #dc4626;
+  --inset: clamp(18px, 4vw, 30px);
+  position: fixed; inset: 0; z-index: 100; display: grid; place-items: center;
+  padding: 12px; background: #101a2cd6; color: var(--ink); text-align: left;
+  font-size: 15px; line-height: 1.45; font-weight: 500;
+  scrollbar-color: #ada999 var(--paper); overscroll-behavior: contain;
+}
+.account-panel {
+  display: flex; flex-direction: column; width: min(100%, 552px); min-width: 0; max-height: calc(100dvh - 24px);
+  overflow: hidden; overflow-wrap: anywhere; color: var(--ink);
+  background: var(--paper) radial-gradient(#53380909 .85px, transparent 1px) 0 0 / 4px 4px;
+  border: 2px solid var(--ink); border-bottom-width: 5px; border-radius: 16px;
+  box-shadow: 0 14px 50px #080e1c45;
+}
+.account-top {
+  flex: none; display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  margin: 0 var(--inset); padding-block: 18px 14px; border-bottom: 2px solid var(--ink);
+}
+.account-logo { display: block; width: min(180px, 100%); height: auto; min-width: 0; }
+.account-body {
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  padding: 20px var(--inset) 24px; scroll-padding-block: 12px;
+}
+.account-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 18px; }
+.account-panel h2 { margin: 0; font-size: clamp(26px, 4vw, 32px); font-weight: 880; line-height: 1.1; letter-spacing: -.04em; }
+.account-panel h3 { font-size: 19px; line-height: 1.2; letter-spacing: -.025em; font-weight: 820; }
+.account-identity, .account-note, .account-option p, .account-history p { font-size: 14px; color: var(--muted); }
+.account-note { margin-top: 14px; }
+.account-panel strong { font-weight: 760; }
+
+/* Reserve the same space at rest, on hover, on press and on controller focus.
+   Focus uses an outline outside the button instead of changing its border. */
+:root .account-overlay .account-panel button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 46px; max-width: 100%; min-width: 0; padding: 9px 14px;
+  border: 2px solid var(--ink); border-bottom-width: 4px; border-radius: 9px;
+  background: var(--paper); color: var(--ink); box-shadow: none;
+  font: 750 15px/1.25 Archivo, Arial, sans-serif; text-align: center; cursor: pointer;
+  scroll-margin: 6px; transition: none;
+}
+.account-panel button svg, .account-panel a svg { flex: none; width: 18px; height: 18px; stroke-width: 2.25; }
+.account-overlay .account-panel button.account-primary { background: var(--gold); font-weight: 820; }
+.account-overlay .account-panel button.account-icon-button { width: 44px; min-height: 44px; padding: 0; flex: none; }
+.account-overlay .account-panel .account-icon-button svg { width: 21px; height: 21px; stroke-width: 2.6; }
+.account-overlay .account-panel button:is(:hover, :focus-visible):not(:disabled) { background: var(--gold); border-color: var(--ink); color: var(--ink); }
+.account-overlay .account-panel button.account-primary:is(:hover, :focus-visible):not(:disabled) { background: #ffdb68; }
+.account-overlay .account-panel button:active:not(:disabled) { background: #ffb528; }
+.account-overlay .account-panel button:disabled { color: var(--muted); background: #eae5da; border-color: #99968c; opacity: 1; cursor: default; }
+.account-overlay .account-panel a, .account-overlay .account-panel button.account-text-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+  border: 0; padding: 0; background: transparent; color: var(--ink); font-weight: 700;
+  min-height: 40px; font-size: 14px; text-decoration: underline; text-underline-offset: 4px;
+}
+.account-overlay .account-panel a:hover, .account-overlay .account-panel button.account-text-button:is(:hover, :focus-visible):not(:disabled) {
+  background: transparent; text-decoration-thickness: 2px; text-decoration-color: var(--focus);
+}
+.account-overlay .account-panel :is(a, button):focus:not(:disabled) { outline: none; }
+.account-overlay .account-panel :is(a, button):focus-visible:not(:disabled),
+.account-overlay[data-input-method='controller'] .account-panel :is(a, button):focus:not(:disabled) {
+  outline: 3px solid var(--focus); outline-offset: 3px;
+}
+.account-panel a svg:last-child { width: 15px; height: 15px; }
+.account-panel .account-folder-link svg:first-child { margin-right: 4px; }
+.account-actions, .account-secondary {
+  display: flex; align-items: stretch; flex-wrap: wrap; gap: 12px; margin-top: 16px;
+}
+.account-actions > button { flex: 1 1 auto; }
+.account-main-actions { display: grid; grid-template-columns: 1.25fr 1fr; }
+.account-provider-actions { flex-direction: column; }
+.account-overlay .account-panel button.account-provider {
+  background: white; border: 1px solid #747775; color: #1f1f1f; font-weight: 550; gap: 12px;
+}
+.account-overlay .account-panel button.account-provider:is(:hover, :focus-visible):not(:disabled) {
+  background: #fff; border-color: var(--ink); color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink);
+}
+.account-overlay .account-panel button.account-provider:disabled { opacity: .65; }
+.account-provider img { flex: none; width: 20px; height: 20px; }
+.account-policies { display: flex; flex-wrap: wrap; gap: 0 20px; margin-top: 16px; border-top: 1px solid var(--rule); padding-top: 8px; }
+.account-secondary { display: grid; grid-template-columns: 1fr 1fr; padding-top: 18px; border-top: 1px solid var(--rule); }
+.account-secondary button svg:last-child { margin-left: auto; }
+.account-steps { display: flex; align-items: center; gap: 12px; margin-block: 0 18px; color: var(--muted); font-weight: 650; font-size: 14px; }
+.account-steps li { display: flex; align-items: center; gap: 8px; }
+.account-steps li:first-child { flex: 1; }
+.account-steps li:first-child::after { content: ''; flex: 1; height: 2px; background: var(--rule); margin-left: 4px; }
+.account-steps span { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 1px solid; }
+.account-steps li[aria-current] { color: var(--ink); font-weight: 800; }
+.account-steps li[aria-current] span { background: var(--gold); border: 2px solid; }
+.account-steps li:first-child:not([aria-current]) span { background: #0d6a63; color: white; border-color: transparent; }
+.account-status {
+  display: flex; align-items: center; gap: 14px; min-height: 104px; padding: 14px 16px;
+  border: 2px solid var(--ink); border-radius: 10px; background: #fffaf0;
+  font-variant-numeric: tabular-nums;
+}
+.account-status strong { display: block; font-size: 18px; line-height: 1.25; font-weight: 800; letter-spacing: -.015em; }
+.account-status p { margin-top: 4px; font-size: 14px; color: var(--muted); }
+.account-status-icon { flex: none; width: 30px; height: 30px; }
+.account-status.is-success { background: #dff2e9; border-color: #14766e; }
+.account-status.is-success .account-status-icon { color: #11665f; }
+.account-status:is(.is-error, .is-warning) { background: #ffebd3; border-color: #b64224; }
+.account-status:is(.is-error, .is-warning) .account-status-icon { color: #a53318; }
+.account-status.is-compact { min-height: 64px; padding: 8px 12px; gap: 10px; }
+.account-status.is-compact .account-status-icon { width: 22px; height: 22px; }
+.account-status.is-compact strong { font-size: 15px; }
+.account-status.is-compact p { margin-top: 1px; font-size: 13px; }
+.account-option { margin-top: 18px; }
+.account-option + .account-option { border-top: 1px solid var(--rule); padding-top: 18px; }
+.account-option p { margin-top: 5px; }
+.account-option .account-actions, .account-option > button { margin-top: 12px; }
+.account-history, .account-conflict { display: grid; gap: 12px; margin-top: 16px; }
+.account-overlay .account-panel .account-history button { gap: 4px; }
+.account-history button > span { flex: none; }
+.account-current { display: flex; align-items: center; gap: 10px; padding: 10px 16px; color: #11665f; font-weight: 750; }
+.account-history time { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 10px; min-width: 0; margin-right: auto; text-align: left; font-variant-numeric: tabular-nums; }
+.account-history time span, .account-conflict span { color: var(--muted); font-weight: 500; font-size: 14px; }
+.account-overlay .account-panel .account-conflict button { flex-direction: column; align-items: start; gap: 4px; text-align: left; }
+.account-confirmation { z-index: 110; }
+.account-confirmation .account-panel, .account-restore { padding: var(--inset); overflow-y: auto; overscroll-behavior: contain; }
+.account-confirmation .account-panel p, .account-restore p { margin-top: 12px; }
+.account-restore .account-logo { margin-bottom: 20px; }
+
+@media (max-width: 510px) {
+  .account-overlay { --inset: 16px; padding: 8px; }
+  .account-panel { max-height: calc(100dvh - 16px); }
+  .account-logo { width: min(150px, 100%); }
+  .account-top { padding-block: 12px; }
+  .account-body { padding-block: 16px; }
+  .account-heading, .account-steps { margin-bottom: 14px; }
+  .account-status { min-height: 118px; padding: 12px; gap: 10px; }
+  .account-status strong { font-size: 17px; }
+  .account-status-icon { width: 24px; height: 24px; }
+  .account-actions, .account-secondary { display: flex; flex-direction: column; gap: 10px; }
+  .account-overlay .account-panel .account-secondary button { justify-content: start; }
+  .account-option > button { width: 100%; }
+  .account-policies { column-gap: 12px; }
+  .account-overlay .account-policies a { font-size: 13px; }
+}
+@media (max-height: 520px) {
+  .account-top { padding-block: 7px; }
+  .account-logo { width: 145px; }
+  .account-body { padding-block: 14px; }
+  .account-heading { margin-bottom: 12px; }
+}
+@media (forced-colors: active) {
+  .account-overlay { --focus: Highlight; }
+  .account-overlay .account-panel button:disabled { color: GrayText; border-color: GrayText; }
 }

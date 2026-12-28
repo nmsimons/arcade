@@ -1,8 +1,9 @@
 // Keep entry-point branding independent of the lazily loaded game engines.
-import { LAB_NAME, LAB_PATH } from '../branding/lab'
+import { HARD_VACUUM_NAME, LAB_NAME } from '../branding/names'
+import { LAB_PATH } from '../branding/lab'
 export const HOME_GAMES = [
   { id: 'jumping', path: LAB_PATH, label: LAB_NAME, theme: 'jumping', detail: 'Jump, swing, and think your way to freedom.' },
-  { id: 'hardVacuum', path: '/hard-vacuum', label: 'Hard Vacuum', theme: 'vacuum', detail: 'Space salvage & survival' },
+  { id: 'hardVacuum', path: '/hard-vacuum', label: HARD_VACUUM_NAME, theme: 'vacuum', detail: 'Space salvage & survival' },
   { id: 'kickball', path: '/bumper-ball', label: 'Bumper Ball', theme: 'bumper', detail: 'Bumper car soccer' },
   { id: 'urbanFire', path: '/urban-fire', label: 'Urban Fire', theme: 'urban', detail: 'Armored street combat' },
   { id: 'chopperValley', path: '/chopper-valley', label: 'Chopper Valley', theme: 'valley', detail: 'Helicopter rescues', status: 'Work in progress' },

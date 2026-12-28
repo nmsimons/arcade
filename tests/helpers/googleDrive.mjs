@@ -20,7 +20,7 @@ export function googleDrive() {
     find(name) { let found = app(); for (const part of name.split('/').filter(Boolean)) found = found && child(found.id, part); return found },
     put(name, text) {
       let parent = app()
-      if (!parent) parent = make('root', 'Dream Large Arcade', undefined, [{ key: 'dreamLargeArcade', value: 'root-v2', visibility: 'PRIVATE' }])
+      if (!parent) parent = make('root', 'Bring a Controller', undefined, [{ key: 'dreamLargeArcade', value: 'root-v2', visibility: 'PRIVATE' }])
       const parts = name.split('/'), last = parts.pop()
       for (const part of parts) parent = child(parent.id, part) ?? make(parent.id, part)
       const found = child(parent.id, last)

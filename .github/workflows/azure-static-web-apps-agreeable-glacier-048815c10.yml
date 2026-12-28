@@ -56,6 +56,23 @@ jobs:
         run: npm ci
       - name: Check dependency advisories
         run: npm run security:check
+      - name: Check cloud session service
+        working-directory: api
+        run: |
+          npm ci --omit=dev --ignore-scripts
+          npm audit --omit=dev --audit-level=moderate
+          npm test
+      - name: Package tested Functions code and dependencies
+        if: github.event_name == 'push'
+        run: tar -czf cloud-api.tar.gz -C api host.json package.json package-lock.json src node_modules
+      - name: Retain production API
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v7
+        with:
+          name: validated-api
+          path: cloud-api.tar.gz
+          retention-days: 1
+          if-no-files-found: error
       - name: Lint
         run: npm run lint
       - name: Build
@@ -66,6 +83,7 @@ jobs:
           VITE_GOOGLE_PICKER_API_KEY: ${{ github.event_name == 'push' && vars.VITE_GOOGLE_PICKER_API_KEY || '' }}
           VITE_GOOGLE_PROJECT_NUMBER: ${{ github.event_name == 'push' && vars.VITE_GOOGLE_PROJECT_NUMBER || '' }}
           VITE_MICROSOFT_CLIENT_ID: ${{ github.event_name == 'push' && vars.VITE_MICROSOFT_CLIENT_ID || '' }}
+          VITE_CLOUD_SESSIONS: ${{ github.event_name == 'push' && vars.VITE_CLOUD_SESSIONS || '' }}
       - name: Retain validated build
         uses: actions/upload-artifact@v7
         with:
@@ -130,6 +148,9 @@ jobs:
       - name: Test homepage layout, navigation and sign-in controls
         if: needs.validate.outputs.fast == 'true'
         run: npm run test:homepage -- --reporter=line
+      - name: Test both cloud providers with simulated grants
+        if: needs.validate.outputs.fast != 'true' && matrix.shard == 1
+        run: npm run test:browser -- --config=playwright.cloud.config.mjs --reporter=line
       - name: Test browser routes, recovery and controls
         if: needs.validate.outputs.fast != 'true'
         run: |
@@ -236,9 +257,11 @@ jobs:
           ###### Repository/Build Configurations - These values can be configured to match your app requirements. ######
           # For more information regarding Static Web App workflow configurations, please visit: https://aka.ms/swaworkflowconfig
           app_location: "dist/web" # Upload the output already validated above.
-          api_location: "" # Api source code path - optional
+          # Only main receives a Functions artifact. Previews have no API.
+          api_location: ${{ github.event_name == 'push' && 'dist/api' || '' }}
           output_location: ""
           skip_app_build: true
+          skip_api_build: true
           ###### End of Repository/Build Configurations ######
 
   deploy:
@@ -256,6 +279,11 @@ jobs:
         with:
           fetch-depth: 0
       - *download-site
+      - uses: actions/download-artifact@v7
+        with:
+          name: validated-api
+      - name: Unpack production API outside the public site
+        run: mkdir -p dist/api && tar -xzf cloud-api.tar.gz -C dist/api
       - name: Stamp production version
         id: site
         run: node scripts/site-version.mjs

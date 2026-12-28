@@ -1,12 +1,13 @@
-import type { CloudFolder, CloudProgress, CloudStore } from './cloudStore.ts'
-import { boundedText } from './cloudStore.ts'
-import { CloudChangedError } from './errors.ts'
+import type { CloudFolder, CloudProgress, CloudStore, StorageToken } from './cloudStore.ts'
+import { boundedText, storageRequest } from './cloudStore.ts'
+import { CloudAccessError, CloudChangedError } from './errors.ts'
 import { MAX_WORKSPACE_BYTES, object } from './data.ts'
-import { LEVEL_FOLDER, portablePath } from './cloudLayout.ts'
+import { SITE_NAME } from '../branding/names.ts'
+import { isLegacyRoot, LEVEL_FOLDER, portablePath } from './cloudLayout.ts'
 import { decodeLevelFile, decodeLevelManifest, isLevelFileName } from '../games/jumping/levelCollection.ts'
 import { MAX_LEVEL_BYTES, readInBatches, textBytes } from '../games/jumping/levelLimits.ts'
-import { createPortableStore } from './portableStore.ts'
-import type { Item } from './portableStore.ts'
+import { createPortableStore, prepareGameFolder } from './portableStore.ts'
+import type { Item, PortableStorage } from './portableStore.ts'
 
 const FOLDER = 'application/vnd.google-apps.folder'
 const FIELDS = 'id,title,mimeType,etag,fileSize,description,parents(id),alternateLink'
@@ -21,7 +22,7 @@ const changed = () => new CloudChangedError('Google Drive files changed during s
 const quote = (value: string) => `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
 
 /** Visible, portable files using drive.file, never access to the user's whole Drive. */
-export function createGoogleDriveStore(token: () => Promise<string>, fetcher: typeof fetch, onFolder?: (folder: CloudFolder) => void, progress?: (value: CloudProgress) => void): GoogleDriveStore {
+export function createGoogleDriveStore(token: StorageToken, fetcher: typeof fetch, onFolder?: (folder: CloudFolder) => void, progress?: (value: CloudProgress) => void): GoogleDriveStore {
   const directories = new Map<string, Promise<string>>()
   let rootRequest: Promise<DriveItem> | undefined
   async function call(path: string, signal: AbortSignal, init: RequestInit = {}) {
@@ -29,8 +30,7 @@ export function createGoogleDriveStore(token: () => Promise<string>, fetcher: ty
     // v2 exposes the resource ETag in JSON, including listings. Conditional
     // metadata updates therefore do not depend on CORS exposing a response header.
     if (url.origin !== 'https://www.googleapis.com' || url.username || url.password || !/^\/(?:upload\/)?drive\/v2\/files(?:\/|$)/.test(url.pathname)) throw new Error('Invalid storage endpoint.')
-    const access = await token(); signal.throwIfAborted()
-    const response = await fetcher(url.href, { ...init, signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]), credentials: 'omit', cache: 'no-store', redirect: 'error', headers: { ...init.headers, Authorization: `Bearer ${access}` } })
+    const response = await storageRequest(url, signal, init, token, fetcher)
     if (response.status === 409 || response.status === 412) throw changed()
     return response
   }
@@ -65,6 +65,7 @@ export function createGoogleDriveStore(token: () => Promise<string>, fetcher: ty
   async function createFolder(name: string, parent: string, signal: AbortSignal, root = false) {
     return item(await json(await call(`/drive/v2/files?fields=${FIELDS}`, signal, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: name, mimeType: FOLDER, parents: [{ id: parent }], ...(root ? { properties: [{ key: 'dreamLargeArcade', value: 'root-v2', visibility: 'PRIVATE' }] } : {}) }) })))
   }
+  let checkedTitle = false
   async function discoverRoot(signal: AbortSignal) {
     const findRoot = async () => {
       const roots = await list(ROOT_QUERY, signal)
@@ -73,10 +74,25 @@ export function createGoogleDriveStore(token: () => Promise<string>, fetcher: ty
     }
     let found = await findRoot()
     if (!found) {
-      await createFolder('Bring a Controller', 'root', signal, true)
+      await createFolder(SITE_NAME, 'root', signal, true)
       found = await findRoot()
     }
     if (!found?.folder) throw changed()
+    // Only the tagged app folder with the old default title is ours to relabel.
+    // A collision or a provider restriction must not prevent using that same ID.
+    if (!checkedTitle && isLegacyRoot(found.name) && found.parents.length === 1) {
+      const siblings = await list(`${quote(found.parents[0])} in parents and title = ${quote(SITE_NAME)}`, signal)
+      if (!siblings.length) {
+        try {
+          const renamed = await patch(found, { title: SITE_NAME }, signal)
+          if (renamed.id !== found.id || !renamed.folder) throw changed()
+          found = renamed
+        } catch (error) {
+          if (signal.aborted || !(error instanceof CloudAccessError)) throw error
+        }
+      }
+      checkedTitle = true
+    }
     onFolder?.({ name: found.name, webUrl: `https://drive.google.com/drive/folders/${encodeURIComponent(found.id)}` })
     return found
   }
@@ -152,7 +168,8 @@ export function createGoogleDriveStore(token: () => Promise<string>, fetcher: ty
   async function patch(file: Item, data: object, signal: AbortSignal, params = '') {
     return item(await json(await call(`/drive/v2/files/${encodeURIComponent(file.id)}?fields=${FIELDS}${params}`, signal, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'If-Match': file.eTag }, body: JSON.stringify(data) })))
   }
-  const store = createPortableStore({ lookup, directory, children, download, upload,
+  const io: PortableStorage = { lookup, directory, children, download, upload,
+    rename: (file, name, signal) => patch(file, { title: name }, signal),
     beginSnapshot: () => { directories.clear(); rootRequest = undefined },
     describe: (file, description, signal) => patch(file, { description }, signal),
     move: async (file, parent, signal, name = file.name) => {
@@ -161,12 +178,15 @@ export function createGoogleDriveStore(token: () => Promise<string>, fetcher: ty
       const parents = (file as DriveItem).parents
       return patch(file, { title: name }, signal, `&addParents=${encodeURIComponent(parent)}&removeParents=${encodeURIComponent(parents.join(','))}`)
     },
-  }, progress)
-  return { ...store,
-    levelFolder: signal => directory(LEVEL_FOLDER, signal),
+  }
+  async function levelFolder(signal: AbortSignal) {
+    await prepareGameFolder(io, signal)
+    return directory(LEVEL_FOLDER, signal)
+  }
+  return { ...createPortableStore(io, progress), levelFolder,
     async pickedFiles(ids, signal) {
       if (!ids.length || ids.length > 501 || ids.some(id => !/^[\w-]{1,300}$/.test(id)) || new Set(ids).size !== ids.length) throw new Error('Invalid Google Drive file selection.')
-      const parent = await directory(LEVEL_FOLDER, signal), names = new Set<string>(), files: PickedGoogleFile[] = []
+      const parent = await levelFolder(signal), names = new Set<string>(), files: PickedGoogleFile[] = []
       let bytes = 0
       const results = await readInBatches(ids, async id => {
         if (bytes > MAX_WORKSPACE_BYTES) throw new Error('The selected level files exceed the import size limit.')

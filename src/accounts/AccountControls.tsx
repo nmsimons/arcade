@@ -1,30 +1,32 @@
-import { UserRound } from 'lucide-react'
+import { ArrowUpRight, ChevronRight, FolderClock, RefreshCw, Settings, UserRound } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { KeyboardDialog } from '../games/hardVacuum/KeyboardDialog'
+import { AccountPanel, AccountPolicies, AccountSetup, AccountStatus } from './AccountPanel'
+import type { Confirmation, Notice } from './AccountPanel'
+import { AccountSettings, CloudHistory, FolderLink, SaveOptions } from './SaveOptions'
+import { HARD_VACUUM_NAME, LAB_NAME } from '../branding/names'
 import { configured, prepareAuth, signIn } from './auth'
+import { cloudSessions } from './cloudSession'
 import type { Provider } from './auth'
 import { createCloudStore } from './cloudStore'
 import type { CloudEntry, CloudFolder } from './cloudStore'
-import { CloudAccessError, CloudBusyError, CloudChangedError } from './errors'
+import { CloudAccessError, CloudBusyError, CloudChangedError, CloudConnectionError } from './errors'
 import { createSync } from './sync'
 import type { SyncPhase, SyncResult } from './sync'
 import { currentProfile, gameStorage, subscribeGameStorage, SAVE_SLOTS, LEVELS_SLOT } from './profileStorage'
 import { digest, parseWorkspace, readCurrentWorkspace, readWorkspace, replaceWorkspace, serializeWorkspace } from './data'
 import { getLevelSyncActivity, setLevelSyncActivity } from './levelSaveState'
 import { beginCloudCheck, cloudDownloadsAllowed, getAccountOpenRequest, getAccountSurface, hasUnsavedDraft, registerAccountSync, restartAccountGame, subscribeAccountRuntime } from './runtime'
-import { disconnectCloud, enableCloud, getSession, leaveAccount, operation, subscribeSession, setLogin } from './session'
+import { disconnectCloud, enableCloud, getRemoteChange, getSession, leaveAccount, operation, subscribeSession, setLogin } from './session'
 // Official provider artwork from their sign-in branding guidelines.
 import googleLogo from '../assets/auth/google.png'
 import microsoftLogo from '../assets/auth/microsoft.svg'
 import './accounts.css'
 
-type Notice = { title: string; detail: string; tone?: 'success' | 'error' | 'warning' }
-type Confirmation = { label: string; description: string; action: () => Promise<void> }
 type Screen = 'home' | 'saves' | 'settings' | 'history'
 const label = (provider: Provider) => provider === 'google' ? 'Google Drive' : 'OneDrive'
 const providerName = (provider: Provider) => provider === 'google' ? 'Google' : 'Microsoft'
-const signInDescription = 'Signing in lets you save game progress in your own Google Drive or OneDrive.'
+const signInDescription = `Sync ${LAB_NAME} and ${HARD_VACUUM_NAME} with your own Google Drive or OneDrive.`
 const date = (value: string) => new Date(value).toLocaleString()
 const errorText = (error: unknown) => error instanceof SyntaxError
   ? 'A save file could not be read. Check that it is a valid game backup.'
@@ -36,6 +38,12 @@ function download(text: string, name: string) {
 }
 
 export default function AccountControls() {
+  // Discard stale history, confirmations and links if another tab signs out.
+  const change = useSyncExternalStore(subscribeSession, getRemoteChange)
+  return <AccountView key={change} />
+}
+
+function AccountView() {
   const account = useSyncExternalStore(subscribeSession, getSession)
   const surface = useSyncExternalStore(subscribeAccountRuntime, getAccountSurface)
   useLayoutEffect(() => {
@@ -57,12 +65,23 @@ export default function AccountControls() {
   const [confirmation, setConfirmation] = useState<Confirmation>()
   const busyRef = useRef<symbol | undefined>(undefined), lifetime = useRef(0), pauseSync = useRef(false), confirming = useRef(false)
   const backupInput = useRef<HTMLInputElement>(null), trigger = useRef<HTMLButtonElement>(null)
-  const statusRef = useRef<HTMLDivElement>(null)
+  const [feedback, setFeedback] = useState<Notice>()
+  const [authorizing, setAuthorizing] = useState(false)
   const syncRef = useRef<{ run: (choice?: 'local' | CloudEntry, completed?: string) => Promise<SyncResult | undefined> } | null>(null)
   const login = account.login, owner = currentProfile(), busy = !!activity
   const drive = login ? label(login.identity.provider) : ''
-  const connectReady = login?.identity.provider !== 'google' || !!ready.google
-  const folder = login && cloudFolder?.owner === owner ? cloudFolder : undefined
+  const connectReady = cloudSessions || login?.identity.provider !== 'google' || !!ready.google
+  const folder = login && account.cloudEnabled && cloudFolder?.owner === owner ? cloudFolder : undefined
+
+  // The dialog lives outside either menu. Only the trigger should inherit a game’s
+  // theme, and a controller must never activate the game behind an open account.
+  useLayoutEffect(() => {
+    if (!open) return
+    const menu = surface?.node.closest<HTMLElement>('.game-dialog')
+    if (!menu || menu.inert) return
+    menu.inert = true
+    return () => { menu.inert = false }
+  }, [open, surface])
 
   useEffect(() => {
     const lifetimeRef = lifetime
@@ -78,23 +97,24 @@ export default function AccountControls() {
       if (event.key === 'F8' && !event.repeat) {
         // Account controls belong to menus and the editor, never gameplay.
         // Native file dialogs also make their surrounding header inert.
-        if (!getAccountSurface() || document.querySelector('dialog:modal')) return
+        if (!getAccountSurface() || document.querySelector('dialog:modal, .account-overlay')) return
         event.preventDefault(); event.stopPropagation(); setScreen('home'); setOpen(true)
       }
     }
     window.addEventListener('keydown', shortcut, true)
     return () => { lifetimeRef.current++; unsubscribe(); window.removeEventListener('keydown', shortcut, true) }
   }, [])
+  const needsAuth = !login || !cloudSessions && (!account.cloudEnabled || syncProblem === 'reconnect')
   useEffect(() => {
-    if (!open) return
+    if (!open || !needsAuth) return
     let active = true
     for (const provider of login ? [login.identity.provider] : ['google', 'microsoft'] as const) if (configured[provider]) {
       void prepareAuth(provider).then(() => { if (active) setReady(previous => ({ ...previous, [provider]: true })) }, () => {
-        if (active) setNotice({ tone: 'error', title: `${providerName(provider)} sign-in could not load`, detail: 'Check your connection, then close and reopen this panel to try again.' })
+        if (active) setFeedback({ tone: 'error', title: `${providerName(provider)} sign-in could not load`, detail: 'Check your connection, then close and reopen this panel to try again.' })
       })
     }
     return () => { active = false }
-  }, [open, login])
+  }, [open, login, needsAuth])
 
   // Lives across routes. Upload local saves anywhere; apply incoming saves only
   // at a safe menu or on an explicit library refresh, never over active play.
@@ -105,30 +125,34 @@ export default function AccountControls() {
     let active = true, pending: AbortController | undefined, timer: number | undefined, lastStarted = 0
     let running: Promise<SyncResult | undefined> | undefined, manualApply: (() => boolean) | undefined, queued = false, urgent = false, retryable = false
     const store = gameStorage(owner)
-    const localSignature = () => JSON.stringify([...SAVE_SLOTS, LEVELS_SLOT].map(key => store.getItem(key)))
-    let lastLocal = localSignature()
-    let lastLevels = store.getItem(LEVELS_SLOT)
+    const localSnapshot = () => {
+      try {
+        return { saves: JSON.stringify(SAVE_SLOTS.map(key => store.getItem(key))), levels: store.getItem(LEVELS_SLOT) }
+      } catch { return undefined }
+    }
+    let lastLocal = localSnapshot()
     const queuedDelay = () => urgent ? 700 : Math.max(700, 30000 - (Date.now() - lastStarted))
     const driveName = label(login.identity.provider)
     const progress = (phase: SyncPhase) => {
       if (!active) return
       setLevelSyncActivity(owner, phase === 'uploading' ? 'uploading' : 'checking')
       const titles = { checking: `Checking ${driveName}…`, downloading: `Loading your saves from ${driveName}…`, uploading: `Saving to ${driveName}…` }
-      setActivity({ title: titles[phase], detail: 'Keep this tab open. We’ll let you know when your saves are up to date.' })
+      setActivity({ title: titles[phase], detail: 'Keep this tab open until syncing finishes.' })
     }
-    const cloud = createCloudStore(login.identity.provider, () => login.token(), fetch, folder => {
+    const cloud = createCloudStore(login.identity.provider, rejected => login.token(rejected), fetch, folder => {
       if (active) setCloudFolder({ ...folder, owner })
     }, progress => {
       if (!active) return
       setLevelSyncActivity(owner, progress.stage === 'checking' ? 'checking' : 'uploading')
-      const count = progress.total ? ` ${progress.completed} of ${progress.total} files` : ''
-      const titles = {
-        checking: `Checking ${driveName}…`,
-        history: `Saving to ${driveName}… Backing up${count}`,
-        publishing: `Saving to ${driveName}…${count}`,
-        verifying: `Verifying your ${driveName} saves…`,
+      const count = progress.total ? ` · ${progress.completed} of ${progress.total} ${progress.total === 1 ? 'file' : 'files'}` : ''
+      const saving = `Saving to ${driveName}…`
+      const messages = {
+        checking: { title: `Checking ${driveName}…`, detail: 'Looking for newer progress.' },
+        history: { title: saving, detail: `Backing up your saves${count}` },
+        publishing: { title: saving, detail: `Updating game files${count}` },
+        verifying: { title: `Verifying your ${driveName} saves…`, detail: 'Checking that your changes reached the cloud.' },
       }
-      setActivity({ title: titles[progress.stage], detail: `${progress.fileName ? `Uploading “${progress.fileName}”. ` : ''}Your local saves are safe. You can keep playing while this finishes.` })
+      setActivity(messages[progress.stage])
     })
     const engine = createSync(store, cloud, progress, () => manualApply?.() || cloudDownloadsAllowed())
     const perform = async (choice?: 'local' | CloudEntry, completed?: string) => {
@@ -140,10 +164,12 @@ export default function AccountControls() {
       let retrySoon = false
       setWaitingForCloud(undefined)
       setActivity({ title: `Connecting to ${driveName}…`, detail: 'Checking for saved progress.' })
-      requestAnimationFrame(() => statusRef.current?.scrollIntoView({ block: 'nearest' }))
+      setFeedback(undefined)
       setSyncProblem(undefined)
       const op = operation(); pending = op.controller
       try {
+        lastLocal ??= localSnapshot()
+        if (!lastLocal) throw new Error('Allow site data to sync saves in this browser.')
         const task = () => choice ? engine.resolve(choice, op.controller.signal) : engine.sync(op.controller.signal)
         const next = navigator.locks ? await navigator.locks.request(`arcade-cloud:${owner}`, { signal: op.controller.signal }, task) : await task()
         if (active) {
@@ -161,8 +187,8 @@ export default function AccountControls() {
             const confirmed = await digest(current) === next.hash && serializeWorkspace(readWorkspace(store)) === current
             if (!active) return next
             setPendingLocal(!confirmed); queued = !confirmed
-            const at = new Date().toLocaleTimeString(); setLastSync(at)
-            setNotice({ tone: 'success', title: completed || 'Your saves are up to date', detail: `Synced with ${driveName} at ${at}. You’re ready to play.` })
+            const at = new Date().toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); setLastSync(at)
+            setNotice({ tone: 'success', title: completed || 'Your saves are up to date', detail: `Synced with ${driveName} at ${at}.` })
           }
           return next
         }
@@ -176,12 +202,21 @@ export default function AccountControls() {
             setNotice(waiting
               ? { title: 'Waiting for your other browser or device', detail: `It is saving to ${driveName}. We’ll try again automatically in a few seconds. You can keep playing.` }
               : { title: `${driveName} changed during sync`, detail: 'We’ll check the latest files again automatically in a few seconds. Your changes are still on this device.' })
+          } else if (error instanceof CloudConnectionError || !navigator.onLine && (error instanceof TypeError || error instanceof DOMException)) {
+            // A temporary outage must not require another consent popup. Keep
+            // the normal poll and the online listener active until we recover.
+            pauseSync.current = false
+            setLevelSyncActivity(owner, 'waiting')
+            setWaitingForCloud('Waiting for a connection')
+            const title = navigator.onLine ? errorText(error) : 'You’re offline'
+            setNotice({ tone: 'warning', title, detail: 'Progress is saved on this device. We’ll try syncing again automatically.' })
           } else {
             pauseSync.current = true
             setLevelSyncActivity(owner, 'attention')
             const reconnect = error instanceof CloudAccessError
             setSyncProblem(reconnect ? 'reconnect' : 'retry')
-            setNotice({ tone: 'error', title: reconnect ? `Reconnect ${driveName} to keep syncing` : 'Your saves couldn’t sync', detail: `${errorText(error)} Your progress is still on this device.` })
+            setNotice({ tone: 'error', title: reconnect ? `Reconnect ${driveName} to keep syncing` : 'Your saves couldn’t sync',
+              detail: reconnect ? 'Your progress is saved on this device. Confirm access to sync it again.' : `${errorText(error)} Your progress is still on this device.` })
           }
         }
       } finally {
@@ -223,12 +258,10 @@ export default function AccountControls() {
     }
     const wake = () => { if (document.visibilityState === 'visible' && Date.now() - lastStarted > 2000) automatic() }
     const localChanged = () => {
-      const signature = localSignature()
-      if (signature === lastLocal) return
-      lastLocal = signature; queued = true
-      const levels = store.getItem(LEVELS_SLOT)
-      if (levels !== lastLevels) urgent = true
-      lastLevels = levels; setPendingLocal(true)
+      const current = localSnapshot()
+      if (!current || current.saves === lastLocal?.saves && current.levels === lastLocal.levels) return
+      if (current.levels !== lastLocal?.levels) urgent = true
+      lastLocal = current; queued = true; setPendingLocal(true)
       if (!busyRef.current && !pauseSync.current) { clearTimeout(timer); timer = window.setTimeout(automatic, queuedDelay()) }
     }
     const unsubscribeStorage = subscribeGameStorage(localChanged)
@@ -251,16 +284,15 @@ export default function AccountControls() {
   async function action(progress: Notice, task: () => Promise<string | void>, syncAfter = false) {
     if (busyRef.current) return
     const version = lifetime.current, ticket = Symbol('action')
-    busyRef.current = ticket; setActivity(progress); setNotice(undefined)
-    requestAnimationFrame(() => statusRef.current?.scrollIntoView({ block: 'nearest' }))
+    busyRef.current = ticket; setActivity(progress); setFeedback(undefined)
     let completed: string | void = undefined, succeeded = false
     try {
       completed = await task(); succeeded = true
-      if (lifetime.current === version && completed) setNotice({ tone: 'success', title: completed, detail: syncAfter ? 'Saved on this device.' : '' })
+      if (lifetime.current === version && completed) setFeedback({ tone: 'success', title: completed, detail: syncAfter ? 'Saved on this device.' : '' })
     } catch (error) {
       if (lifetime.current === version && !(error instanceof DOMException && error.name === 'AbortError')) {
-        if (error instanceof CloudAccessError) { setSyncProblem('reconnect'); pauseSync.current = true }
-        setNotice({ tone: 'error', title: 'That didn’t finish', detail: errorText(error) })
+        if (error instanceof CloudAccessError && account.cloudEnabled) { setSyncProblem('reconnect'); pauseSync.current = true }
+        setFeedback({ tone: 'error', title: 'That didn’t finish', detail: errorText(error) })
       }
     } finally {
       if (busyRef.current === ticket) { busyRef.current = undefined; if (lifetime.current === version) setActivity(undefined) }
@@ -270,10 +302,10 @@ export default function AccountControls() {
   }
   async function loginWith(provider: Provider) {
     const version = lifetime.current
-    await action({ title: `Signing in with ${providerName(provider)}…`, detail: 'Finish signing in in the popup window. You can close this panel to cancel.' }, async () => {
+    await action({ title: `Signing in with ${providerName(provider)}…`, detail: 'Finish in the popup window or cancel here to keep playing as a guest.' }, async () => {
       const next = await signIn(provider)
       if (lifetime.current !== version) { await next.signOut(); return }
-      pauseSync.current = false; setLogin(next); setResult(undefined); setSyncProblem(undefined); setLastSync(''); setScreen('home')
+      resetCloudStatus(); setLogin(next); setScreen('home')
     })
   }
   function requestLogin(provider: Provider) {
@@ -282,17 +314,19 @@ export default function AccountControls() {
     } else void loginWith(provider)
   }
   function connect() {
-    if (!login) return
+    if (!login || busyRef.current) return
+    setAuthorizing(true)
     void action({ title: `Connecting ${drive}…`, detail: `Approve access in the ${providerName(login.identity.provider)} popup. Then we’ll sync your saves automatically.` }, async () => {
       await login.authorize(); pauseSync.current = false; setSyncProblem(undefined); enableCloud(); setScreen('home')
-    })
+    }).finally(() => setAuthorizing(false))
   }
   function confirm(label: string, description: string, task: () => Promise<void>) {
     confirming.current = true; setConfirmation({ label, description, action: task })
   }
   function dismissConfirmation() { confirming.current = false; setConfirmation(undefined) }
   function confirmTransfer(label: string, description: string, task: () => Promise<string>) {
-    confirm(label, `${description} This reloads the current game; save unfinished editor changes first.`, async () => {
+    const warning = hasUnsavedDraft() ? ' This closes the editor and discards unsaved changes.' : ''
+    confirm(label, description + warning, async () => {
       if (await action({ title: `${label}…`, detail: 'Updating your saves on this device.' }, task, true)) restartAccountGame()
     })
   }
@@ -300,39 +334,78 @@ export default function AccountControls() {
     const next = await syncRef.current?.run(entry, completed)
     if (next?.status === 'synced') restartAccountGame()
   }
+  function resetCloudStatus() {
+    pauseSync.current = false
+    setCloudFolder(undefined); setPendingLocal(false); setWaitingForCloud(undefined)
+    setResult(undefined); setSyncProblem(undefined); setLastSync(''); setNotice(undefined)
+  }
+  function disconnect() {
+    void action({ title: 'Disconnecting cloud saves…', detail: 'Keeping your saves on both devices.' }, async () => {
+      const closing = disconnectCloud()
+      resetCloudStatus(); setScreen('home')
+      await closing
+      setFeedback({ title: 'Cloud saves disconnected', detail: `Your saves stay on this device and in ${drive}.` })
+    })
+  }
   function requestSignOut() {
-    const signOut = async () => { await action({ title: 'Signing out…', detail: 'Keeping your saves on this device.' }, async () => { await leaveAccount(); setResult(undefined); setSyncProblem(undefined); setLastSync(''); setScreen('home'); return 'You’re signed out' }) }
+    const signOut = async () => { await action({ title: 'Signing out…', detail: 'Keeping your saves on this device.' }, async () => {
+      const leaving = leaveAccount()
+      resetCloudStatus(); setScreen('home')
+      await leaving
+      return 'You’re signed out'
+    }) }
     if (hasUnsavedDraft()) confirm('Sign out and close draft', 'Save your unfinished editor changes first, or continue to discard them. Saved account files stay on this device.', signOut)
     else void signOut()
   }
 
   function closePanel() {
+    if (authorizing && login?.cancelAuthorization) { login.cancelAuthorization(); return }
     // The Microsoft bridge can take time to notice a closed popup. Reject any
     // late sign-in response after the player explicitly leaves this panel.
     if (busy && !login) { lifetime.current++; busyRef.current = undefined; setActivity(undefined); setNotice(undefined) }
-    if (!busy || !login || account.cloudEnabled) { setOpen(false); requestAnimationFrame(() => trigger.current?.focus()) }
+    if (!busy || !login || account.cloudEnabled) { setFeedback(undefined); setOpen(false); requestAnimationFrame(() => trigger.current?.focus()) }
   }
-  function go(next: Screen) { setScreen(next) }
+  function go(next: Screen) { setFeedback(undefined); setScreen(next) }
 
   const defaultNotice: Notice = !login
-    ? { title: 'Your next game, on any device', detail: signInDescription }
+    ? { title: 'Cloud saves', detail: signInDescription }
     : !account.cloudEnabled
-      ? { title: 'Save across devices', detail: `Connect ${drive} to keep your account’s progress backed up and ready on your other devices.` }
+      ? { title: `Save with ${drive}`, detail: `Keep your ${LAB_NAME} and ${HARD_VACUUM_NAME} progress in sync across devices.` }
       : { title: 'Ready to sync', detail: `Check ${drive} for your latest progress.` }
   const conflict = result?.status === 'conflict' && !syncProblem
   const pendingNotice: Notice | undefined = login && account.cloudEnabled && pendingLocal && !syncProblem && !conflict && !waitingForCloud && result?.status !== 'deferred'
     ? { title: 'Your latest changes are saved on this device', detail: `Waiting to sync with ${drive}. Keep this tab open until syncing finishes.` } : undefined
-  const status = activity || pendingNotice || notice || defaultNotice
-  const statusDetail = status.detail || (!login ? signInDescription : '')
-  const barText = activity?.title || (login ? syncProblem ? 'Saves need attention' : conflict ? 'Choose which progress to use' : result?.status === 'deferred' ? 'New cloud saves available' : account.cloudEnabled ? waitingForCloud ? `${waitingForCloud} · Retrying automatically` : pendingLocal ? 'Saved locally · Waiting to sync' : lastSync ? `Saved to ${drive} · ${lastSync}` : 'Connecting cloud saves' : 'Saved on this device' : 'Playing as a guest · Saved on this device')
-  const titles = { home: login ? login.identity.name : 'Play anywhere', saves: 'Manage saves', settings: 'Account settings', history: 'Cloud history' }
+  const status = activity || feedback || pendingNotice || notice || defaultNotice
+  const barText = activity?.title ?? (
+    !login ? 'Playing as a guest · Saved on this device'
+      : !account.cloudEnabled ? 'Saved on this device'
+      : syncProblem ? 'Saves need attention'
+      : conflict ? 'Choose which progress to use'
+      : result?.status === 'deferred' ? 'New cloud saves available'
+      : waitingForCloud ? `${waitingForCloud} · Retrying automatically`
+      : pendingLocal ? 'Saved locally · Waiting to sync'
+      : lastSync ? `Saved to ${drive} · ${lastSync}` : 'Connecting cloud saves'
+  )
+  const canSignIn = configured.microsoft || configured.google
+  const titles = { home: login ? login.identity.name : canSignIn ? 'Play anywhere' : 'Playing as a guest', saves: 'Manage saves', settings: 'Account settings', history: 'Cloud history' }
   // Keep the sync effects mounted while playing, without rendering account UI.
   if (!surface) return null
   const compact = surface.compact
   const accountName = login?.identity.name || 'Sign in'
   const indicator = busy ? 'busy' : syncProblem || conflict ? 'attention' : !account.cloudEnabled ? 'local'
     : result?.status === 'deferred' ? 'download' : waitingForCloud || pendingLocal || !lastSync ? 'waiting' : 'synced'
-  return createPortal(<>
+  const shortSummary = {
+    busy: 'Syncing…', attention: conflict ? 'Choose your saves' : 'Saves need attention',
+    local: 'Saved on this device', download: 'New saves available', waiting: 'Waiting to sync', synced: `Saved to ${drive}`,
+  }[indicator]
+  const back = screen === 'home' ? undefined : screen === 'history'
+    ? { label: 'Back to Manage saves', action: () => go('saves') }
+    : { label: 'Back to cloud saves', action: () => go('home') }
+  const home = screen === 'home'
+  const setup = !account.cloudEnabled && (!!login || canSignIn)
+  const connecting = authorizing || busy && !!login && !account.cloudEnabled
+  const decision = home && (conflict || !!syncProblem)
+  const bar = createPortal(
     <div className={`arcade-account-bar${compact ? ' account-compact' : ''}`}>
       <button ref={trigger} aria-keyshortcuts="F8" aria-label={accountName} aria-description={barText} aria-haspopup="dialog" title={`${accountName} · ${barText} (F8)`} onClick={() => { setScreen('home'); setOpen(true) }}>
         {!compact && <UserRound size={17} strokeWidth={2.5} aria-hidden="true" />}
@@ -346,75 +419,113 @@ export default function AccountControls() {
           {indicator === 'local' && <><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M12 17v3m-4 0h8" /></>}
         </svg>}
       </button>
-      {!compact && <span role={open ? undefined : 'status'}>{barText}</span>}
-      {!compact && folder?.webUrl && <a href={folder.webUrl} target="_blank" rel="noopener noreferrer">Open {drive} folder ↗</a>}
-    </div>
-    {open && <KeyboardDialog label="Player account" focusKey={`account-${screen}-${login ? account.cloudEnabled ? 'cloud' : 'local' : 'guest'}`} globalMenu onClose={closePanel} className="account-overlay">
-      <section className="account-panel">
-        <header><div><img className="account-logo" src={`${import.meta.env.BASE_URL}bring-a-controller.svg`} width="537" height="112" alt="Bring a Controller" /><h2>{titles[screen]}</h2>{login && screen !== 'home' && <p className="account-identity">{login.identity.name}</p>}</div><button aria-label="Close account" data-initial-focus disabled={busy && !!login && !account.cloudEnabled} onClick={closePanel}>Close</button></header>
-        {screen !== 'home' && <button className="account-back" disabled={busy} onClick={() => go(screen === 'history' ? 'saves' : 'home')}>← {screen === 'history' ? 'Manage saves' : 'Back to cloud saves'}</button>}
-        {screen === 'home' && !account.cloudEnabled && <ol className="account-steps" aria-label="Cloud save setup"><li className={login ? 'is-complete' : 'is-current'} aria-current={!login ? 'step' : undefined}>1. Sign in</li><li className={login ? 'is-current' : ''} aria-current={login ? 'step' : undefined}>2. Connect saves</li><li>3. Play anywhere</li></ol>}
-        {(screen === 'home' || activity || notice) && <div ref={statusRef} className={`account-status ${busy ? 'is-busy' : `is-${status.tone || 'info'}`}`} role="status" aria-live="polite" aria-atomic="true">
-          <span className="account-status-icon" aria-hidden="true">{busy ? '' : status.tone === 'success' ? '✓' : status.tone === 'error' || status.tone === 'warning' ? '!' : '↗'}</span>
-          <div><strong>{status.title}</strong>{statusDetail && <p>{statusDetail}</p>}</div>
+      {!compact && <span className="account-summary">
+        <span role={open ? undefined : 'status'}>
+          <span className={account.cloudEnabled ? 'account-detail' : undefined}>{barText}</span>
+          {account.cloudEnabled && <span className="account-brief">{shortSummary}</span>}
+        </span>
+        {folder?.webUrl && <a data-menu-link href={folder.webUrl} target="_blank" rel="noopener noreferrer">Open folder <ArrowUpRight size={14} /></a>}
+      </span>}
+    </div>, surface.node)
+
+  if (!open) return bar
+  return <>{bar}{createPortal(
+    <AccountPanel key={conflict || syncProblem ? 'decision' : 'account'} title={titles[screen]} identity={!home ? login?.identity.name : undefined}
+      focusKey={`account-${screen}-${login ? account.cloudEnabled ? 'cloud' : 'local' : 'guest'}`}
+      back={back} close={closePanel} locked={connecting} decision={decision}
+      confirmation={confirmation} cancel={dismissConfirmation}>
+      {home && setup && <AccountSetup signedIn={!!login} />}
+      {(home && setup || account.cloudEnabled || activity || feedback) &&
+        <AccountStatus notice={status} busy={busy} compact={!home} />}
+      {!login ? <>
+        <div className="account-actions account-provider-actions">
+          {(['microsoft', 'google'] as const).filter(provider => configured[provider]).map(provider =>
+            <button className="account-provider" key={provider} disabled={busy || !ready[provider]} onClick={() => requestLogin(provider)}>
+              <img src={provider === 'google' ? googleLogo : microsoftLogo} width="20" height="20" alt="" aria-hidden="true" />
+              <span>{!ready[provider] ? `Loading ${providerName(provider)} sign-in…` : `Sign in with ${providerName(provider)}`}</span>
+            </button>)}
+        </div>
+        {!canSignIn && <p className="account-note">Sign-in isn’t available here yet. Your games still save on this device.</p>}
+        {setup && <p className="account-note">Guest saves stay separate. You can import them after signing in.</p>}
+        <button className="account-text-button" onClick={closePanel}>{busy ? 'Cancel sign-in' : 'Keep playing as a guest'}</button>
+      </> : <>
+        {authorizing && login.cancelAuthorization && <button className="account-text-button" onClick={login.cancelAuthorization}>Cancel connection</button>}
+        {syncProblem && account.cloudEnabled && <div className="account-actions">
+          <button data-initial-focus className="account-primary" disabled={busy || syncProblem === 'reconnect' && !connectReady}
+            onClick={() => syncProblem === 'reconnect' ? connect() : void syncRef.current?.run()}>
+            {syncProblem === 'reconnect' ? `Reconnect ${drive}` : 'Try sync again'}
+          </button>
+          {home && <button disabled={busy} onClick={closePanel}>Play on this device</button>}
         </div>}
-        {!login ? <>
-          <div className="account-actions account-provider-actions">
-            {(['microsoft', 'google'] as const).filter(provider => configured[provider]).map(provider => <button className="account-provider" key={provider} disabled={busy || !ready[provider]} onClick={() => requestLogin(provider)}><img src={provider === 'google' ? googleLogo : microsoftLogo} width="20" height="20" alt="" aria-hidden="true" /><span>{!ready[provider] ? `Loading ${providerName(provider)} sign-in…` : `Sign in with ${providerName(provider)}`}</span></button>)}
-          </div>
-          {!configured.google && !configured.microsoft && <p className="account-note">Sign-in isn’t available here yet. Your games still save on this device.</p>}
-          <p className="account-note">Guest progress stays separate. You can bring it into your account after signing in.</p>
-          <button className="account-text-button" onClick={closePanel}>{busy ? 'Cancel sign-in' : 'Keep playing as a guest'}</button>
-        </> : <>
-          {syncProblem && account.cloudEnabled && <div className="account-actions"><button className="account-primary" disabled={busy || syncProblem === 'reconnect' && !connectReady} onClick={() => syncProblem === 'reconnect' ? connect() : void syncRef.current?.run()}>{syncProblem === 'reconnect' ? `Reconnect ${drive}` : 'Try sync again'}</button>{screen === 'home' && <button disabled={busy} onClick={closePanel}>Play on this device</button>}</div>}
-          {screen === 'home' && <>
-            {conflict ? <div className="account-conflict"><button disabled={busy} onClick={() => confirm('Use this device', 'Continue with this device’s progress on all devices. The other versions will stay in cloud history.', async () => { await syncRef.current?.run('local') })}><strong>Use this device</strong><span>Your progress saved in this browser</span></button>
-              {result.heads.map(entry => <button disabled={busy} key={entry.id} onClick={() => confirm('Use cloud version', `Continue with the saves from ${date(entry.at)}. Your current saved progress will be backed up first. This reloads the game.`, () => restoreCloud(entry))}><strong>Use cloud version</strong><span>Saved {date(entry.at)}</span></button>)}
-              <button className="account-text-button" disabled={busy} onClick={closePanel}>Decide later</button>
-            </div> : !syncProblem && <div className="account-actions">
-              {!account.cloudEnabled ? <><button className="account-primary" disabled={busy || !connectReady} onClick={connect}>{busy ? 'Connecting…' : !connectReady ? 'Loading Google sign-in…' : `Connect ${drive}`}</button><button disabled={busy} onClick={closePanel}>Play on this device</button></>
-                : <><button className="account-primary" onClick={closePanel}>{compact ? 'Keep playing' : 'Back to arcade'}</button><button disabled={busy} onClick={() => void syncRef.current?.run()}>{busy ? 'Syncing…' : 'Sync now'}</button></>}
-            </div>}
-            {result?.status === 'deferred' && <button disabled={busy} onClick={() => confirm('Load cloud saves', 'Load your cloud saves and restart this game. Your saved local progress will be kept in history.', () => restoreCloud(result.heads[0]))}>Load cloud saves</button>}
-            {!conflict && <p className="account-note">{account.cloudEnabled ? 'Changes save on this device first and sync automatically while you play. Wait for sync to finish before closing this tab.' : 'Cloud saves are optional. To bring in progress from before you signed in, choose Manage saves.'}</p>}
-            <nav className="account-secondary" aria-label="Account options"><button disabled={busy} onClick={() => go('saves')}>Manage saves</button><button disabled={busy} onClick={() => go('settings')}>Account settings</button></nav>
-          </>}
-          {screen === 'saves' && <>
-            <div className="account-option"><div><h3>Bring your guest progress</h3><p>Copy the progress you made before signing in into this account.</p></div><button disabled={busy} onClick={() => confirmTransfer('Import guest progress', 'Replace this account’s game progress with guest progress from this browser. A recovery copy is saved first.', async () => {
-              const store = gameStorage(owner), data = await readCurrentWorkspace(store), before = serializeWorkspace(data), anonymous = readWorkspace(gameStorage(''))
-              await replaceWorkspace(store, { ...data, slots: anonymous.slots }, before); return 'Guest progress imported'
-            })}>Import guest progress</button></div>
-            <div className="account-option"><div><h3>Backups</h3><p>Download all your game data, or restore a backup you already have.</p></div><div className="account-actions"><button disabled={busy} onClick={() => void action({ title: 'Preparing your backup…', detail: 'Collecting your saves.' }, async () => { download(serializeWorkspace(await readCurrentWorkspace(gameStorage(owner))), 'bring-a-controller-backup.json'); return 'Backup download started' })}>Download backup</button><button disabled={busy} onClick={() => backupInput.current?.click()}>Import backup</button></div></div>
-            <div className="account-option"><div><h3>Recover earlier progress</h3><p>Undo the last import or restore an earlier cloud save.</p></div><div className="account-actions"><button disabled={busy} onClick={() => confirmTransfer('Restore local recovery copy', 'Restore the copy saved before the last import or cloud download. Current progress becomes the next recovery copy.', async () => {
-              const store = gameStorage(owner), text = store.getItem('arcade.cloud.recovery.v1')
-              if (!text) throw new Error('No recovery copy is available on this device.')
-              await replaceWorkspace(store, parseWorkspace(text), serializeWorkspace(await readCurrentWorkspace(store))); return 'Recovery copy restored'
-            })}>Restore local recovery copy</button>{account.cloudEnabled && <button disabled={busy} onClick={() => go('history')}>Cloud history</button>}</div></div>
-          </>}
-          {screen === 'history' && <div className="account-history"><p>Choose a saved version to restore. Your current progress will be backed up first.</p>{!result?.entries.length && <p className="account-note">No cloud versions to show yet. Sync your game progress to create the first one.</p>}{[...(result?.entries ?? [])].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 30).map(entry => <button key={entry.id} disabled={busy} onClick={() => confirm('Restore cloud version', `Restore progress from ${date(entry.at)}. Your current saved progress will be backed up first. This reloads the game.`, () => restoreCloud(entry, 'Cloud version restored'))}>{date(entry.at)} · Restore</button>)}</div>}
-          {screen === 'settings' && <>
-            <div className="account-option"><h3>Your storage</h3><p>{folder ? <>Your {drive} folder is <strong>{folder.name}</strong>. {folder.webUrl && <a href={folder.webUrl} target="_blank" rel="noopener noreferrer">Open your {drive} folder ↗</a>}</> : <>Connect {drive} and sync to find your app folder.</>} Your game progress syncs automatically.</p>{account.cloudEnabled && <div className="account-actions"><button disabled={busy || !connectReady} onClick={connect}>Reconnect {drive}</button><button disabled={busy} onClick={() => {
-              disconnectCloud(); setResult(undefined); setSyncProblem(undefined); setLastSync(''); pauseSync.current = false
-              setNotice({ title: 'Cloud saves disconnected', detail: 'Your progress stays on this device. Existing cloud files are kept.' }); setScreen('home')
-            }}>Disconnect cloud</button></div>}</div>
-            <div className="account-option"><h3>Your account</h3><p>Signing out keeps your account’s saves and returns you to your guest progress.</p><div className="account-actions"><button disabled={busy} onClick={requestSignOut}>Sign out</button><button disabled={busy} onClick={() => window.open(login.identity.provider === 'google' ? 'https://myaccount.google.com/connections' : 'https://account.live.com/consent/Manage', '_blank', 'noopener,noreferrer')}>Review provider permissions ↗</button></div></div>
-            <p className="account-note">Bring a Controller requests access only to {login.identity.provider === 'google' ? 'files you create or select through the app' : 'its OneDrive app folder'}. Your files stay with your storage provider. You can revoke access in your provider’s settings.</p>
-          </>}
-          <input ref={backupInput} type="file" accept="application/json,.json" hidden onChange={event => {
-            const file = event.target.files?.[0]; event.target.value = ''; if (!file) return
-            if (file.size > 4_000_000) { setNotice({ tone: 'error', title: 'This backup is too large', detail: 'Choose a backup smaller than 4 MB.' }); return }
-            confirmTransfer('Import backup', 'Replace this account’s saves with the selected backup. Your current data is kept in local recovery.', async () => {
-              const store = gameStorage(owner), before = serializeWorkspace(await readCurrentWorkspace(store)), text = await file.text()
-              await replaceWorkspace(store, parseWorkspace(text), before); return 'Backup imported'
-            })
-          }} />
+        {home && <>
+          {conflict ? <div className="account-conflict">
+            <button data-initial-focus disabled={busy} onClick={() => confirm('Use this device', 'Continue with this device’s progress on all devices. The other versions will stay in cloud history.', async () => { await syncRef.current?.run('local') })}>
+              <strong>Use this device</strong><span>Progress saved in this browser</span>
+            </button>
+            {result.heads.map(entry => <button key={entry.id} data-menu-id={entry.id} disabled={busy}
+              onClick={() => confirm('Use cloud version', `Load the saves from ${date(entry.at)} and restart the game? We’ll back up your current progress first.`, () => restoreCloud(entry))}>
+              <strong>Use cloud version</strong><span>{date(entry.at)}</span>
+            </button>)}
+            <button className="account-text-button" disabled={busy} onClick={closePanel}>Decide later</button>
+          </div> : !syncProblem && <div className="account-actions account-main-actions">
+            {!account.cloudEnabled ? <>
+              <button className="account-primary" disabled={busy || !connectReady} onClick={connect}>
+                {busy ? 'Connecting…' : !connectReady ? 'Loading Google sign-in…' : `Connect ${drive}`}
+              </button>
+              <button disabled={busy} onClick={closePanel}>Play on this device</button>
+            </> : <>
+              <button className="account-primary" onClick={closePanel}>{compact ? 'Keep playing' : 'Back to arcade'}</button>
+              <button disabled={busy} onClick={() => void syncRef.current?.run()}><RefreshCw /> {busy ? 'Syncing…' : 'Sync now'}</button>
+            </>}
+          </div>}
+          {result?.status === 'deferred' && !syncProblem && <button disabled={busy}
+            onClick={() => confirm('Load cloud saves', 'Restart this game with the cloud saves? We’ll keep your local progress in history.', () => restoreCloud(result.heads[0]))}>Load cloud saves</button>}
+          {cloudSessions && (!account.cloudEnabled || syncProblem === 'reconnect') && !authorizing
+            ? <p className="account-note">Keep this browser connected for up to 90 days. We store an encrypted access grant in Azure. Saves go directly to {drive}. <a data-menu-link href="/privacy.html" target="_blank" rel="noopener noreferrer">Privacy policy <ArrowUpRight /></a></p>
+            : !conflict && !syncProblem && <p className="account-note">{account.cloudEnabled
+              ? 'Progress saves here first. Wait for sync to finish before closing this tab.'
+              : 'Cloud saves are optional. Choose Manage saves to import guest progress.'}</p>}
+          {folder?.webUrl && <FolderLink href={folder.webUrl} drive={drive} />}
+          <nav className="account-secondary" aria-label="Account options">
+            <button disabled={connecting} onClick={() => go('saves')}><FolderClock /> Manage saves <ChevronRight /></button>
+            <button disabled={connecting} onClick={() => go('settings')}><Settings /> Account settings <ChevronRight /></button>
+          </nav>
         </>}
-        {(screen === 'settings' || !login) && <footer className="account-actions">
-          <button className="account-text-button" disabled={busy && !!login} onClick={() => window.open(`${import.meta.env.BASE_URL}privacy.html`, '_blank', 'noopener,noreferrer')}>Data and privacy ↗</button>
-          <button className="account-text-button" disabled={busy && !!login} onClick={() => window.open(`${import.meta.env.BASE_URL}terms.html`, '_blank', 'noopener,noreferrer')}>Terms of service ↗</button>
-        </footer>}
-      </section>
-    </KeyboardDialog>}
-    {confirmation && <KeyboardDialog label={confirmation.label} focusKey="account-confirm" confirmation globalMenu onClose={dismissConfirmation} className="account-overlay account-confirmation"><section className="account-panel"><h2>{confirmation.label}</h2><p>{confirmation.description}</p><div className="account-actions"><button data-initial-focus onClick={dismissConfirmation}>Cancel</button><button className="account-primary" onClick={() => { const task = confirmation.action; dismissConfirmation(); void task() }}>{confirmation.label}</button></div></section></KeyboardDialog>}
-  </>, surface.node)
+        {screen === 'saves' && <SaveOptions owner={owner} busy={busy} cloudEnabled={account.cloudEnabled}
+          importGuest={() => confirmTransfer('Import guest progress', 'Replace your account’s progress with guest progress from this browser? We’ll save a recovery copy first.', async () => {
+            const store = gameStorage(owner), data = await readCurrentWorkspace(store), anonymous = readWorkspace(gameStorage(''))
+            if (!Object.keys(anonymous.slots).length) throw new Error('There’s no guest progress to import.')
+            await replaceWorkspace(store, { ...data, slots: anonymous.slots }, serializeWorkspace(data))
+            return 'Guest progress imported'
+          })}
+          download={() => void action({ title: 'Preparing your backup…', detail: 'Collecting your saves.' }, async () => {
+            download(serializeWorkspace(await readCurrentWorkspace(gameStorage(owner))), 'bring-a-controller-backup.json')
+            return 'Backup download started'
+          })}
+          upload={() => backupInput.current?.click()}
+          recover={() => confirmTransfer('Restore local recovery copy', 'Restore the saves from before your last import or download? Your current progress will become the new recovery copy.', async () => {
+            const store = gameStorage(owner), text = store.getItem('arcade.cloud.recovery.v1')
+            if (!text) throw new Error('No recovery copy is available on this device.')
+            await replaceWorkspace(store, parseWorkspace(text), serializeWorkspace(await readCurrentWorkspace(store)))
+            return 'Recovery copy restored'
+          })}
+          history={() => go('history')} />}
+        {screen === 'history' && <CloudHistory busy={busy} entries={result?.entries ?? []}
+          current={result?.status === 'synced' && !pendingLocal && !syncProblem ? result.heads[0]?.id : undefined} restore={entry =>
+          confirm('Restore cloud version', `Restore progress from ${date(entry.at)} and restart the game? We’ll back up your current progress first.`, () => restoreCloud(entry, 'Cloud version restored'))} />}
+        {screen === 'settings' && <AccountSettings drive={drive} folder={folder} provider={login.identity.provider}
+          renewable={!!login.connection} upgrade={cloudSessions && !login.connection && !syncProblem ? connect : undefined}
+          connected={account.cloudEnabled} busy={busy} disconnect={disconnect} signOut={requestSignOut} />}
+        <input ref={backupInput} type="file" accept="application/json,.json" hidden onChange={event => {
+          const file = event.target.files?.[0]; event.target.value = ''; if (!file) return
+          if (file.size > 4_000_000) { setFeedback({ tone: 'error', title: 'This backup is too large', detail: 'Choose a backup smaller than 4 MB.' }); return }
+          confirmTransfer('Import backup', 'Replace this account’s saves with the selected backup? We’ll save a recovery copy first.', async () => {
+            const store = gameStorage(owner), before = serializeWorkspace(await readCurrentWorkspace(store)), text = await file.text()
+            await replaceWorkspace(store, parseWorkspace(text), before)
+            return 'Backup imported'
+          })
+        }} />
+      </>}
+      {(screen === 'settings' || !login) && <AccountPolicies />}
+    </AccountPanel>, document.body)}</>
 }

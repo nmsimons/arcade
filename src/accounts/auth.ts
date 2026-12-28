@@ -1,13 +1,16 @@
 import type { AccountInfo, IPublicClientApplication } from '@azure/msal-browser'
-import { CloudAccessError } from './errors'
+import { CloudAccessError, CloudConnectionError } from './errors'
 
 export type Provider = 'google' | 'microsoft'
 export interface Identity { provider: Provider; id: string; name: string }
 export interface Login {
   identity: Identity
+  readonly connection?: string
+  cancelAuthorization?(): void
+  replaceConnection?(connection?: string): void
   authorize(): Promise<void>
-  token(): Promise<string>
-  disconnect(): void
+  token(rejected?: string): Promise<string>
+  disconnect(): void | Promise<void>
   signOut(): Promise<void>
 }
 export const GOOGLE_SCOPE = 'https://www.googleapis.com/auth/drive.file'
@@ -15,7 +18,7 @@ export const MICROSOFT_SCOPE = 'Files.ReadWrite.AppFolder'
 const googleId = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim()
 const microsoftId = import.meta.env.VITE_MICROSOFT_CLIENT_ID?.trim()
 export const configured = { google: !!googleId, microsoft: !!microsoftId }
-const reconnect = () => new CloudAccessError('Cloud access expired or was revoked. Reconnect to continue; your local progress is safe.')
+const reconnect = () => new CloudAccessError('Reconnect to renew access to your saves.')
 
 interface GoogleResponse { access_token: string; expires_in: number; scope: string; error?: string }
 interface GoogleSDK {
@@ -81,10 +84,13 @@ function googleToken(storage: boolean, subject?: string) {
   })
 }
 async function googleIdentity(token: string): Promise<Identity> {
+  const unavailable = () => new CloudConnectionError('Google couldn’t verify your account right now.')
   const response = await fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { Authorization: `Bearer ${token}` }, credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15000) })
-  if (!response.ok) throw new Error('Could not verify the Google account.')
-  const value = await response.json()
-  if (typeof value.sub !== 'string' || !/^[a-zA-Z0-9_-]{1,255}$/.test(value.sub)) throw new Error('Invalid Google identity.')
+    .catch(() => { throw unavailable() })
+  if (response.status === 401 || response.status === 403) throw reconnect()
+  if (!response.ok) throw unavailable()
+  const value = await response.json().catch(() => { throw unavailable() })
+  if (typeof value?.sub !== 'string' || !/^[a-zA-Z0-9_-]{1,255}$/.test(value.sub)) throw reconnect()
   return { provider: 'google', id: value.sub, name: String(value.name || value.email || 'Google player').slice(0, 160) }
 }
 function microsoftIdentity(account: AccountInfo): Identity {
@@ -139,9 +145,14 @@ function googleLogin(identity: Identity, cloud: boolean): Login {
       if (!verified) {
         const candidate = access
         verifying ??= googleIdentity(candidate).then(actual => {
-          if (!live || !cloud || candidate !== access || actual.id !== identity.id) { clear(); throw reconnect() }
+          if (!live || !cloud || candidate !== access || actual.id !== identity.id) throw reconnect()
           verified = true
-        }).catch(() => { clear(); throw reconnect() }).finally(() => { verifying = undefined })
+        }).catch(error => {
+          // Never use an unverified token. Keep it available for another check
+          // if the network failed, without discarding a newer authorization.
+          if (candidate === access && error instanceof CloudAccessError) clear()
+          throw error
+        }).finally(() => { verifying = undefined })
         await verifying
       }
       if (!live || !cloud || Date.now() >= expires) throw reconnect()
@@ -181,7 +192,12 @@ function microsoftLogin(app: IPublicClientApplication, account: AccountInfo | un
     },
     async token() {
       if (!live || !cloud || !account) throw reconnect()
-      try { return verify(await app.acquireTokenSilent({ scopes: [MICROSOFT_SCOPE], account })) } catch { throw reconnect() }
+      const result = await app.acquireTokenSilent({ scopes: [MICROSOFT_SCOPE], account }).catch(async error => {
+        const { InteractionRequiredAuthError } = await import('@azure/msal-browser')
+        if (error instanceof InteractionRequiredAuthError || error?.errorCode === 'invalid_grant') throw reconnect()
+        throw new CloudConnectionError('Microsoft couldn’t verify your account right now.')
+      })
+      return verify(result)
     },
     disconnect() { cloud = false },
     async signOut() { live = false; cloud = false; if (account) await app.clearCache({ account }) },

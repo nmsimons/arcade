@@ -22,7 +22,7 @@ test('Google Drive publishes ordinary per-game files and reports the actual visi
   await createSync(local, cloud).sync(signal())
   assert.equal(drive.find(`${LEVEL_FOLDER}/Portable.json`).text, saved.text)
   assert.equal(drive.find(`${LEVEL_FOLDER}/index.json`).text, readWorkspace(local).levels.files['index.json'])
-  assert.equal(drive.find('Untitled Jumping Game/personal-bests.json').text, '{"Tower":123}')
+  assert.equal(drive.find('L.A.B. Experiments/personal-bests.json').text, '{"Tower":123}')
   assert.equal(locations[0].name, 'Bring a Controller')
   assert.match(locations[0].webUrl, /^https:\/\/drive.google.com\/drive\/folders\//)
   assert.ok(stages.some(stage => stage.stage === 'publishing' && stage.fileName === 'Portable.json'))
@@ -31,7 +31,7 @@ test('Google Drive publishes ordinary per-game files and reports the actual visi
   drive.find('').title = 'Dream Large Arcade'
   const other = memory()
   assert.equal((await createSync(other, connect(drive)).sync(signal())).status, 'synced')
-  assert.equal(drive.find('').title, 'Dream Large Arcade')
+  assert.equal(drive.find('').title, 'Bring a Controller')
   assert.equal(serializeWorkspace(readWorkspace(other)), serializeWorkspace(readWorkspace(local)))
   assert.ok(drive.requests.every(r => !r.url.href.includes('appDataFolder')))
 })
@@ -41,7 +41,7 @@ test('Google sync reuses unchanged level history and unchanged checks never uplo
   await accountLevelRepository(local).save('Level.json', fixture)
   const entries = []
   for (let n = 1; n <= 5; n++) { progress(local, n); entries.push((await sync.sync(signal())).heads[0]) }
-  assert.equal(drive.paths().filter(path => /^Untitled Jumping Game\/History\/[^/]+\/Levels\/Level.json$/.test(path)).length, 1)
+  assert.equal(drive.paths().filter(path => /^L\.A\.B\. Experiments\/History\/[^/]+\/Levels\/Level.json$/.test(path)).length, 1)
   for (const entry of entries) assert.equal(await digest(await cloud.read(entry, signal())), entry.hash)
   drive.requests.length = 0
   await sync.sync(signal())
@@ -80,7 +80,7 @@ test('Google interrupted renames can recover either local or complete cloud file
 test('Google conditional moves preserve edits made externally during publication', async () => {
   const local = memory(), drive = googleDrive(), sync = createSync(local, connect(drive))
   progress(local, 1); await sync.sync(signal()); progress(local, 2)
-  const path = 'Untitled Jumping Game/personal-bests.json', file = drive.find(path)
+  const path = 'L.A.B. Experiments/personal-bests.json', file = drive.find(path)
   drive.before = request => {
     if (request.method === 'PATCH' && request.url.pathname.endsWith('/' + file.id)) { drive.before = undefined; drive.put(path, '{"Tower":3}') }
   }
@@ -111,7 +111,7 @@ test('Google history beyond 2,000 versions compacts with all recovery bytes inta
 test('Google rejects duplicate current filenames and metadata without a version', async () => {
   const drive = googleDrive(), local = memory(), sync = createSync(local, connect(drive))
   progress(local, 1); await sync.sync(signal())
-  const file = drive.find('Untitled Jumping Game/personal-bests.json')
+  const file = drive.find('L.A.B. Experiments/personal-bests.json')
   drive.items.set('duplicate', { ...file, id: 'duplicate' })
   await assert.rejects(sync.sync(signal()), /duplicate filenames/)
   drive.items.delete('duplicate'); delete file.etag

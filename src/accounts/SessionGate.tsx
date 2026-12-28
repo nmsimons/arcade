@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { hasRememberedAccount, leaveAccount, restoreSession } from './session'
+import { accountChangedElsewhere, hasRememberedAccount, leaveAccount, restoreSession } from './session'
+import { AccountLogo } from './AccountPanel'
+import { retryDisconnect } from './cloudSession'
 import './accounts.css'
 
 /** Restore the save owner before any route can create a game session. */
@@ -9,6 +11,15 @@ export function SessionGate({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>(() => hasRememberedAccount() ? 'loading' : 'ready')
   const [message, setMessage] = useState('')
+  useEffect(() => {
+    retryDisconnect()
+    window.addEventListener('online', retryDisconnect)
+    window.addEventListener('storage', accountChangedElsewhere)
+    return () => {
+      window.removeEventListener('online', retryDisconnect)
+      window.removeEventListener('storage', accountChangedElsewhere)
+    }
+  }, [])
   useEffect(() => {
     if (phase !== 'loading') return
     let active = true
@@ -19,8 +30,9 @@ export function SessionGate({ children }: { children: ReactNode }) {
   }, [phase])
   if (phase === 'ready') return children
   return <main className="account-overlay">
-    <section className="account-panel" aria-busy={phase === 'loading'}>
-      <header><div><img className="account-logo" src={`${import.meta.env.BASE_URL}bring-a-controller.svg`} width="537" height="112" alt="Bring a Controller" /><h2 role="status">{phase === 'loading' ? 'Restoring your account…' : 'Your account couldn’t be restored'}</h2></div></header>
+    <section className="account-panel account-restore" aria-busy={phase === 'loading'}>
+      <AccountLogo />
+      <h2 role="status">{phase === 'loading' ? 'Restoring your account…' : 'Your account couldn’t be restored'}</h2>
       <p>{phase === 'loading' ? 'Opening your saved account and game profile.' : message}</p>
       {phase === 'error' && <>
         <p>Your saves are still on this device.</p>

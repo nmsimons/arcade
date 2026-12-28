@@ -1,8 +1,9 @@
-import type { CloudFolder, CloudProgress, CloudStore } from './cloudStore.ts'
+import type { CloudFolder, CloudProgress, CloudStore, StorageToken } from './cloudStore.ts'
 import { CloudChangedError } from './errors.ts'
-import { boundedText, oneDriveDownloadUrl } from './cloudStore.ts'
+import { boundedText, oneDriveDownloadUrl, storageRequest } from './cloudStore.ts'
 import { MAX_WORKSPACE_BYTES, object } from './data.ts'
-import { portablePath } from './cloudLayout.ts'
+import { SITE_NAME } from '../branding/names.ts'
+import { isLegacyRoot, portablePath } from './cloudLayout.ts'
 import { createPortableStore } from './portableStore.ts'
 import type { Item } from './portableStore.ts'
 export { ACTIVE_HISTORY_LIMIT } from './portableStore.ts'
@@ -34,15 +35,14 @@ function item(value: unknown): Item {
   return { ...result, description: description(result) }
 }
 
-export function createOneDriveStore(token: () => Promise<string>, fetcher: typeof fetch, onFolder?: (folder: CloudFolder) => void, progress: (value: CloudProgress) => void = () => {}): CloudStore {
+export function createOneDriveStore(token: StorageToken, fetcher: typeof fetch, onFolder?: (folder: CloudFolder) => void, progress: (value: CloudProgress) => void = () => {}): CloudStore {
   let root: string | undefined
   const directories = new Map<string, string>()
   const creatingDirectories = new Map<string, Promise<string>>()
   async function call(path: string, signal: AbortSignal, init: RequestInit = {}) {
     const url = new URL(path, 'https://graph.microsoft.com')
     if (url.origin !== 'https://graph.microsoft.com' || url.username || url.password || !/^\/v1\.0\/me\/drive\//.test(url.pathname)) throw new Error('Invalid storage endpoint.')
-    const access = await token(); signal.throwIfAborted()
-    const response = await fetcher(url.href, { ...init, signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]), cache: 'no-store', credentials: 'omit', redirect: 'error', headers: { ...init.headers, Authorization: `Bearer ${access}` } })
+    const response = await storageRequest(url, signal, init, token, fetcher)
     if (response.status === 409 || response.status === 412) throw changed()
     return response
   }
@@ -50,8 +50,23 @@ export function createOneDriveStore(token: () => Promise<string>, fetcher: typeo
   const byId = (id: string) => `/v1.0/me/drive/items/${encodeURIComponent(id)}`
   async function appRoot(signal: AbortSignal) {
     if (!root) {
-      const folder = item(await json(await call('/v1.0/me/drive/special/approot', signal)))
+      const getRoot = async () => item(await json(await call('/v1.0/me/drive/special/approot', signal)))
+      let folder = await getRoot()
       if (!folder.folder) throw new Error('OneDrive did not return an app folder.')
+      if (isLegacyRoot(folder.name)) {
+        // The app registration supplies the initial title. Some OneDrive accounts
+        // disallow renaming special folders. Keep the real folder and link then.
+        const original = folder.id
+        try {
+          const response = await call(byId(original), signal, renameRequest(folder, SITE_NAME))
+          if (response.ok) folder = item(await json(response))
+          else if (![400, 403, 405].includes(response.status)) await json(response)
+        } catch (error) {
+          if (signal.aborted || !(error instanceof CloudChangedError)) throw error
+          folder = await getRoot()
+        }
+        if (!folder.folder || folder.id !== original) throw changed()
+      }
       root = folder.id
       let webUrl: string | undefined
       try {
@@ -65,8 +80,10 @@ export function createOneDriveStore(token: () => Promise<string>, fetcher: typeo
   }
   async function lookup(path: string, signal: AbortSignal): Promise<Item | undefined> {
     const response = await call(`${byId(await appRoot(signal))}:/${encoded(path)}`, signal)
-    if (response.status === 404) return
-    return item(await json(response))
+    if (response.status === 404) { directories.delete(path); return }
+    const found = item(await json(response))
+    if (found.folder) directories.set(path, found.id)
+    return found
   }
   async function directory(path: string, signal: AbortSignal): Promise<string> {
     if (!path) return appRoot(signal)
@@ -129,11 +146,18 @@ export function createOneDriveStore(token: () => Promise<string>, fetcher: typeo
     await beforeWrite?.()
     return item(await json(await call(`${byId(parent)}:/${encodeURIComponent(name)}:/content?@microsoft.graph.conflictBehavior=fail`, signal, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: text })))
   }
+  function patchRequest(file: Item, value: object) {
+    return { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'If-Match': file.eTag }, body: JSON.stringify(value) }
+  }
+  function renameRequest(file: Item, name: string) {
+    return patchRequest(file, { name, '@microsoft.graph.conflictBehavior': 'fail' })
+  }
   async function patch(file: Item, value: object, signal: AbortSignal) {
-    return item(await json(await call(byId(file.id), signal, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'If-Match': file.eTag }, body: JSON.stringify(value) })))
+    return item(await json(await call(byId(file.id), signal, patchRequest(file, value))))
   }
 
   return createPortableStore({ lookup, directory, children, download, upload,
+    rename: async (folder, name, signal) => item(await json(await call(byId(folder.id), signal, renameRequest(folder, name)))),
     describe: (file, description, signal) => patch(file, { description }, signal),
     move: (file, parent, signal, name) => patch(file, { parentReference: { id: parent }, ...(name ? { name } : {}), '@microsoft.graph.conflictBehavior': 'fail' }, signal),
   }, progress)

@@ -1,0 +1,16 @@
+{
+  "name": "bring-a-controller-cloud",
+  "private": true,
+  "type": "module",
+  "main": "src/index.mjs",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "func start",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@azure/data-tables": "13.3.2",
+    "@azure/functions": "4.17.1",
+    "jose": "6.3.1"
+  }
+}

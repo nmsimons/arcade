@@ -26,7 +26,7 @@ test('player accounts manage progress without level imports or custom libraries'
 test('Google refresh restores its account and connected saves; disconnect and sign-out persist', async ({ page, context }) => {
   const { drive } = await connected(page)
   await expect(page.getByRole('link', { name: 'Open Google Drive folder' })).toHaveAttribute('href', /https:\/\/drive.google.com\/drive\/folders\//)
-  expect(drive.find('Untitled Jumping Game/personal-bests.json').text).toBe('{"Tower":123}')
+  expect(drive.find('L.A.B. Experiments/personal-bests.json').text).toBe('{"Tower":123}')
   await page.reload()
   await expect(page.getByRole('button', { name: 'Alice Example', exact: true })).toBeVisible()
   await expect(page.locator('.arcade-account-bar')).toContainText('Saved to Google Drive')
@@ -123,6 +123,43 @@ test('blocked persistent storage falls back to a usable tab sign-in', async ({ p
   await page.reload()
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible()
   expect(await page.evaluate(key => sessionStorage.getItem(key), ACCOUNT)).toBeNull()
+})
+
+test('an interrupted identity check retries without discarding or using unverified Google access', async ({ page }) => {
+  const { drive } = await connected(page)
+  const before = drive.requests.length
+  let attempts = 0
+  await page.route('https://openidconnect.googleapis.com/v1/userinfo', route => {
+    attempts++
+    if (attempts === 1) return route.abort('internetdisconnected')
+    if (attempts === 2) return route.fulfill({ status: 503, body: '' })
+    return route.fallback()
+  })
+  await page.reload()
+  await page.getByRole('button', { name: 'Alice Example', exact: true }).click()
+  const status = page.locator('.account-status')
+  for (let i = 1; i <= 2; i++) {
+    await expect.poll(() => attempts).toBe(i)
+    await expect(status).toContainText('We’ll try syncing again automatically')
+    await expect(page.getByRole('button', { name: 'Reconnect Google Drive' })).toHaveCount(0)
+    expect(await page.evaluate(key => !!sessionStorage.getItem(key), ACCESS)).toBe(true)
+    expect(drive.requests.length).toBe(before)
+    await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  }
+  await expect(status).toContainText('Synced with Google Drive')
+  expect(await page.evaluate(() => window.testTokenRequests ?? 0)).toBe(0)
+  expect(attempts).toBe(3)
+})
+
+test('rejected Google credentials are cleared and never sent to Drive', async ({ page }) => {
+  const { drive } = await connected(page)
+  const before = drive.requests.length
+  await page.route('https://openidconnect.googleapis.com/v1/userinfo', route => route.fulfill({ status: 401, body: '' }))
+  await page.reload()
+  await page.getByRole('button', { name: 'Alice Example', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Reconnect Google Drive' })).toBeEnabled()
+  expect(await page.evaluate(key => sessionStorage.getItem(key), ACCESS)).toBeNull()
+  expect(drive.requests.length).toBe(before)
 })
 
 test('expired Google access keeps the selected profile and offers an explicit reconnect', async ({ page, context }) => {

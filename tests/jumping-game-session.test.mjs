@@ -50,6 +50,18 @@ test('superseded and cancelled destinations never become the active place', () =
   assert.equal(session.place, null)
 })
 
+test('leaving a playable room stops optional planning even after its loading screen closes', () => {
+  const session = new GameSession()
+  for (const leave of [() => session.prepare(null), () => session.cancel(), () => session.leave()]) {
+    const request = session.prepare(null)
+    assert.equal(session.activate(request), true)
+    session.pending = null
+    assert.equal(request.controller.signal.aborted, false)
+    leave()
+    assert.equal(request.controller.signal.aborted, true)
+  }
+})
+
 test('a run finishes once, failed trials stay failures, and unfinished untimed areas resume', () => {
   const session = new GameSession()
   const run = { level: { id: 'course' }, started: true, finished: true }

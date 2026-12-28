@@ -1,7 +1,8 @@
 import type { Run, RobotState } from './challenge.ts'
 import { NEUTRAL_INPUT, TUNING } from './model.ts'
 import type { JumpInput, Player, Platform } from './model.ts'
-import { bodyIntersects, moveBody, platformOutline } from './geometry.ts'
+import { moveBody, platformOutline, withTerrainQueries } from './geometry.ts'
+import { botBodyClear as bodyClear } from './botClearance.ts'
 import { groundAt, platformSurfaces } from './terrain.ts'
 import { canGrip, surfaceFriction, TERRAIN_FRICTION } from './friction.ts'
 import { ropeGripLimit } from './climbables.ts'
@@ -14,14 +15,21 @@ import { BOT_AIR_SPEED, BOT_AIR_SPEED_SCALE, botJumpReach, botJumpTakeoffSpeed }
 import { ladderLanding } from './ladderGeometry.ts'
 import { botSwimClear, botWaterDetour, botWaterGraphKey, botWaterNodes, botWaterPoint, botWaterPosition, botWaterSurface, MAX_BOT_WATER_NODES } from './botWaterNavigation.ts'
 import { isWeightless, playerSwimStrength } from './gravity.ts'
+import { atInitialWaterLevels } from './waterLevel.ts'
 import { bodySize, sizedBodyOutline } from './sizeFrame.ts'
 import { botFloatMovement, botFloating } from './botFloatNavigation.ts'
 
-type Node = { x: number; y: number; climb?: string; swim?: boolean }
-type Edge = { to: number; jump: boolean; climb: boolean; swim?: boolean; cost: number; strength?: number; takeoff?: Node; catchX?: number; catchReach?: number;
+type Node = Readonly<{ x: number; y: number; climb?: string; swim?: boolean }>
+type Edge = Readonly<{ to: number; jump: boolean; climb: boolean; swim?: boolean; cost: number; strength?: number; takeoff?: Node; catchX?: number; catchReach?: number;
   // Walking off the footing's end at x, at this pace, and falling to the next footing, without a jump.
-  drop?: { x: number; speed: number } }
-interface Graph { nodes: Node[]; edges: Edge[][]; solids: readonly Platform[]; waterKey: string; size: number }
+  drop?: Readonly<{ x: number; speed: number }> }>
+export interface PreparedGraph {
+  readonly nodes: readonly Node[]
+  readonly edges: readonly (readonly Edge[])[]
+  readonly waterKey: string
+  readonly size: number
+}
+interface Graph extends PreparedGraph { solids: readonly Platform[] }
 interface Navigation { path: number[]; age: number; jumpCooldown: number; goal: Node; previousX: number; stuck: number; patrol: number; avoided: Map<number, number>; trying: boolean;
   graph?: Graph;
   waterExit?: { node?: number; goal: Node; tries?: number; since?: number };
@@ -67,6 +75,22 @@ interface Navigation { path: number[]; age: number; jumpCooldown: number; goal: 
 const CORNER_FOOTING_SLOPE = 35 * Math.PI / 180
 const MAX_BOT_NODES = 400
 const graphs = new WeakMap<Run, Map<number, Graph>>(), navigation = new WeakMap<RobotState, Navigation>()
+// Initial routes arrive separately from the playable world. Restarts may share
+// their read-only topology. Terrain references and search state belong to each run.
+const startingGraphs = new WeakMap<Run, readonly PreparedGraph[]>()
+export function attachPreparedGraphs(run: Run, routes: readonly PreparedGraph[]) {
+  startingGraphs.set(run, routes)
+}
+
+/** The robot plans both its own routes and the player's possible escape routes. */
+export function prepareBotGraphs(run: Run): PreparedGraph[] {
+  const sizes = new Set(run.robots.flatMap(robot => robot.actor ? [bodySize(robot.actor), 1] : []))
+  return [...sizes].map(size => {
+    const { nodes, edges, waterKey } = botNavigationGraph(run, size)
+    return { nodes, edges, waterKey, size }
+  })
+}
+
 const distance = (a: Node, b: Node) => Math.hypot(a.x - b.x, a.y - b.y)
 /*
  * A larger bot (sizeFrame.ts) plans with its own body, `k` times the player's: its clearance, hand reach,
@@ -75,9 +99,6 @@ const distance = (a: Node, b: Node) => Math.hypot(a.x - b.x, a.y - b.y)
  * and jump speed, are k times the player's: a jump takes as long and rises k times as high.
  */
 const jumpRise = TUNING.directedJumpSpeed ** 2 / (2 * TUNING.gravity)
-/** Whether a body of size k standing at x, y is clear of every solid. */
-const bodyClear = (solids: readonly Platform[], x: number, y: number, k: number) =>
-  !solids.some(s => bodyIntersects(x, y, s, TUNING.height * k, 1, 0, k === 1 ? undefined : sizedBodyOutline(k)))
 /** Where a jump puts the feet t seconds after leaving the ground: k times the player's rise. */
 const jumpY = (fromY: number, speed: number, t: number, k: number) => fromY + k * (-speed * t + TUNING.gravity * t * t / 2)
 const jumpSpeedFor = (strength: number) => TUNING.jumpSpeed + (TUNING.directedJumpSpeed - TUNING.jumpSpeed) * strength
@@ -210,8 +231,17 @@ function launchClear(actor: Player, strength: number, move: number, solids: read
  * every contact and landing. Moving obstacles never become teleport routes. */
 export function botNavigationGraph(run: Run, k = 1): Graph {
   const sizes = graphs.get(run) ?? new Map<number, Graph>(), saved = sizes.get(k), waterKey = botWaterGraphKey(run)
-  graphs.set(run, sizes)
   if (saved && saved.waterKey === waterKey) return saved
+  // Only seed the first lookup. Even a water change smaller than the usual
+  // replan threshold must use the exact waterline at that first lookup.
+  const seed = !saved && atInitialWaterLevels(run.water) && startingGraphs.get(run)?.find(g => g.size === k && g.waterKey === waterKey)
+  const graph = seed ? { ...seed, solids: run.terrain } : withTerrainQueries(() => buildGraph(run, k, waterKey))
+  sizes.set(k, graph)
+  graphs.set(run, sizes)
+  return graph
+}
+
+function buildGraph(run: Run, k: number, waterKey: string): Graph {
   const nodes: Node[] = [], solids = run.terrain
   // Footing just past an edge: the player's 18, until a larger body's half-width needs more.
   const inset = Math.max(18, 13 * k)
@@ -370,7 +400,7 @@ export function botNavigationGraph(run: Run, k = 1): Graph {
     edges[i].push({ to: j, jump: !walk, climb: false, cost: distance(a, b) + (walk ? 0 : 140), ...(strength === undefined ? {} : { strength }), ...(takeoff ? { takeoff } : {}),
       ...(catchX !== undefined ? { catchX, catchReach } : {}) })
   }
-  const graph = { nodes, edges, solids, waterKey, size: k }; sizes.set(k, graph); return graph
+  return { nodes, edges, solids, waterKey, size: k }
 }
 
 const closestNode = (graph: Graph, point: Node, left: number, right: number) => graph.nodes.reduce((best, node, index) =>
@@ -385,7 +415,11 @@ function returnable(graph: Graph, to: readonly number[]) {
   return found
 }
 
-function routeTree(run: Run, graph: Graph, actor: Player, left: number, right: number, avoided: ReadonlyMap<number, number>, barriers: readonly Platform[], target = -1, allowSwimming = true) {
+function routeTree(...args: Parameters<typeof searchRoutes>) {
+  // Moving barriers are fixed for this search only.
+  return withTerrainQueries(() => searchRoutes(...args))
+}
+function searchRoutes(run: Run, graph: Graph, actor: Player, left: number, right: number, avoided: ReadonlyMap<number, number>, barriers: readonly Platform[], target = -1, allowSwimming = true) {
   const costs = graph.nodes.map(() => Infinity), previous = graph.nodes.map(() => -1), visited = new Set<number>(), k = graph.size
   // Plan from the actual position, with several directly reachable roots. A
   // nearest-node reset used to pull the bot backward each time it replanned.

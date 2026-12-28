@@ -12,6 +12,7 @@ import { createKeyboardGate } from './games/hardVacuum/keyboardGate'
 import { ControlHintsContext } from './games/hardVacuum/controlHints'
 import { ArcadeMenu } from './arcade/ArcadeMenu'
 import { LAB_PATH } from './branding/lab'
+import { LabRoute } from './games/LabRoute'
 import { MUSIC_APP_PATH } from './arcade/games'
 
 const HardVacuumGame = lazy(() => import('./games/HardVacuumGame').then(m => ({ default: m.HardVacuumGame })))
@@ -23,7 +24,6 @@ const NoExitGame = lazy(() => import('./games/NoExitGame').then(m => ({ default:
 const SlingLoadGame = lazy(() => import('./games/SlingLoadGame').then(m => ({ default: m.SlingLoadGame })))
 const ChopperValley = lazy(() => import('./games/chopperValley/ChopperValley'))
 const UrbanFireGame = lazy(() => import('./games/UrbanFireGame').then(m => ({ default: m.UrbanFireGame })))
-const UntitledJumpingGame = lazy(() => import('./games/UntitledJumpingGame').then(m => ({ default: m.UntitledJumpingGame })))
 const LightingLab = import.meta.env.DEV ? lazy(() => import('./games/jumping/LightingLab')) : null
 const ModelReview = import.meta.env.DEV ? lazy(() => import('./games/jumping/PlayerModelReview')) : null
 const EndingReview = import.meta.env.DEV ? lazy(() => import('./games/jumping/EndingReview')) : null
@@ -121,7 +121,7 @@ export default function App({ accountControls }: { accountControls?: ReactNode }
       {LightingLab && <Route path={`${LAB_PATH}/lighting-lab`} element={<LightingLab />} />}
       {ModelReview && <Route path={`${LAB_PATH}/model-review`} element={<ModelReview />} />}
       {EndingReview && <Route path={`${LAB_PATH}/ending-review`} element={<EndingReview />} />}
-      <Route path={`${LAB_PATH}/*`} element={<GameViewport><UntitledJumpingGame onExit={onExit} /></GameViewport>} />
+      <Route path={`${LAB_PATH}/*`} element={<LabRoute onExit={onExit} />} />
 
       {/* Back-compat redirects */}
       <Route path="/games/hard-vacuum" element={<Navigate to="/hard-vacuum" replace />} />

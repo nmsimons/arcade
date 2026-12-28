@@ -8,12 +8,18 @@ export interface WaterLevels {
   accumulator: number; revision: number
 }
 
+const initialWaterLevel = (plate: GravityPlate) => Math.max(plate.waterMinLevel ?? 0, plate.waterLevel ?? 100)
+
+/** Restoring a save increments the revision even when every surface stayed put. */
+export const atInitialWaterLevels = (water: WaterLevels) =>
+  water.pools.every(({ level, definition }) => level === initialWaterLevel(definition))
+
 /** Stable runtime rectangles leave the authored reservoir and initial level intact. */
 export function createWaterLevels(plates: readonly GravityPlate[]): WaterLevels {
   const pools: WaterLevels['pools'] = []
   const regions = plates.map(definition => {
     if (definition.effect !== 'water') return definition
-    const level = Math.max(definition.waterMinLevel ?? 0, definition.waterLevel ?? 100), region = { ...definition }
+    const level = initialWaterLevel(definition), region = { ...definition }
     region.h = definition.h * level / 100
     region.y = definition.y + definition.h - region.h
     pools.push({ definition, region, level, pending: 0, previousY: region.y, rise: 0 })

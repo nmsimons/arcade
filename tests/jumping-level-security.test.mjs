@@ -10,6 +10,7 @@ import { prepareLevelInWorker, clonePreparedLevel, LevelWorkerUnavailable, LEVEL
 import { blankTrial, levelProblems, prepareLevelRopes } from '../src/games/jumping/level.ts'
 import { createRun, createPreviewRun } from './helpers/jumping-active-run.mjs'
 import { ropeCanSleep } from '../src/games/jumping/ropeSleep.ts'
+import { botNavigationGraph, prepareBotGraphs } from '../src/games/jumping/botNavigation.ts'
 import { FIRST_LEVEL, CAMPAIGN } from './helpers/jumping-fixtures.mjs'
 
 test('collection budgets reject before reading any file, including manifest bytes', async () => {
@@ -207,6 +208,42 @@ test('success, validation failures and worker failures all release the worker', 
     if (mode === 'decode') worker.onmessageerror()
     await checked
     assert.equal(worker.terminated, true)
+  }
+})
+
+test('optional routes reach both a playing world and a restart without delaying preparation', async t => {
+  const workers = mockWorker(t), level = { ...FIRST_LEVEL, robots: [{ kind: 'repulsor', x: 100, y: 100, left: 30, right: 350 }] }
+  const pending = prepareLevelInWorker(level, { play: true }), worker = workers[0]
+  worker.onmessage({ data: { ready: true } })
+  const run = createPreviewRun(level), graphs = structuredClone(prepareBotGraphs(run))
+  worker.onmessage({ data: { planning: true, result: structuredClone({ level, run, player: run.player }) } })
+  const prepared = await pending, playing = clonePreparedLevel(prepared)
+  assert.equal(worker.terminated, false)
+  worker.onmessage({ data: { graphs } })
+  assert.equal(worker.terminated, true)
+  const restart = clonePreparedLevel(prepared)
+  for (const world of [playing, restart]) {
+    const route = botNavigationGraph(world.run)
+    assert.equal(route.nodes, graphs.find(g => g.size === 1).nodes)
+    assert.equal(route.solids, world.run.terrain)
+  }
+  assert.notEqual(playing.run.terrain, restart.run.terrain)
+})
+
+test('optional planning keeps the original deadline, cancellation and error handling', async t => {
+  const workers = mockWorker(t)
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  for (const mode of ['timeout', 'abort', 'error']) {
+    const controller = new AbortController()
+    const pending = prepareLevelInWorker(FIRST_LEVEL, { play: true, signal: controller.signal }), worker = workers.at(-1)
+    worker.onmessage({ data: { ready: true } })
+    t.mock.timers.tick(LEVEL_PREPARATION_TIMEOUT - 1)
+    worker.onmessage({ data: { planning: true, result: { level: FIRST_LEVEL, run: null, player: null } } })
+    if (mode === 'timeout') t.mock.timers.tick(1)
+    if (mode === 'abort') controller.abort()
+    if (mode === 'error') worker.onerror({ preventDefault() {} })
+    assert.equal(worker.terminated, true)
+    assert.equal((await pending).level, FIRST_LEVEL)
   }
 })
 

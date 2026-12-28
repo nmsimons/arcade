@@ -212,6 +212,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
     adaptiveLighting?.reset(); setLightingReduced(false)
     if (run.current) setWaterEffectsEnabled(run.current, true)
     performanceMonitor?.reset(); setPerformanceSnapshot(null)
+    paintFrame.current()
     try { localStorage.setItem('jumping:lighting-performance-mode', String(value)) } catch { /* Keep the choice for this visit. */ }
   }
   // The player's music volume and mute, from Settings (music/musicSettings.ts), kept on this device. Offered only
@@ -352,6 +353,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
   const refreshHub = useEffectEvent(() => {
     if (session.place?.kind === 'hub' && run.current?.level.id === session.place.level && !run.current.finished) {
       presentHub(run.current, false)
+      if (screenRef.current === 'paused') paintFrame.current()
     }
   })
   useLayoutEffect(() => { refreshHub() }, [records])
@@ -1176,10 +1178,35 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
       if (blend) blend.draw(key, world, clock.steps, clock.shown, draw)
       else draw()
     }
+    // Menus still poll controllers at display rate. Once the simulation and
+    // camera have stopped, keep the last presented world underneath them.
+    let held: { screen: Screen; dpr: number; world: Run | null } | undefined
+    const invalidate = () => { held = undefined }
+    const redrawEvents = new AbortController()
+    const capture = { capture: true, signal: redrawEvents.signal }
+    for (const event of ['webglcontextlost', 'webglcontextrestored', 'contextlost', 'contextrestored']) {
+      canvas.parentElement?.addEventListener(event, invalidate, capture)
+    }
+    document.fonts.addEventListener('loadingdone', invalidate, capture)
+    document.addEventListener('visibilitychange', invalidate, capture)
+    window.addEventListener('pageshow', invalidate, capture)
     // Resize, explicit repaints and the frame loop all need the same protection.
     // A failed frame must leave the loop alive for Resume.
-    const paint = (dt = 0) => {
-      try { drawFrame(dt); return true }
+    const paint = (dt = 0, allowHold = false) => {
+      const screen = screenRef.current
+      const still = allowHold && !dt && !renderPauses && (screen === 'paused' || screen === 'complete')
+      if (still && held?.screen === screen && held.world === run.current && held.dpr === window.devicePixelRatio) return true
+      invalidate()
+      try {
+        const gpuBudget = still && worldRenderer.drawsWebGL(run.current)
+        drawFrame(dt)
+        // Recovery can change the budget during drawing. The next frame then
+        // restores the chosen art resolution before the picture is held.
+        if (still && !worldRenderer.retryingFrame(run.current) && gpuBudget === worldRenderer.drawsWebGL(run.current)) {
+          held = { screen, dpr: window.devicePixelRatio, world: run.current }
+        }
+        return true
+      }
       catch (error) {
         if (screenRef.current === 'playing' || screenRef.current === 'ending') {
           console.warn('L.A.B. frame failed', error)
@@ -1290,7 +1317,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
         }
       } else adaptiveLighting?.suspend()
       const updated = measuring ? performance.now() : 0
-      if (!paint(input ? dt : 0)) {
+      if (!paint(input ? dt : 0, true)) {
         frame = requestAnimationFrame(tick)
         return
       }
@@ -1324,7 +1351,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
       if (renderView && debugWindow.jumpingRendering === renderView) delete debugWindow.jumpingRendering
       if (worldRenderer.webgl && frameWindow.jumpingWorldFrame === worldRenderer.webgl) delete frameWindow.jumpingWorldFrame
       if (worldRenderer.world3d && frameWindow.jumpingWorld3D === worldRenderer.world3d) delete frameWindow.jumpingWorld3D
-      cancelAnimationFrame(frame); observer.disconnect()
+      cancelAnimationFrame(frame); observer.disconnect(); redrawEvents.abort()
       window.removeEventListener('keydown', track, true); window.removeEventListener('keyup', track, true)
       window.removeEventListener('keydown', handleKey); window.removeEventListener('keyup', keyup)
       window.removeEventListener('blur', suspend); document.removeEventListener('visibilitychange', visibility)

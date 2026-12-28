@@ -30,6 +30,31 @@ test('three active ropes in empty pits keep free-swing motion without distant te
   assert.ok(roots < 1000, `remote terrain must not cause per-particle contact searches: ${roots} square roots`)
 })
 
+test('an active rope inside a cave outline skips repeated searches for distant corners', t => {
+  // The padded sweep includes the pit wall and floor. Neither is close enough to touch.
+  const shape = terrain(), definition = { x: 2960, y: 890, length: 440, segments: 55 }
+  const rope = createRope(definition), free = createRope(definition)
+  for (const r of [rope, free]) ropeImpulse(r, 400, -600, 0, 1 / 30)
+  stepRope(free, 1 / 30, [], null)
+  let roots = 0
+  const hypot = Math.hypot
+  t.mock.method(Math, 'hypot', (...values) => { roots++; return hypot(...values) })
+  stepRope(rope, 1 / 30, [shape], null)
+  assert.deepEqual(rope, free)
+  assert.ok(roots < 1000, `rechecking every span against the cave took over 5000 square roots, got ${roots}`)
+})
+
+test('a particle leaving open space hits the wall in the same constraint solve', () => {
+  const shape = terrain(), definition = { x: 2909, y: 890, length: 440, segments: 55 }
+  const rope = createRope(definition), free = createRope(definition)
+  for (const r of [rope, free]) ropeImpulse(r, 400, -600, 0, 1 / 30)
+  stepRope(free, 1 / 30, [], null)
+  stepRope(rope, 1 / 30, [shape], null)
+  assert.ok(free.nodes.some(n => n.x < 2900), 'the impulse would cross the wall')
+  assert.ok(rope.nodes.every(n => n.x >= 2901.5), 'retain the rope skin at the wall')
+  assert.ok(rope.nodes.some(n => n.x < 2902), 'the wall must not stop the swing early')
+})
+
 test('terrain culling retains the wall beside a swinging rope and resolves every span', () => {
   const shape = terrain(), rope = createRope(prepareRope({ x: 560, y: 760, length: 240, segments: 30 }, [shape]))
   ropeImpulse(rope, 220, -250, 0, STEP)

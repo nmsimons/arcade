@@ -30,14 +30,29 @@ interface BoundaryGeometry {
 const boundaries = new WeakMap<Platform, BoundaryGeometry>()
 let queryGeometry: WeakMap<Platform, BoundaryGeometry> | undefined
 let queryBoxes: WeakMap<readonly Platform[], Float64Array> | undefined
+let queryRegion: (Bounds & { source: readonly Platform[]; solids: Platform[] }) | undefined
 /** A synchronous, read-only solve can validate each outline once, even when
  * hundreds of limb samples revisit it. Edits between solves are still checked. */
 export function withTerrainQueries<T>(query: () => T): T {
   if (queryGeometry) return query()
   queryGeometry = new WeakMap(); queryBoxes = new WeakMap()
   try { return query() }
-  finally { queryGeometry = undefined; queryBoxes = undefined }
+  finally { queryGeometry = undefined; queryBoxes = undefined; queryRegion = undefined }
 }
+
+/** A pose samples hundreds of points near one another. Reuse the platforms
+ * in a padded region only while the entire sample lies within it. Filtering in
+ * terrain order preserves which contact wins when several solids overlap. */
+export function nearbyTerrain(terrain: readonly Platform[], x: number, y: number, radius: number) {
+  if (!queryBoxes || terrain.length < 8) return terrain
+  if (queryRegion?.source === terrain && x > queryRegion.left + radius && x < queryRegion.right - radius
+    && y > queryRegion.top + radius && y < queryRegion.bottom - radius) return queryRegion.solids
+  const pad = 120 + radius, left = x - pad, right = x + pad, top = y - pad, bottom = y + pad
+  const solids = terrain.filter(b => b.x <= right && b.x + b.w >= left && b.y <= bottom && b.y + b.h >= top)
+  queryRegion = { source: terrain, left, right, top, bottom, solids }
+  return solids
+}
+
 /** Inside withTerrainQueries, each solid's box as flat x, x + w, y, y + h, in
  * list order. A level's solids come in many object shapes, so scanning flat
  * numbers is much faster than reading every platform. Undefined outside a
@@ -87,13 +102,19 @@ function boundaryEdges(geometry: BoundaryGeometry) {
       left: Math.min(a[0], c[0]), right: Math.max(a[0], c[0]), top: Math.min(a[1], c[1]), bottom: Math.max(a[1], c[1]) }
   })
 }
-const QUERY_CELL = 64
+// Keep spatial queries local even on small, many-sided props. In a
+// 64-unit cell a ball might need to visit its entire rim on every contact.
+function queryCell(shape: BoundaryGeometry) {
+  const extent = Math.max(shape.w, shape.h)
+  return extent <= 64 ? 4 : extent <= 128 ? 8 : 64
+}
 const MAX_QUERY_CELLS = 128
 /** Any point in this cell is at most its center's nearest-edge distance plus
  * the half diagonal from that same edge. Only edges whose bounds can beat
  * that upper bound can be nearest; their original indices retain corner ties. */
 function nearbyEdges(geometry: BoundaryGeometry, x: number, y: number) {
-  const column = Math.floor(x / QUERY_CELL), row = Math.floor(y / QUERY_CELL)
+  const cell = queryCell(geometry)
+  const column = Math.floor(x / cell), row = Math.floor(y / cell)
   const columns = geometry.nearby ??= new Map()
   let rows = columns.get(column)
   if (!rows) { rows = new Map(); columns.set(column, rows) }
@@ -103,18 +124,18 @@ function nearbyEdges(geometry: BoundaryGeometry, x: number, y: number) {
     geometry.nearby = undefined; geometry.nearbyCount = 0
     return nearbyEdges(geometry, x, y)
   }
-  const edges = boundaryEdges(geometry), left = column * QUERY_CELL, top = row * QUERY_CELL
-  const cx = left + QUERY_CELL / 2, cy = top + QUERY_CELL / 2
+  const edges = boundaryEdges(geometry), left = column * cell, top = row * cell
+  const cx = left + cell / 2, cy = top + cell / 2
   let distance = Infinity
   for (const { a, dx, dy, squared } of edges) {
     const t = Math.max(0, Math.min(1, ((cx - a[0]) * dx + (cy - a[1]) * dy) / squared))
     distance = Math.min(distance, Math.hypot(a[0] + dx * t - cx, a[1] + dy * t - cy))
   }
-  const limit = (distance + Math.SQRT2 * QUERY_CELL / 2 + EPS) ** 2
+  const limit = (distance + Math.SQRT2 * cell / 2 + EPS) ** 2
   indices = []
   for (let i = 0; i < edges.length; i++) {
-    const edge = edges[i], dx = Math.max(edge.left - left - QUERY_CELL, 0, left - edge.right)
-    const dy = Math.max(edge.top - top - QUERY_CELL, 0, top - edge.bottom)
+    const edge = edges[i], dx = Math.max(edge.left - left - cell, 0, left - edge.right)
+    const dy = Math.max(edge.top - top - cell, 0, top - edge.bottom)
     if (dx * dx + dy * dy <= limit) indices.push(i)
   }
   rows.set(row, indices)
@@ -122,16 +143,17 @@ function nearbyEdges(geometry: BoundaryGeometry, x: number, y: number) {
   return indices
 }
 function rowEdges(geometry: BoundaryGeometry, y: number) {
-  const row = Math.floor(y / QUERY_CELL), rows = geometry.rows ??= new Map()
+  const cell = queryCell(geometry)
+  const row = Math.floor(y / cell), rows = geometry.rows ??= new Map()
   let indices = rows.get(row)
   if (indices) return indices
   if (rows.size === MAX_QUERY_CELLS) rows.clear()
-  const edges = boundaryEdges(geometry), top = row * QUERY_CELL
+  const edges = boundaryEdges(geometry), top = row * cell
   indices = []
   // Match pointInside's original last-to-first traversal, including horizontal
   // edges and the on-segment epsilon on either side of a cell boundary.
   for (let i = 0, j = edges.length - 1; i < edges.length; j = i++) {
-    if (edges[j].top <= top + QUERY_CELL + EPS && edges[j].bottom >= top - EPS) indices.push(i)
+    if (edges[j].top <= top + cell + EPS && edges[j].bottom >= top - EPS) indices.push(i)
   }
   rows.set(row, indices)
   return indices

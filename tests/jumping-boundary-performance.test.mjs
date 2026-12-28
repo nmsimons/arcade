@@ -1,10 +1,34 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { nearestBoundary, nearbyBoundary, pointInside, polygonPoints, lineBlocked, segmentPenetration, ropeBend, withTerrainQueries } from '../src/games/jumping/geometry.ts'
+import { nearestBoundary, nearbyBoundary, nearbyTerrain, pointInside, polygonPoints, lineBlocked, segmentPenetration, ropeBend, withTerrainQueries } from '../src/games/jumping/geometry.ts'
+import { bodyIntrusion } from '../src/games/jumping/athleteClearance.ts'
+import { ballShape } from '../src/games/jumping/propGeometry.ts'
 import { readBuiltinLevel } from './helpers/jumping-builtin-levels.mjs'
 
 const cave = readBuiltinLevel('13b9b9d7-7937-4989-bc03-21238e7e58f2').platforms // Exit I's cave
+
+test('pose clearance keeps the first contact across region edges, different radii and moving platforms', () => {
+  const floor = { x: -20, y: 0, w: 40, h: 20 }, wall = { x: 0, y: -20, w: 20, h: 40 }
+  const gate = { x: 126, y: -10, w: 5, h: 20 }
+  const terrain = [floor, wall, gate, ...Array.from({ length: 12 }, (_, i) => ({ x: 300 * (i + 1), y: -20, w: 60, h: 80 }))]
+  const samples = [[0, 0, 2], [1, 2, 2], [117, 0, 2], [117, 0, 10], [298, -19, 3], [3600, 59, 2], [0, 0, 4]]
+  const solve = solids => samples.map(([x, y, radius]) => bodyIntrusion({ x, y, facing: 1, terrain: solids }, [0, 0], radius))
+  const reversed = terrain.toReversed()
+  assert.notDeepEqual(solve(terrain)[1], solve(reversed)[1])
+  for (const x of [126, 50, 117]) {
+    gate.x = x
+    const expected = solve(terrain), other = solve(reversed)
+    withTerrainQueries(() => {
+      const near = nearbyTerrain(terrain, 0, 0, 2)
+      assert.ok(near.length < terrain.length)
+      assert.equal(nearbyTerrain(terrain, 1, 2, 2), near)
+      assert.deepEqual(solve(terrain), expected)
+      assert.deepEqual(solve(reversed), other)
+    })
+    assert.equal(nearbyTerrain(terrain, 0, 0, 2), terrain)
+  }
+})
 
 test('repeated cave contacts reuse edge lengths and reject distant edge distances', t => {
   const shape = cave.find(b => b.polygon?.length > 12), [x, y] = polygonPoints(shape)[0]
@@ -64,15 +88,19 @@ test('read-only solves validate outlines once and observe edits after nested or 
   withTerrainQueries(() => assert.deepEqual(nearestBoundary(shape, x, y), nearestBoundary(fresh, x, y)))
 })
 
-test('spatial cave queries retain exhaustive distances, face ties and inside tests at cell boundaries', () => {
+test('spatial queries retain exhaustive distances, face ties and inside tests at cell boundaries', () => {
   const fixture = JSON.parse(readFileSync(new URL('./fixtures/jumping/ascent-chimney-clearance.json', import.meta.url)))
   const shapes = [...fixture.platforms, ...cave.filter(b => b.polygon?.length > 12),
+    ballShape({ x: -12, y: 8, size: 32, waterImmersion: 1 }),
+    ballShape({ x: 10.125, y: -30, size: 64 }), ballShape({ x: -8, y: 12, size: 80 }),
     { x: -128, y: -128, w: 256, h: 256 }, { x: -160, y: -128, w: 320, h: 256, profile: [[0, 60], [160, 0], [320, 60]] }]
   for (const shape of shapes) {
     const points = polygonPoints(shape), samples = []
+    // Include compact hulls with both 32 and 64 sides, and queries on either side of zero.
+    const grid = shape.looseProp ? 4 : 64
     for (let i = 0; i < 100; i++) samples.push([shape.x + shape.w * (i * 37 % 101) / 100, shape.y + shape.h * (i * 61 % 101) / 100])
     for (const [x, y] of points) for (const epsilon of [-1e-8, 0, 1e-8]) {
-      samples.push([x + epsilon, y - epsilon], [Math.round(x / 64) * 64 + epsilon, y], [x, Math.round(y / 64) * 64 + epsilon])
+      samples.push([x + epsilon, y - epsilon], [Math.round(x / grid) * grid + epsilon, y], [x, Math.round(y / grid) * grid + epsilon])
     }
     for (const [x, y] of samples) withTerrainQueries(() => {
       const edges = points.map((a, i) => {

@@ -206,16 +206,21 @@ test('scene failures fall back through WebGL to Canvas with one lighting advance
     const advance = lighting.advance.bind(lighting)
     lighting.advance = (...args) => { advances++; return advance(...args) }
     renderer.world3d.render = () => { scenes++; throw new Error('3d scene') }
-    renderer.webgl.render = () => { webgl++; throw new Error('webgl scene') }
+    // Once 3D is retired, a temporary WebGL decline must still be retried
+    // on a stationary screen. A second scene failure retires WebGL too.
+    renderer.webgl.render = () => {
+      if (++webgl === 1) { renderer.webgl.declined = 'temporary target failure'; return null }
+      throw new Error('webgl scene')
+    }
     try {
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; i < 3; i++) {
         const stats = renderer.render(ctx, run, lightingForLevel(run.level), { x: 0, y: 800, width: 300, height: 150, zoom: 1 }, 1 / 60)
-        frames.push([stats.backend, advances, scenes, webgl])
+        frames.push([stats.backend, advances, scenes, webgl, renderer.retryingFrame(run)])
       }
     } finally { renderer.dispose(); lighting.dispose(); canvas.remove() }
     return frames
   })
-  expect(frames).toEqual([['canvas', 1, 1, 1], ['canvas', 2, 1, 1]])
+  expect(frames).toEqual([['canvas', 1, 1, 1, true], ['canvas', 2, 1, 2, false], ['canvas', 3, 1, 2, false]])
 })
 
 test('a draw failure pauses a live run and Resume draws more frames', async ({ page }) => {

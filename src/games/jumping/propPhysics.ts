@@ -871,6 +871,14 @@ export function stepPropPhysics(run: Run, playerContact: PlayerContacts, dt: num
 /** A mechanism can slide along a touching prop. Only increasing penetration
  * blocks it, so rounded contacts do not act like the ball's bounding square. */
 export function propBlocksMechanism(prop: Prop, before: Platform, after: Platform) {
+  // Only increasing penetration at the destination can block the move.
+  // A full side length around the center covers even a rotated crate's
+  // corners and a ball's circumscribed hull. Keep polygon tests unchanged.
+  if (!before.polygon && !before.profile) {
+    const y = prop.y - propHeight(prop) / 2
+    if (prop.x + prop.size < after.x || prop.x - prop.size > after.x + before.w
+      || y + prop.size < after.y || y - prop.size > after.y + before.h) return false
+  }
   const body = makeProp(prop)
   const obstacles = before.profile || before.polygon ? convexParts(before).map(piece => {
     const vertices = piece.map(([x, y]) => ({ x, y }))

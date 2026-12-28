@@ -717,6 +717,24 @@ function pinClearances(terrain: readonly Platform[], x: number, y: number) {
   return clearances
 }
 
+// Check the distance to the solid once per particle. The remaining disk is
+// empty even after allowing for the rope skin and ropeBend's corner tolerance.
+// Capping the search only makes the reusable disk smaller.
+function freeRadiusSquared([x, y]: Point, terrain: readonly Platform[]) {
+  let radius = 32
+  for (const b of terrain) {
+    if (x < b.x - radius || x > b.x + b.w + radius || y < b.y - radius || y > b.y + b.h + radius) continue
+    if (pointInside(b, x, y)) return 0
+    const edge = nearbyBoundary(b, x, y, radius)
+    if (edge) radius = edge.distance
+  }
+  return Math.max(0, radius - ROPE_CLEARANCE - .1) ** 2
+}
+function insideDisk(p: RopeNode, center: Point, radiusSquared: number) {
+  const dx = p.x - center[0], dy = p.y - center[1]
+  return dx * dx + dy * dy < radiusSquared
+}
+
 /** Verlet particles, distance constraints, an anchored top (and a tied rope's anchored end) and a heavier loaded grip. */
 const ropeGravityRevisions = new WeakMap<RopeState, number>()
 
@@ -755,14 +773,14 @@ function solveRope(rope: RopeState, dt: number, platforms: readonly Platform[], 
   const nearby = platforms.filter(b => b.x < right + 96 && b.x + b.w > left - 96 && b.y < bottom + 96 && b.y + b.h > top - 96
     && (!(b.polygon || b.profile) || polygonIntersects(sweepBounds, b)))
   if (ropeCanSleep(rope, nearby, !!load)) return
-  // Every pass tests every particle against these padded boxes and almost all
-  // tests miss. Terrain shapes vary, so reading the boxes from flat numbers is
-  // much faster than from the platforms; the bounds are the same expressions.
+  // For particles near terrain, each pass tests against these padded boxes.
+  // Terrain shapes vary, so reading flat numbers is faster than reading the platforms.
   const contactBounds = new Float64Array(nearby.length * 4)
   nearby.forEach((b, k) => contactBounds.set([b.x - ROPE_CLEARANCE, b.x + b.w + ROPE_CLEARANCE, b.y - ROPE_CLEARANCE, b.y + b.h + ROPE_CLEARANCE], 4 * k))
   const playerTerrain = load?.body?.platforms
   const bodyTerrain = playerTerrain ? nearby.filter(b => playerTerrain.includes(b)) : nearby
   const before = nodes.map(node => [node.x, node.y] as Point), previousBends = rope.bends.slice()
+  const freeRadiiSquared = nearby.length ? before.map(center => freeRadiusSquared(center, nearby)) : undefined
   const wasClear = ropeIsClear(rope, nearby)
   // Near a pin, enforcing the full clearance through an almost zero contact
   // weight can throw the first free particle thousands of units away.
@@ -844,23 +862,32 @@ function solveRope(rope: RopeState, dt: number, platforms: readonly Platform[], 
       a.x += dx * correction * wa; a.y += dy * correction * wa
       b.x -= dx * correction * wb; b.y -= dy * correction * wb
     }
-    if (nearby.length) for (let i = 1; i < free; i++) for (let k = 0; k < nearby.length; k++) {
+    // Corrections can send a particle out of its starting disk on any pass.
+    if (freeRadiiSquared) for (let i = 1; i < free; i++) {
       const n = nodes[i]
-      if (n.x <= contactBounds[4 * k] || n.x >= contactBounds[4 * k + 1] || n.y <= contactBounds[4 * k + 2] || n.y >= contactBounds[4 * k + 3]) continue
-      const b = nearby[k], inside = pointInside(b, n.x, n.y)
-      const edge = inside ? nearestBoundary(b, n.x, n.y) : nearbyBoundary(b, n.x, n.y, ROPE_CLEARANCE)
-      if (!edge) continue
-      if (inside) {
-        n.x = edge.x + edge.nx * ROPE_CLEARANCE; n.y = edge.y + edge.ny * ROPE_CLEARANCE
-      } else if (edge.distance < ROPE_CLEARANCE) {
-        const scale = ROPE_CLEARANCE / edge.distance
-        n.x = edge.x + (n.x - edge.x) * scale; n.y = edge.y + (n.y - edge.y) * scale
+      if (insideDisk(n, before[i], freeRadiiSquared[i])) continue
+      for (let k = 0; k < nearby.length; k++) {
+        if (n.x <= contactBounds[4 * k] || n.x >= contactBounds[4 * k + 1] || n.y <= contactBounds[4 * k + 2] || n.y >= contactBounds[4 * k + 3]) continue
+        const b = nearby[k], inside = pointInside(b, n.x, n.y)
+        const edge = inside ? nearestBoundary(b, n.x, n.y) : nearbyBoundary(b, n.x, n.y, ROPE_CLEARANCE)
+        if (!edge) continue
+        if (inside) {
+          n.x = edge.x + edge.nx * ROPE_CLEARANCE; n.y = edge.y + edge.ny * ROPE_CLEARANCE
+        } else if (edge.distance < ROPE_CLEARANCE) {
+          const scale = ROPE_CLEARANCE / edge.distance
+          n.x = edge.x + (n.x - edge.x) * scale; n.y = edge.y + (n.y - edge.y) * scale
+        }
       }
     }
     // Preserve the same bend-release pass when a swing has left all terrain.
     if (pass % 8 === 7 && !nearby.length) rope.bends.fill(null)
-    if (pass % 8 === 7 && nearby.length) for (let i = 1; i < nodes.length; i++) {
+    if (pass % 8 === 7 && freeRadiiSquared) for (let i = 1; i < nodes.length; i++) {
       const a = nodes[i - 1], b = nodes[i]
+      // If both live endpoints fit in the same disk, the full span is clear.
+      if (insideDisk(a, before[i], freeRadiiSquared[i]) && insideDisk(b, before[i], freeRadiiSquared[i])) {
+        rope.bends[i - 1] = null
+        continue
+      }
       rope.bends[i - 1] = ropeBend([a.x, a.y], [b.x, b.y], nearby, ROPE_CLEARANCE)
       if (rope.bends[i - 1]) continue
       for (const terrain of nearby) {

@@ -20,11 +20,11 @@
 //                             see src/games/jumping/measureLayers.ts). Repeat to
 //                             price several layers; variants alternate with the bundles.
 //     --renderer <name>=<value>  Draw that bundle or variant with localStorage `jumping:renderer` = value: canvas
-//                             for Canvas alone, webgl for the default (WebGL where the GPU runs it), so one build
+//                             for Canvas alone, webgl for this tool's 2D comparison default, so one build
 //                             can be measured on two renderers. `3d` opens the level with `?renderer=3d`, the 3D
-//                             renderer (docs/jumping-3d-renderer.md); bundles this script builds carry its switch.
+//                             renderer used by the game by default (docs/jumping-3d-renderer.md).
 //     --trace                 Add one traced episode per section and variant at the largest size, and report how busy
-//                             each browser thread was (the GPU process's included), garbage collected per frame, and
+//                             each browser thread was (the GPU process's included), pauses, heap growth per frame and
 //                             the WebGL work per frame (draw calls, triangles, bytes uploaded, GPU memory held).
 //     --gl-calls              With --trace: count every WebGL call per frame, by name (adds overhead to traced episodes).
 //     --alloc                Add one allocation-sampled episode per section and variant at the largest size: bytes
@@ -58,6 +58,7 @@ import { cpus } from 'node:os'
 import { parseLevel, snapToGround, spawnProblem } from '../src/games/jumping/level.ts'
 import { MAX_LIGHTS } from '../src/games/jumping/lightingDefinition.ts'
 import { frameOwnerProblem, watchFrameOwners } from './profile-frame-owner.mjs'
+import { gcPauses } from './profile-gc.mjs'
 // Every built-in level counts as completed, as the browser tests seed it, so the campaign never refuses a level's link.
 const levelIds = JSON.parse(await readFile(resolve('public/levels/jumping/index.json'), 'utf8')).levels
 const unlocked = await Promise.all(levelIds.map(async name => JSON.parse(await readFile(resolve('public/levels/jumping', name), 'utf8')).id))
@@ -75,7 +76,7 @@ async function buildBundle(dir, readable = flag('readable')) {
   return resolve(dir)
 }
 if (option('build')) { console.log('Built', await buildBundle(option('build'))); process.exit(0) }
-if (!file || !/\.jump-level\.json$/.test(file)) throw new Error('Give a built-in level file, such as fulltilt.jump-level.json')
+if (!levelIds.includes(file)) throw new Error('Give a built-in level file, such as fulltilt.jump-level.json')
 
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
 const out = resolve(option('out') ?? `.local/perf/${basename(file, '.jump-level.json')}-${stamp}`)
@@ -167,24 +168,6 @@ function threadBusy(events) {
   return [...busy].map(([key, us]) => ({ thread: `${processes.get(Number(key.split(':')[0])) ?? '?'} / ${names.get(key) ?? key}`, busyPercent: +(100 * us / (end - start)).toFixed(1) }))
     .sort((a, b) => b.busyPercent - a.busyPercent).slice(0, 12)
 }
-/** Garbage collection on the page's main thread between the markers: pauses counted, their total and the longest. */
-function gcPauses(events) {
-  const marks = events.filter(e => e.name === 'TimeStamp' && /perf-(input|end)/.test(e.args?.data?.message ?? ''))
-  const start = marks.find(e => e.args.data.message === 'perf-input')?.ts, end = marks.find(e => e.args.data.message === 'perf-end')?.ts
-  const main = new Set(events.filter(e => e.ph === 'M' && e.name === 'thread_name' && e.args.name === 'CrRendererMain').map(e => `${e.pid}:${e.tid}`))
-  if (start === undefined || end === undefined) return null
-  const pauses = { minor: [], major: [] }
-  for (const e of events) {
-    if (e.ph !== 'X' || !e.dur || e.ts < start || e.ts > end || !main.has(`${e.pid}:${e.tid}`)) continue
-    if (e.name === 'MinorGC' || e.name === 'V8.GC_SCAVENGER') pauses.minor.push(e.dur / 1000)
-    else if (e.name === 'MajorGC' || e.name === 'V8.GC_MARK_COMPACTOR') pauses.major.push(e.dur / 1000)
-  }
-  const seconds = (end - start) / 1e6
-  const sum = list => +list.reduce((a, b) => a + b, 0).toFixed(1)
-  return { seconds: +seconds.toFixed(1), minorCount: pauses.minor.length, minorMs: sum(pauses.minor), minorWorstMs: +Math.max(0, ...pauses.minor).toFixed(2),
-    majorCount: pauses.major.length, majorMs: sum(pauses.major), majorWorstMs: +Math.max(0, ...pauses.major).toFixed(2),
-    gcPercent: +(100 * (sum(pauses.minor) + sum(pauses.major)) / 1000 / seconds).toFixed(2) }
-}
 /** WebGL calls per frame between two counts (--gl-calls): in all, and the commonest by name. */
 function glCallCounts(before = {}, after = {}, frames) {
   const per = Object.entries(after).map(([name, n]) => [name, +((n - (before[name] ?? 0)) / frames).toFixed(1)]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1])
@@ -218,9 +201,13 @@ try {
     const variant = variants[variantIndex], dpr = size.dpr, renderer = renderers[variant.name] ?? null, threeD = renderer === '3d'
     const page = await browser.newPage({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: dpr }), errors = []
     page.on('pageerror', e => errors.push(e.message))
-    const moved = { ...snapshot, entrance: { ...snapshot.entrance, x: section.x, y: section.y } }
-    await page.route(`**/levels/jumping/${file}`, route => route.fulfill({ body: JSON.stringify(moved), contentType: 'application/json' }))
+    const moved = hub ? snapshot : { ...snapshot, entrance: { ...snapshot.entrance, x: section.x, y: section.y } }
+    const path = encodeURIComponent(file)
+    await page.route(`**/levels/jumping/${path}`, route => route.fulfill({ body: JSON.stringify(moved), contentType: 'application/json' }))
     await page.addInitScript(({ ids, hubLevel, door }) => {
+      // The profiler supplies keyboard input. Keep a live controller from
+      // changing the route during loading or steering either comparison.
+      Object.defineProperty(Navigator.prototype, 'getGamepads', { configurable: true, writable: true, value: () => [] })
       try {
         // The game's own save, and the 3D comparison's separate one (world3d/compare.ts PREVIEW_SAVE).
         for (const prefix of ['', 'arcade.player.lab-3d-preview.']) {
@@ -291,7 +278,7 @@ try {
       }
     }, { adaptive: flag('adaptive'), skip: variant.skip, renderer, counting: !!traced, glCalls: flag('gl-calls') })
     try {
-      await page.goto(`http://127.0.0.1:${4193 + variant.bundle}${hub ? '/lab/facility' : `/lab/levels/built-in/${file}`}${threeD ? '?renderer=3d' : ''}`)
+      await page.goto(`http://127.0.0.1:${4193 + variant.bundle}${hub ? '/lab/facility' : `/lab/levels/built-in/${path}`}${threeD ? '?renderer=3d' : ''}`)
       const canvas = page.locator('.jumping-game > canvas[role="img"]')
       await canvas.waitFor({ timeout: 60000 })
       if (!hub && !decodeURIComponent(page.url()).includes(file)) throw new Error(`The level link was refused at ${section.x},${section.y}`)
@@ -300,6 +287,8 @@ try {
       // Playwright checks once an animation frame).
       const loadMs = await page.evaluate(() => Math.round(performance.now()))
       await page.waitForFunction(() => { const s = document.querySelector('.jumping-state')?.textContent; return s && !/Entering|Waking/.test(s) }, null, { timeout: 60000 })
+      const label = await canvas.getAttribute('aria-label')
+      if (label !== level.name && label !== `${level.name}: reach the exit`) throw new Error(`Expected ${level.name}, opened ${label}`)
       await canvas.focus(); await page.waitForTimeout(1500)
       const cdp = profiled || traced || sampling || cpuRate > 1 ? await page.context().newCDPSession(page) : null
       if (cpuRate > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpuRate })
@@ -336,7 +325,7 @@ try {
         await new Promise(done => { cdp.once('Tracing.tracingComplete', done); cdp.send('Tracing.end') })
         threads = threadBusy(traceEvents); gc = gcPauses(traceEvents)
       }
-      // Garbage made per frame: what the page allocated while measured (it is collected again; the heap holds steady).
+      // Retain the old field name. Positive heap deltas miss allocations collected between samples.
       const garbageBytes = traced ? allocated : undefined
       const backingAfter = await canvas.evaluate(c => `${c.width}x${c.height}`)
       // A renderer object on the page is not proof that it drew: every measured frame must be the asked renderer's.
@@ -348,6 +337,7 @@ try {
       const intervals = list => list.slice(1).map((t, i) => t - list[i])
       // The display refresh is the fastest common interval: the median frame may already span two refreshes.
       const steadyIntervals = intervals(steady), vsync = steadyIntervals.toSorted((a, b) => a - b)[Math.floor(steadyIntervals.length * .05)]
+      if (!steadyIntervals.length) throw new Error('No steady frame interval to measure. Increase --seconds.')
       const stateCounts = {}; for (const [, s] of states) stateCounts[s] = (stateCounts[s] ?? 0) + 1
       const frameCount = Math.max(1, rendered.frames)
       const webgl = glBefore && glAfter ? { drawCallsPerFrame: +((glAfter.draws - glBefore.draws) / frameCount).toFixed(1), trianglesPerFrame: Math.round((glAfter.triangles - glBefore.triangles) / frameCount),
@@ -357,7 +347,7 @@ try {
         bundle: variant.name, skip: variant.skip, renderer: renderer ?? 'webgl', section: section.key, size: size.name, dpr, profiled: !!profiled,
         entryHitchMs: +entryWorst.toFixed(1), loadMs, webgl, garbageKBPerFrame: garbageBytes === undefined ? undefined : +(garbageBytes / frameCount / 1024).toFixed(1),
         backing: backingBefore === backingAfter ? backingAfter : `${backingBefore} -> ${backingAfter}`,
-        fps: +(steady.length / ((steady.at(-1) - steady[0]) / 1000)).toFixed(1), vsyncMs: +vsync.toFixed(2),
+        fps: +(steadyIntervals.length / ((steady.at(-1) - steady[0]) / 1000)).toFixed(1), vsyncMs: +vsync.toFixed(2),
         frameCpuMs: stats(steady.map(t => byFrame.get(t))), frameIntervalMs: stats(steadyIntervals),
         missedFrames: steadyIntervals.filter(d => d > vsync * 1.5).length, steadyFrames: steady.length,
         firstInputHitchMs: +Math.max(0, ...intervals(first)).toFixed(1), machineCpuPercent, rendered, world3d: world3dStats, states: stateCounts, errors, profile, threads, gc, allocation,
@@ -381,7 +371,7 @@ try {
   process.stdout.write('\n')
 
   // One traced episode per section and variant at the largest size: how busy each browser thread was between the
-  // first key press and the end, the garbage collected, and the WebGL work per frame.
+  // first key press and the end, the GC pauses, positive heap deltas and WebGL work per frame.
   const traces = []
   if (flag('trace')) for (const section of sections) for (let v = 0; v < variants.length; v++) {
     const { threads, garbageKBPerFrame, webgl, gc, world3d } = await episode(v, section, largest, false, true)
@@ -389,7 +379,7 @@ try {
     // reads as 100% busy); it does no work for the page and is left out of the share.
     const gpu = threads.filter(t => /gpu/i.test(t.thread) && !/vsync/i.test(t.thread)).reduce((sum, t) => sum + t.busyPercent, 0)
     traces.push({ variant: variants[v].name, section: section.key, size: largest.name, gpuProcessBusyPercent: +gpu.toFixed(1), garbageKBPerFrame, webgl, gc, world3d, threads })
-    console.log(`Trace ${variants[v].name} ${section.key} ${largest.name}: GPU process ${gpu.toFixed(1)}%, garbage ${garbageKBPerFrame} KB/frame, `
+    console.log(`Trace ${variants[v].name} ${section.key} ${largest.name}: GPU process ${gpu.toFixed(1)}%, positive heap deltas ${garbageKBPerFrame} KiB/frame, `
       + (webgl ? `${webgl.glCallsPerFrame ? `${webgl.glCallsPerFrame} GL calls, ` : ''}${webgl.drawCallsPerFrame} draws,${webgl.trianglesPerFrame} triangles, ${webgl.uploadKBPerFrame} KB up/frame, ${webgl.gpuMemoryMB} MB held` : 'no WebGL counts')
       + (world3d ? `, 3D lamps ${world3d.lampsPerFrame}/frame` : '')
       + (gc ? `, GC ${gc.minorCount} minor (${gc.minorMs} ms, worst ${gc.minorWorstMs}) ${gc.majorCount} major (${gc.majorMs} ms, worst ${gc.majorWorstMs}), ${gc.gcPercent}% of the time` : ''))

@@ -2,6 +2,91 @@ import { test, expect } from './helpers/test.mjs'
 import { useLevelFixtures, openLevelLink } from './helpers/jumpingLevels.mjs'
 import { FIRST_LEVEL } from '../helpers/jumping-fixtures.mjs'
 
+test('the title and pause menus hold the world, repaint on resize and resume drawing on play', async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 360 })
+  await page.goto('/lab')
+  const canvas = page.locator('.jumping-game > canvas[role="img"]')
+  const start = page.getByRole('dialog', { name: 'Game start', exact: true })
+  await expect(start).toBeVisible()
+  // The game sets the world transform before either Canvas or WebGL draws.
+  await canvas.evaluate(async node => {
+    await document.fonts.ready
+    const ctx = node.getContext('2d'), set = ctx.setTransform.bind(ctx)
+    window.worldTransforms = 0
+    ctx.setTransform = (...args) => { window.worldTransforms++; return set(...args) }
+  })
+  const draws = () => page.evaluate(() => window.worldTransforms)
+  const held = async () => {
+    const before = await page.evaluate(async () => {
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
+      await frame(); await frame()
+      const count = window.worldTransforms
+      for (let i = 0; i < 6; i++) await frame()
+      return count
+    })
+    expect(await draws()).toBe(before)
+  }
+  await held()
+  const beforeRestore = await draws()
+  await canvas.dispatchEvent('contextrestored', { bubbles: false })
+  await expect.poll(draws).toBeGreaterThan(beforeRestore)
+  await held()
+  await start.getByRole('button', { name: /^Start/ }).click()
+  await expect(canvas).toBeFocused()
+  await expect.poll(draws).toBeGreaterThan(2)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: /Resume/ }).first()).toBeVisible()
+  await held()
+  const beforeResize = await draws()
+  await page.setViewportSize({ width: 740, height: 400 })
+  await expect.poll(draws).toBeGreaterThan(beforeResize)
+  await held()
+  const beforeResume = await draws()
+  await page.keyboard.press('Escape')
+  await expect.poll(draws).toBeGreaterThan(beforeResume)
+})
+
+test('the title repaints after a WebGL context loss and then holds the recovered 3D frame', async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 360 })
+  await page.goto('/lab')
+  await expect(page.getByRole('dialog', { name: 'Game start', exact: true })).toBeVisible()
+  const canvas = page.locator('.jumping-webgl-canvas')
+  const ready = await page.evaluate(() => {
+    if (!window.jumpingWorld3D) return false
+    window.loss = document.querySelector('.jumping-webgl-canvas').getContext('webgl2').getExtension('WEBGL_lose_context')
+    return !!window.loss
+  })
+  test.skip(!ready, 'This test needs hardware WebGL and WEBGL_lose_context')
+  await expect(canvas).toBeVisible()
+  const frames = () => page.evaluate(() => window.jumpingWorld3D.frames)
+  const before = await frames()
+  await page.evaluate(() => window.loss.loseContext())
+  await expect(canvas).toBeHidden()
+  await page.evaluate(() => window.loss.restoreContext())
+  await expect(canvas).toBeVisible()
+  await expect.poll(frames).toBeGreaterThan(before)
+  const restored = await frames()
+  await page.evaluate(async () => {
+    for (let i = 0; i < 8; i++) await new Promise(resolve => requestAnimationFrame(resolve))
+  })
+  expect(await frames()).toBe(restored)
+
+  // A failed target uses Canvas's smaller pixel budget. The first 3D frame
+  // that succeeds still has that size, so the next must restore the 1× grid.
+  const world = page.locator('.jumping-game > canvas[role="img"]')
+  await page.evaluate(() => {
+    const gl = WebGL2RenderingContext.prototype
+    window.statusBeforeFailure = gl.checkFramebufferStatus
+    gl.checkFramebufferStatus = function () { return this.FRAMEBUFFER_INCOMPLETE_ATTACHMENT }
+  })
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await expect(canvas).toBeHidden()
+  await expect(world).toHaveJSProperty('width', 960)
+  await page.evaluate(() => { WebGL2RenderingContext.prototype.checkFramebufferStatus = window.statusBeforeFailure })
+  await expect.poll(frames, { timeout: 20_000 }).toBeGreaterThan(restored)
+  await expect(world).toHaveJSProperty('width', 1920)
+})
+
 for (const { savedPreference, nightMode } of [
   { savedPreference: null, nightMode: true },
   { savedPreference: 'false', nightMode: true },

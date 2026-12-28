@@ -6,6 +6,25 @@ import { bodyIntersects, polygonIntersects } from '../src/games/jumping/geometry
 import { blankTrial } from '../src/games/jumping/level.ts'
 import { NEUTRAL_INPUT, STEP } from '../src/games/jumping/model.ts'
 import { ballHull, ballShape } from '../src/games/jumping/propGeometry.ts'
+import { propBlocksMechanism } from '../src/games/jumping/propPhysics.ts'
+
+test('a moving lift only builds contact bodies for props near its destination', t => {
+  const lift = { x: 0, y: 100, w: 300, h: 20 }, next = { ...lift, y: 99 }
+  const crate = { kind: 'box', x: 150, y: 91.5, size: 40, angle: Math.PI / 4 }
+  const ball = { kind: 'ball', x: 150, y: 100, size: 40, angle: 0 }
+  const create = t.mock.method(Matter.Body, 'create')
+  for (const prop of [crate, ball]) {
+    assert.equal(propBlocksMechanism({ ...prop, x: 600 }, lift, next), false)
+    assert.equal(propBlocksMechanism({ ...prop, y: 350 }, lift, next), false)
+  }
+  assert.equal(create.mock.callCount(), 0)
+  // This corner extends below the unrotated crate. A nearby obstacle must
+  // still run the exact penetration test, including when sliding away.
+  assert.equal(propBlocksMechanism(crate, lift, next), true)
+  assert.equal(propBlocksMechanism(ball, lift, next), true)
+  assert.equal(propBlocksMechanism(ball, next, lift), false)
+  assert.ok(create.mock.callCount() > 0)
+})
 
 test('distant shovebots do not build rigid wheel hulls during the prop correction solve', t => {
   const level = blankTrial()

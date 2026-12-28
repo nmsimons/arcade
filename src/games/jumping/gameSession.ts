@@ -38,16 +38,21 @@ export class GameSession {
   place: FacilityPlace | null = null
   ready = false
   pending: { controller: AbortController; place: FacilityPlace | null } | null = null
+  // A direct load may still be planning robot routes after the room opens
+  // and pending is cleared. Cached facility workers have their own lifetime.
+  private preparation?: AbortController
   private readonly finished = new WeakSet<Run>()
   private attempt: { run: Run; key: string; resumes: boolean } | null = null
 
   prepare(place: FacilityPlace | null) {
     this.cancel()
     this.ready = false
-    return this.pending = { controller: new AbortController(), place }
+    this.preparation = new AbortController()
+    return this.pending = { controller: this.preparation, place }
   }
   cancel() {
-    this.pending?.controller.abort()
+    this.preparation?.abort()
+    this.preparation = undefined
     this.pending = null
   }
   activate(request: NonNullable<GameSession['pending']>) {

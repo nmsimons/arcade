@@ -206,11 +206,13 @@ export function LevelBuilder({ active, onPlay, onClose, levels, initialFile, onF
 }) {
   const wallTextFontReady = useWallTextFont()
   const [initial] = useState(() => ({ level: prepareLevelRopes(initialFile ? copyLevel(initialFile.level) : blankTrial(), true) }))
-  const [fileName, setFileName] = useState(initialFile?.fileName ?? levelFileName(initial.level.name, levels.entries.map(file => file.fileName)))
+  const [fileName, setFileName] = useState(() => initialFile?.fileName ?? levelFileName(initial.level.name, levels.entries.map(file => file.fileName)))
   const suggestFileName = useRef(!initialFile)
   const [fileSource, setFileSource] = useState({ text: initialFile?.sourceText, fileName: initialFile?.fileName })
-  const [saved, setSaved] = useState<{ level: string | null; fileName: string }>({ level: editSignature(initial.level), fileName })
   const [history, setHistory] = useState({ past: [] as JumpLevel[], present: initial.level, future: [] as JumpLevel[] })
+  // Only a new draft changes the signature. Pointer motion can render the studio every frame.
+  const signature = useMemo(() => editSignature(history.present), [history.present])
+  const [saved, setSaved] = useState<{ level: string | null; fileName: string }>(() => ({ level: signature, fileName }))
   const [preview, setPreview] = useState<JumpLevel | null>(null)
   const { level, busy: preparingRopes } = useRopePreview(preview ?? history.present, preview !== null)
   // Facility areas name each door by where it leads, and show placards and boards as a new save sees them.
@@ -250,6 +252,11 @@ export function LevelBuilder({ active, onPlay, onClose, levels, initialFile, onF
   useEffect(() => () => savePreparation.current?.abort(), [])
   const [tool, setTool] = useState<Tool>('select'), [selectedItems, setSelectedItems] = useState<Selection[]>([])
   const selection = selectedItems.length === 1 ? selectedItems[0] : null
+  const objectOptions = useMemo(() => [
+    { value: '', label: 'Nothing selected' },
+    ...(selectedItems.length > 1 ? [{ value: 'group', label: `${selectedItems.length} objects selected` }] : []),
+    ...allSelections(level).map(s => ({ value: `${s.kind}:${s.index}`, label: selectionLabel(s, level, doorName) })),
+  ], [level, doorName, selectedItems.length])
   const editingWall = selection?.kind === 'back-wall' ? level.environment?.walls[selection.index] : undefined
   const lastClick = useRef<{ point: Point; level: JumpLevel; selection: Selection; additive?: boolean } | null>(null)
   const allTerrain = selectedItems.length > 0 && selectedItems.every(s => s.kind === 'platform' || s.kind === 'back-wall')
@@ -268,7 +275,6 @@ export function LevelBuilder({ active, onPlay, onClose, levels, initialFile, onF
   const [libraryOpen, setLibraryOpen] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
   const observedRemoval = useRef(levels.lastRemoved)
-  const signature = useMemo(() => editSignature(history.present), [history.present])
   const dirty = saved.level !== signature || saved.fileName !== fileName
   useEffect(() => { if (dirty || !fileSource.text) return protectUnsavedDraft() }, [dirty, fileSource.text])
   const detachDeletedFile = useEffectEvent(() => {
@@ -1118,6 +1124,24 @@ export function LevelBuilder({ active, onPlay, onClose, levels, initialFile, onF
     onLibrary: () => { if (!saving && !levels.busy) setLibraryOpen(true) },
     onTest: () => { if (!drag && !problem && !saving && !levels.busy) void save(true) }, onEditText: setTextEntry })
 
+  // Moving the cursor changes the coordinates and preview, but the tool buttons
+  // only depend on the active tool and which kind of level is being edited.
+  const isHub = isHubLevel(level), isRun = isRunLevel(level)
+  const buildingTools = useMemo(() => (
+    <aside className="builder-tools" aria-label="Building tools">
+      {['Facility', 'Terrain', 'Scenery', 'Movement', 'Objects', 'Gadgets', 'Mechanisms', 'Markers', 'Collectibles', 'Back wall'].map(group => {
+        // Facility areas get their doors; timing equipment and checkpoints belong elsewhere.
+        const items = TOOLS.filter(item => item.group === group && (item.id !== 'checkpoint' || !isRun)
+          && (item.group !== 'Facility' || isHub) && (!isHub || !COURSE_EQUIPMENT.includes(item.id)))
+        return items.length ? <div className="builder-tool-group px-3 pt-3 pb-1" key={group}><h2 className="m-0 mb-1.5 text-xs font-semibold text-muted-foreground">{group}</h2>
+          <div className="builder-tool-grid grid grid-cols-3 gap-1">{items.map(item => <Button key={item.id} variant="outline" aria-pressed={tool === item.id} title={item.help}
+            className={cn('builder-tool h-auto min-h-14 min-w-0 flex-col gap-1 px-0.5 py-1.5 text-[11px] leading-tight font-medium whitespace-normal', toolbarPressed)}
+            onClick={() => { setTool(tool === item.id ? 'select' : item.id); setMessage('') }}><BuilderIcon kind={item.id} className="size-5" /><span className="max-w-full hyphens-auto [overflow-wrap:anywhere]">{item.label}</span></Button>)}</div>
+        </div> : null
+      })}
+    </aside>
+  ), [isHub, isRun, tool])
+
   return <section ref={builderRef} className="jumping-builder studio-ui" hidden={!active} aria-label="Level builder"
     onCopy={event => copyEvent(event)} onCut={event => copyEvent(event, true)} onPaste={pasteEvent}
     onKeyDownCapture={event => { if (event.nativeEvent.isTrusted) event.currentTarget.dataset.inputMethod = 'keyboard' }} onKeyDown={event => {
@@ -1233,19 +1257,7 @@ export function LevelBuilder({ active, onPlay, onClose, levels, initialFile, onF
         </ButtonGroup>
       </div>
     </div>
-    <aside className="builder-tools" aria-label="Building tools">
-        {['Facility', 'Terrain', 'Scenery', 'Movement', 'Objects', 'Gadgets', 'Mechanisms', 'Markers', 'Collectibles', 'Back wall'].map(group => {
-          // Facility areas get their doors; timing equipment and checkpoints belong elsewhere.
-          const hub = isHubLevel(level)
-          const items = TOOLS.filter(item => item.group === group && (item.id !== 'checkpoint' || !isRunLevel(level))
-            && (item.group !== 'Facility' || hub) && (!hub || !COURSE_EQUIPMENT.includes(item.id)))
-          return items.length ? <div className="builder-tool-group px-3 pt-3 pb-1" key={group}><h2 className="m-0 mb-1.5 text-xs font-semibold text-muted-foreground">{group}</h2>
-            <div className="builder-tool-grid grid grid-cols-3 gap-1">{items.map(item => <Button key={item.id} variant="outline" aria-pressed={tool === item.id} title={item.help}
-              className={cn('builder-tool h-auto min-h-14 min-w-0 flex-col gap-1 px-0.5 py-1.5 text-[11px] leading-tight font-medium whitespace-normal', toolbarPressed)}
-              onClick={() => { setTool(tool === item.id ? 'select' : item.id); setMessage('') }}><BuilderIcon kind={item.id} className="size-5" /><span className="max-w-full hyphens-auto [overflow-wrap:anywhere]">{item.label}</span></Button>)}</div>
-          </div> : null
-        })}
-    </aside>
+    {buildingTools}
     <div className="builder-stage" data-placement-at-cursor={placementAtCursor || undefined}>
       <div ref={controllerCursorElement} className="builder-controller-cursor" hidden aria-hidden="true" />
       <canvas ref={placementCanvasRef} className="builder-placement-preview" aria-hidden="true" />
@@ -1272,7 +1284,7 @@ export function LevelBuilder({ active, onPlay, onClose, levels, initialFile, onF
       <div id="builder-inspector-panel-object" role="tabpanel" aria-labelledby="builder-inspector-tab-object" hidden={inspectorTab !== 'object'}>
       <div className="builder-inspector-heading px-4 pt-1 pb-1">
       <BuilderSelect className="[&>span:first-child]:sr-only" label="Selected object" value={selectedItems.length > 1 ? 'group' : selection ? `${selection.kind}:${selection.index}` : ''}
-        options={[{ value: '', label: 'Nothing selected' }, ...(selectedItems.length > 1 ? [{ value: 'group', label: `${selectedItems.length} objects selected` }] : []), ...allSelections(level).map(s => ({ value: `${s.kind}:${s.index}`, label: selectionLabel(s, level, doorName) }))]}
+        options={objectOptions}
         onChange={value => { if (value === 'group') return; const [kind, index] = value.split(':'); chooseSelection(kind ? { kind: kind as Selection['kind'], index: Number(index) } : null); if (tool !== 'node' || kind && kind !== 'platform' && kind !== 'back-wall') setTool('select') }} />
       </div>
       {selectedItems.length > 1 ? <div className="builder-property-card">

@@ -4,18 +4,42 @@ import { readFileSync } from 'node:fs'
 import { blankTrial, parseLevel } from '../src/games/jumping/level.ts'
 import { createRun, stepRun } from './helpers/jumping-active-run.mjs'
 import { createPlayer, NEUTRAL_INPUT, STEP, TUNING } from '../src/games/jumping/model.ts'
-import { botCanReach, botNavigationGraph } from '../src/games/jumping/botNavigation.ts'
+import { botCanReach, botNavigationGraph, prepareBotGraphs, attachPreparedGraphs } from '../src/games/jumping/botNavigation.ts'
+import { botBodyClear } from '../src/games/jumping/botClearance.ts'
+import { bodyIntersects, withTerrainQueries } from '../src/games/jumping/geometry.ts'
 import { botSwimClear, botWaterPosition } from '../src/games/jumping/botWaterNavigation.ts'
 import { presentedAthletePose } from '../src/games/jumping/athlete.ts'
 import { repulsorBotPose, REPULSOR_BOT_SIZE } from '../src/games/jumping/repulsorBotRig.ts'
 import { robotHeadlightPose } from '../src/games/jumping/robotHeadlight.ts'
 import { advanceWaterLevels } from '../src/games/jumping/waterLevel.ts'
-import { bodySize } from '../src/games/jumping/sizeFrame.ts'
+import { captureAreaState, restoreAreaState } from '../src/games/jumping/areaState.ts'
+import { bodySize, sizedBodyOutline } from '../src/games/jumping/sizeFrame.ts'
 import { playerSwimStrength, updateGravityField } from '../src/games/jumping/gravity.ts'
 import { createRepulsorActor } from '../src/games/jumping/repulsorBot.ts'
 
 const quarantine = () => parseLevel(JSON.parse(readFileSync(new URL('./fixtures/jumping/quarantine-ii-rbot-water.json', import.meta.url), 'utf8')))
 const waterline = () => parseLevel(JSON.parse(readFileSync(new URL('./fixtures/jumping/waterline-ii-rbot-water.json', import.meta.url), 'utf8')))
+
+test('route clearance matches full contact tests at both body sizes and after a barrier moves', () => {
+  const gate = { x: 400, y: 40, w: 12, h: 300 }
+  const solids = [...pool().platforms, gate]
+  for (const k of [1, REPULSOR_BOT_SIZE]) {
+    const half = TUNING.width / 2 * k, height = TUNING.height * k
+    const outline = k === 1 ? undefined : sizedBodyOutline(k)
+    for (const gateX of [400, 650, 410]) {
+      gate.x = gateX
+      withTerrainQueries(() => {
+        for (const x of [400, 650, gateX - half, gateX - half + .001, gateX + gate.w + half, 800]) {
+          for (const y of [40, 90, 200, 340 + height - .001, 340 + height, 450]) {
+            const blocked = solids.some(b => bodyIntersects(x, y, b, height, 1, 0, outline))
+            assert.equal(botBodyClear(solids, x, y, k), !blocked, `size ${k} at ${x}, ${y} and gate ${gateX}`)
+          }
+        }
+      })
+    }
+  }
+})
+
 function pool(side = 1) {
   return { ...blankTrial(), width: 1400, height: 800, floor: 800,
     entrance: { x: side > 0 ? 1200 : 200, y: 340 }, goal: { x: side > 0 ? 100 : 1300, y: 400 },
@@ -69,6 +93,44 @@ test('swim routes obey red fields and live mechanisms, and never cross a dry gap
   const split = pool(); split.gravityPlates = [
     { ...split.gravityPlates[0], w: 240 }, { ...split.gravityPlates[0], id: 'other', x: 760, w: 240 }]
   assert.equal(botSwimClear(createRun(split), { x: 500, y: 650 }, { x: 900, y: 650 }, []), false)
+})
+
+test('returning to an area reuses prepared routes only at the original water levels', () => {
+  for (const water of [[], [100], [99.9]]) {
+    const level = pool()
+    if (!water.length) level.gravityPlates = []
+    const start = createRun(level), prepared = structuredClone(prepareBotGraphs(start))
+    const saved = { ...captureAreaState(start, 'pool'), water }
+    const run = createRun(level), reference = createRun(level)
+    attachPreparedGraphs(run, prepared)
+    for (const world of [run, reference]) assert.ok(restoreAreaState(world, saved))
+    for (const graph of prepared) {
+      const route = botNavigationGraph(run, graph.size)
+      assert.equal(route.nodes === graph.nodes, water.every(percent => percent === 100))
+      assert.deepEqual(route, botNavigationGraph(reference, graph.size))
+    }
+  }
+})
+
+test('a prepared graph can seed either body size but cannot replace a live route or an altered waterline', () => {
+  const graphs = structuredClone(prepareBotGraphs(createRun(pool())))
+  assert.deepEqual(graphs.map(graph => graph.size).sort(), [1, REPULSOR_BOT_SIZE])
+  const run = createRun(pool()), reference = createRun(pool())
+  attachPreparedGraphs(run, graphs)
+  const first = botNavigationGraph(run)
+  assert.equal(first.nodes, graphs.find(g => g.size === 1).nodes)
+  assert.equal(first.solids, run.terrain)
+  assert.deepEqual(first, botNavigationGraph(reference))
+  // Move the surface by less than the threshold for rebuilding an existing
+  // graph. The larger body has not used its graph yet, so must plan afresh.
+  for (const world of [run, reference]) advanceWaterLevels(world.water, new Map([['pool:drain', true]]), .1)
+  assert.equal(botNavigationGraph(run), first)
+  const larger = botNavigationGraph(run, REPULSOR_BOT_SIZE)
+  assert.notEqual(larger.nodes, graphs.find(g => g.size === REPULSOR_BOT_SIZE).nodes)
+  assert.deepEqual(larger, botNavigationGraph(reference, REPULSOR_BOT_SIZE))
+  const late = createRun(pool()), live = botNavigationGraph(late)
+  attachPreparedGraphs(late, graphs)
+  assert.equal(botNavigationGraph(late), live)
 })
 
 test('filling and draining refresh swimming topology without changing authored water', () => {

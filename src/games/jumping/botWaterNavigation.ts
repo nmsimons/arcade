@@ -1,10 +1,10 @@
 import type { Run } from './challenge.ts'
 import type { Platform, Player } from './model.ts'
 import { createPlayer, TUNING } from './model.ts'
-import { bodyIntersects } from './geometry.ts'
+import { botBodyClear } from './botClearance.ts'
 import { playerWaterCenterOffset } from './gravity.ts'
 import { groundAt } from './terrain.ts'
-import { bodySize, sizedBodyOutline } from './sizeFrame.ts'
+import { bodySize } from './sizeFrame.ts'
 
 type Point = { x: number; y: number }
 export const MAX_BOT_WATER_NODES = 64
@@ -12,9 +12,6 @@ const standingCenter = playerWaterCenterOffset(createPlayer({ x: 0, y: 0 }))
 /** Swimming changes the foot root as the body turns. Route the displaced body,
  * so entering a prone stroke cannot move its apparent destination downward. */
 export const botWaterPosition = (actor: Player): Point => ({ x: actor.x, y: actor.y + playerWaterCenterOffset(actor) - standingCenter * bodySize(actor) })
-/** A body of size k (sizeFrame.ts) is clear of every solid. */
-const clear = (solids: readonly Platform[], x: number, y: number, k: number) =>
-  !solids.some(s => bodyIntersects(x, y, s, TUNING.height * k, 1, 0, k === 1 ? undefined : sizedBodyOutline(k)))
 /** Feet coordinates, matching the surface and climb graph. Its middle is in the water for a body of size k. */
 export function botWaterPoint(run: Run, point: Point, k = 1) {
   const y = point.y - TUNING.height * k / 2
@@ -68,7 +65,7 @@ export function botWaterNodes(run: Run, solids: readonly Platform[], k = 1): Poi
     const top = Math.min(p.y + p.h, p.y + TUNING.height * k * .78), bottom = p.y + p.h
     for (let row = 0; row < rows; row++) for (let column = 0; column < columns; column++) {
       const x = p.x + 20 * k + Math.max(0, p.w - 40 * k) * column / (columns - 1), y = top + (bottom - top) * row / (rows - 1)
-      if (clear(solids, x, y - .05, k)) nodes.push({ x, y })
+      if (botBodyClear(solids, x, y - .05, k)) nodes.push({ x, y })
     }
   }
   return nodes
@@ -87,7 +84,7 @@ export function botSwimClear(run: Run, a: Point, b: Point, solids: readonly Plat
   const length = Math.hypot(b.x - a.x, b.y - a.y), steps = Math.max(1, Math.ceil(length / 20))
   for (let i = 0; i <= steps; i++) {
     const t = i / steps, point = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }
-    if (!botWaterPoint(run, point, k) || !clear(solids, point.x, point.y - .05, k)) return false
+    if (!botWaterPoint(run, point, k) || !botBodyClear(solids, point.x, point.y - .05, k)) return false
   }
   return true
 }

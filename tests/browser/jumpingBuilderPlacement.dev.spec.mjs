@@ -194,6 +194,32 @@ for (const slope of [-3, -.5, .5, 3]) test(`shovebot slope placement previews, d
   for (const key of ['x', 'y', 'angle']) expect(reloaded[key]).toBeCloseTo(dragged[key], 5)
 })
 
+test('moving the selection cursor leaves the draft untouched and edits still track undo', async ({ page }) => {
+  const level = await open(page)
+  const status = page.getByRole('status', { name: 'Builder status' })
+  await expect(status).toContainText('Built-in level')
+  await page.evaluate(() => {
+    const clone = window.structuredClone.bind(window)
+    window.draftCopies = 0
+    window.structuredClone = (value, options) => {
+      if (value?.climbables && value.platforms) window.draftCopies++
+      return clone(value, options)
+    }
+  })
+  for (const x of [405, 510, 610]) {
+    await move(page, x, 430)
+    await expect(page.getByRole('status', { name: 'Cursor coordinates' })).toHaveText(`${x}, ${level.floor - 430}`)
+  }
+  expect(await page.evaluate(() => window.draftCopies)).toBe(0)
+  await expect(status).toContainText('Built-in level')
+  const name = page.getByRole('textbox', { name: 'Level name' })
+  await name.fill('Renamed draft')
+  await expect(status).toContainText('Unsaved changes')
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect(name).toHaveValue(level.name)
+  await expect(status).toContainText('Built-in level')
+})
+
 test('every palette item follows mouse hover in both directions without editing or saving it', async ({ page }, info) => {
   const initial = await open(page)
   for (const name of ['Terrain', 'Steps narrow', 'Steps wide', 'Rope', 'Ladder', 'Ball', 'Box', 'Shovebot', 'Elevator',

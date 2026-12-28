@@ -99,6 +99,15 @@ export class WorldRenderer {
     return !!world && !!this.webgl?.available && WebGLWorldFrame.covers(world, editor) && this.declinedLevel !== world.level
   }
 
+  /** A transient graphics failure needs more frames to retry. Check the first
+   * renderer still in use for this room. Other renderers can have an old
+   * decline, and a lost context wakes the game through its restoration event. */
+  retryingFrame(world: LightingWorld | null) {
+    if (!world) return false
+    if (showing3d() && this.world3d?.available && this.failed3d !== world.level) return !!this.world3d.declined
+    return !!this.webgl?.available && this.failedWebGL !== world.level && !!this.webgl.declined
+  }
+
   /** Draw a frame. `view.restZoom` is the zoom the camera settles at, which WebGL builds its retained scenes for. */
   render(ctx: CanvasRenderingContext2D, world: LightingWorld, definition: LightingDefinition, view: LightingView & { restZoom?: number }, dt: number,
     editor = false, shadows: LightingShadows = 'structural'): WorldStats {

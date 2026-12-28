@@ -11,10 +11,10 @@ import { goldenScripts, loadGame } from '../tests/helpers/jumping-golden.mjs'
 // It replays the golden-trace input scripts (two seeded explorers per built-in
 // level, plus the recorded medal routes). A tick is one 120 Hz stepRun. A frame
 // is two ticks plus presentedAthletePose for the player and every robot actor,
-// which is the simulation and pose work of one 60 Hz rendered frame. With
-// `--cadence frame` (the game's) a frame also runs one animation pass for the
-// player and robots; `off` times physics alone; `tick` (default) animates inside
-// every step, as tests and tools do. Canvas
+// which estimates the simulation and pose work of one 60 Hz rendered frame.
+// `tick` (default) animates every step, as the game does for visible actors.
+// This benchmark includes offscreen robots too. `frame` animates once per
+// two steps for comparison, and `off` times physics alone. Canvas
 // drawing is not included. Each level runs its scripts once to warm the JIT,
 // then once timed. Run it alone: concurrent work inflates every number.
 // `--source <checkout>` times another checkout's game code with the same scripts.

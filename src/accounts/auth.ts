@@ -98,7 +98,7 @@ function microsoftIdentity(account: AccountInfo): Identity {
   return { provider: 'microsoft', id: account.homeAccountId, name: (account.name || account.username || 'Microsoft player').slice(0, 160) }
 }
 /** Called directly by a click after prepareAuth, preserving popup activation. */
-export async function signIn(provider: Provider): Promise<Login> {
+export async function signIn(provider: Provider, retry = false): Promise<Login> {
   if (provider === 'google') {
     const response = await googleToken(false)
     const identity = await googleIdentity(response.access_token)
@@ -107,7 +107,18 @@ export async function signIn(provider: Provider): Promise<Login> {
   }
   if (!microsoft) throw new Error('Microsoft sign-in is still loading.')
   const app = microsoft
-  const result = await app.loginPopup({ scopes: ['openid', 'profile'], prompt: 'select_account' })
+  const result = await app.loginPopup({
+    scopes: ['openid', 'profile'], prompt: 'select_account', overrideInteractionInProgress: retry,
+  }).catch(error => {
+    switch (error?.errorCode) {
+      case 'popup_window_error': case 'empty_window_error':
+        throw new Error('Allow popups from this site and try signing in again.')
+      case 'timed_out': case 'interaction_in_progress':
+        throw new Error('Close any previous Microsoft sign-in window, then try again.')
+      default:
+        throw new Error('Microsoft sign-in didn’t finish. Try again or keep playing as a guest.')
+    }
+  })
   if (!result.account) throw new Error('Microsoft sign-in did not return an account.')
   return microsoftLogin(app, result.account, false)
 }

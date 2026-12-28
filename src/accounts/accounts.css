@@ -97,6 +97,7 @@
 .account-actions > button { flex: 1 1 auto; }
 .account-main-actions { display: grid; grid-template-columns: 1.25fr 1fr; }
 .account-provider-actions { flex-direction: column; }
+.account-sign-in-actions { display: flex; flex-wrap: wrap; column-gap: 20px; }
 .account-overlay .account-panel button.account-provider {
   background: white; border: 1px solid #747775; color: #1f1f1f; font-weight: 550; gap: 12px;
 }

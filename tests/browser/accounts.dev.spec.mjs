@@ -5,6 +5,7 @@ import { oneDrive } from '../helpers/oneDrive.mjs'
 import { useLevelFixtures } from './helpers/jumpingLevels.mjs'
 
 import { providers, login } from './helpers/googleAccount.mjs'
+import { microsoftPrompt } from './helpers/accountSession.mjs'
 
 test('account controls stay in menus, the studio stays private, and signed-in players can play built-in levels', async ({ page }, testInfo) => {
   await providers(page)
@@ -118,20 +119,7 @@ test('leaving a pending sign-in rejects a late successful response', async ({ pa
 
 test('Microsoft uses a personal-account PKCE popup and denied consent leaves anonymous play intact', async ({ page, context }) => {
   await providers(page)
-  const authority = 'https://login.microsoftonline.com/consumers'
-  await context.route('https://login.microsoftonline.com/**', route => {
-    const url = new URL(route.request().url())
-    if (url.pathname.includes('/discovery/instance')) return route.fulfill({ json: {
-      tenant_discovery_endpoint: authority + '/v2.0/.well-known/openid-configuration',
-      metadata: [{ preferred_network: 'login.microsoftonline.com', preferred_cache: 'login.windows.net', aliases: ['login.microsoftonline.com', 'login.windows.net', 'sts.windows.net'] }],
-    } })
-    if (url.pathname.includes('.well-known')) return route.fulfill({ json: {
-      authorization_endpoint: authority + '/oauth2/v2.0/authorize', token_endpoint: authority + '/oauth2/v2.0/token',
-      end_session_endpoint: authority + '/oauth2/v2.0/logout', issuer: 'https://login.microsoftonline.com/{tenantid}/v2.0',
-      jwks_uri: authority + '/discovery/v2.0/keys',
-    } })
-    return route.fulfill({ contentType: 'text/html', body: '<p>Microsoft login test</p>' })
-  })
+  await microsoftPrompt(context)
   await page.goto('/'); await page.getByRole('button', { name: 'Sign in' }).click()
   const popupPromise = page.waitForEvent('popup')
   await page.getByRole('button', { name: 'Sign in with Microsoft', exact: true }).click()

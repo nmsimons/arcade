@@ -24,6 +24,7 @@ import microsoftLogo from '../assets/auth/microsoft.svg'
 import './accounts.css'
 
 type Screen = 'home' | 'saves' | 'settings' | 'history'
+type Activity = Notice & { signIn?: Provider }
 const label = (provider: Provider) => provider === 'google' ? 'Google Drive' : 'OneDrive'
 const providerName = (provider: Provider) => provider === 'google' ? 'Google' : 'Microsoft'
 const signInDescription = `Sync ${LAB_NAME} and ${HARD_VACUUM_NAME} with your own Google Drive or OneDrive.`
@@ -56,7 +57,8 @@ function AccountView() {
   }, [surface])
   const [open, setOpen] = useState(false), [screen, setScreen] = useState<Screen>('home')
   const [ready, setReady] = useState<Partial<Record<Provider, boolean>>>({})
-  const [activity, setActivity] = useState<Notice>(), [notice, setNotice] = useState<Notice>()
+  const [activity, setActivity] = useState<Activity>(), [notice, setNotice] = useState<Notice>()
+  const retryMicrosoft = useRef(false)
   const [result, setResult] = useState<SyncResult>(), [lastSync, setLastSync] = useState('')
   const [syncProblem, setSyncProblem] = useState<'retry' | 'reconnect'>()
   const [waitingForCloud, setWaitingForCloud] = useState<string>()
@@ -289,7 +291,7 @@ function AccountView() {
     }
   }, [login, account.cloudEnabled, account.revision, owner])
 
-  async function action(progress: Notice, task: () => Promise<string | void>, syncAfter = false) {
+  async function action(progress: Activity, task: () => Promise<string | void>, syncAfter = false) {
     if (busyRef.current) return
     const version = lifetime.current, ticket = Symbol('action')
     busyRef.current = ticket; setActivity(progress); setFeedback(undefined)
@@ -310,11 +312,23 @@ function AccountView() {
   }
   async function loginWith(provider: Provider) {
     const version = lifetime.current
-    await action({ title: `Signing in with ${providerName(provider)}…`, detail: 'Finish in the popup window or cancel here to keep playing as a guest.' }, async () => {
-      const next = await signIn(provider)
+    const detail = provider === 'microsoft'
+      ? 'Finish in the popup. If you closed it, try again here.'
+      : 'Finish in the popup window or cancel here to keep playing as a guest.'
+    await action({ title: `Signing in with ${providerName(provider)}…`, detail, signIn: provider }, async () => {
+      // MSAL can keep waiting after the window closes. Only a new player
+      // action may replace an unfinished attempt. Never retry on a timer.
+      const retry = provider === 'microsoft' && retryMicrosoft.current
+      if (provider === 'microsoft') retryMicrosoft.current = true
+      const next = await signIn(provider, retry)
       if (lifetime.current !== version) { await next.signOut(); return }
+      if (provider === 'microsoft') retryMicrosoft.current = false
       resetCloudStatus(); setLogin(next); setScreen('home')
     })
+  }
+  function cancelSignIn() {
+    // A previous popup can still respond after cancellation or a retry.
+    lifetime.current++; busyRef.current = undefined; setActivity(undefined); setNotice(undefined)
   }
   function requestLogin(provider: Provider) {
     if (hasUnsavedDraft()) {
@@ -370,9 +384,7 @@ function AccountView() {
 
   function closePanel() {
     if (authorizing && login?.cancelAuthorization) { login.cancelAuthorization(); return }
-    // The Microsoft bridge can take time to notice a closed popup. Reject any
-    // late sign-in response after the player explicitly leaves this panel.
-    if (busy && !login) { lifetime.current++; busyRef.current = undefined; setActivity(undefined); setNotice(undefined) }
+    if (busy && !login) cancelSignIn()
     if (!busy || !login || account.cloudEnabled) { setFeedback(undefined); setOpen(false); requestAnimationFrame(() => trigger.current?.focus()) }
   }
   function go(next: Screen) { setFeedback(undefined); setScreen(next) }
@@ -458,7 +470,12 @@ function AccountView() {
         </div>
         {!canSignIn && <p className="account-note">Sign-in isn’t available here yet. Your games still save on this device.</p>}
         {setup && <p className="account-note">Guest saves stay separate. You can import them after signing in.</p>}
-        <button className="account-text-button" onClick={closePanel}>{busy ? 'Cancel sign-in' : 'Keep playing as a guest'}</button>
+        <div className="account-sign-in-actions">
+          <button className="account-text-button" onClick={closePanel}>{busy ? 'Cancel sign-in' : 'Keep playing as a guest'}</button>
+          {activity?.signIn === 'microsoft' && <button className="account-text-button" onClick={() => {
+            cancelSignIn(); requestLogin('microsoft')
+          }}>Retry sign-in</button>}
+        </div>
       </> : <>
         {authorizing && login.cancelAuthorization && <button className="account-text-button" onClick={login.cancelAuthorization}>Cancel connection</button>}
         {syncProblem && account.cloudEnabled && <div className="account-actions">

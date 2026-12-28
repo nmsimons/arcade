@@ -354,6 +354,12 @@ streak of its limbs up the wall, changing shape with every step. So:
   square, a ball as its disc. The shadow is calm while the figure runs.
 - Flat, hard, one value: a shadow returns a lit surface to its unlit value.
   Edges straight and crisp to one art pixel, from outlines.
+- **A ball casts a curved shadow on another ball.** The light mask stores
+  how far the casting sphere reaches out of the play plane along each ray.
+  The receiving ball compares that depth with its surface at each pixel.
+  The shadow takes one flat step off the lit bands and leaves the shaded
+  band alone. This replaces the five-point average that dimmed the entire
+  ball. Overlapping shadows share the same mask and keep the greatest depth.
 - Wall fittings that stand proud (plates, signs, loose panels, pipes, a lamp's
   shade) keep a slim shadow on the wall beside them, on the side away from the
   light, as wide as they stand proud.

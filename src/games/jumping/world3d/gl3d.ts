@@ -30,6 +30,7 @@ import { ANDROID_LIGHT } from './androidLight.ts'
 import { faceMask, type AndroidLighting } from './android3d.ts'
 import { MESH_BYTES } from './meshes.ts'
 import { MAX_LIGHT_SOURCES } from '../lightingDefinition.ts'
+import type { Body } from './strips3d.ts'
 import type { MeshRange } from './meshes.ts'
 
 /**
@@ -59,8 +60,16 @@ const NIGHT_SOLID_SHARE = .4
  * face, so the patch under it is a step darker, not the ball's unlit tone (at full it read as a black notch).
  */
 const THIN_SHADOW_ON_BALL = .5
-/** How far from a ball's centre, in radii, the four outer points stand where a crate's or a ball's shadow on it is read. */
-const BALL_CAST_SPREAD = .6
+// Store the half-depth of a ball's shadow in the top of the existing mask channel.
+// MAX then keeps the deepest shadow. Reserve 1 for crates and leave a gap above
+// figures (.5). Give most of the 8-bit precision to ordinary balls (radius 15–55).
+const BALL_SHADOW = `
+const float BALL_MASK_BASE = .68;
+float shadowDepth(float depth) {
+  // Linear for the first 52 units (80% of the range), then approach 1 gradually.
+  return mix(BALL_MASK_BASE, 1., depth / (65. + max(0., depth - 52.)));
+}
+`
 /** Today's air field's Night and Day levels (environmentLighting.ts), between which a region's light turns from cool to neutral. */
 const REGION_DARK = .35, REGION_DAY = .95
 /** The colour of lamplight on whatever it lands on: warm. */
@@ -124,7 +133,7 @@ export interface FieldPlan {
    * Loose things' strips (the third channel), drawn each frame: they fall only on structure, across the band's depth.
    * `things`, on trial: the shadows they cast on each other (the fourth channel), which only loose things take.
    */
-  strips?: { vertices: Float32Array; origin: readonly [number, number]; runs: readonly (StripRun & { near: number })[]; things: readonly StripRun[] }
+  strips?: { vertices: Float32Array; origin: readonly [number, number]; runs: readonly (StripRun & { near: number })[]; things: readonly (StripRun & { sphere?: Body['sphere'] })[] }
 }
 /** A run of triangles with the same shadow strength. */
 export interface StripRun { start: number; count: number; opacity: number }
@@ -200,9 +209,12 @@ float looseDepthStep = 1.;
 // How much of the night's ambient the surface takes: more on terrain's tops (a mesh sets it).
 float groundTop = 1.;
 // Whether the surface is a loose thing's, so takes the shadows loose things cast on each other (on trial), and which
-// of them it reads: 0 all, 1 figures' only, 2 only the other things'.
+// of them it reads: 0 crates, 1 balls, 2 figures.
 float looseThing = 0.;
 float thingKinds = 0.;
+// The ball's band facing away from the light is already in shade.
+float ballLight = 1.;
+${BALL_SHADOW}
 // Whether the surface is matter in the air (dust, spray): lit and shaded as the room is at it, but in no shadow, so
 // dust crossing a floor's top does not take the shadow inside the solid.
 float shadowless = 0.;
@@ -233,14 +245,16 @@ vec4 maskAt(int i, vec3 P, vec3 N) {
   }
   return m;
 }
-// A thing's shadow on another thing (strips3d.ts thingValue). A crate's or a ball's goes through the whole depth and
-// the room. A figure's is a short contact shadow under it (THIN_SHADOW_LENGTH); a ball takes it at each point, and a
-// crate only within THIN_SHADOW_REACH of the play plane. Figures ignore that mask on their own bodies.
-// A value about one half is a figure's, well above it another thing's; under .4 is the soft edge of either and no
-// shadow, so a whole shadow's edge is not taken for a thin one.
+// Only a ball reads the caster's round cross-section. Compare at the actual
+// surface depth to cut a clean edge across its lighting bands. Crates and
+// figures still see the full silhouette. A figure's short contact stays local.
 float thingShade(float a, float z) {
   if (looseThing < .5 || a <= .4) return 0.;
-  if (a > .6) return thingKinds == 1. ? 0. : (a - .6) / .4;
+  if (a > .6) {
+    if (thingKinds != 1.) return smoothstep(.6, BALL_MASK_BASE, a);
+    float edge = shadowDepth(abs(z));
+    return ballLight * step(edge + .5 / 255., a); // half a mask value for rounding
+  }
   if (thingKinds == 2.) return 0.;
   if (thingKinds == 1.) return ${THIN_SHADOW_ON_BALL.toFixed(2)};
   return clamp((${THIN_SHADOW_REACH.toFixed(1)} - abs(z)) / looseDepthStep + .5, 0., 1.);
@@ -456,12 +470,18 @@ ${LIGHT}
 ${ANDROID_LIGHT}
 // A ball: a few flat bands of value by the real light, and today's mark (a dark dot, and on a heavy ball two pale
 // ones either side) turning with the roll.
+void ballShadows(float incidence) {
+  looseThing = meshThing;
+  thingKinds = 1.;
+  ballLight = incidence < -.17 ? 0. : (day > .5 ? 1. : .38);
+}
 vec3 ballColor(vec3 n) {
   bool heavy = ball > 500.;
   float roll = mod(ball, 100.);
   vec3 base = tint.rgb, e;
   if (day > .5) {
     float k = -dot(n.xy, SUN_DIR), sun;
+    ballShadows(k);
     e = daylightAt(world, vec3(0.), sun);
     if (k < -.17) { e = min(e, DAY_SHADE) * .86; sun = 0.; }
     if (sun > .5 && k > .75) base = mix(base, vec3(1., .97, .9), .14);
@@ -469,11 +489,9 @@ vec3 ballColor(vec3 n) {
     // By night the same ball under its strongest lamp: the light reaching it on the bands toward the lamp, one band
     // darker (0.86) on the side turned from it, and the warm highlight where the lamp meets it squarely. Unlit, the
     // bands follow the sun's direction in the cool ambient, so it keeps its form.
-    // The light is read at each point of the ball, as the player's is, so a ball crossing a lamp's edge or a shadow's
-    // is part lit (the owner: objects "just switch instead of being partially lit like the player"). The bands'
-    // direction is taken once, at the centre, so they stay one form. The shadows crates and balls cast on each other
-    // (on trial) darken the whole ball by how much of it they cover: read point by point they cut a pile's balls into
-    // slabs. A figure's shadow, a short one under it, is read at each point (thingShade).
+    // Keep a single direction for the bands. Ignore other props at the centre
+    // so a shadow crossing it never switches the lighting of the whole ball.
+    looseThing = 0.;
     vec3 centre = ballCentre;
     vec2 toward;
     float lamp = strongestLamp(centre, max(thing.y, 1.), toward);
@@ -482,23 +500,9 @@ vec3 ballColor(vec3 n) {
     // The light comes from the lamp's side-view direction, leaning toward the eye, so the band edges curve round the
     // ball as the day ball's do rather than cutting it in straight chords.
     float k = dot(n, normalize(vec3(toward * ${Math.cos(BALL_LEAN).toFixed(4)}, -${Math.sin(BALL_LEAN).toFixed(4)})));
+    ballShadows(k);
     lampTint = BALL_LAMP_TINT;
-    looseThing = meshThing; thingKinds = 1.;
     e = exposureAt(world, vec3(0.), meshShare, thing.x, 0.);
-    // A crate's or a ball's shadow on this ball: how much of the ball it covers, taken at the centre and at four
-    // points round it, and laid over the whole ball evenly. Taken at the centre alone the ball went dark or light all
-    // at once as a shadow reached it (the owner: "When pushing balls around in escapade the shadows are sometimes
-    // peculiar and binary looking again").
-    vec3 covered = vec3(0.);
-    for (int i = 0; i < 5; i++) {
-      vec3 spot = centre + vec3(i == 1 ? 1. : i == 2 ? -1. : 0., i == 3 ? 1. : i == 4 ? -1. : 0., 0.) * thing.y * ${BALL_CAST_SPREAD.toFixed(2)};
-      looseThing = 0.;
-      vec3 bare = exposureAt(spot, vec3(0.), meshShare, thing.x, 0.);
-      looseThing = meshThing; thingKinds = 2.;
-      covered += exposureAt(spot, vec3(0.), meshShare, thing.x, 0.) / max(bare, vec3(.0001));
-    }
-    e *= covered / 5.;
-    thingKinds = 0.;
     lampTint = LAMP_TINT;
     if (k < -.17) e *= .86;
     // The warm highlight comes up with the lamp's hold on the ball: switched on at one half, a pushed ball went from
@@ -559,9 +563,24 @@ const MASK_FRAGMENT = `#version 300 es
 precision highp float;
 uniform vec4 ink;
 uniform float contact;
+uniform vec3 place;
+uniform vec3 source; // lamp position relative to mask origin, or parallel sun direction (z = 0)
+${BALL_SHADOW}
 layout(location = 0) out vec4 color;
 layout(location = 1) out float depthWeight;
-void main() { color = ink; depthWeight = contact; }`
+void main() {
+  color = ink;
+  depthWeight = contact;
+  // For a ball the alpha-only pass supplies centre and radius in ink.xyz.
+  // The distance from the light ray to the centre gives the half-chord
+  // through the sphere along z. Compute it once here for all receivers.
+  if (ink.a < 0.) {
+    vec2 p = gl_FragCoord.xy / place.z;
+    vec2 ray = source.z == 0. ? source.xy : normalize(p - source.xy);
+    float d = dot(ink.xy - p, vec2(-ray.y, ray.x));
+    color.a = shadowDepth(sqrt(max(ink.z * ink.z - d * d, 0.)));
+  }
+}`
 
 // The light in the air: the beam under each lamp and the glow at it, as today's 2D field shapes them, placed on the
 // lamps' plane and kept out of structure's shadows.
@@ -679,7 +698,7 @@ export class Gl3D {
     const ordinary = this.lampPrograms(MAX_LAMPS)
     this.programSets.set(MAX_LAMPS, ordinary)
     this.flat = ordinary.flat; this.cover = ordinary.cover; this.mesh = ordinary.mesh; this.airProgram = ordinary.air
-    this.maskProgram = this.program(DEVICE_VERTEX, MASK_FRAGMENT, ['size', 'place', 'ink', 'contact'])
+    this.maskProgram = this.program(DEVICE_VERTEX, MASK_FRAGMENT, ['size', 'place', 'ink', 'contact', 'source'])
     this.stream = this.flatArray()
     this.pairs = this.pairArray()
     this.quad = this.pairArray()
@@ -1048,7 +1067,15 @@ export class Gl3D {
         }
         gl.uniform1f(mask.uniforms.contact, 0)
         this.st.colorMask(false, false, false, true)
-        for (const run of strips.things) { gl.uniform4f(mask.uniforms.ink, 0, 0, 0, run.opacity); gl.drawArrays(gl.TRIANGLES, run.start, run.count) }
+        const lamp = plan.lamps[i]
+        if (lamp) gl.uniform3f(mask.uniforms.source, lamp.x - plan.mask.x, lamp.y - plan.mask.y, 1)
+        else gl.uniform3f(mask.uniforms.source, DAYLIGHT_DIRECTION.x, DAYLIGHT_DIRECTION.y, 0)
+        for (const run of strips.things) {
+          const ball = run.sphere
+          if (ball) gl.uniform4f(mask.uniforms.ink, ball[0] - plan.mask.x, ball[1] - plan.mask.y, ball[2], -1)
+          else gl.uniform4f(mask.uniforms.ink, 0, 0, 0, run.opacity)
+          gl.drawArrays(gl.TRIANGLES, run.start, run.count)
+        }
         this.st.blendEquation(gl.FUNC_ADD); this.st.disable(gl.BLEND); this.st.colorMask(true, true, true, true)
       }
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, m.resolve)

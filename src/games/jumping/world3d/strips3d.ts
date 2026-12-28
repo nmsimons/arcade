@@ -32,10 +32,14 @@ export { STRIP_DEPTH } from './space.ts'
  * surface under it is through the depth (`near`, the play plane when left out). A `thin` body is a figure: slim
  * through the depth, on the play plane, so on another thing its shadow is a short one close under it (thingShadows).
  */
-export interface Body { points: readonly Vec[]; opacity: number; near?: number; thin?: boolean }
+export interface Body {
+  points: readonly Vec[]; opacity: number; near?: number; thin?: boolean
+  /** Centre and radius for the shadow's cross-section through the play plane. */
+  sphere?: readonly [x: number, y: number, radius: number]
+}
 /**
  * A thing shadow's value in the mask's fourth channel: a figure's (thin) at half its opacity, any other thing's at its
- * opacity. The shader reads a value about one half as a thin shadow and one well above it as a whole one (gl3d.ts
+ * opacity. For a sphere the mask shader encodes its depth above .68 instead. A value near .5 is a thin shadow (gl3d.ts
  * thingShade); the largest is kept where they overlap, so a whole shadow wins over a thin one. A whole shadow's soft
  * edge passes through one half only over a fraction of a mask pixel.
  */
@@ -94,7 +98,10 @@ export function looseBodies(run: Run, passages: ReturnType<typeof framePassages>
   const bodies: Body[] = []
   for (const prop of run.props) if (!prop.gadget) {
     if (keep && !keep(prop.x - prop.size, prop.y - prop.size * 2, prop.x + prop.size, prop.y + prop.size)) continue
-    bodies.push(prop.kind === 'ball' ? { points: polygonPoints(ballShape(prop)), opacity: 1 } : { points: polygonPoints(boxShape(prop)), opacity: 1, near: propDepth(prop).front })
+    if (prop.kind === 'ball') {
+      const r = prop.size / 2
+      bodies.push({ points: polygonPoints(ballShape(prop)), opacity: 1, sphere: [prop.x, prop.y - r, r] })
+    } else bodies.push({ points: polygonPoints(boxShape(prop)), opacity: 1, near: propDepth(prop).front })
   }
   for (const robot of run.robots) {
     const at = robot.actor ?? robot
@@ -221,7 +228,7 @@ export function stripShadows(bodies: readonly Body[], away: (x: number, y: numbe
  * body itself: a thing does not shadow itself. Each run's value is `thingValue`.
  */
 export function thingShadows(bodies: readonly Body[], away: (x: number, y: number) => readonly [number, number], farthest: number, rect: Rect, out: number[], longest = Infinity) {
-  const runs: { start: number; count: number; opacity: number }[] = []
+  const runs: { start: number; count: number; opacity: number; sphere?: Body['sphere'] }[] = []
   for (const body of bodies) {
     const points = body.points, start = out.length / 2
     let cx = 0, cy = 0, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
@@ -239,10 +246,12 @@ export function thingShadows(bodies: readonly Body[], away: (x: number, y: numbe
       if (nx * u[0] + ny * u[1] <= 0) continue
       const ta = away(a[0], a[1]), ax = ta[0], ay = ta[1], tb = away(b[0], b[1]), bx = tb[0], by = tb[1]
       const gax = grownX(a[0], a[1]), gay = grownY(a[0], a[1]), gbx = grownX(b[0], b[1]), gby = grownY(b[0], b[1])
-      fanQuad(gax, gay, gbx, gby, gbx + bx * length, gby + by * length, gax + ax * length, gay + ay * length, rect, out)
+      // Keep the margin at the tangents, but begin at the contact under a ball.
+      const inset = body.sphere ? THING_SHADOW_GROW : 0
+      fanQuad(gax - ax * inset, gay - ay * inset, gbx - bx * inset, gby - by * inset, gbx + bx * length, gby + by * length, gax + ax * length, gay + ay * length, rect, out)
     }
     const count = out.length / 2 - start
-    if (count) runs.push({ start, count, opacity: thingValue(body.opacity, body.thin) })
+    if (count) runs.push({ start, count, opacity: thingValue(body.opacity, body.thin), sphere: body.sphere })
   }
   return runs
 }

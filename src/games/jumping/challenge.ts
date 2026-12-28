@@ -13,10 +13,10 @@ import type { Mechanism, Pusher, PropDefinition, RunLevel } from './level.ts'
 export type { PuzzleLevel, RunLevel } from './level.ts'
 import { createHubState, hubDoorBounds } from './hub.ts'
 import type { HubDoor, HubState } from './hub.ts'
-import { faceRobotToward, moveRobot, prepareRobots, robotPlatforms, robotPreviewPose, robotSensesPlayer, robotSightObstacles, robotTouchesPlayer, robotTouchesProps, settleRobot, stepRobotFall, stepRobotRecoil } from './robotPhysics.ts'
+import { carryGateRobot, faceRobotToward, moveRobot, prepareRobots, robotOnGate, robotPlatforms, robotPreviewPose, robotSensesPlayer, robotSightObstacles, robotTouchesPlayer, robotTouchesProps, settleRobot, stepRobotFall, stepRobotRecoil } from './robotPhysics.ts'
 import { groundAt } from './terrain.ts'
 import { canGrip } from './friction.ts'
-import { advanceEntranceAnimation, createEntranceAnimation, entranceDuration, entranceFits, GOAL_OPEN_SECONDS, GOAL_EXIT_SECONDS, busBody, goalDoor, goalExitPosition } from './goal.ts'
+import { advanceEntranceAnimation, AWAKENING_SECONDS, createEntranceAnimation, entranceDuration, entranceFits, GOAL_OPEN_SECONDS, GOAL_EXIT_SECONDS, busBody, goalDoor, goalExitPosition } from './goal.ts'
 import type { EntranceAnimation, GoalExit } from './goal.ts'
 import { beginAnimationStep } from './characterAnimation.ts'
 import { climbThroughHatch, HATCH_EXIT_SECONDS, hatchExit, hatchOverhead } from './hatch.ts'
@@ -31,7 +31,7 @@ import { ballShape, boxShape, propLoadsPlate } from './propGeometry.ts'
 import { followPropGrip, playerContacts, translatePlayer } from './playerContacts.ts'
 import { advanceFootwork } from './footwork.ts'
 import type { ContactWorld, PlayerCollider, PlayerContacts } from './playerContacts.ts'
-import { gateSeated, mechanismOpenPosition, mechanismShape, mechanismSweep, prepareMechanism } from './mechanisms.ts'
+import { gateSeated, isHorizontalGate, mechanismOpenPosition, mechanismShape, mechanismSweep, prepareMechanism } from './mechanisms.ts'
 import { canHangFromBox } from './boxSupport.ts'
 import { disablePlatformLedges } from './terrainLedges.ts'
 
@@ -236,6 +236,27 @@ function reverseLift(m: MechanismState) {
   m.wait = m.direction < 0 ? 3 : 2
   m.direction *= -1
 }
+function robotObstacles(run: Run, robot: RobotState) {
+  return [...run.props.filter(b => !b.gadget).map(b => b.kind === 'box' ? boxShape(b) : ballShape(b)),
+    ...run.robots.filter(other => other !== robot).flatMap(robotPlatforms)]
+}
+
+/** A gate can retract into a flush bank. Fixed ground takes the load at
+ * the center, or at both ends when the load bridges a narrow gap. */
+function exposedGateSupport(terrain: Platform[], gate: Platform) {
+  let invertedTerrain: Platform[] | undefined
+  return (left: number, right: number, ceiling: boolean) => {
+    const platforms = ceiling ? invertedTerrain ??= terrain.map(mirrorPlatform) : terrain
+    const y = ceiling ? -gate.y - gate.h : gate.y
+    const fixed = (x: number) => {
+      // Include lips above the gate within the plate's two-unit tolerance.
+      const floor = groundAt(platforms, x, y, 2)
+      return floor && floor.y <= y + .2
+    }
+    return !fixed((left + right) / 2) && (left === right || !fixed(left) || !fixed(right))
+  }
+}
+
 function stepMechanisms(run: Run, dt: number, contacts: PlayerContacts) {
   const objectFields = forceFieldPlatforms(run.forceFields, 'objects')
   for (const [index, m] of run.mechanisms.entries()) {
@@ -244,22 +265,6 @@ function stepMechanisms(run: Run, dt: number, contacts: PlayerContacts) {
     if (def.kind === 'lift' && !m.active) continue
     if (m.wait > 0) { m.wait -= dt; continue }
     const p = run.player, open = mechanismOpenPosition(def)
-    const platformIndex = run.terrain.length + index
-    const support = contacts.support?.collider
-    const passengers = run.props.filter(b => propLoadsPlate(b, m.x, m.y, def.w)
-      || propLoadsPlate(b, m.x, m.y + def.h, def.w, true) && propGravity(run.gravityField, b) < 0)
-    const onProp = support?.prop && passengers.includes(support.prop)
-    // Hands on this mechanism's lip, hanging or part way through the climb.
-    const gripping = p.hang?.platform === platformIndex || !!p.mantle && !p.mantle.step && Math.abs(p.mantle.edgeY - m.y) < .2 && p.mantle.edgeX >= m.x && p.mantle.edgeX <= m.x + def.w
-    const rider = onProp || support?.id === `mechanism:${index}` || gripping
-    // Mechanisms stepped earlier in this loop have already moved. Meet them where they are
-    // now: a stale shape let one leaf carry its rider into another that had just arrived.
-    let obstacleList: Platform[] | undefined, solidList: Platform[] | undefined
-    const obstacles = () => obstacleList ??= [...run.platforms.flatMap((b, i) => i === platformIndex || b === support?.platform ? []
-      : [i >= run.terrain.length && i < run.terrain.length + run.mechanisms.length ? mechanismShape(run.mechanisms[i - run.terrain.length]) : b]),
-      ...forceFieldPlatforms(run.forceFields)]
-    const solids = () => solidList ??= [...run.terrain, ...run.mechanisms.filter(other => other !== m).map(mechanismShape), ...objectFields]
-    const passengerBlocked = (dx: number, dy: number) => passengers.some(b => solids().some(s => propBlocksMechanism(b, s, { ...s, x: s.x - dx, y: s.y - dy })))
     if (m.safetyHold != null && m.x === open.x && m.y === open.y) {
       // After reversing, wait for the whole closing path to clear. A small pause
       // gives the player time to step out instead of trapping them on each retry.
@@ -274,7 +279,24 @@ function stepMechanisms(run: Run, dt: number, contacts: PlayerContacts) {
       if (def.kind === 'lift') reverseLift(m)
       continue
     }
+    const platformIndex = run.terrain.length + index
+    const support = contacts.support?.collider
     const before = mechanismShape(m)
+    const exposed = isHorizontalGate(def) ? exposedGateSupport(run.terrain, before) : undefined
+    const passengers = run.props.filter(b => propLoadsPlate(b, m.x, m.y, def.w, false, exposed)
+      || propLoadsPlate(b, m.x, m.y + def.h, def.w, true, exposed) && propGravity(run.gravityField, b) < 0)
+    const onProp = support?.prop && passengers.includes(support.prop)
+    // Hands on this mechanism's lip, hanging or part way through the climb.
+    const gripping = p.hang?.platform === platformIndex || !!p.mantle && !p.mantle.step && Math.abs(p.mantle.edgeY - m.y) < .2 && p.mantle.edgeX >= m.x && p.mantle.edgeX <= m.x + def.w
+    const rider = onProp || support?.id === `mechanism:${index}` || gripping
+    // Mechanisms stepped earlier in this loop have already moved. Meet them where they are
+    // now: a stale shape let one leaf carry its rider into another that had just arrived.
+    let obstacleList: Platform[] | undefined, solidList: Platform[] | undefined
+    const obstacles = () => obstacleList ??= [...run.platforms.flatMap((b, i) => i === platformIndex || b === support?.platform ? []
+      : [i >= run.terrain.length && i < run.terrain.length + run.mechanisms.length ? mechanismShape(run.mechanisms[i - run.terrain.length]) : b]),
+      ...forceFieldPlatforms(run.forceFields)]
+    const solids = () => solidList ??= [...run.terrain, ...run.mechanisms.filter(other => other !== m).map(mechanismShape), ...objectFields]
+    const passengerBlocked = (dx: number, dy: number) => passengers.some(b => solids().some(s => propBlocksMechanism(b, s, { ...s, x: s.x - dx, y: s.y - dy })))
     const speed = def.kind === 'gate' && !opening ? 65 : 130
     let x = approach(m.x, target.x, speed * dt), y = approach(m.y, target.y, speed * dt)
     let dx = x - m.x, dy = y - m.y
@@ -324,6 +346,14 @@ function stepMechanisms(run: Run, dt: number, contacts: PlayerContacts) {
       const contactX = contactShift(shiftX, carried ? dx : 0), contactY = contactShift(shiftY, carried ? dy : 0)
       if (Math.abs(contactX) > .001 && b.vx * Math.sign(contactX) < Math.abs(contactX) / dt) b.vx = contactX / dt
       if (Math.abs(contactY) > .001 && b.vy * Math.sign(contactY) < Math.abs(contactY) / dt) b.vy = contactY / dt
+    }
+    if (exposed && dx) for (const robot of run.robots) {
+      if (robot.entrance || robot.awakening && robot.awakening.elapsed < AWAKENING_SECONDS) continue
+      if (!robotOnGate(robot, before, exposed)) continue
+      carryGateRobot(robot, dx, p, [...solids(), ...robotObstacles(run, robot),
+        ...run.level.goal?.kind === 'bus' ? [busBody(run.level.goal)] : []])
+      // A wall can strip a wheeled bot off its support even with the motor idle.
+      if (!robot.actor && !robotOnGate(robot, nextShape)) robot.fallVelocity = 0
     }
     if (x === target.x && y === target.y && def.kind === 'lift') reverseLift(m)
   }
@@ -481,8 +511,7 @@ function stepRobots(run: Run, dt: number, world: ContactWorld, powered = true) {
     if (!active) { r.vx = 0; continue }
     settleRobot(run.platforms, r, dt, p, playerFields, objectFields)
     if (r.recoilVx || r.fallVelocity !== undefined) {
-      const obstacles = [...run.props.filter(prop => !prop.gadget).map(b => b.kind === 'box' ? boxShape(b) : ballShape(b)),
-        ...run.robots.filter(other => other !== r).flatMap(robotPlatforms)]
+      const obstacles = robotObstacles(run, r)
       stepRobotRecoil(run.platforms, r, dt, obstacles, p, playerFields, objectFields)
       if (r.fallVelocity !== undefined) {
         stepRobotFall(run.platforms, r, dt, obstacles, p, playerFields, objectFields)

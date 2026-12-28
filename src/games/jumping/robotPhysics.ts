@@ -5,6 +5,7 @@ import { bodyIntersects, bodyPolygon, lineBlocked, moveBody, platformOutline, po
 import { TUNING } from './model.ts'
 import type { TerrainContact, Vec } from './geometry.ts'
 import { groundAt } from './terrain.ts'
+import type { SupportTest } from './terrain.ts'
 import { disablePlatformLedges } from './terrainLedges.ts'
 import { playerContactBody, translatePlayer } from './playerContacts.ts'
 import type { ContactWorld } from './playerContacts.ts'
@@ -55,6 +56,32 @@ export function stepRobotRecoil(platforms: readonly Platform[], robot: RobotStat
   if (!robotSupport(solids, robot.x, robot.y, robot.angle, .2)) robot.fallVelocity ??= 0
   if (robot.x < robot.definition.left - .01 || robot.x > robot.definition.right + .01) robot.deactivated = true
   robot.recoilVx = clear ? direction * Math.max(0, Math.abs(velocity) - deceleration * dt) : 0
+}
+
+/** A standing actor needs its feet on the gate. A wheeled bot needs both wheels. */
+export function robotOnGate(robot: RobotState, gate: Platform, accepts?: SupportTest) {
+  const { actor, x, y } = robot
+  if (Math.abs(y - (actor?.inverted ? gate.y + gate.h : gate.y)) > .2) return false
+  if (actor) return actor.grounded && !actor.hang && !actor.mantle && !actor.climbing && !actor.wall && !actor.releaseTurn
+    && x >= gate.x && x <= gate.x + gate.w && (!accepts || accepts(x, x, !!actor.inverted))
+  const left = x - HALF_AXLE, right = x + HALF_AXLE
+  return robot.fallVelocity === undefined && Math.abs(robot.angle) < .001
+    && left >= gate.x && right <= gate.x + gate.w && (!accepts || accepts(left, right, false))
+}
+
+/** Sweep the whole bot. If it meets a wall or another body, the gate can
+ * slide underneath without shoving either body out of the way. */
+export function carryGateRobot(robot: RobotState, dx: number, player: Player, solids: readonly Platform[]) {
+  const pieces = robotPlatforms(robot)
+  const body = playerContactBody(player, true)
+  for (const b of pieces) {
+    const safe = moveBody([b.x, b.y], [b.x + dx, b.y], solids, b.h, 1, 0, b.polygon)
+    if (Math.abs(safe.y - b.y) > .001 || (safe.x - b.x) * dx <= 0) return
+    if (Math.abs(safe.x - b.x) < Math.abs(dx) - 1e-7) dx = safe.x - b.x
+  }
+  if (pieces.some(b => bodyIntersects(body.x - dx, body.y, b, body.height, player.inverted ? -1 : 1, playerTurnAngle(player), body.outline))) return
+  if (robot.actor) translatePlayer(robot.actor, dx, 0)
+  robot.x += dx
 }
 
 /** External force can cross an unsupported edge. Sweep every actual hull piece;

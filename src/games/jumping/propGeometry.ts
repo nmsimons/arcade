@@ -1,5 +1,6 @@
 import type { Prop } from './challenge.ts'
 import type { Platform } from './model.ts'
+import type { SupportTest } from './terrain.ts'
 import type { Vec } from './geometry.ts'
 import { polygonPoints } from './geometry.ts'
 
@@ -144,13 +145,19 @@ export function propPushHands(b: Prop, x: number, y: number, direction: number, 
 }
 
 /** Only the contacting edge/corner loads a plate, including a tilted box. */
-export function propLoadsPlate(b: Prop, left: number, y: number, width: number, ceiling = false) {
+export function propLoadsPlate(b: Prop, left: number, y: number, width: number, ceiling = false, accepts?: SupportTest) {
   // Under weight a plate counts a prop resting on it. Without weight nothing rests, so contact presses it, as it does a
   // wall plate: a prop held or drifted against its face.
   if (!b.grounded && !(b.gravity !== undefined && Math.abs(b.gravity) < WEIGHTLESS_PULL)) return false
   if (b.kind === 'ball') return Math.abs(b.y - (ceiling ? b.size : 0) - y) < 2 && b.x > left + 2 && b.x < left + width - 2
-  const shape = boxShape(b), points = shape.polygon?.map(([x, y]) => [shape.x + x, shape.y + y])
-    ?? [[shape.x, shape.y + (ceiling ? 0 : shape.h)], [shape.x + shape.w, shape.y + (ceiling ? 0 : shape.h)]]
-  const feet = points.filter(p => Math.abs(p[1] - y) < 2)
-  return !!feet.length && Math.max(...feet.map(p => p[0])) > left + 2 && Math.min(...feet.map(p => p[0])) < left + width - 2
+    && (!accepts || accepts(b.x, b.x, ceiling))
+  const shape = boxShape(b)
+  let lo = shape.x, hi = shape.x + shape.w
+  if (shape.polygon) {
+    lo = Infinity; hi = -Infinity
+    for (const [px, py] of shape.polygon) if (Math.abs(shape.y + py - y) < 2) {
+      lo = Math.min(lo, shape.x + px); hi = Math.max(hi, shape.x + px)
+    }
+  } else if (Math.abs(shape.y + (ceiling ? 0 : shape.h) - y) >= 2) return false
+  return hi > left + 2 && lo < left + width - 2 && (!accepts || accepts(lo, hi, ceiling))
 }

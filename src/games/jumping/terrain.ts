@@ -3,6 +3,7 @@ import { platformOutline } from './geometry.ts'
 import { canGrip, surfaceFriction } from './friction.ts'
 
 export interface GroundSurface { platform: Platform; y: number; angle: number }
+export type SupportTest = (left: number, right: number, ceiling: boolean) => boolean
 
 /** Profile points are local x/y offsets from the platform's upper-left corner. */
 export function platformSurfaces(platform: Platform, x: number): GroundSurface[] {

@@ -156,6 +156,13 @@ mechanisms can leave cargo on a receiving ledge. A player riding a carried crate
 can also be left behind while the crate continues. Clipping a carry does not add
 an artificial backward velocity.
 
+A horizontal gate carries a rider only on its exposed face. Where the gate
+slides into a floor or ceiling, fixed terrain takes the load as soon as it
+supports the center of the contact. A box or wheeled bot bridging a narrow
+gap also stays put when both ends have fixed support. For a tilted box, use
+the corner or edge touching the gate. A blocked bot can be left behind and
+falls if the gate slides clear.
+
 A grip is the exception. Hands on a mechanism's lip, hanging or part way through
 a pull-up, hold the lip itself, so they are carried the whole step or not at all.
 If an obstacle stops the body short, the mechanism is blocked as it is by any

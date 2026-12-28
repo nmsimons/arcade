@@ -224,6 +224,20 @@ for (const flipX of [false, true]) for (const kind of ['box', 'ball', 'player', 
   })
 }
 
+for (const flipX of [false, true]) test(`a crate balanced at the ${flipX ? 'right' : 'left'} bank stays there through a gate cycle`, () => {
+  // Tiny contact corrections can put the middle of the resting edge just across the seam.
+  for (const offset of [0, .0001, -130 * STEP]) {
+    const { run, gate, edge, rider, release } = gatePassenger(flipX, 'box', offset)
+    advance(run, 200)
+    assert.equal(gate.x, mechanismOpenPosition(gate.definition).x)
+    assert.ok(Math.abs(rider.x - edge) < .01, `opening at offset ${offset}: ${rider.x}`)
+    release()
+    advance(run, 370)
+    assert.equal(gate.x, 700)
+    assert.ok(Math.abs(rider.x - edge) < .01, `closing at offset ${offset}: ${rider.x}`)
+  }
+})
+
 for (const kind of ['shovebot', 'repulsor']) test(`a powered ${kind} rides only the exposed gate during recovery`, () => {
   // Recovery keeps the drive at rest without disabling the bot's normal update.
   for (const offset of [-90, 90]) {

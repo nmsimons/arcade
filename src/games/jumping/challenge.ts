@@ -248,11 +248,14 @@ function exposedGateSupport(terrain: Platform[], gate: Platform) {
   return (left: number, right: number, ceiling: boolean) => {
     const platforms = ceiling ? invertedTerrain ??= terrain.map(mirrorPlatform) : terrain
     const y = ceiling ? -gate.y - gate.h : gate.y
-    const fixed = (x: number) => {
+    const supported = (x: number) => {
       // Include lips above the gate within the plate's two-unit tolerance.
       const floor = groundAt(platforms, x, y, 2)
       return floor && floor.y <= y + .2
     }
+    // Resting contact corrections can nudge a crate across a flush seam by
+    // thousandths of a unit. Keep that contact on the bank when the gate reverses.
+    const fixed = (x: number) => supported(x) || supported(x - .01) || supported(x + .01)
     return !fixed((left + right) / 2) && (left === right || !fixed(left) || !fixed(right))
   }
 }

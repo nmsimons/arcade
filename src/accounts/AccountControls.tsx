@@ -108,12 +108,20 @@ function AccountView() {
   useEffect(() => {
     if (!open || !needsAuth) return
     let active = true
-    for (const provider of login ? [login.identity.provider] : ['google', 'microsoft'] as const) if (configured[provider]) {
-      void prepareAuth(provider).then(() => { if (active) setReady(previous => ({ ...previous, [provider]: true })) }, () => {
-        if (active) setFeedback({ tone: 'error', title: `${providerName(provider)} sign-in could not load`, detail: 'Check your connection, then close and reopen this panel to try again.' })
-      })
+    const load = () => {
+      for (const provider of login ? [login.identity.provider] : ['google', 'microsoft'] as const) if (configured[provider]) {
+        void prepareAuth(provider).then(() => { if (active) setReady(previous => ({ ...previous, [provider]: true })) }, () => {
+          if (!active) return
+          // A failed SDK download on the guest screen must not replace an
+          // offline sign-out notice with an unrelated provider error.
+          setReady(previous => ({ ...previous, [provider]: false }))
+          if (login) setFeedback(previous => previous ?? { tone: 'error', title: `${providerName(provider)} sign-in could not load`, detail: 'Check your connection, then close and reopen this panel to try again.' })
+        })
+      }
     }
-    return () => { active = false }
+    load()
+    window.addEventListener('online', load)
+    return () => { active = false; window.removeEventListener('online', load) }
   }, [open, login, needsAuth])
 
   // Lives across routes. Upload local saves anywhere; apply incoming saves only
@@ -317,7 +325,9 @@ function AccountView() {
     if (!login || busyRef.current) return
     setAuthorizing(true)
     void action({ title: `Connecting ${drive}…`, detail: `Approve access in the ${providerName(login.identity.provider)} popup. Then we’ll sync your saves automatically.` }, async () => {
-      await login.authorize(); pauseSync.current = false; setSyncProblem(undefined); enableCloud(); setScreen('home')
+      await login.authorize()
+      // A newly authorized connection hasn't verified the old snapshot yet.
+      resetCloudStatus(); enableCloud(); setScreen('home')
     }).finally(() => setAuthorizing(false))
   }
   function confirm(label: string, description: string, task: () => Promise<void>) {
@@ -442,7 +452,8 @@ function AccountView() {
           {(['microsoft', 'google'] as const).filter(provider => configured[provider]).map(provider =>
             <button className="account-provider" key={provider} disabled={busy || !ready[provider]} onClick={() => requestLogin(provider)}>
               <img src={provider === 'google' ? googleLogo : microsoftLogo} width="20" height="20" alt="" aria-hidden="true" />
-              <span>{!ready[provider] ? `Loading ${providerName(provider)} sign-in…` : `Sign in with ${providerName(provider)}`}</span>
+              <span>{ready[provider] === false ? `${providerName(provider)} sign-in unavailable`
+                : ready[provider] ? `Sign in with ${providerName(provider)}` : `Loading ${providerName(provider)} sign-in…`}</span>
             </button>)}
         </div>
         {!canSignIn && <p className="account-note">Sign-in isn’t available here yet. Your games still save on this device.</p>}

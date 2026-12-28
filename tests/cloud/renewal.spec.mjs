@@ -41,6 +41,7 @@ async function setup({ page, context, baseURL }, provider = 'google') {
     if (body.rejectedExpiry) expect(body.rejectedExpiry).toBe(state.expires)
     expect(body).toEqual({ id: identity.id, connection: state.connection, rejectedExpiry: body.rejectedExpiry })
     state.tokens++
+    if (state.waitForToken) await state.waitForToken
     if (state.failure) return route.fulfill({ status: state.failure, json: { error: 'provider unavailable' } })
     state.expires = Date.now() + state.clock + 3600000
     return route.fulfill({ json: {
@@ -196,15 +197,21 @@ test('offline sign-out stops every tab immediately and retries only deletion whe
   await button(other, 'Alice Example').click()
   await settings(other)
   state.offline = true
+  await other.route('https://accounts.google.com/gsi/client', route => route.abort())
   await button(other, 'Sign out').click()
+  await expect(button(other, 'Google sign-in unavailable')).toBeDisabled()
   await expect(status(other)).toContainText('retry removing')
   await expect(button(page, 'Sign in')).toBeVisible()
   expect(await profile(page)).toBeNull()
   const pending = () => other.evaluate(() => JSON.parse(localStorage.getItem('arcade.cloud.disconnect.v1')))
   expect(await pending()).toEqual({ provider: 'google', connection: state.connection })
   state.offline = false
+  await other.route('https://accounts.google.com/gsi/client', route => route.fulfill({
+    contentType: 'text/javascript', body: 'window.google = { accounts: { oauth2: {} } }',
+  }))
   await other.evaluate(() => window.dispatchEvent(new Event('online')))
   await expect.poll(pending).toBeNull()
+  await expect(button(other, 'Sign in with Google')).toBeEnabled()
   expect(state.disconnects).toBe(2)
   expect(state.tokens).toBe(2)
   await page.reload()
@@ -227,7 +234,12 @@ test('an existing grant stays in the tab until the player explicitly upgrades', 
   expect(state.drive.requests[0].headers.get('authorization')).toBe('Bearer old-tab-only')
   await button(page, 'Alice Example').click()
   await settings(page)
+  let resume
+  state.waitForToken = new Promise(resolve => { resume = resolve })
   await button(page, 'Keep me connected').click()
+  await expect.poll(() => state.tokens).toBe(1)
+  await expect(status(page)).not.toContainText('Synced with Google Drive')
+  resume()
   await expect(status(page)).toContainText('Synced with Google Drive')
   expect(state.starts).toBe(1)
   expect(state.tokens).toBe(1)

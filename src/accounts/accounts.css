@@ -83,6 +83,7 @@
 .account-overlay .account-panel a:hover, .account-overlay .account-panel button.account-text-button:is(:hover, :focus-visible):not(:disabled) {
   background: transparent; text-decoration-thickness: 2px; text-decoration-color: var(--focus);
 }
+.account-overlay .account-panel .account-note a { min-height: 24px; vertical-align: middle; }
 .account-overlay .account-panel :is(a, button):focus:not(:disabled) { outline: none; }
 .account-overlay .account-panel :is(a, button):focus-visible:not(:disabled),
 .account-overlay[data-input-method='controller'] .account-panel :is(a, button):focus:not(:disabled) {

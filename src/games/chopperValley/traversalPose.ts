@@ -15,11 +15,16 @@ import { ladderPose } from './ladder.ts'
 import type { BoardingPose } from './crew.ts'
 import type { ContactPlane } from './valley.ts'
 import type { Flight, Point } from './flight.ts'
-import { pilotPose } from './footwork.ts'
+import { pilotPose, sprintAmount } from './footwork.ts'
 import { ease } from './gait.ts'
 
 export function outdoorPose(p: Flight['pilot']): BoardingPose {
   const pose = movingPose(p)
+  if (p.travel.mode === 'ground') {
+    // Pick the arms up again to sprint, jump or brace for a turn.
+    pose.looseArms = p.effort * (0.43 + 0.57 * p.blend) * (1 - 0.65 * sprintAmount(p.speed)) *
+      (1 - ease(Math.abs(p.drive))) * (1 - p.travel.landing) * (1 - p.travel.crouch)
+  }
   if (p.travel.descent && !p.travel.descent.lip) seatBoots(p, p.travel.descent, pose)
   const space = p.travel.passage
   if (!space) {

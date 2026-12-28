@@ -1,4 +1,4 @@
-import { jumpButton } from './buttons.ts'
+import { jumpButton, sprintButton } from './buttons.ts'
 import {
   apron,
   bravo,
@@ -370,7 +370,7 @@ export function schoolSession(region: Survey, start: number, storage?: StorageAc
     const move = controller ? 'Left stick' : 'Arrow keys'
     const turn = controller ? 'Right stick ↔' : 'A / D'
     const jump = controller ? jumpButton.label : 'Space'
-    const run = controller ? 'Push the left stick fully forward' : 'Hold Shift + W'
+    const run = controller ? 'Hold ' + sprintButton.label + ' and push the left stick forward' : 'Hold Shift + W'
     const lift = controller ? 'Squeeze RT halfway' : 'Raise collective to 54% with W'
     const trim = controller ? 'Make tiny RT adjustments' : 'Tap W or S to trim lift'
     const raise = controller ? 'Squeeze RT a little more' : 'Tap W'
@@ -398,7 +398,7 @@ export function schoolSession(region: Survey, start: number, storage?: StorageAc
         )
       if (id === 'ridge') return card(run + ' to scramble uphill. Keep moving to the flat crest.')
       return card(
-        (controller ? 'Run forward' : 'Run with Shift + W') +
+        run +
           '. Hold ' +
           jump +
           ' to vault the wagon and climb the tower.',

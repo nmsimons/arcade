@@ -117,6 +117,7 @@ export type BoardingPose = {
   recovery?: number
   elbowDown?: number
   elbowOut?: number
+  looseArms?: number
   elbowPole?: (side: number) => Point | undefined
   kneeOut?: number
   kneeBias?: number
@@ -571,6 +572,7 @@ function worker(
     // At a walk the elbow changes direction before the hand. Keep a
     // soft bend behind the hip and let the forearm fold on its way up.
     const stroll = walk * (1 - pace) * (1 - listen)
+    const loose = (pose?.looseArms ?? 0) * (1 - listen) * (1 - busy)
     const root: Point = [
       chestX + span * side * lateralAxis[0],
       chestY + span * side * lateralAxis[1],
@@ -608,8 +610,11 @@ function worker(
       stroll * (0.27 + 0.078 * swing + 0.086 * follow) +
       1.02 * pace +
       (0.18 + 0.26 * pace) * swing +
-      (0.15 + 0.07 * pace) * follow
+      (0.15 + 0.07 * pace + 0.11 * loose) * follow -
+      loose * (0.07 + 0.09 * pace)
     const forearm = arm + elbowBend
+    // Let the relaxed hand hang slightly below the forearm and lag its turn.
+    const glove = forearm + 0.13 * follow + loose * (0.1 * follow - 0.15)
     const spread =
       (action?.spread ?? 0) +
       0.19 +
@@ -732,7 +737,7 @@ function worker(
       if (weight < 1) {
         const rimX = goal[0],
           rimZ = goal[2]
-        const free = extend(wrist, 0.062, forearm + 0.13 * follow, lower)
+        const free = extend(wrist, 0.062, glove, lower)
         // Blend between reachable points. Interpolating all the way to
         // a distant ledge snaps the glove straight long before contact.
         const reach = Math.min(1, 0.645 / Math.hypot(goal[0] - root[0], goal[1] - root[1], goal[2] - root[2]))
@@ -875,9 +880,13 @@ function worker(
     upperArm(kit, root, elbow, side)
     bone(kit.cuff, elbow, wrist)
     if (!far) {
-      const glove = forearm + 0.13 * follow
       const hand = extend(wrist, 0.062, glove, lower)
-      hold(m, kit.hand, place, hand, elbow, side, 0)
+      const hinge: Point = loose ? [
+        elbow[0] + loose * (wrist[0] - elbow[0]),
+        elbow[1] + loose * (wrist[1] - elbow[1]),
+        elbow[2] + loose * (wrist[2] - elbow[2]),
+      ] : elbow
+      hold(m, kit.hand, place, hand, hinge, side, 0)
       // A tennis ball rides the ordinary swinging glove. Carrying it
       // never asks the arm solver for a different pose.
       if (side < 0 && pose?.prop === 'ball') drawBallHand(m, hand, elbow, place, true)

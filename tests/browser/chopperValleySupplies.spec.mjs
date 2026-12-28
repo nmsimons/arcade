@@ -48,8 +48,11 @@ async function apron(page, info, path = '/chopper-valley/riverside') {
     const r = Number((await state()).rotation)
     const u = x * Math.cos(r) - y * Math.sin(r),
       v = x * Math.sin(r) + y * Math.cos(r)
+    // These timed routes use half stick to walk and hold RB for faster legs.
+    await button(5, Number(Math.hypot(x, y) > 0.65))
     await page.evaluate(([u, v]) => (window.pad.axes = [u, v, 0, 0]), [u, v])
     await advance(ms)
+    await button(5, 0)
     await page.evaluate(() => (window.pad.axes = [0, 0, 0, 0]))
     await advance(320)
   }

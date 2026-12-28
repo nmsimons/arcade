@@ -685,9 +685,15 @@ function land(p: Pilot, z: number) {
 
 // A buffered jump pushes off the leg that just caught the landing.
 // Once the next stride is underway the gait decides which knee drives.
-function leadingKnee(p: Pilot) {
+function leadingKnee(p: Pilot, runningJump = false) {
   if (p.travel.landing > 0 && p.travel.mode === 'ground') return -p.travel.front
   const [left, right] = p.feet
+  // A long stride can have both soles airborne. Follow the forward leg
+  // through that flight, favouring the rising knee as the boots pass.
+  if (runningJump && p.speed > 1.45) {
+    const ahead = (right.x - left.x) * Math.cos(p.yaw) + (right.y - left.y) * Math.sin(p.yaw)
+    if (Math.abs(ahead) > 0.035 + 0.72 * Math.abs(right.lift - left.lift)) return Math.sign(ahead)
+  }
   // A descending boot can be just short of planting when the button
   // arrives. Finish that step and send the other knee through.
   if (p.speed > 0.14 && Math.abs(left.lift - right.lift) > 0.018) return left.lift < right.lift ? 1 : -1
@@ -707,14 +713,11 @@ function launch(p: Pilot, kick = 0, drop = false, edge?: Release) {
     p.vx = -c * kick - s * drift
     p.vy = -s * kick + c * drift
   }
-  // Jump off the supporting foot and let the recovering knee lead.
-  const lead = leadingKnee(p)
+  const groundPush = !kick && !drop && t.mode === 'ground' && !t.scramble
+  const lead = leadingKnee(p, groundPush)
   // Keep the character's original footing through the push. Stick
   // acceleration in flight should never restart a standing jump.
-  t.takeoff =
-    !kick && !drop && t.mode === 'ground' && !t.scramble
-      ? (1 - ease(Math.max(p.speed, 0.83 * Math.hypot(p.vx, p.vy)) / 4.2)) * (1 - t.landing)
-      : 0
+  t.takeoff = groundPush ? (1 - ease(Math.max(p.speed, 0.83 * Math.hypot(p.vx, p.vy)) / 4.2)) * (1 - t.landing) : 0
   // A buffered spring can leave before the arms extend. The higher
   // start has already spent part of the rise available from the grip.
   const raised = edge ? Math.max(0, p.z - Math.max(t.hold?.floor ?? p.z, t.grip.z - hangDepth)) : 0

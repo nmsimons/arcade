@@ -29,7 +29,8 @@ async function practise(page, name) {
       ([x, y, button]) => {
         window.pad.axes = [x, y, 0, 0]
         for (const [index, b] of window.pad.buttons.entries()) {
-          b.pressed = index === button
+          // These timed routes use half stick to walk and hold RB for faster legs.
+          b.pressed = index === button || (index === 5 && Math.hypot(x, y) > 0.65)
           b.value = Number(b.pressed)
         }
       },

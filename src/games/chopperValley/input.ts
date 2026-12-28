@@ -1,4 +1,5 @@
 import { moveBearing, type footCamera } from './view.ts'
+import { sprintButton } from './buttons.ts'
 import { ease } from './gait.ts'
 import { walkSpeed, jogSpeed, runSpeed } from './pilot.ts'
 import { triggerPressure } from '../hardVacuum/controllerInput.ts'
@@ -106,8 +107,11 @@ export function createInput() {
   }
 }
 
+// Comfortable cruising speed on foot, below the fast jog used for traversal.
+export const relaxedJogSpeed = 3.2
+
 // One radial dead zone preserves stick angle and equal speeds on diagonals.
-// Half travel is a walk, full deflection a run. Keyboard users hold Shift.
+// Half travel is a walk. Hold the right bumper for the full sprint curve.
 export function onFoot(
   keys: Set<string>,
   view: number | ReturnType<typeof footCamera>,
@@ -126,14 +130,16 @@ export function onFoot(
   const a = pad?.axes[0] || 0,
     b = pad?.axes[1] || 0
   const radius = Math.hypot(a, b)
-  // Leave the lower half of the stick and the climbing controls alone.
-  // Blend the extra sprint speed into the outer half of travel.
   const tilt = clamp((radius - 0.13) / 0.87, 0, 1)
   const axis = radius ? tilt / radius : 0
-  const jog = tilt * (3.75 + (jogSpeed - 3.75) * ease((tilt - 0.45) / 0.55))
-  // Ease into a flat outer rim. A thumb tracing the gate should hold
-  // one pace, even when the reported radius changes around the rim.
-  const pace = jog + (runSpeed - jog) * ease((tilt - 0.6) / 0.37)
+  // Keep full stick authority in the water, on ropes and on climbing holds.
+  // A running jump uses the same speed control as its approach.
+  const striding = mode === 'ground' || mode === 'air' || mode === 'vault' || mode === 'wall'
+  let pace = Math.min(tilt * 3.75, relaxedJogSpeed)
+  if (!striding || pad?.buttons[sprintButton.index]?.pressed) {
+    const jog = tilt * (3.75 + (jogSpeed - 3.75) * ease((tilt - 0.45) / 0.55))
+    pace = jog + (runSpeed - jog) * ease((tilt - 0.6) / 0.37)
+  }
   const gain = radius ? pace / (radius * runSpeed) : 0
   const right = x * stride + a * gain,
     down = y * stride + b * gain

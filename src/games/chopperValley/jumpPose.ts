@@ -72,6 +72,25 @@ export function jumpMotion(p: Flight['pilot'], time: number, vz: number) {
   const turn = steer * open * (1 - recover)
   const swing = lead * run
   const incoming = 1 - open
+  // Carry the approach through the leap. A walk-off, wall kick or
+  // standing jump that gains speed in midair has no running push-off.
+  const runningStart =
+    !t.kickTurn && !t.scrambleJump && !t.released && !t.letGo && (!t.freeFall || (t.apex ?? t.launchZ) > t.launchZ)
+  const approach = runningStart ? ease((t.launchSpeed - 1) / 3.5) * (0.8 + 0.2 * fast) : 0
+  const free = (1 - brace) * (1 - line) * (1 - recover)
+  const bound = approach * run * free
+  // At a walk or easy jog let the lead boot hang lower. Keep the
+  // standing tuck and the high knee of a sprint at either end.
+  const jog = runningStart ? ease(t.launchSpeed / 2.8) * (1 - sprintAmount(t.launchSpeed)) : 0
+  // Drive the knee first, then unfold the shin past the knee as the
+  // body crests. A tapped jump has less time to open out.
+  const extend = ease((5.6 - vz) / 10.4)
+  const flight = bound * open
+  // Drive the rear leg down and back, then let the heel fold up.
+  // Reach past the landing spot on descent and sweep back into contact.
+  const stride = runningStart ? ease(t.launchSpeed / 1.95) * free : 0
+  const pushOff = stride * ease(pressTime / 0.082) * (1 - ease((pressTime - 0.084) / 0.23))
+  const heelReach = stride * run * ease((1.4 - vz) / 5.1)
   const contact = 0.22 + 0.37 * sprint
   // A left-foot takeoff can arrive anywhere in the arm cycle. When
   // the glove is still behind the hip, give it the full stride to rise.
@@ -127,13 +146,25 @@ export function jumpMotion(p: Flight['pilot'], time: number, vz: number) {
   action.spread = action.spread * incoming + 0.108 * wind + 0.32 * landing + 0.118 * balance + 0.396 * tuck
   action.swing -= (0.24 * run + 0.755 * ready) * lead * uncoil
   action.follow -= 0.21 * lead * uncoil
-  const hipX = launch * incoming - 0.096 * wind - 0.049 * tuck - 0.031 * recover - 0.054 * brace
+  // Keep the opposite arm reaching through the apex. Open the elbows
+  // as the heel reaches out, before the arms resume their running swing.
+  const reachArm = arm * bound
+  action.swing += (-lead * (1.56 - 0.29 * extend) - action.swing) * reachArm
+  action.follow *= 1 - reachArm
+  action.run += (0.63 - 0.28 * extend - action.run) * flight
+  action.raise += (0.24 - 0.16 * extend - action.raise) * flight
+  action.spread *= 1 - 0.72 * flight
+  const carry = bound * ease(pressTime / (0.24 - 0.102 * fast))
+  const hipX =
+    launch * incoming - 0.096 * wind - 0.049 * tuck - 0.031 * recover - 0.054 * brace +
+    carry * (0.19 - 0.08 * extend)
   const hips = gait.height * incoming + rise * open - gather - sink
   // The chest comes over the toes before extension. The head and
   // the far glove anticipate the next footfall as the legs gather.
   action.hipRoll = action.hipRoll * incoming - 0.093 * lead * tuck
   action.head += 0.023 * wind
   action.bank -= lead * 0.091 * tuck
+  action.bank *= 1 - 0.54 * flight
   action.lean += 0.26 * wind + 0.042 * tuck
   gait.shift += 0.023 * lead * tuck
   action.swing *= 1 - 0.49 * brace
@@ -193,7 +224,7 @@ export function jumpMotion(p: Flight['pilot'], time: number, vz: number) {
     hipX,
     glance: 0.063 * spin,
     twist: 0.023 * spin - 0.25 * turn + 0.093 * lead * tuck,
-    duck: 0.265 * tuck + 0.16 * recover + 0.09 * Math.abs(turn) + 0.112 * wind,
+    duck: (0.265 - 0.16 * flight) * tuck + 0.16 * recover + 0.09 * Math.abs(turn) + 0.112 * wind,
     look: open * (0.226 * drive - 0.125 * recover) + 0.162 * wind + 0.32 * brace + 0.35 * line - 0.264 * falling,
     reach: 0,
     palm: catchWeight,
@@ -220,13 +251,18 @@ export function jumpMotion(p: Flight['pilot'], time: number, vz: number) {
       // foot which already left the ground travels with the stride.
       const pushTime = 0.017 + 0.064 * liftOff
       const plantTime = pushTime * ground * (1 - fast)
+      const releaseTime = front ? 0.189 : 0.168 - 0.055 * approach * (1 - 0.6 * ground)
       const from =
         t.lock || (t.fromAir && t.mode === 'air') || Math.hypot(dx, dy) > 0.91
           ? 0
-          : 1 - ease((time - plantTime) / ((front ? 0.189 : 0.168) + 0.012 * liftOff))
+          : 1 - ease((time - plantTime) / (releaseTime + 0.012 * liftOff))
+      // A descending lead foot may have just brushed the ground. Limit
+      // its hold to one sprint tick of travel, then ease it forward.
+      const hold = front && fast ? Math.min(1, runSpeed / (Math.max(1, time * 60) * t.launchSpeed * fast)) : 1
+      const unpin = 0.119 + 0.012 * liftOff - fast * (front ? 0.018 : 0.076)
       const pin =
         (t.mode === 'air' || t.stepPlant) && vz > 0
-          ? ground * (1 - ease((time - plantTime) / (0.119 + 0.012 * liftOff - fast * 0.076)))
+          ? ground * hold * (1 - ease((time - plantTime) / unpin))
           : 0
       const press = cap(heightAbove, 0.227 + (0.318 + 0.089 * strength) * liftOff, 0.076)
       const extension = ease((time + 0.009 - 0.054 * liftOff) / (0.052 + 0.018 * liftOff))
@@ -240,19 +276,21 @@ export function jumpMotion(p: Flight['pilot'], time: number, vz: number) {
       const finish = landingReach(front, speed, grade)
       const release = edge && t.kickTurn ? 1 - ease((time - 0.182) / 0.185) : 0
       const reach = front ? 0.178 + 0.236 * (1 - drive) : -0.67 + 0.298 * (1 - drive) + release * 0.38
+      const longStride = front ? 0.34 + 0.43 * extend : -0.82 + 0.19 * extend
+      const airborneX =
+        run * reach * (1 - recover) + bound * (longStride - reach) +
+        (front ? 0.09 * heelReach : -(0.19 - 0.14 * approach) * pushOff)
       const step = ease(speed / 1.24)
       const still = p.tread ? 0 : 1 - step
       const rest = restReach(side, grade)
       const x =
         (finish + still * rest) * recover +
-        (rock
-          ? -0.13 * lift
-          : run * reach * (1 - recover) + ready * lift * (front ? 0.177 : -0.244) * (1 - run))
+        (rock ? -0.13 * lift : airborneX + ready * lift * (front ? 0.177 : -0.244) * (1 - run))
       const height = front
-        ? (0.292 + 0.065 * run) * lift
-        : landingHeel(speed, grade) * step * recover + (0.227 + 0.023 * run) * lift
+        ? (0.292 + 0.065 * run - jog * (0.11 + 0.066 * drive)) * lift + flight * (0.114 - 0.087 * extend)
+        : landingHeel(speed, grade) * step * recover + (0.227 + 0.023 * run) * lift + flight * (0.19 - 0.04 * extend)
       const pitch = front
-        ? -(0.55 * drive + 0.094) * lift
+        ? -(0.55 * drive + 0.094) * lift + flight * (0.12 + 0.09 * extend) + 0.07 * heelReach
         : -step * (0.46 + 0.41 * sprint) * recover - (0.43 + 0.72 * run) * (1 - recover)
       const flat = Math.min(boot.pitch, 0) * ground + boot.pitch * (1 - ground)
       const extended = flat - Math.max(0, 0.713 + flat) * ground * extension
@@ -313,11 +351,14 @@ export function jumpMotion(p: Flight['pilot'], time: number, vz: number) {
         foot.slope *= 1 - plunge
         foot.camber *= 1 - plunge
       }
-      if (from && time > 0 && (t.mode === 'air' || t.stepPlant)) {
+      const pressDown = front ? 0 : pushOff * (0.83 + 0.17 * approach)
+      if ((from || pressDown) && time > 0 && (t.mode === 'air' || t.stepPlant)) {
         // Once the leg extends it carries the boot away. Forcing a
         // trailing toe to stay down would drag the whole pelvis back.
         const leg = plant(undefined, side, gait.shift, gait.pelvis, foot, action.hipRoll, hipX)
         foot.clearance += ease(time / 0.027) * (hips - cap(hips, leg.reach - 0.012, 0.04))
+        // Use the remaining reach while keeping a soft bend in the knee.
+        foot.clearance -= pressDown * Math.max(0, leg.reach - hips - 0.026)
       }
       return foot
     },

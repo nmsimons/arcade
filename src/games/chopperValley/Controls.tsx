@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeft, Gamepad2, Keyboard } from 'lucide-react'
-import { actionButton, chartButton, hoverButton, jumpButton, powerButton } from './buttons'
+import { actionButton, chartButton, hoverButton, jumpButton, powerButton, sprintButton } from './buttons'
 import { DialogPad } from './DialogPad'
 import { cycleTab } from './menuNavigation'
 
@@ -48,8 +48,8 @@ export function Controls({
   switch (topic) {
     case 'On foot':
       rows.push(
-        ['Move', 'WASD or arrows', 'Left stick'],
-        ['Run', 'Hold Shift', 'Full left stick'],
+        ['Move', 'WASD or arrows', 'Left stick · Full to jog'],
+        ['Sprint', 'Hold Shift', 'Hold ' + sprintButton.label],
         ['Jump, vault or swim kick', 'Space', jump],
         ['Crouch or drop', 'Q', 'B / ○'],
         [working ? 'Interact or greet' : 'Use or carry', 'E', action],
@@ -67,7 +67,7 @@ export function Controls({
           ['Pet Pepper or play fetch', 'X', action],
         )
         tip = 'Whistle from land or water. Call Pepper out beside a front door. Pick up the ball outside your cabin. Hold to wind up and release to throw.'
-      } else tip = 'Hold jump for more height. Run and jump at a low obstacle to vault it.'
+      } else tip = 'Hold jump for more height. Sprint and jump at a low obstacle to vault it.'
       if (!training) rows.push(
         ['Use mill controls', 'E', action],
         ['Move mill crane', 'WASD or arrows', 'Left stick'],

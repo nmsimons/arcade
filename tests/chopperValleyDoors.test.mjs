@@ -5,7 +5,7 @@ import { jog } from './helpers/chopper-valley-pilot.mjs'
 import { equipmentVisit, visit, trafficWait } from '../src/games/chopperValley/boarding.ts'
 import { doorway, nearDoor, runSpeed, walkSpeed } from '../src/games/chopperValley/pilot.ts'
 import { updateTraffic } from '../src/games/chopperValley/traffic.ts'
-import { onFoot } from '../src/games/chopperValley/input.ts'
+import { onFoot, relaxedJogSpeed } from '../src/games/chopperValley/input.ts'
 import { pilotPose } from '../src/games/chopperValley/footwork.ts'
 import { plant } from '../src/games/chopperValley/gait.ts'
 import { framing, footCamera, orbitPilot, behind } from '../src/games/chopperValley/view.ts'
@@ -221,7 +221,7 @@ test('the sole stays in world space across turns, gait transitions, stops and re
     const amount = t < 4 ? t / 4 : t < 6 ? 1 : t < 12 ? 0.47 : t < 15 ? 0 : t < 18 ? 0.85 : 0
     const walk = onFoot(new Set(), 0, {
       axes: [Math.cos(angle) * amount, Math.sin(angle) * amount],
-      buttons: [],
+      buttons: Array.from({ length: 6 }, (_, i) => ({ pressed: i === 5 })),
     })
     advance(f, 1, { walk })
     const pose = pilotPose(p)
@@ -278,7 +278,7 @@ test('the left stick controls speed independently of the trigger, and the right 
     orbitPilot(camera, f, walk, true, 1 / 60)
     if (i === 59) assert.ok(f.pilot.speed > 1.45 && f.pilot.speed < 1.65)
   }
-  assert.ok(runSpeed >= 5 && Math.abs(f.pilot.speed - runSpeed) < 0.01)
+  assert.ok(Math.abs(f.pilot.speed - relaxedJogSpeed) < 0.01)
   assert.ok(Math.abs(f.pilot.y - 0.63) < 0.001)
   const start = camera.rotation
   for (let i = 0; i < 55; i++) orbitPilot(camera, f, input(0, 0.85, 0.6), true, 1 / 60)

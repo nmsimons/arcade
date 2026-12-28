@@ -149,10 +149,11 @@ test('a held A makes one high jump and a keyboard tap survives between ticks', a
   expect((await state()).collective).toBe('0.000')
 })
 
-test('the pilot walks, runs, reboards and hands movement controls back to the helicopter', async ({
+test('the pilot sprints, reboards and hands movement controls back to the helicopter', async ({
   page,
 }) => {
   const { advance, state, button } = await onFoot(page)
+  await button(5, true)
   await page.evaluate(() => (window.pad.axes[0] = 1))
   await advance(1200)
   const start = await state()
@@ -171,6 +172,8 @@ test('the pilot walks, runs, reboards and hands movement controls back to the he
   const back = await state()
   expect(back.pilot).toBe('seated')
   expect(back.collective).toBe('0.000')
+  expect(back.engine).toBe('off')
+  await button(5, false)
   await button(3, false)
   await button(7, false)
   await advance(100)
@@ -201,6 +204,7 @@ test('Follow stays on the open door side and a running jump clears the Riverside
   const bearing = Number((await state()).rotation)
   expect(bearing).toBeGreaterThan(.25)
   expect(bearing).toBeLessThan(Math.PI / 2)
+  await button(5, true)
   await page.evaluate((r) => (window.pad.axes = [Math.cos(r), Math.sin(r), 0, 0]), bearing)
   // Turn at the Riverside fence, before running past the far post.
   await advance(1460)
@@ -630,8 +634,8 @@ for (const route of ['/chopper-valley/riverside', '/chopper-valley/blackwood?nig
     const before = await state()
     expect(before.pilot).toBe('walking')
     expect(Number(before.fuel)).toBeLessThan(Number(full))
-    await walkTo(2, -4, 5.4)
-    await walkTo(-8.8, -7, 5.4)
+    await walkTo(2, -4, 3.2)
+    await walkTo(-8.8, -7, 3.2)
     await capture('pump')
     await use()
     expect((await state()).hose).toBe('hands')
@@ -699,6 +703,7 @@ test('vault both rails, catch the climbing wall, traverse, leap back and pull ov
   await button(3, false)
   await advance(3400)
   // Approach both rails at a steady 5.4 m/s, leaving room for the last push to the wall.
+  await button(5, true)
   const pace = 0.7656
   const bearing = Number((await state()).rotation)
   await stick(Math.cos(bearing) * pace, Math.sin(bearing) * pace)
@@ -718,6 +723,7 @@ test('vault both rails, catch the climbing wall, traverse, leap back and pull ov
   await tapJump()
   await advance(530)
   expect((await state()).motion).toBe('climb')
+  await button(5, false)
   await advance(1389)
   await stick(0, 0)
   await advance(300)

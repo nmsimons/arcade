@@ -954,10 +954,15 @@ async function walkToMill(page, night = false) {
     const { pilotX, pilotY, rotation } = await hud.evaluate(c => ({ ...c.dataset }))
     const angle = Math.atan2(y - pilotY, x - pilotX) + Number(rotation)
     const pressure = run ? .8 : .51
-    await page.evaluate(axes => { window.testPad.axes = axes },
-      [pressure * Math.cos(angle), pressure * Math.sin(angle), 0, 0])
+    await page.evaluate(([x, y, run]) => {
+      window.testPad.axes = [x, y, 0, 0]
+      window.testPad.buttons[5] = { pressed: run, value: Number(run) }
+    }, [pressure * Math.cos(angle), pressure * Math.sin(angle), run])
     await simulateFlight(page, Math.round(1000 * Math.hypot(x - pilotX, y - pilotY) / (run ? 6.55 : 1.64)))
-    await page.evaluate(() => window.testPad.axes.fill(0))
+    await page.evaluate(() => {
+      window.testPad.axes.fill(0)
+      window.testPad.buttons[5] = { pressed: false, value: 0 }
+    })
     await simulateFlight(page, 660)
   }
   await walkTo(8, -70) // around the tail

@@ -79,6 +79,9 @@ const clamp = (x: number) => Math.min(1, Math.max(0, x))
 export const jogSpeed = 5.4
 export const runSpeed = 10.5
 export const sprintAmount = (speed: number) => ease((speed - 3.05) / (jogSpeed - 3.05))
+// Keep the wider balancing swing while accelerating or braking hard.
+const easyJog = (speed: number, drive: number) =>
+  ease((speed - 1.65) / 1.4) * (1 - sprintAmount(speed)) * (1 - ease(Math.abs(drive)))
 const fullStride = (speed: number) => clamp((speed - jogSpeed) / (runSpeed - jogSpeed))
 
 // The trailing heel is already uphill from the new support boot.
@@ -584,7 +587,8 @@ function swing(
   const rise = p.speed > 0.01 ? (p.gradeX * p.vx + p.gradeY * p.vy) / p.speed : 0
   const hill = ease(Math.abs(rise) / 0.75)
   const fast = pivoting ? 0 : fullStride(p.speed)
-  const delay = (run * 0.15 - 0.056 * sprint) * (1 - hill) * (1 - fast)
+  // Bring the trailing boot through sooner as the stride lengthens.
+  const delay = (run * 0.15 - 0.056 * sprint) * (1 - hill) * (1 - fast) ** 3
   // A graded gravel shoulder only changes the sole height. Re-timing
   // the swing as its target crosses the asphalt snaps the knee forward.
   const stepOver = stairs
@@ -598,9 +602,14 @@ function swing(
   const ends = 1 - arcHeight
   const recovery = 0.008 * sprint + fast * (0.04 + 0.07 * (1 - fast) + 0.08 * ends)
   const recoil = recovery * Math.sin(2 * Math.PI * t) * arcHeight
+  // The free foot is already airborne on touchdown. Start its return
+  // during compression and taper the extra reach away by heel strike.
+  const landingSwing = foot.startAge === 1 && foot.startLift && !p.turn && !stairs && !foot.recovery
+  const through = landingSwing ? 0.46 * run * (1 - hill) : 0
   const progress =
     recoil +
     ease((across - delay) / (1 - delay)) +
+    through * t * (1 - t) ** 2 +
     (p.turn ? 0.9 * ease(foot.startLift / 0.25) * t * (1 - t) ** 2 : 0) -
     0.027 * sprint * Math.sin(Math.PI * ease((t - 0.52) / 0.48))
   foot.x = from.x + (to.x - from.x) * progress
@@ -635,6 +644,8 @@ function swing(
   // Carry that lift through toe-off, then absorb it into the new arc.
   if (foot.startLift && !stairs) {
     foot.lift -= Math.min(foot.lift * 0.67, foot.startLift * (1 - progress) * ease(t / 0.32))
+    // Keep the returning knee below the gloves as the hips sink.
+    foot.lift *= 1 - through * (0.6 + 0.85 * sprint) * (1 - ease((t - 0.36) / 0.4))
   }
   // A walk reaches with the heel. At speed the whole sole takes the
   // runner's weight, with the toe just clear on the way in.
@@ -665,6 +676,13 @@ function swing(
     const z = (surfaceAt(p))(foot.x, foot.y)
     if (Math.abs(z - p.z - (foot.x - p.x) * p.gradeX - (foot.y - p.y) * p.gradeY) < 0.9)
       foot.z = z + foot.startLift * (1 - progress)
+  }
+  if (landingSwing && p.terrain) {
+    // Keep the heel's initial lift separate from terrain height, so
+    // a level landing doesn't trigger the ridge correction.
+    const lift = foot.startLift * (1 - progress)
+    foot.z -= lift
+    foot.lift += lift
   }
   if (hill && !stairs) {
     // Clear the uphill knee early. Downhill, bring the heel through
@@ -783,9 +801,20 @@ function settle(p: Walker, dt: number, mark?: Pick<Pose, 'x' | 'y' | 'yaw'>) {
       continue
     }
     if (!foot.settling) liftFromHere(foot)
-    foot.settling = Math.min(1, foot.settling + dt * (p.tread?.(p.x, p.y) ? 4.72 : 7.4))
+    // Measure from toe-off so a longer step keeps its time to settle
+    // all the way through contact. Leave stairs and marked approaches
+    // on their own timing.
+    const from = foot.start!
+    const stairs = p.tread?.(p.x, p.y)
+    const relaxed = !mark && !stairs && !p.tread?.(to.x, to.y) && !p.tread?.(from.x, from.y)
+    const travel = relaxed ? clamp(Math.hypot(from.x - to.x, from.y - to.y) / 0.56) : 0
+    const duration = relaxed ? 0.145 + 0.135 * travel : 1 / (stairs ? 4.72 : 7.4)
+    foot.settling = Math.min(1, foot.settling + dt / duration)
     const landing = foot.settling
     swing(p, foot, to, landing, 0, 0)
+    // Let a short adjustment skim the ground. A foot already coming
+    // down from the last stride needs very little extra lift.
+    if (relaxed) foot.lift *= (0.2 + 0.56 * travel) * (1 - 0.8 * ease(foot.startLift / 0.055))
     if (face !== undefined) {
       const support = p.feet[foot.side > 0 ? 0 : 1]
       if (!support.start)
@@ -958,16 +987,20 @@ export function stride(
   const recovering = p.feet[0].recovery || p.feet[1].recovery
   const sprint = sprintAmount(v) * (1 - hill * 0.85)
   const fast = fullStride(v)
-  // A full sprint gains most of its speed in stride length. Just under
-  // four footfalls per second leaves time to load the foot and drive.
+  // Give the easy jog a longer push and time to float between steps.
+  // Keep the quick steps for steep ground and changes of direction.
+  const jog = run * easyJog(v, p.drive) * (1 - hill) * (1 - cut)
   let cadence =
     0.24 * fast +
     0.32 * hill +
     1.3 +
     0.88 * ease(v / 1.55) +
-    1.37 * run +
+    1.37 * run - 0.7 * jog +
     0.13 * sprint +
     (recovering ? 1.25 * (1 - run) : 0)
+  // Lengthen the stride above a jog, reaching 3.528 steps/s at full sprint.
+  // Apply this before the minimum rates for footing on stairs and slopes.
+  cadence *= 1 - 0.1 * fast
   // Offset the right strike in a two-step cycle. Delay it for a sore
   // right leg, advance it for a sore left. Keep the full stride short
   // enough for the supporting boot to stay planted until the transfer.
@@ -1025,12 +1058,13 @@ export function stride(
   // feet stop or rephase. Filter the two components to avoid a wrap at 2π.
   const arms = p.arms
   const pivot = turnLoad(t)
-  const carry = p.effort * (1 - 0.46 * Math.abs(p.corner)) * (1 - 0.55 * pivot)
-  const phase = p.phase * Math.PI + 0.16 + 1.06 * p.strideLean
+  // Let the forearm open on the backswing and follow the elbow forward.
+  const carry = p.effort * (1 - 0.46 * Math.abs(p.corner)) * (1 - 0.55 * pivot) * (1 - 0.45 * jog)
+  const phase = p.phase * Math.PI + 0.16 + 0.4 * jog + 1.06 * p.strideLean
   const response = 1 - Math.exp(-dt / (0.052 + 0.038 * fast * Math.abs(p.drive)))
   arms.swing += (carry * Math.cos(phase) - arms.swing) * response
   arms.follow += (carry * Math.sin(phase) - arms.follow) * response
-  arms.run += (run - arms.run) * (1 - Math.exp(-dt / 0.09))
+  arms.run += (run - 0.22 * jog - arms.run) * (1 - Math.exp(-dt / 0.09))
   const check = (p.idle + 4.6) % 11
   // Even if movement interrupts the headset check, release the hand
   // through the same eased arc before it rejoins the stride.
@@ -1108,8 +1142,7 @@ export function stride(
           0.3 * foot.side * delay -
           0.09 * ease((foot.startAge - 1.5) / 0.18) -
           0.176 * run -
-          0.085 * sprint -
-          0.012 * fast +
+          0.085 * sprint +
           hill * (rise > 0 ? 0.12 : -0.16)) /
           cadence,
         t && p.tread ? t.from + t.angle : p.yaw,
@@ -1326,13 +1359,18 @@ export function pilotPose(p: Walker) {
   const cut = ease((p.cutLoad - 0.036) / 0.92) * level
   gait.height -= cut * (0.096 - 0.072 * brake)
   const dash = p.strideLean * level
+  // Move the pelvis over the push-off foot from a walk into a run.
+  // Open the waist with it, leaving the chest slightly ahead of the hips.
+  const forward = ease((p.speed - 1.55) / 2.4) * level * (1 - cut)
+  // Leave the leading knee room to flex as the longer stride lands.
+  gait.height -= 0.025 * stride ** 2 * level
   const cornerLean = cut * (0.117 - 0.048 * Math.max(0, p.drive))
   const push = p.drive * 0.21 - 0.14 * dash * Math.max(0, p.drive)
   const action = {
     raise: -0.142 * dash,
     fold: 0.19 * dash,
     spread: 0.178 * ease(Math.abs(p.corner) / 0.259) + 0.174 * ease(p.drive),
-    lean: push + cornerLean + 0.09 * load + 0.052 * sprint + 0.22 * dash + grade * (0.11 + 0.27 * walk),
+    lean: push + cornerLean + 0.09 * load + 0.052 * sprint + 0.22 * dash - 0.05 * forward + grade * (0.11 + 0.27 * walk),
     bank: p.corner * (0.41 + 0.13 * cut) + 0.115 * across,
     brake: Math.max(brake, -grade * 0.77 * walk),
     ...p.arms,
@@ -1370,7 +1408,7 @@ export function pilotPose(p: Walker) {
     reach: 0,
     action,
     // Carry the hips, jacket and helmet ahead of the footfall together.
-    hipX: 0.15 * dash,
+    hipX: 0.15 * dash + 0.05 * forward,
     kneeOut: p.tread ? 0.29 * inward : 0.346 * inward + 0.355 * folded,
     foot(side: number) {
       const f = p.feet[side > 0 ? 1 : 0]

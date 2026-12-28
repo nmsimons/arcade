@@ -1,7 +1,7 @@
 import { workingSession, saveKey } from '../../src/games/chopperValley/autosave.ts'
 import { stand } from '../../src/games/chopperValley/footwork.ts'
 import { test, expect } from './helpers/test.mjs'
-import { advanceFlight, installFlightClock, pauseFlight, simulateFlight, startOnDayOne } from './helpers/chopperValley.mjs'
+import { advanceFlight, installFlightClock, installFlightPad, pauseFlight, simulateFlight, startOnDayOne } from './helpers/chopperValley.mjs'
 
 test.describe.configure({ timeout: 60_000 })
 
@@ -15,6 +15,19 @@ async function open(page) {
   await pauseFlight(page)
   await simulateFlight(page, 3300)
   return { hud, help: page.locator('.valley-first-step') }
+}
+
+async function walkOutside(page, hud, help) {
+  await page.keyboard.down('w')
+  await simulateFlight(page, 510)
+  await expect(help).toBeVisible()
+  await page.keyboard.down('a')
+  await simulateFlight(page, 780)
+  await page.keyboard.up('a')
+  await simulateFlight(page, 1500)
+  await expect(help).toHaveCount(0)
+  await advanceFlight(page, 4400)
+  await expect(hud).toHaveAttribute('data-room', '')
 }
 
 test('movement waits for real steps, remains separate from Jobs and teaches running outside', async ({ page }) => {
@@ -36,17 +49,8 @@ test('movement waits for real steps, remains separate from Jobs and teaches runn
   await simulateFlight(page, 120)
   await expect(help).toHaveCount(0)
   await page.keyboard.up('c')
-  await page.keyboard.down('w')
-  await simulateFlight(page, 510)
-  await expect(help).toBeVisible()
-  await page.keyboard.down('a')
-  await simulateFlight(page, 780)
-  await page.keyboard.up('a')
-  await simulateFlight(page, 1500)
-  await expect(help).toHaveCount(0)
-  await advanceFlight(page, 4400)
-  await expect(hud).toHaveAttribute('data-room', '')
-  await expect(help).toHaveText('Run Hold Shift')
+  await walkOutside(page, hud, help)
+  await expect(help).toHaveText('Sprint Hold Shift')
   await page.keyboard.down('Shift')
   await simulateFlight(page, 240)
   await page.keyboard.up('Shift')
@@ -79,6 +83,20 @@ test('first steps follow the last movement device, ignoring a centred stick and 
   await simulateFlight(page, 100)
   await expect(help).toHaveText('Move Left stick')
   await simulateFlight(page, 1100)
+  await expect(help).toHaveCount(0)
+})
+
+test('jogging leaves the sprint hint up until the pilot holds RB', async ({ page }) => {
+  await installFlightPad(page)
+  const { hud, help } = await open(page)
+  await walkOutside(page, hud, help)
+  await page.keyboard.up('w')
+  await page.evaluate(() => { window.testPad.axes[1] = -1 })
+  await simulateFlight(page, 450)
+  await expect(help).toHaveText('Sprint Hold RB / R1')
+  await expect(help).toBeInViewport({ ratio: 1 })
+  await page.evaluate(() => { window.testPad.buttons[5] = { pressed: true, value: 1 } })
+  await simulateFlight(page, 240)
   await expect(help).toHaveCount(0)
 })
 

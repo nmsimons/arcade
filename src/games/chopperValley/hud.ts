@@ -8,7 +8,7 @@ import { onFinal, type SchoolMark } from './training.ts'
 import { drawBinoculars } from './binoculars.ts'
 import { canCallPepper, canPetPepper } from './pepper.ts'
 import { ballHint } from './ball.ts'
-import { actionButton, chartButton, jumpButton } from './buttons.ts'
+import { actionButton, chartButton, jumpButton, sprintButton } from './buttons.ts'
 import { atGenerator, cargoName, inDropZone, slingTrim } from './tether.ts'
 import { canLower } from './abseil.ts'
 import { readyToTravel, rightDoorsBusy } from './boarding.ts'
@@ -71,7 +71,7 @@ export function firstStepHint(f: WorkingFlight, controller: boolean) {
   if (f.rooms?.cut || (!teachRun && steps.jumped)) return
   const ahead = walkingAhead(f)
   if (ahead === 'low' && !steps.jumped) return { action: 'Jump', keys: controller ? jumpButton.label : 'Space' }
-  if (ahead === 'open' && teachRun) return { action: 'Run', keys: controller ? 'Full left stick' : 'Hold Shift' }
+  if (ahead === 'open' && teachRun) return { action: 'Sprint', keys: controller ? 'Hold ' + sprintButton.label : 'Hold Shift' }
 }
 
 function hoseHint(f: Flight, key: string) {

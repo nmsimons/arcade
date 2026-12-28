@@ -880,7 +880,7 @@ function FlightSession({
       const arriving = !armed
       if (arriving) {
         // The sticks work straight away. So does the collective, which
-        // picks up from the lever, unless it was a run trigger on foot.
+        // picks up from the lever, unless RT was held on foot.
         carried = carriedPresses(connected, f.pilot.mode === 'walking' || sittingDown)
         sittingDown = false
         armed = true
@@ -1069,7 +1069,7 @@ function FlightSession({
           const input = sample(keys, f.lever, armed ? pad : undefined, f.pilot.mode === 'seated')
           waiting = pad && !input.waitForRelease && input.collectiveTarget === undefined &&
             pad.buttons[7]?.value > 0.05 && !input.lever ? 'Squeeze RT to match collective' : ''
-          const power = keys.delete('powerPress') || keys.has('KeyI') || !!pad?.buttons[powerButton.index]?.pressed
+          const power = keys.delete('powerPress') || keys.has('KeyI') || (armed && !!pad?.buttons[powerButton.index]?.pressed)
           const inTruck = f.pilot.mode === 'driving'
           const outside = f.pilot.mode !== 'seated'
           const milling = !!millFor(f)?.operating
@@ -1190,11 +1190,15 @@ function FlightSession({
           if (inTruck !== (f.pilot.mode === 'driving')) setDriving(!inTruck)
           vehicle = interact = whistle = false
           if (outside !== (f.pilot.mode !== 'seated')) {
-            if (!outside) orbit = look.leave(options.current.follow ? rotation : fixedRotation, steep)
+            if (!outside) {
+              orbit = look.leave(options.current.follow ? rotation : fixedRotation, steep)
+              // A power press begun in the cockpit cannot start a sprint on exit.
+              if (pad?.buttons[powerButton.index]?.pressed) carried.add(powerButton.index)
+            }
             setOnFootMode(!outside)
             sample = createInput()
             if (outside) {
-              // A held run trigger or movement key must never lift the helicopter.
+              // A held sprint button, trigger or movement key must not operate the helicopter.
               keys.clear()
               armed = false
               sittingDown = true

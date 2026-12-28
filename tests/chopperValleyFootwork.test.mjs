@@ -11,7 +11,7 @@ import { initialFlight, neutral, step } from '../src/games/chopperValley/flight.
 import { jogSpeed, runSpeed, stand } from '../src/games/chopperValley/footwork.ts'
 import { ankleHeight, plant } from '../src/games/chopperValley/gait.ts'
 import { helicopter, landingPad, LiveMesh, Mesh } from '../src/games/chopperValley/geometry.ts'
-import { onFoot } from '../src/games/chopperValley/input.ts'
+import { onFoot, relaxedJogSpeed } from '../src/games/chopperValley/input.ts'
 import { pilotId, updatePilot, walkSpeed } from '../src/games/chopperValley/pilot.ts'
 import { soleSound } from '../src/games/chopperValley/pilotAudio.ts'
 import { support } from '../src/games/chopperValley/traversal.ts'
@@ -153,6 +153,41 @@ test('a walking arm stays soft behind the hip and the elbow leads the hand throu
   assert.ok(peak('hand') > peak('elbow') && peak('hand') - peak('elbow') < 7)
 })
 
+test('a relaxed jog covers a metre per step and brings the hand forward with the opposite boot', () => {
+  const { p, control, joints } = outside()
+  const jog = onFoot(new Set(), 0, { axes: [1, 0], buttons: [] })
+  for (let i = 0; i < 60; i++) control(jog)
+  const start = p.x
+  let steps = 0, airborne = 0
+  const frames = Array.from({ length: 90 }, () => {
+    const phase = p.phase
+    control(jog)
+    steps += (p.phase - phase + 2) % 2
+    if (p.feet.every(foot => foot.start)) airborne++
+    return joints().map(([x, , z]) => ({ x: x - p.x, z }))
+  })
+  const stepLength = (p.x - start) / steps
+  assert.ok(stepLength > 1 && stepLength < 1.2)
+  assert.ok(airborne > 10 && airborne < 36)
+  assert.ok(frames.every(([hip, neck]) => hip.x > 0.03 && hip.x < 0.05 && neck.x > hip.x))
+  const angle = (a, b) => Math.atan2(b.x - a.x, a.z - b.z)
+  for (const [arm, boot] of [[5, 10], [11, 4]]) {
+    const hands = frames.map(frame => frame[arm + 2].x)
+    const travel = Math.max(...hands) - Math.min(...hands)
+    assert.ok(travel > 0.46 && travel < 0.6)
+    // The hand finishes its arc just after the boot reaches forward.
+    const feet = frames.map(frame => frame[boot].x)
+    const reach = feet.indexOf(Math.max(...feet))
+    assert.ok(hands[reach] > Math.min(...hands) + 0.94 * travel)
+    // A loose hand hangs below the elbow even at the top of the jog swing.
+    assert.ok(frames.every(frame => frame[arm + 2].z < frame[arm + 1].z))
+    for (const frame of frames) {
+      const bend = angle(frame[arm + 1], frame[arm + 2]) - angle(frame[arm], frame[arm + 1])
+      assert.ok(bend > 0.8 && bend < 1.48)
+    }
+  }
+})
+
 test('the heel folds up on a sprint without folding the toe into the shin', () => {
   for (const pace of [0.55, 0.8, 1]) {
     const { p, control, joints } = outside()
@@ -221,26 +256,77 @@ test('the last uphill knee clears the rock as the pilot turns into a walk or a r
   }
 })
 
-test('stick radius controls pace continuously and holds top speed around the rim', () => {
+test('the stick eases from a walk to a jog, with sprint on the right bumper in every direction', () => {
   const speed = (input) => runSpeed * Math.hypot(input.x, input.y)
-  function move(radius, angle = 0) {
-    const axes = [radius * Math.cos(angle), radius * Math.sin(angle)]
-    return onFoot(new Set(), 0.75, { axes, buttons: [] })
-  }
-  assert.equal(speed(move(0.13)), 0)
-  assert.ok(Math.abs(speed(move(0.5)) - 1.6) < 0.02)
-  let last = 0
-  for (let i = 14; i <= 100; i++) {
-    const next = speed(move(i / 100))
-    assert.ok(next >= last - 1e-8 && next - last < 0.4)
-    last = next
-  }
-  for (const radius of [0.975, 1, 1.03]) {
-    for (const angle of [0, 0.31, Math.PI / 4, -Math.PI / 2, Math.PI]) {
-      assert.ok(Math.abs(speed(move(radius, angle)) - 10.5) < 0.001)
+  for (const sprint of [false, true]) {
+    const buttons = Array.from({ length: 17 }, (_, i) => ({ pressed: sprint && i === 5 }))
+    function move(radius, angle = 0) {
+      const axes = [radius * Math.cos(angle), radius * Math.sin(angle)]
+      return onFoot(new Set(), 0.75, { axes, buttons })
+    }
+    assert.equal(speed(move(0.13)), 0)
+    assert.ok(Math.abs(speed(move(0.5)) - 1.6) < 0.02)
+    let last = 0
+    for (let i = 14; i <= 100; i++) {
+      const next = speed(move(i / 100))
+      assert.ok(next >= last - 1e-8 && next - last < 0.4)
+      last = next
+    }
+    for (const radius of [0.975, 1, 1.03]) {
+      for (const angle of [0, 0.31, Math.PI / 4, -Math.PI / 2, Math.PI]) {
+        assert.ok(Math.abs(speed(move(radius, angle)) - (sprint ? runSpeed : relaxedJogSpeed)) < 0.001)
+      }
     }
   }
   assert.ok(Math.abs(speed(onFoot(new Set(['ShiftLeft', 'KeyW', 'KeyD']), 0)) - runSpeed) < 0.001)
+})
+
+test('holding and releasing RB changes pace without recentering the stick', () => {
+  const { p, control } = outside()
+  const pad = { axes: [1, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) }
+  for (const sprint of [false, true, false]) {
+    pad.buttons[5].pressed = sprint
+    for (let i = 0; i < 45; i++) control(onFoot(new Set(), 0, pad))
+    assert.ok(Math.abs(p.speed - (sprint ? 10.5 : 3.2)) < 0.01)
+    assert.ok(p.vx > 0 && Math.abs(p.vy) < 0.001)
+  }
+})
+
+test('releasing the stick settles each boot smoothly without moving the stopped pilot', () => {
+  for (const [speed, ticks] of [[1.6, 103], [relaxedJogSpeed, 114], [runSpeed, 84]]) {
+    const { p, control, joints } = outside()
+    for (let i = 0; i < ticks; i++) control({ x: speed / runSpeed, y: 0 })
+    for (let i = 0; i < 24 && p.speed >= 0.02; i++) control({ x: 0, y: 0 })
+    assert.ok(p.speed < 0.02)
+    const x = p.x
+    let last = joints()
+    for (let i = 0; i < 34; i++) {
+      control({ x: 0, y: 0 })
+      const next = joints()
+      assert.equal(p.x, x)
+      assert.ok(p.feet.some(foot => !foot.start))
+      for (const boot of [4, 10]) {
+        assert.ok(distance(last[boot], next[boot]) < 0.065)
+        assert.ok(distance(last[boot - 1], next[boot - 1]) < 0.08)
+      }
+      last = next
+    }
+    assert.ok(p.feet.every(foot => !foot.start && !foot.lift))
+    assert.ok(Math.abs(p.feet[0].x - x + 0.041) < 0.025)
+    assert.ok(Math.abs(p.feet[1].x - x - 0.084) < 0.025)
+  }
+})
+
+test('full swimming and climbing input stays available without RB', () => {
+  const pad = { axes: [0, -1], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) }
+  for (const mode of ['swim', 'ladder', 'climb', 'rope', 'swing', 'rappel']) {
+    pad.buttons[5].pressed = false
+    const move = onFoot(new Set(), 0, pad, mode)
+    assert.equal(move.y, -1)
+    assert.equal(move.climb, 1)
+    pad.buttons[5].pressed = true
+    assert.deepEqual(onFoot(new Set(), 0, pad, mode), move)
+  }
 })
 
 test('sprinting carries the hips and shoulders forward without a hitch at heel strike or toe-off', () => {
@@ -254,10 +340,12 @@ test('sprinting carries the hips and shoulders forward without a hitch at heel s
     let current = joints()
     const start = p.x
     let hip = 0, neck = 0, strikes = 0, locked = 0, flight = 0
-    let flat = 0, push = 0, heels = 0
+    let flat = 0, push = 0, heels = 0, steps = 0
     for (let i = 0; i < 120; i++) {
       const anchors = p.feet.map((b) => !b.start && [b.x, b.y, b.z, b.yaw])
+      const phase = p.phase
       control(input)
+      steps += (p.phase - phase + 2) % 2
       const boots = []
       const next = joints(boots)
       hip += next[0][0] - p.x
@@ -290,14 +378,15 @@ test('sprinting carries the hips and shoulders forward without a hitch at heel s
     assert.ok(strikes >= 7 && strikes <= 10 && locked > 18 && flight > 26)
     assert.ok(heels >= 0.45 * (strikes + locked), 'heel rises too early at ' + pace)
     if (pace === runSpeed) {
-      assert.ok((p.x - start) / strikes > 2.5)
+      assert.ok(Math.abs(steps / 2 - 3.92 * 0.9) < 0.001)
+      assert.ok(Math.abs((p.x - start) / steps - 2.98) < 0.01)
       assert.ok(locked >= 31 && flat >= 15 && push >= 5)
     }
     assert.ok(hip / 120 > lastHip && neck / 120 > lastNeck)
     lastHip = hip / 120
     lastNeck = neck / 120
   }
-  assert.ok(lastHip > 0.12 && lastNeck > 0.39)
+  assert.ok(lastHip > 0.19 && lastNeck > 0.39)
 })
 
 test('A launches immediately and extends the same jump up to two metres at rest or in a sprint', () => {
@@ -498,10 +587,79 @@ test('a standing jump loads both legs and opens from stationary toes', () => {
   assert.ok(low < start - 0.06 && last > start + 0.94)
 })
 
+test('a running jump opens from a knee drive into a longer bound as takeoff speed increases', () => {
+  for (const approach of [79, 96]) {
+    let lastSpan = 0
+    for (const speed of [0, 1.6, 2.4, relaxedJogSpeed, jogSpeed, 8, runSpeed]) {
+      const { p, t, control, joints } = outside()
+      const move = { x: speed / runSpeed, y: 0 }
+      for (let i = 0; i < approach; i++) control(move)
+      for (let i = 0; i < 9; i++) control({ ...move, jump: true })
+      const lead = t.front > 0 ? 9 : 3
+      const trail = t.front > 0 ? 3 : 9
+      const extension = joints()
+      const push = distance(extension[0], extension[trail + 1])
+      if (speed >= 1.6) assert.ok(push > 0.75)
+      if (speed >= relaxedJogSpeed) assert.ok(push > 0.9)
+      // The push-off now finishes before the leading knee peaks.
+      for (let i = 0; i < 6; i++) control({ ...move, jump: true })
+      const drive = joints()
+      const kneeHeight = drive[lead][2] - drive[0][2]
+      if (speed === relaxedJogSpeed) assert.ok(Math.abs(kneeHeight) < 0.05)
+      if (speed >= jogSpeed) assert.ok(kneeHeight > 0.1)
+      if (speed >= relaxedJogSpeed) {
+        assert.ok(drive[lead + 1][0] < drive[lead][0] - 0.1)
+        assert.ok(drive[trail + 4][0] > drive[1][0] + 0.32)
+      }
+      for (let i = 0; i < 18; i++) control({ ...move, jump: true })
+      const reach = joints()
+      const span = reach[lead + 1][0] - reach[trail + 1][0]
+      assert.ok(span > lastSpan, `stride did not open at ${speed} m/s`)
+      lastSpan = span
+      if (speed >= relaxedJogSpeed) assert.ok(reach[lead + 1][0] > reach[lead][0] + 0.15)
+      if (speed === runSpeed) {
+        assert.ok(push > 0.94 && span > 1.28)
+        assert.ok(reach[0][0] > p.x && reach[trail][0] < reach[0][0] - 0.08)
+      }
+    }
+  }
+})
+
+test('adjacent sprint takeoffs keep the opening stride and recover while the landing knee bends', () => {
+  for (const approach of [78, 79, 95, 96]) {
+    const { p, t, control, joints } = outside()
+    for (let i = 0; i < approach; i++) control({ x: 1, y: 0 })
+    const before = joints()
+    const front = before[4][0] > before[10][0] ? 4 : 10
+    const rear = 14 - front
+    let landing, planted
+    for (let i = 0; i < 60; i++) {
+      control({ x: 1, y: 0, jump: i < 24 })
+      const rig = joints()
+      if (i < 10) {
+        assert.equal(t.mode, 'air')
+        assert.ok(rig[front][0] - rig[rear][0] > 0.6)
+      }
+      if (t.mode !== 'ground') continue
+      if (!landing) {
+        landing = i
+        planted = rig[front]
+      }
+      if (i === landing + 4) {
+        assert.ok(distance(rig[front], planted) < 0.04)
+        assert.ok(rig[rear - 1][0] > p.x + 0.25)
+      }
+      if (i === landing + 6) assert.ok(rig[rear][0] > p.x)
+    }
+    assert.equal(landing, 50)
+  }
+})
+
 test('turning jumps keep the gloves clear of the knees and land facing the exit', () => {
   for (const [speed, offset, delay, held] of [
     [0.4, 30, 0, 20],
     [0.25, 30, 12, 1],
+    [relaxedJogSpeed / jogSpeed, 30, 0, 20],
     [1, 3, 12, 20],
     [1, 30, 0, 20],
   ]) {

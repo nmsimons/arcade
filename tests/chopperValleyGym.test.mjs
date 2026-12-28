@@ -1035,7 +1035,7 @@ test('Follow holds a reverse view over both rails and off the high deck until th
   ]) {
     const { f, p, t } = outside(x, y, direction * ahead)
     const camera = footCamera(direction > 0 ? 0 : Math.PI)
-    const pad = { axes: [0, 1, 0, 0], buttons: [] }
+    const pad = { axes: [0, 1, 0, 0], buttons: Array.from({ length: 6 }, (_, i) => ({ pressed: i === 5 })) }
     const face = site.y - direction * site.d
     let grips = 0, vaults = 0, blocked = false
     for (let i = 0; i < 240 && grips < 40; i++) {

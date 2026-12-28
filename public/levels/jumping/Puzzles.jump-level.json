@@ -447,16 +447,6 @@
       "style": "official"
     },
     {
-      "x": 540,
-      "y": 175,
-      "w": 360,
-      "h": 40,
-      "text": "PASS ANY 5 OF 6",
-      "fontSize": 20,
-      "align": "center",
-      "style": "official"
-    },
-    {
       "x": 545,
       "y": 640,
       "w": 350,
@@ -818,7 +808,7 @@
         "y": 595,
         "intensity": 100,
         "direction": 90,
-        "spread": 60,
+        "spread": 110,
         "power": "always"
       },
       {
@@ -863,34 +853,16 @@
         "y": 595,
         "intensity": 100,
         "direction": 90,
-        "spread": 60,
-        "power": "always"
-      },
-      {
-        "id": "lamp-west",
-        "x": 90,
-        "y": 600,
-        "intensity": 100,
-        "direction": 90,
-        "spread": 66,
-        "power": "always"
-      },
-      {
-        "id": "lamp-east",
-        "x": 1350,
-        "y": 600,
-        "intensity": 100,
-        "direction": 90,
-        "spread": 66,
+        "spread": 110,
         "power": "always"
       },
       {
         "id": "lamp-puzzles",
         "x": 720,
-        "y": 235,
+        "y": 220,
         "intensity": 100,
         "direction": -90,
-        "spread": 150,
+        "spread": 100,
         "power": "always"
       },
       {

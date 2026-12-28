@@ -1046,7 +1046,11 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
       ? controllerDialog(rootRef.current) : undefined
     const pad = controller.sample(pads, screenRef.current, now, document.hasFocus() && !document.hidden, dialog?.dataset.dialogScreen)
     if (pad.pressed.length || Math.abs(pad.move) > .1) audio.current?.unlock()
-    if (controller.device !== device) setDevice(controller.device)
+    if (controller.device !== device) {
+      // Clear held fingers before this frame can combine them with a newly connected pad.
+      if (controller.device) touch.reset()
+      setDevice(controller.device)
+    }
     if (devOpenRef.current) {
       if (pad.pause || pad.pressed.includes(1)) changeDevOpen(false)
       else if (dialog && pad.pressed.includes(0)) controlDialog(dialog, 'confirm')
@@ -1140,7 +1144,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
       const budget = !canvasEnding && worldRenderer.drawsWebGL(run.current)
         ? artPixelRatio(width, height, dpr, adaptiveLighting.reduced)
         : crispPixelRatio(lightingPixelRatio(width, height, dpr, adaptiveLighting.reduced, usesRegionLighting(level)), dpr)
-      ratio = dpr / displayPixelSize(budget, dpr, artPixelSizeRef.current)
+      ratio = dpr / displayPixelSize(budget, dpr, width, height, artPixelSizeRef.current)
       const w = Math.max(1, Math.round(width * ratio)), h = Math.max(1, Math.round(height * ratio))
       if (canvas.width !== w) canvas.width = w
       if (canvas.height !== h) canvas.height = h
@@ -1373,7 +1377,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
         <button type="button" onClick={castOnThingsSwitch} aria-keyshortcuts="K" title="Loose things shadow each other: a trial (K)">Cast on things: {castOnThings ? 'on' : 'off'} <kbd>K</kbd></button>
         <button type="button" onClick={() => visit(JUMPING_LIBRARY)}>Levels</button>
       </nav>}
-      {!devOpen && <JumpingTouchControls canvasRef={canvasRef} reader={touch} active available={touchAvailable}
+      {!devOpen && !connected && <JumpingTouchControls canvasRef={canvasRef} reader={touch} active available={touchAvailable}
         gadgets={!!trial.props?.some(prop => prop.gadget)}
         onTouch={() => setTouchAvailable(true)} onPause={() => changeScreen('paused')} />}
       {import.meta.env.DEV && showPerformance && !devOpen && <PerformancePanel snapshot={performanceSnapshot} />}

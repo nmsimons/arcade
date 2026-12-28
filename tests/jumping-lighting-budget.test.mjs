@@ -85,14 +85,23 @@ test('the stored art pixel size, or the 2× default when none or an unknown one 
   assert.equal(parseArtPixelSize('7'), 2)
 })
 
-test('Auto targets two CSS pixels in whole device steps, respecting either renderer’s tighter budget', async () => {
+test('Auto scales with the viewport in whole device steps, respecting either renderer’s tighter budget', async () => {
   const { displayPixelSize, DISPLAY_PIXEL_SIZES } = await import('../src/games/artPixels.ts')
   assert.deepEqual(DISPLAY_PIXEL_SIZES, [0, 1, 2, 3, 4])
-  for (const [dpr, step] of [[1, 2], [1.25, 3], [1.5, 3], [1.75, 4], [2, 4], [3, 6]]) {
-    assert.equal(displayPixelSize(dpr, dpr), step)
+  for (const [width, height, dpr, auto] of [
+    [1180, 820, 2, 3], [1180, 705, 2, 3], [1366, 1024, 2, 3],
+    [1536, 864, 2, 4], [1600, 600, 2, 3], [1280, 800, 1, 2],
+    [852, 393, 3, 3], [390, 844, 3, 3], [900, 540, 1, 2],
+  ]) {
     for (const size of DISPLAY_PIXEL_SIZES) {
-      assert.equal(displayPixelSize(dpr, dpr, size), size || step)
-      assert.equal(displayPixelSize(dpr / 7, dpr, size), 7)
+      assert.equal(displayPixelSize(dpr, dpr, width, height, size), size || auto)
+    }
+  }
+  for (const [dpr, step] of [[1, 2], [1.25, 3], [1.5, 3], [1.75, 4], [2, 4], [3, 6]]) {
+    assert.equal(displayPixelSize(dpr, dpr, 1600, 900), step)
+    for (const size of DISPLAY_PIXEL_SIZES) {
+      assert.equal(displayPixelSize(dpr, dpr, 1600, 900, size), size || step)
+      assert.equal(displayPixelSize(dpr / 7, dpr, 1180, 820, size), 7)
     }
   }
 })

@@ -33,7 +33,7 @@ for (const renderer of ['canvas', 'webgl-software']) test(`${renderer}: moving a
   })
   expect(alpha).toBeLessThan(20)
   expect(original[0].height).toBeGreaterThan(7)
-  for (const [density, step] of [[1, 2], [1.25, 3], [1.5, 3], [1.75, 4], [2, 4], [3, 6]]) {
+  for (const [density, step] of [[1, 2], [1.25, 2], [1.5, 2], [1.75, 3], [2, 3], [3, 5]]) {
     await page.evaluate(value => Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value }), density)
     await expect(world).toHaveJSProperty('width', Math.round(1281 * density / step))
     await expect(world).toHaveJSProperty('height', Math.round(801 * density / step))
@@ -46,6 +46,27 @@ for (const renderer of ['canvas', 'webgl-software']) test(`${renderer}: moving a
   }
   await page.keyboard.press('Escape')
   await page.screenshot({ path: info.outputPath('orientation.png') })
+})
+
+test('Auto keeps character detail at iPad Air widths and updates a paused world after a resize', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.removeItem('jumping:art-pixel-size')
+    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 2 })
+  })
+  await page.setViewportSize({ width: 1180, height: 820 })
+  await page.goto('/lab/facility?renderer=canvas')
+  const world = page.locator('.jumping-playing > canvas[role="img"]')
+  await expect(world).toHaveJSProperty('width', 787)
+  await expect(world).toHaveJSProperty('height', 547)
+  await page.keyboard.press('Escape')
+  const paused = page.locator('.jumping-game > canvas[role="img"]')
+  await expect(page.getByRole('dialog', { name: 'Game paused' })).toBeVisible()
+  for (const [width, height, step] of [[1366, 1024, 3], [1536, 864, 4], [1180, 705, 3]]) {
+    await page.setViewportSize({ width, height })
+    await expect(paused).toHaveJSProperty('width', Math.round(width * 2 / step))
+    await expect(paused).toHaveJSProperty('height', Math.round(height * 2 / step))
+  }
+  expect(await page.evaluate(() => localStorage.getItem('jumping:art-pixel-size'))).toBeNull()
 })
 
 test('3D keeps the evaluation board and placards on the same display grid through quality changes', async ({ page }, info) => {

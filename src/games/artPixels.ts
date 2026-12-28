@@ -49,12 +49,17 @@ export function forcedPixelRatio(budgeted: number, dpr: number, size: ArtPixelSi
   return size > 0 ? Math.min(budgeted, dpr / size) : budgeted
 }
 
-/** Chopper Valley and L.A.B. target two CSS pixels per block in Auto.
- * Both games pass a budget already rounded to a whole device-pixel step. */
+/** Chopper Valley and L.A.B. share Auto and the same whole-device-pixel overrides. */
 export const DISPLAY_PIXEL_SIZES = [...ART_PIXEL_SIZES, 4] as const
 export type DisplayPixelSize = typeof DISPLAY_PIXEL_SIZES[number]
-export function displayPixelSize(budget: number, dpr: number, size: DisplayPixelSize = 0) {
-  return Math.max(size || Math.round(2 * dpr), Math.round(dpr / budget))
+/** Aim for about 800 art pixels across a wide room, or 400 high in a short window.
+ * Limit the target to 1–2 CSS pixels per block and keep at least two device pixels
+ * for the art style. Only the viewport can change the target during a game.
+ * Both renderers supply a budget already rounded to a whole device-pixel step. */
+export function displayPixelSize(budget: number, dpr: number, width: number, height: number, size: DisplayPixelSize = 0) {
+  const css = Math.max(1, Math.min(2, width / 800, height / 400))
+  const auto = Math.max(2, Math.round(css * dpr))
+  return Math.max(size || auto, Math.round(dpr / budget))
 }
 
 export function worldSize(width: number, height: number, dpr: number, reduced: boolean, size: ArtPixelSize = DEFAULT_ART_PIXEL_SIZE) {

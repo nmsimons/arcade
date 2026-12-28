@@ -56,10 +56,9 @@ export function flightCanvasSizer(world: HTMLCanvasElement, instruments: CanvasR
 
     const hudScale = Math.min(2, dpr, Math.sqrt(pixelBudget / (width * height)))
     const budget = reduced ? artPixelRatio(width, height, dpr, true) : crispPixelRatio(hudScale, dpr)
-    // Aim for two CSS pixels per block. Both budgets already use whole
-    // device-pixel steps, so Auto can report the actual step even in reduced mode.
-    const autoSize = displayPixelSize(budget, dpr)
-    const scale = dpr / (size === auto ? autoSize : displayPixelSize(budget, dpr, size))
+    // Report the actual Auto step, including the reduced graphics budget.
+    const autoSize = displayPixelSize(budget, dpr, width, height)
+    const scale = dpr / (size === auto ? autoSize : displayPixelSize(budget, dpr, width, height, size))
     resize(world, width, height, scale)
     resize(hud, width, height, hudScale)
     instruments.setTransform(hud.width / width, 0, 0, hud.height / height, 0, 0)

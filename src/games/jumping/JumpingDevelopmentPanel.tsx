@@ -34,7 +34,7 @@ export function JumpingDevelopmentPanel({ onClose, showPerformance, onPerformanc
         </div>
         <p id="jumping-pixel-size-help" className="jumping-performance-mode-help">{artPixelSize
           ? `Each art pixel is ${artPixelSize}×${artPixelSize} device pixels (or coarser, if Performance mode has reduced this run). Kept between visits on this browser.`
-          : 'Auto aims for two CSS pixels per art pixel and follows your display. Press to choose 1× through 4× device pixels. Screen lettering keeps its size.'}</p>
+          : 'Auto follows the game window and display density. Press to choose 1× through 4× device pixels. Screen lettering keeps its size.'}</p>
         {showPerformance && <PerformancePanel snapshot={snapshot} paused />}
         <div className="jumping-dialog-actions"><button onClick={() => navigate(`${LAB_PATH}/model-review`)}>Player model review ↗</button></div>
       </div>

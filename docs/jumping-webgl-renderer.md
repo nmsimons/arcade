@@ -157,8 +157,8 @@ and stretched up it would leave a light rim on rock edges. Canvas, which keeps
 several full-size buffers per frame, keeps the lighting budget; the game asks
 `WorldRenderer.drawsWebGL` before it sizes the canvas, and a frame WebGL turns
 down at a larger size is drawn by Canvas at a whole fraction of it, scaled up.
-[Auto](game-resolution.md) targets two CSS pixels per art pixel within
-either budget. The two WebGL renderers implement `clearRect` as a clipped
+[Auto](game-resolution.md) chooses a whole device-pixel step from the viewport
+and display density within either budget. The two WebGL renderers implement `clearRect` as a clipped
 rectangle with zero source and destination blend factors. This opens the
 glass for the display-resolution dot lettering underneath the world.
 

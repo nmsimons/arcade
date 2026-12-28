@@ -59,7 +59,7 @@ test('performance monitor is opt-in, keeps gameplay focus, freezes on pause and 
   await expect(panel).toHaveCount(0)
 })
 
-test('Auto targets two CSS pixels per art pixel, and the developer panel changes and keeps the size', async ({ page }) => {
+test('Auto keeps the art grid on a 1× display and the developer panel changes and saves the size', async ({ page }) => {
   // The suite keeps 1× (playwright.config.mjs); a player who never chose sees the default.
   await page.addInitScript(() => { if (!sessionStorage.getItem('chosen')) localStorage.removeItem('jumping:art-pixel-size') })
   await play(page)

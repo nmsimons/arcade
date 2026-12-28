@@ -41,6 +41,41 @@ async function verticalHold(page, id, direction) {
   await advance(page, 150)
 }
 
+test('a connected controller takes over from held touches until it disconnects', async ({ page }) => {
+  test.setTimeout(90000)
+  await page.addInitScript(() => {
+    window.testPad = { index: 0, id: 'Test controller', connected: false, mapping: 'standard',
+      axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }
+    Object.defineProperty(navigator, 'getGamepads', { value: () => [window.testPad] })
+  })
+  const level = await open(page)
+  const pause = page.getByRole('button', { name: 'Pause game', exact: true })
+  const buttons = page.locator('.jumping-gadget-buttons')
+  await expect(buttons).toBeVisible()
+  await pointer(page, 'pointerdown', 1)
+  await advance(page, 440)
+  await expect(page.locator('.jumping-touch-contact')).toBeVisible()
+  await page.evaluate(() => { window.testPad.connected = true })
+  await advance(page, 240)
+  await expect(pause).toHaveCount(0)
+  await expect(buttons).toHaveCount(0)
+  await expect(page.locator('.jumping-touch-feedback')).toHaveCount(0)
+  await pointer(page, 'pointerup', 1)
+  const rest = await position(page)
+  await pointer(page, 'pointerdown', 2)
+  await pointer(page, 'pointerup', 2)
+  await advance(page, 250)
+  expect((await position(page)).y).toBeCloseTo(level.entrance.y, 1)
+  expect((await position(page)).x).toBeCloseTo(rest.x, 1)
+  await page.evaluate(() => { window.testPad.connected = false })
+  await page.clock.runFor(64)
+  await expect(page.getByRole('dialog')).toContainText('Controller disconnected')
+  await page.getByRole('button', { name: 'Resume', exact: true }).click()
+  await expect(pause).toBeVisible()
+  await expect(buttons).toBeVisible()
+  await expect(page.locator('.jumping-touch-contact')).toHaveCount(0)
+})
+
 test('native tap jumps once; an upward flick gives greater height and gameplay suppresses browser defaults', async ({ page, browserName }) => {
   // Allow for WebKit's software rendering at the iPhone pixel density in CI.
   // WebKit renders in software in CI, at the iPhone's full pixel density since the art draws at the screen's

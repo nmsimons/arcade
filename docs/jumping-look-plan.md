@@ -306,7 +306,7 @@ pixel two device pixels wide by default (`DEFAULT_ART_PIXEL_SIZE`,
 `forcedPixelRatio` in `lightingBudget.ts`): one art pixel per point on a Retina
 screen, half the screen's pixels on a DPR 1 one. The size never draws sharper
 than the budgets allow, and Performance mode can still make a run coarser. The
-current [Auto setting](game-resolution.md) instead targets two CSS pixels.
+current [Auto setting](game-resolution.md) accounts for the viewport and display density.
 Settings and the developer panel share Auto or a 1×–4× override in `jumping:art-pixel-size`.
 Browser probes written for native density pin 1× in `playwright.config.mjs`.
 

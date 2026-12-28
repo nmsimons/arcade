@@ -83,13 +83,22 @@ test('the world scales in whole device pixels and the instruments retain their o
   expect(await world.boundingBox()).toEqual(await hud.boundingBox())
 
   const button = page.getByRole('button', { name: /Pixel size/ })
-  // Move between displays without a CSS resize. Half steps round up.
-  for (const [density, size] of [[1, 2], [1.25, 3], [1.5, 3], [1.75, 4], [2, 4]]) {
+  // A narrow window keeps the two-device-pixel minimum through these densities.
+  for (const [density, size] of [[1, 2], [1.25, 2], [1.5, 2], [1.75, 2], [2, 2], [2.5, 3], [2, 2]]) {
     await page.evaluate(value => Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value }), density)
     await expect(button).toHaveAccessibleName(`Pixel size · Auto (${size}×)`)
     await expect(world).toHaveJSProperty('width', Math.round(901 * density / size))
     await expect(world).toHaveJSProperty('height', Math.round(541 * density / size))
-    await expect(hud).toHaveJSProperty('width', Math.round(901 * density))
+    await expect(hud).toHaveJSProperty('width', Math.round(901 * Math.min(2, density)))
+    expect(await world.boundingBox()).toEqual(await hud.boundingBox())
+  }
+
+  // Resizing alone changes Auto. The HUD still draws at its own density.
+  for (const [width, height, step] of [[1180, 820, 3], [1536, 864, 4], [901, 541, 2]]) {
+    await page.setViewportSize({ width, height })
+    await expect(button).toHaveAccessibleName(`Pixel size · Auto (${step}×)`)
+    await expect(world).toHaveJSProperty('width', Math.round(width * 2 / step))
+    await expect(world).toHaveJSProperty('height', Math.round(height * 2 / step))
     expect(await world.boundingBox()).toEqual(await hud.boundingBox())
   }
 
@@ -99,7 +108,7 @@ test('the world scales in whole device pixels and the instruments retain their o
     await page.evaluate(value => Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value }), density)
     await expect(world).toHaveJSProperty('width', width)
     await expect(world).toHaveJSProperty('height', height)
-    await expect(hud).toHaveJSProperty('width', Math.round(901 * density))
+    await expect(hud).toHaveJSProperty('width', Math.round(901 * Math.min(2, density)))
     await expect(hud).toHaveJSProperty('height', Math.round(541 * density))
     expect(await world.boundingBox()).toEqual(await hud.boundingBox())
   }
@@ -108,7 +117,7 @@ test('the world scales in whole device pixels and the instruments retain their o
   await page.keyboard.press('p')
   await page.keyboard.press('v')
   await page.clock.runFor(32)
-  await expect(page.locator('.chopper-valley output')).toHaveText('Pixel size · Auto (4×)')
+  await expect(page.locator('.chopper-valley output')).toHaveText('Pixel size · Auto (2×)')
 })
 
 test.describe('Retina flight', () => {

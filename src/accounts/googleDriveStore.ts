@@ -68,12 +68,12 @@ export function createGoogleDriveStore(token: () => Promise<string>, fetcher: ty
   async function discoverRoot(signal: AbortSignal) {
     const findRoot = async () => {
       const roots = await list(ROOT_QUERY, signal)
-      if (roots.length > 1) throw new Error('Google Drive has multiple Arcade folders. Back up their files, then move the extra folder to Trash in Drive and sync again. Your local files are kept.')
+      if (roots.length > 1) throw new Error('Google Drive has multiple save folders for Bring a Controller. Back up their files, then move the extra folder to Trash in Drive and sync again. Your local files are kept.')
       return roots[0]
     }
     let found = await findRoot()
     if (!found) {
-      await createFolder('Dream Large Arcade', 'root', signal, true)
+      await createFolder('Bring a Controller', 'root', signal, true)
       found = await findRoot()
     }
     if (!found?.folder) throw changed()

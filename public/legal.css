@@ -16,3 +16,22 @@ a { color: #245f48; text-underline-offset: 4px; overflow-wrap: anywhere; }
 a:hover { color: #122f24; }
 a:focus-visible { outline: 3px solid #245f48; outline-offset: 5px; border-radius: 2px; }
 footer { margin-top: 48px; padding-top: 24px; border-top: 1px solid #cbd3c7; font-size: 14px; }
+
+/* The policy documents are static, so they load the homepage font directly. */
+@font-face {
+  font-family: Archivo;
+  font-weight: 100 900;
+  font-stretch: 62.5% 125%;
+  src: url(./archivo-latin.woff2) format('woff2');
+  font-display: swap;
+}
+:root:has(.policy-page) { background: #fbf5e6; color: #182335; font-family: Archivo, Arial, sans-serif; }
+.policy-page .brand { max-width: 100%; }
+.policy-page .brand img { width: clamp(230px, 24vw, 320px); }
+.policy-page nav { border-bottom: 2px solid; padding-bottom: 16px; font-size: 16px; }
+.policy-page nav [aria-current='page'] { text-decoration: underline 4px #ffc341; }
+.policy-page :is(h1, h2) { font-weight: 850; }
+.policy-page a { color: inherit; }
+.policy-page a:hover { background: #ffc341; }
+.policy-page a:focus-visible { outline-color: #dc4626; }
+.policy-page footer { border-color: currentColor; font-weight: 700; }

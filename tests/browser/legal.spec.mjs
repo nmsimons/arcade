@@ -9,7 +9,12 @@ test.describe('public policy documents', () => {
     test(`${path} serves readable policy content without the game or JavaScript`, async ({ page }) => {
       const response = await page.goto(`/${path}`)
       expect(response.status()).toBe(200)
-      await expect(page).toHaveTitle(`${heading} — Dream Large Arcade`)
+      await expect(page).toHaveTitle(`${heading} — Bring a Controller`)
+      const home = page.getByRole('link', { name: 'Bring a Controller home' })
+      await expect(home).toHaveAttribute('href', './')
+      await expect(home.getByRole('img', { name: 'Bring a Controller' })).toHaveJSProperty('naturalWidth', 537)
+      await expect(page.locator('main')).toContainText('Bring a Controller')
+      await expect(page.locator('body')).not.toContainText('Dream Large Arcade')
       await expect(page.getByRole('heading', { level: 1, name: heading, exact: true })).toBeVisible()
       await expect(page.locator('script')).toHaveCount(0)
       await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -21,7 +26,7 @@ test.describe('public policy documents', () => {
         await page.setViewportSize({ width, height: 800 })
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
       }
-      await expect(page.getByRole('link', { name: 'Return to Arcade' })).toHaveAttribute('href', './')
+      await expect(page.getByRole('link', { name: 'Return to Bring a Controller' })).toHaveAttribute('href', './')
     })
   }
 })

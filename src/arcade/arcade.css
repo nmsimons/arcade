@@ -2,7 +2,7 @@
   font-family: Archivo;
   font-weight: 100 900;
   font-stretch: 62.5% 125%;
-  src: url(/src/arcade/archivo-latin.woff2) format('woff2');
+  src: url(/archivo-latin.woff2) format('woff2');
   font-display: swap;
 }
 

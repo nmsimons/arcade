@@ -23,12 +23,15 @@ test('Google Drive publishes ordinary per-game files and reports the actual visi
   assert.equal(drive.find(`${LEVEL_FOLDER}/Portable.json`).text, saved.text)
   assert.equal(drive.find(`${LEVEL_FOLDER}/index.json`).text, readWorkspace(local).levels.files['index.json'])
   assert.equal(drive.find('Untitled Jumping Game/personal-bests.json').text, '{"Tower":123}')
-  assert.equal(locations[0].name, 'Dream Large Arcade')
+  assert.equal(locations[0].name, 'Bring a Controller')
   assert.match(locations[0].webUrl, /^https:\/\/drive.google.com\/drive\/folders\//)
   assert.ok(stages.some(stage => stage.stage === 'publishing' && stage.fileName === 'Portable.json'))
   assert.equal(stages.at(-1).stage, 'verifying')
+  // A previous installation can have the same folder under the original name.
+  drive.find('').title = 'Dream Large Arcade'
   const other = memory()
   assert.equal((await createSync(other, connect(drive)).sync(signal())).status, 'synced')
+  assert.equal(drive.find('').title, 'Dream Large Arcade')
   assert.equal(serializeWorkspace(readWorkspace(other)), serializeWorkspace(readWorkspace(local)))
   assert.ok(drive.requests.every(r => !r.url.href.includes('appDataFolder')))
 })
@@ -128,7 +131,7 @@ test('Google finds a renamed app folder and stops safely if multiple app folders
   assert.equal(locations.at(-1).name, 'My Arcade')
   drive.items.set('extra-root', { ...root, id: 'extra-root', title: 'Arcade copy' })
   drive.requests.length = 0
-  await assert.rejects(sync.sync(signal()), /multiple Arcade folders.*Trash/)
+  await assert.rejects(sync.sync(signal()), /multiple save folders for Bring a Controller.*Trash/)
   assert.ok(drive.requests.every(request => request.method === 'GET'))
   assert.equal(local.getItem('arcade.jumping.times.v1'), '{"Tower":1}')
   drive.items.get('extra-root').trashed = true

@@ -248,14 +248,21 @@ test('pushing a ball transfers motion to a box without either prop passing throu
   await page.addInitScript(() => {
     const proto = CanvasRenderingContext2D.prototype, arc = proto.arc, roundRect = proto.roundRect
     window.propPositions = {}
+    let cameraInverse
     proto.arc = function (...args) {
-      if (args[2] === 40 && this.fillStyle === '#8f9e98') window.propPositions.ball = { x: args[0], y: args[1] + 40 }
+      if (args[2] === 40 && this.fillStyle === '#8f9e98') {
+        cameraInverse = this.getTransform().inverse()
+        window.propPositions.ball = { x: args[0], y: args[1] + 40 }
+      }
       return arc.apply(this, args)
     }
     window.onCrateFace = (ctx, x, y, w, h) => {
       if (Math.abs(w - 80) > 2 || Math.abs(h - 80) > 2 || ctx.fillStyle !== '#b3a28d') return
-      const t = ctx.getTransform()
-      window.propPositions.box = { x: x + w / 2, y: y + h, angle: Math.atan2(t.b, t.a) }
+      // The sliding face uses a fractional translation after its layout is
+      // rounded. Measure its drawn center in the ball's coordinate system.
+      const t = cameraInverse.multiply(ctx.getTransform())
+      const center = t.transformPoint(new DOMPoint(x + w / 2, y + h / 2))
+      window.propPositions.box = { x: center.x, y: center.y + h / 2, angle: Math.atan2(t.b, t.a) }
     }
     proto.roundRect = function (...args) {
       if (args[2] === 80 && args[3] === 80 && this.fillStyle === '#b3a28d') {

@@ -28,7 +28,7 @@ import type { Run } from './challenge.ts'
 import { WATER_STEP } from './waterSurface.ts'
 import { pendingRise, pendingSwimmerLift } from './waterTransport.ts'
 import type { WaterLevels } from './waterLevel.ts'
-import { setDrawOrigin } from './pixelGrid.ts'
+import { crateSliding, pushingSlidingCrate, setDrawOrigin } from './pixelGrid.ts'
 
 type Key = string | number
 /** Which fields of one object blend. `angles` turn the short way round; `limit` is the farthest the first two
@@ -323,8 +323,12 @@ export class RenderBlend {
   alignCamera(world: LightingWorld, dx: number, dy: number) {
     const place = (body: object) => { this.shift(body, 'x', dx); this.shift(body, 'y', dy) }
     for (const actor of this.posed) setDrawOrigin(actor, { x: actor.x + dx, y: actor.y + dy })
-    for (const prop of world.props) place(prop)
-    for (const robot of world.robots) place(robot)
+    // A sliding stack shares the horizontal motion of the android pushing it.
+    // Other props and shovebot wheels sit in the terrain's coordinate system.
+    if (dx && pushingSlidingCrate(world.player)) {
+      for (const prop of world.props) if (prop.kind === 'box' && !prop.gadget && crateSliding(prop)) this.shift(prop, 'x', dx)
+    }
+    for (const robot of world.robots) if (robot.actor) place(robot)
   }
 
   /** Put back the exact current values and poses. */

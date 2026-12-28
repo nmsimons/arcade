@@ -23,7 +23,8 @@ function follow(run, blend, scale) {
 test('a following camera holds the android and its slow heavy push steady across pixel boundaries', () => {
   for (const direction of [-1, 1]) for (const scale of [.5, 1.25 / 3, 1]) {
     const run = createRun({ ...blankTrial(), width: 3200, entrance: { x: 1500, y: 920 },
-      props: [{ kind: 'box', size: 80, weight: 'heavy', x: 1500 + direction * 65.5, y: 920 }] })
+      props: [{ kind: 'box', size: 80, weight: 'heavy', x: 1500 + direction * 65.5, y: 920 },
+        { kind: 'box', size: 80, x: 300, y: 920 }] })
     const p = run.player, prop = run.props[0], blend = new RenderBlend()
     p.facing = direction
     const origins = new Set(), faces = new Set(), cameras = new Set()
@@ -32,7 +33,9 @@ test('a following camera holds the android and its slow heavy push steady across
       if (i < 120 || i % 2) continue
       const x = p.x, box = prop.x
       blend.draw(run, run, i, i - .75, () => {
+        const stationary = run.props[1].x
         const view = follow(run, blend, scale)
+        assert.equal(run.props[1].x, stationary)
         const at = drawOrigin(p)
         const origin = snapBodyOrigin(view, rounding(view), at.x, at.y, 0)
         origins.add(Math.round(project(view, origin.x, origin.y, 0).x))
@@ -48,6 +51,37 @@ test('a following camera holds the android and its slow heavy push steady across
     assert.equal(origins.size, 1)
     assert.equal(faces.size, 1)
   }
+})
+
+test('the camera remainder keeps wheels and balls on the terrain while androids snap', () => {
+  const run = createRun({ ...blankTrial(),
+    robots: [
+      { x: 400, y: 920, left: 300, right: 500 },
+      { kind: 'repulsor', x: 800, y: 920, left: 700, right: 900 },
+    ],
+    props: [{ kind: 'ball', x: 600, y: 920, size: 80 }],
+  })
+  const [wheels, android] = run.robots
+  const [ball] = run.props
+  const blend = new RenderBlend()
+  const { x, y } = android
+  blend.capture(run, run, 0)
+  wheels.x += 2
+  wheels.y -= 1
+  const current = { x: wheels.x, y: wheels.y }
+  blend.draw(run, run, 1, .5, () => {
+    blend.alignCamera(run, .375, -.25)
+    close(wheels.x, current.x - 1)
+    close(wheels.y, current.y + .5)
+    close(ball.x, 600)
+    close(ball.y, 920)
+    close(android.x, x + .375)
+    close(android.y, y - .25)
+  })
+  close(wheels.x, current.x)
+  close(wheels.y, current.y)
+  close(android.x, x)
+  close(android.y, y)
 })
 
 function reservoir(drain, swimming) {

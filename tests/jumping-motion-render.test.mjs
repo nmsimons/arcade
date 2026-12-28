@@ -53,7 +53,7 @@ test('a following camera holds the android and its slow heavy push steady across
   }
 })
 
-test('the camera remainder keeps wheels and balls on the terrain while androids snap', () => {
+test('only the player follows the camera remainder while bots and balls stay on the terrain', () => {
   const run = createRun({ ...blankTrial(),
     robots: [
       { x: 400, y: 920, left: 300, right: 500 },
@@ -75,13 +75,17 @@ test('the camera remainder keeps wheels and balls on the terrain while androids 
     close(wheels.y, current.y + .5)
     close(ball.x, 600)
     close(ball.y, 920)
-    close(android.x, x + .375)
-    close(android.y, y - .25)
+    close(android.x, x)
+    close(android.y, y)
+    assert.equal(drawOrigin(android.actor), android.actor)
+    close(drawOrigin(run.player).x, run.player.x + .375)
+    close(drawOrigin(run.player).y, run.player.y - .25)
   })
   close(wheels.x, current.x)
   close(wheels.y, current.y)
   close(android.x, x)
   close(android.y, y)
+  assert.equal(drawOrigin(run.player), run.player)
 })
 
 function reservoir(drain, swimming) {

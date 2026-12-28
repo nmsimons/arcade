@@ -317,18 +317,19 @@ export class RenderBlend {
     target[key] = value + delta
   }
 
-  /** Scenery needs a whole-pixel camera. Give moving bodies its remainder
-   * before their own grid alignment, so they round (body - camera) once.
-   * Otherwise a centred push can step backwards when only the camera rounds. */
+  /** Round the camera-relative position of the player once, so a centred
+   * push cannot step backwards. Bots share the terrain's rounded camera
+   * to keep their feet and wheels on the same pixels as their supports. */
   alignCamera(world: LightingWorld, dx: number, dy: number) {
-    const place = (body: object) => { this.shift(body, 'x', dx); this.shift(body, 'y', dy) }
-    for (const actor of this.posed) setDrawOrigin(actor, { x: actor.x + dx, y: actor.y + dy })
-    // A sliding stack shares the horizontal motion of the android pushing it.
-    // Other props and shovebot wheels sit in the terrain's coordinate system.
+    for (const actor of this.posed) {
+      if (actor === world.player || actor === world.entrance?.player) {
+        setDrawOrigin(actor, { x: actor.x + dx, y: actor.y + dy })
+      }
+    }
+    // A sliding stack shares the horizontal motion of the player pushing it.
     if (dx && pushingSlidingCrate(world.player)) {
       for (const prop of world.props) if (prop.kind === 'box' && !prop.gadget && crateSliding(prop)) this.shift(prop, 'x', dx)
     }
-    for (const robot of world.robots) if (robot.actor) place(robot)
   }
 
   /** Put back the exact current values and poses. */

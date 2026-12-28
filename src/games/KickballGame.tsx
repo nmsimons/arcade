@@ -1,3 +1,5 @@
+import { EnableSound } from './EnableSound'
+import { SoundUnlock } from './soundUnlock'
 import { useEffect, useEffectEvent, useRef, useState, useCallback } from 'react'
 import { worldSize, snapCamera } from './artPixels'
 import { AdaptiveLighting } from './jumping/adaptiveLighting'
@@ -44,6 +46,7 @@ const BASE_VIEWPORT = { width: 1280, height: 800 } as const
 
 // Sound system
 class SoundSystem {
+  readonly playback = new SoundUnlock()
   private ctx: AudioContext | null = null
   private motor: BumperMotorSound | null = null
   private crowd: Crowd | null = null
@@ -61,7 +64,7 @@ class SoundSystem {
       this.ctx = new AudioContext()
       this.music?.attach(this.ctx)
     }
-    if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => {})
+    this.playback.resume(this.ctx)
   }
 
   setCrowd(enabled: boolean) {
@@ -181,6 +184,7 @@ class SoundSystem {
   dispose() {
     this.crowd?.pause()
     this.crowd = null
+    this.playback.reset()
     this.motor?.dispose()
     this.motor = null
     if (this.ctx) void this.ctx.close().catch(() => {})
@@ -285,13 +289,12 @@ export function KickballGame({ onExit }: KickballGameProps) {
 
   const keysRef = useRef<Set<string>>(new Set())
   const viewportSizeRef = useRef({ width: 800, height: 600 })
-  const soundsRef = useRef<SoundSystem>(new SoundSystem())
+  const [sounds] = useState(() => new SoundSystem())
   const music = useGameMusic('bumper-ball', BUMPER_BALL_SONG), musicChannel = music.channel
   useEffect(() => {
-    const sounds = soundsRef.current
     sounds.setMusic(musicChannel)
     return () => sounds.setMusic(null)
-  }, [musicChannel])
+  }, [musicChannel, sounds])
   useEffect(() => { musicChannel.setMood(gameState === 'playing' || gameState === 'goal' ? 'playing' : 'paused') }, [musicChannel, gameState])
   const goalCelebrationRef = useRef(0)
   const scoredGoalRef = useRef<Goal | null>(null)
@@ -306,8 +309,8 @@ export function KickballGame({ onExit }: KickballGameProps) {
     if (!rival) return
     setTournament(run ?? null)
     endSequenceRef.current = null
-    soundsRef.current.init()
-    soundsRef.current.setCrowd(crowdEnabled)
+    sounds.init()
+    sounds.setCrowd(crowdEnabled)
     keysRef.current.clear()
     controller.reset()
     setRedScore(0)
@@ -324,18 +327,18 @@ export function KickballGame({ onExit }: KickballGameProps) {
     matchRef.current.pendingBoost = false
     keysRef.current.clear()
     boostRequestedRef.current = false
-    soundsRef.current.pause()
+    sounds.pause()
     controller.reset()
     setGameState('paused')
-  }, [controller, gameState])
+  }, [controller, gameState, sounds])
 
   const resumeGame = useCallback(() => {
     keysRef.current.clear()
     boostRequestedRef.current = false
     controller.reset()
-    if (!endSequenceRef.current) soundsRef.current.setCrowd(crowdEnabled)
+    if (!endSequenceRef.current) sounds.setCrowd(crowdEnabled)
     setGameState(pausedStateRef.current)
-  }, [controller, crowdEnabled])
+  }, [controller, crowdEnabled, sounds])
 
   const pollController = useEffectEvent((timestamp: number, dt: number) => {
     let pads: (Gamepad | null)[] = []
@@ -374,10 +377,7 @@ export function KickballGame({ onExit }: KickballGameProps) {
     if (gameState === 'playing' || gameState === 'goal') canvasRef.current?.focus({ preventScroll: true })
   }, [gameState])
 
-  useEffect(() => {
-    const sounds = soundsRef.current
-    return () => sounds.dispose()
-  }, [])
+  useEffect(() => () => sounds.dispose(), [sounds])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -406,8 +406,6 @@ export function KickballGame({ onExit }: KickballGameProps) {
     }
     resize()
     window.addEventListener('resize', resize)
-
-    const sounds = soundsRef.current
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return
@@ -740,11 +738,11 @@ export function KickballGame({ onExit }: KickballGameProps) {
       window.removeEventListener('focus', handleFocus)
       document.removeEventListener('visibilitychange', handleVisibility)
     }
-  }, [adaptive, gameState, controller, controllerConnected, pauseGame, resumeGame, resetPositions, onExit, redScore, blueScore, tournament, car])
+  }, [adaptive, gameState, controller, controllerConnected, pauseGame, resumeGame, resetPositions, onExit, redScore, blueScore, tournament, car, sounds])
 
   return (
     <div ref={rootRef} data-controller-connected={controllerConnected} className="relative w-screen h-screen overflow-hidden bg-black"
-      onPointerDown={() => soundsRef.current.init()}
+      onPointerDown={() => sounds.init()}
       onPointerMove={event => {
         // Only actual mouse movement takes over selection. A parked pointer
         // must not undo keyboard/controller navigation or focus a new menu.
@@ -754,6 +752,7 @@ export function KickballGame({ onExit }: KickballGameProps) {
       }}>
       <canvas ref={canvasRef} tabIndex={0} aria-label="Bumper Ball arena" className="game-world block w-full h-full outline-none" />
       <canvas ref={hudRef} aria-hidden="true" className="game-hud absolute inset-0 pointer-events-none" />
+      {(gameState === 'playing' || gameState === 'goal') && <EnableSound playback={sounds.playback} target={canvasRef} className="game-enable-sound bumper-enable-sound" />}
 
       {!tournament && (gameState === 'garage' || gameState === 'tournamentGarage') && (
         <Garage car={car} onClose={closeGarage} onApply={choice => {

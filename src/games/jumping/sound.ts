@@ -1,3 +1,4 @@
+import { SoundUnlock } from '../soundUnlock.ts'
 import type { SoundCue, SoundFrame, SoundLoop, Surface } from './audioState.ts'
 import { AMBIENT_KINDS } from './ambience.ts'
 import type { Ambience, AmbientKind } from './ambience.ts'
@@ -516,11 +517,15 @@ export class JumpingSoundSession {
   /** The song the level plays, or null for none. */
   private song: string | null = GAME_SONG
   private underwater = false
-  private resuming = false
+  private readonly playback: SoundUnlock
   private disposed = false
   private cancelPreparation = () => {}
   /** `musicBase` is the site's base URL, to load the music from once audio unlocks; without it the game has none. */
-  constructor(musicBase: string | null = null) { this.music = new MusicChannel(musicBase, this.song); this.prepare(likelyRate ?? rememberedRate() ?? 48000) }
+  constructor(musicBase: string | null = null, playback = new SoundUnlock()) {
+    this.playback = playback
+    this.music = new MusicChannel(musicBase, this.song)
+    this.prepare(likelyRate ?? rememberedRate() ?? 48000)
+  }
 
   /**
    * Make the samples ahead, so the first key press only copies them in: in a worker, off the main thread, which then
@@ -568,7 +573,7 @@ export class JumpingSoundSession {
   }
 
   unlock() {
-    if (this.disposed || this.resuming) return
+    if (this.disposed) return
     try {
       if (!this.ctx) {
         this.ctx = new AudioContext(); likelyRate = this.ctx.sampleRate; this.cancelPreparation()
@@ -577,10 +582,7 @@ export class JumpingSoundSession {
         // The synth loads with the song, after the first unlock, so it adds nothing to starting the game.
         this.music.attach(this.ctx)
       }
-      if (this.ctx.state === 'suspended') {
-        this.resuming = true
-        void this.ctx.resume().catch(() => {}).finally(() => { this.resuming = false })
-      }
+      this.playback.resume(this.ctx)
     } catch { /* Audio is optional; unsupported devices can still play. */ }
   }
 
@@ -613,7 +615,7 @@ export class JumpingSoundSession {
   silence() { this.sound?.silence() }
 
   dispose() {
-    this.disposed = true; this.cancelPreparation(); this.sound?.dispose(); this.music.dispose()
+    this.disposed = true; this.playback.reset(); this.cancelPreparation(); this.sound?.dispose(); this.music.dispose()
     if (this.ctx && this.ctx.state !== 'closed') void this.ctx.close().catch(() => {})
     this.ctx = null; this.sound = null
   }

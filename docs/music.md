@@ -27,6 +27,13 @@ are in [jumping-music.md](jumping-music.md).
 
 ## How a game plays music
 
+- **Controller launches.** A controller can start play while the browser still
+  requires a tap or click for Web Audio. The five homepage games use
+  [SoundUnlock](../src/games/soundUnlock.ts) to wait 350 ms for the audio
+  device to start. If the context stays suspended or interrupted during play,
+  the [sound button](../src/games/EnableSound.tsx) retries that context in a
+  click handler and returns focus to the game. Leaving play hides the button.
+  Music volume, in-game mute settings and device Silent Mode remain independent.
 - **Its own channel.** A game holds a `MusicChannel` from its first frame. Once
   the game has an audio context (after the first key press, click or controller
   input), it attaches the channel to it (`attach`), and the synth and the song

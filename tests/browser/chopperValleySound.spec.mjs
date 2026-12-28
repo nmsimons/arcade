@@ -1,6 +1,7 @@
 import { test, expect } from './helpers/test.mjs'
 import { installFlightClock, installFlightPad, pauseFlight } from './helpers/chopperValley.mjs'
 import { tap } from './helpers/controller.mjs'
+import { blockSound } from './helpers/blockedSound.mjs'
 
 test.describe('touch', () => {
   test.use({ hasTouch: true, viewport: { width: 852, height: 393 } })
@@ -16,29 +17,7 @@ test('a blocked controller start can unlock sound with a click on desktop', asyn
 async function checkSound(page, label, gesture) {
   await installFlightClock(page, { deferFirstDraw: true })
   await installFlightPad(page)
-  await page.addInitScript(() => {
-    // Keep the real audio graph. Simulate a browser that leaves resume()
-    // pending outside a gesture, then rejects the first retry.
-    let clicking = false
-    window.addEventListener('click', e => { clicking = e.isTrusted }, true)
-    window.addEventListener('click', () => { clicking = false })
-    window.AudioContext = class extends AudioContext {
-      playback = 'suspended'
-      attempts = 0
-      get state() { return this.playback }
-      change(state) {
-        this.playback = state
-        this.dispatchEvent(new Event('statechange'))
-      }
-      resume() {
-        window.flightAudio = this
-        if (!clicking) return new Promise(() => {})
-        if (++this.attempts === 1) return Promise.reject(new DOMException('Blocked', 'NotAllowedError'))
-        this.change('running')
-        return Promise.resolve()
-      }
-    }
-  })
+  await blockSound(page)
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
   await page.goto('/chopper-valley/riverside')
@@ -58,9 +37,9 @@ async function checkSound(page, label, gesture) {
   await expect(prompt).toHaveCount(0)
   await expect(hud).toBeFocused()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  expect(await page.evaluate(() => window.flightAudio.state)).toBe('running')
+  expect(await page.evaluate(() => window.blockedAudio.state)).toBe('running')
 
-  await page.evaluate(() => window.flightAudio.change('interrupted'))
+  await page.evaluate(() => window.blockedAudio.change('interrupted'))
   await page.clock.runFor(500)
   await expect(prompt).toBeVisible()
   await page.keyboard.press('p')

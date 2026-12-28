@@ -1,0 +1,43 @@
+.game-enable-sound {
+  position: absolute;
+  z-index: 12;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 13px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: #07161ef2;
+  color: #91f4ce;
+  box-shadow: 0 2px 10px #0006;
+  font: 600 13px/1.2 system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.game-enable-sound:hover,
+.game-enable-sound:focus-visible {
+  background: #123c3c;
+  color: white;
+}
+
+/* Bumper Ball draws its score and match clock in the top center. */
+.bumper-enable-sound {
+  left: auto;
+  right: max(16px, env(safe-area-inset-right));
+  top: max(16px, env(safe-area-inset-top));
+  transform: none;
+  border-radius: 12px;
+  color: #fff7db;
+  background: #18353b;
+}
+
+@media (max-width: 800px) {
+  .game-enable-sound { top: max(96px, env(safe-area-inset-top)); }
+  .jumping-game .game-enable-sound { top: max(12px, env(safe-area-inset-top)); }
+  .hard-vacuum .game-enable-sound { top: auto; bottom: max(14px, env(safe-area-inset-bottom)); }
+}

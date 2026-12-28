@@ -72,6 +72,8 @@ import { PerformancePanel } from './jumping/PerformancePanel'
 import { JumpingDevelopmentPanel } from './jumping/JumpingDevelopmentPanel'
 import { AdaptiveLighting } from './jumping/adaptiveLighting'
 import { JumpingSoundSession } from './jumping/sound'
+import { SoundUnlock } from './soundUnlock'
+import { EnableSound } from './EnableSound'
 import { clonePreparedLevel, LevelWorkerUnavailable, prepareLevelInWorker } from './jumping/levelPreparation'
 import type { PreparedLevel } from './jumping/levelPreparation'
 import { createDevLevelRepository } from './jumping/devLevelRepository'
@@ -187,6 +189,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
   const player = useRef(initialRun.player), [keys] = useState(createPlayKeys)
   const playgroundEntrance = useRef<EntranceAnimation | null>(null)
   const audio = useRef<JumpingSoundSession | null>(null)
+  const [playback] = useState(() => new SoundUnlock())
   const paintFrame = useRef<() => void>(() => {})
   // WebGL draws the world where the GPU runs it; ?renderer=canvas keeps Canvas (docs/jumping-webgl-renderer.md).
   const [webglSetting] = useState(worldRendererSetting)
@@ -1107,7 +1110,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
     if (worldRenderer.webgl) frameWindow.jumpingWorldFrame = worldRenderer.webgl
     if (worldRenderer.world3d) frameWindow.jumpingWorld3D = worldRenderer.world3d
     // The context itself is deferred until a pointer, keyboard or controller action.
-    const sound = new JumpingSoundSession(gameMusicBase())
+    const sound = new JumpingSoundSession(gameMusicBase(), playback)
     sound.setMusicMood(screenRef.current === 'paused' ? 'paused' : 'playing')
     // Sampling the complete rig every physics tick is expensive near cave lips.
     const motion = new URLSearchParams(window.location.search).get('motionDebug') === '1'
@@ -1362,7 +1365,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
       window.removeEventListener('orientationchange', reorient); window.removeEventListener('pagehide', hide)
       autosaveArea(performance.now(), true)
     }
-  }, [audioState, lightingRenderer, performanceMonitor, adaptiveLighting, touch, webglSetting, keys])
+  }, [audioState, playback, lightingRenderer, performanceMonitor, adaptiveLighting, touch, webglSetting, keys])
 
   return <MenuDevice device={device}><div className={`jumping-game${screen === 'playing' && !devOpen ? ' jumping-playing' : ''}`} ref={rootRef} aria-busy={busy || undefined} onPointerDownCapture={() => audio.current?.unlock()} onKeyDownCapture={() => audio.current?.unlock()}>
     <svg className="jumping-screen-glass" aria-hidden="true" ref={glassRef} preserveAspectRatio="none" />
@@ -1377,6 +1380,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
         <button type="button" onClick={castOnThingsSwitch} aria-keyshortcuts="K" title="Loose things shadow each other: a trial (K)">Cast on things: {castOnThings ? 'on' : 'off'} <kbd>K</kbd></button>
         <button type="button" onClick={() => visit(JUMPING_LIBRARY)}>Levels</button>
       </nav>}
+      {!devOpen && <EnableSound playback={playback} target={canvasRef} />}
       {!devOpen && !connected && <JumpingTouchControls canvasRef={canvasRef} reader={touch} active available={touchAvailable}
         gadgets={!!trial.props?.some(prop => prop.gadget)}
         onTouch={() => setTouchAvailable(true)} onPause={() => changeScreen('paused')} />}

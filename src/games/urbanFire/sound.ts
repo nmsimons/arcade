@@ -1,3 +1,4 @@
+import { SoundUnlock } from '../soundUnlock.ts'
 import { effectRate, renderEffect, motorSettings, type Effect, type OneShot, type Loop } from './effectsAudio.ts'
 import type { Vector2 } from './types'
 import { fillTireSound, TIRE_SOUND } from './tireSound.ts'
@@ -29,6 +30,7 @@ function position(source: Vector2, listener: Vector2) {
   return { pan: Math.max(-0.86, Math.min(0.86, dx / 390)), gain: Math.max(0, 1 - d / 900) ** 1.25 }
 }
 export class ArmorSoundSystem {
+  readonly playback = new SoundUnlock()
   private ctx: AudioContext | null = null
   private initialized = false
   private output!: DynamicsCompressorNode
@@ -193,7 +195,7 @@ export class ArmorSoundSystem {
 
   init() {
     if (this.initialized) {
-      void this.ctx?.resume().catch(() => {})
+      if (this.ctx) this.playback.resume(this.ctx)
       return
     }
     this.ctx = new AudioContext()
@@ -207,6 +209,15 @@ export class ArmorSoundSystem {
     this.output.connect(this.ctx.destination)
     this.initialized = true
     this.music?.attach(this.ctx)
+    this.playback.resume(this.ctx)
+  }
+
+  dispose() {
+    this.stopEngine()
+    this.playback.reset()
+    if (this.ctx) void this.ctx.close().catch(() => {})
+    this.ctx = null
+    this.initialized = false
   }
 
   private voice(name: Effect, ctx: AudioContext, loop: boolean) {

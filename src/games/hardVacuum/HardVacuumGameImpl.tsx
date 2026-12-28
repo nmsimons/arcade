@@ -6,6 +6,7 @@ import { BERTHS } from './campaignWorld'
 import type { ShipUpgrade } from './upgrades'
 import { blasterCapacity } from './upgrades'
 import { sounds } from './sound'
+import { EnableSound } from '../EnableSound'
 import { ExpeditionHud, ExpeditionOverlay, StationSurveyControls } from './expeditionUi'
 import { DevelopmentPanel } from './DevelopmentPanel'
 import { havenPosition, regionForRoom } from './campaign'
@@ -45,6 +46,7 @@ export function HardVacuumGame({ onExit }: HardVacuumGameProps) {
   // The expedition's music, in the game's audio context; flight training plays under it, turned down.
   const music = useGameMusic('hard-vacuum', HARD_VACUUM_SONG)
   useEffect(() => { sounds.setMusic(music.channel); return () => sounds.setMusic(null) }, [music.channel])
+  useEffect(() => () => sounds.shutdown(), [])
   // Keep the live expedition (including velocity, tether and world objects),
   // not just its save. Only the visible flight owns input, audio and animation.
   return <>
@@ -542,6 +544,7 @@ export function HardVacuumFlight({ onExit, preview, training, active: visible = 
     <div ref={rootRef} data-controller-connected={controllerConnected} className="hard-vacuum relative w-screen h-screen overflow-hidden font-mono"
       onPointerDownCapture={event => { if (event.nativeEvent.isTrusted) sounds.init() }}
       onKeyDownCapture={event => { if (event.nativeEvent.isTrusted) sounds.init() }}>
+      {active && gameState === 'playing' && !mapOpen && !devOpen && <EnableSound playback={sounds.playback} target={canvasRef} />}
       <canvas ref={canvasRef} data-vacuum-scene="webgl" tabIndex={-1} onPointerDown={interactWithFloor} aria-label={`Hard Vacuum flight controls. Best with a controller. ${controllerTurnLabel(controller.layout)}. ${controllerFlightHelp(controller.layout).map(({action,label}) => `${controllerButtonLabel(CONTROLLER[action])}: ${label}`).join('. ')}. On a keyboard, use WASD or arrows to fly.`} className="absolute inset-0 outline-none" />
 
 

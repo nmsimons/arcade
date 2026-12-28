@@ -1,3 +1,4 @@
+import type { SoundUnlock } from '../soundUnlock'
 import { shutterSample } from './cameraSound.ts'
 import { penSample } from './ballpoint.ts'
 import { sandingStroke } from './tableLeaf.ts'
@@ -621,7 +622,7 @@ export function flightMix(ctx: BaseAudioContext, blades = 4) {
   }
 }
 
-export function rotorSound(ctx = new AudioContext(), blades = 4, onBlocked: (blocked: boolean) => void) {
+export function rotorSound(ctx = new AudioContext(), blades = 4, playback: SoundUnlock) {
   // A short rising pair for a sign-off. Leave the low-RPM horn and
   // turbine clearly audible beneath it. The third note awards wings.
   function signal(notes: number) {
@@ -684,30 +685,9 @@ export function rotorSound(ctx = new AudioContext(), blades = 4, onBlocked: (blo
     // With a menu open nothing else asks for the next phrase.
     if (!f) while (talk.pending) talk.update()
   }
-  // A controller press can leave resume() pending until a tap. Allow a
-  // normal device startup to finish before asking the player for one.
-  let check: number | undefined
-  function playbackChanged() {
-    if (ctx.state === 'running' || ctx.state === 'closed') {
-      window.clearTimeout(check)
-      check = undefined
-      onBlocked(false)
-    } else if (check === undefined) {
-      check = window.setTimeout(() => {
-        check = undefined
-        onBlocked(ctx.state === 'suspended' || ctx.state === 'interrupted')
-      }, 350)
-    }
-  }
-  ctx.addEventListener('statechange', playbackChanged)
-  function resume() {
-    if (ctx.state === 'running') return
-    void ctx.resume().catch(() => { /* The state check also covers rejected requests. */ })
-    playbackChanged()
-  }
+  const resume = () => playback.resume(ctx)
   function dispose() {
-    window.clearTimeout(check)
-    ctx.removeEventListener('statechange', playbackChanged)
+    playback.reset()
     void ctx.close()
   }
   return { update, say, hush: () => talk.stop(ctx.currentTime), signal, radio, shutter, pen, resume, dispose }

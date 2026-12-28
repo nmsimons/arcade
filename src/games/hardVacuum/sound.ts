@@ -1,7 +1,9 @@
+import { SoundUnlock } from '../soundUnlock.ts'
 // Sound system using Web Audio API
 import type { RecoveryCue } from './havenRecovery'
 import type { MusicChannel } from '../../music/musicChannel'
 export class SoundSystem {
+  readonly playback = new SoundUnlock()
   private ctx: AudioContext | null = null
   private initialized = false
   private radiationNoise: AudioBuffer | null = null
@@ -56,12 +58,11 @@ export class SoundSystem {
       this.initialized = true
     }
     this.music?.attach(this.ctx!)
-    // A controller can launch before the browser permits audio. A later real
-    // click/key gesture retries the existing context instead of leaving it silent.
-    if (this.ctx?.state === 'suspended') void this.ctx.resume().catch(() => {})
+    if (this.ctx) this.playback.resume(this.ctx)
   }
 
   shutdown() {
+    this.playback.reset()
     // Best-effort cleanup (useful for dev/HMR and leaving the game).
     try {
       this.stopPhaser(true)
@@ -73,7 +74,7 @@ export class SoundSystem {
       // Ignore.
     }
     try {
-      this.ctx?.close()
+      void this.ctx?.close().catch(() => {})
     } catch {
       // Ignore.
     }

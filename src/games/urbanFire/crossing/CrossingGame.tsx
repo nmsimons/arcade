@@ -1,3 +1,4 @@
+import { EnableSound } from '../../EnableSound'
 import { VictoryBanner } from '../VictoryBanner'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { KeyboardDialog } from '../../hardVacuum/KeyboardDialog'
@@ -90,8 +91,10 @@ function CrossingRun({ onBack, sounds, openStudio, test }: Props & { openStudio?
           className="game-hud absolute inset-0"
           role="img"
           ref={overlay}
+          tabIndex={-1}
           aria-label={mode === 'map' ? 'South River tactical map' : 'The Crossing battlefield'}
         />
+        {mode === 'playing' && <EnableSound playback={sounds.playback} target={overlay} />}
         {test && mode === 'playing' && (
           <button className="uf-test-return" aria-label="Back to studio" onClick={onBack}>
             ← Back to studio

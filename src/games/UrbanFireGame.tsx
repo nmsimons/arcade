@@ -1,3 +1,4 @@
+import { EnableSound } from './EnableSound'
 import { VictoryBanner } from './urbanFire/VictoryBanner'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { mountArcade, type Screen } from './urbanFire/arcade/session'
@@ -22,6 +23,7 @@ type UrbanFireGameProps = { onExit: () => void }
 export function UrbanFireGame({ onExit }: UrbanFireGameProps) {
   const [sounds] = useState(() => new ArmorSoundSystem())
   useEffect(() => sounds.prepare(), [sounds])
+  useEffect(() => () => sounds.dispose(), [sounds])
   const [route, setRoute] = useState<'arcade' | 'crossing' | 'return'>(() =>
     new URLSearchParams(window.location.search).get('mission') === 'crossing' ? 'crossing' : 'arcade',
   )
@@ -99,6 +101,7 @@ function Arcade({
           aria-label="Urban Fire battlefield"
           className="game-hud absolute inset-0 outline-none"
         />
+        {gameState === 'playing' && <EnableSound playback={sounds.playback} target={canvasRef} />}
         {blocked && (
           <KeyboardDialog label={error} focusKey={error} className="urban-overlay" onClose={exitToGameSelect}>
             <div className="urban-menu">

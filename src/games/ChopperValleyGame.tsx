@@ -3,11 +3,13 @@ import {
   ArrowLeft, BookOpen, Camera, ChevronRight, CircleHelp, ClipboardList, Gamepad2, Grid2X2,
   House, MapPin, Pause, Play, Radio, RotateCcw, Settings, Sunrise, Volume2,
 } from 'lucide-react'
+import { EnableSound } from './EnableSound'
+import { SoundUnlock } from './soundUnlock'
 import { Controls } from './chopperValley/Controls'
 import { DevelopmentPanel } from './chopperValley/DevelopmentPanel'
 import { KeyboardDialog } from './hardVacuum/KeyboardDialog'
 import { fuelHint, fuelStop, powerHint } from './chopperValley/engine'
-import { actionButton, chartButton, developerKey, hoverButton, jumpButton, powerButton, touchFirst } from './chopperValley/buttons'
+import { actionButton, chartButton, developerKey, hoverButton, jumpButton, powerButton } from './chopperValley/buttons'
 import { exchange } from './chopperValley/exchanges'
 import { accident, readyToWake } from './chopperValley/fall'
 import { hoverBlocker, initialFlight, dt, rimWarning, step } from './chopperValley/flight'
@@ -219,7 +221,7 @@ function FlightSession({
   const [testResult, setTestResult] = useState('')
   const rumbleTest = useRef<(play: boolean) => void>(() => {})
   const [settings, setSettings] = useState(initialSettings)
-  const [soundBlocked, setSoundBlocked] = useState(false)
+  const [playback] = useState(() => new SoundUnlock())
   const [autoPixelSize, setAutoPixelSize] = useState<number>()
   const [showPixels, setShowPixels] = useState(false)
   const [book, setBook] = useState<{ desk: Desk; flight: WorkingFlight; warning: string; millOrders?: boolean; rehearsal?: boolean }>()
@@ -247,7 +249,6 @@ function FlightSession({
   const pixelLabel = settings.pixelSize ? `${settings.pixelSize}×` : autoPixelSize ? `Auto (${autoPixelSize}×)` : 'Auto'
   const options = useRef(settings)
   const actions = useRef<{
-    sound: () => void
     pause: () => void
     back: () => void
     show: (panel: 'Controls' | 'Settings' | 'New game' | 'Paused' | 'Logbook' | 'Exercises') => void
@@ -260,7 +261,6 @@ function FlightSession({
     say: (name: string, words: string) => void
     fly: (reset: boolean) => void
   }>({
-    sound: () => {},
     pause: () => {},
     back: () => {},
     show: () => {},
@@ -447,7 +447,7 @@ function FlightSession({
     function sound() {
       if (options.current.sound && window.AudioContext) {
         try {
-          audio ??= rotorSound(silentContext, f.aircraft.blades, setSoundBlocked)
+          audio ??= rotorSound(silentContext, f.aircraft.blades, playback)
           silentContext = undefined
           audio.resume()
         } catch {
@@ -598,7 +598,7 @@ function FlightSession({
       session?.save()
       fly(false)
     }
-    actions.current = { sound, pause, fly, retry, recoverWalker, back, show: screen, newGame, skipEvening: () => endFirstEvening(true), say: callOver, resolveSave, toggleHover: requestHover }
+    actions.current = { pause, fly, retry, recoverWalker, back, show: screen, newGame, skipEvening: () => endFirstEvening(true), say: callOver, resolveSave, toggleHover: requestHover }
     function callOver(name: string, words: string) {
       if (!options.current.sound || mode !== 'Book') return
       sound()
@@ -1638,7 +1638,7 @@ function FlightSession({
       canvas.removeEventListener('webglcontextlost', lost)
       canvas.removeEventListener('webglcontextrestored', graphics)
     }
-  }, [region, landingSites, start, change, training, footStart, working, fullMoon, drill, onFailure, recovery])
+  }, [region, landingSites, start, change, training, footStart, working, fullMoon, drill, onFailure, recovery, playback])
   const paused = menu === 'Paused',
     error = menu === 'Graphics unavailable'
   const conflict = saveProblem?.kind === 'conflict' ? saveProblem : undefined
@@ -1707,13 +1707,8 @@ function FlightSession({
             </button>
           </span>
         )}
-        {menu === 'Flying' && settings.sound && soundBlocked && (
-          <button className="valley-enable-sound" onClick={() => {
-            actions.current.sound()
-            overlay.current?.focus({ preventScroll: true })
-          }}>
-            <Volume2 size={16} /> {touchFirst() ? 'Tap to enable sound' : 'Click to enable sound'}
-          </button>
+        {menu === 'Flying' && settings.sound && (
+          <EnableSound playback={playback} target={overlay} className="valley-enable-sound" />
         )}
         {training && menu === 'Flying' && coach && <output className="valley-readout school-coach">
           <strong>{coach.heading}</strong>{coach.prompt}

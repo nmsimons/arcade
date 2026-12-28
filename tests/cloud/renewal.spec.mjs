@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { test, expect } from '../browser/helpers/test.mjs'
 import { providers, login } from '../browser/helpers/googleAccount.mjs'
+import { microsoftPrompt } from '../browser/helpers/accountSession.mjs'
 import { googleDrive } from '../helpers/googleDrive.mjs'
 import { oneDrive } from '../helpers/oneDrive.mjs'
 
@@ -9,6 +10,65 @@ const profile = page => page.evaluate(() => JSON.parse(localStorage.getItem('arc
 const status = page => page.locator('.account-status')
 const tenant = '9188040d-6c67-4c5b-b112-36a304b66dad'
 const settings = async page => button(page, 'Account settings').click()
+
+test('closing a Microsoft popup permits an explicit retry without waiting for the bridge timeout', async ({ page, context }) => {
+  await providers(page)
+  await microsoftPrompt(context)
+  await page.goto('/')
+  await button(page, 'Sign in').click()
+  const start = async label => {
+    const popup = page.waitForEvent('popup', { timeout: 10000 })
+    await button(page, label).click()
+    const prompt = await popup
+    await expect(prompt.getByText('Microsoft login test')).toBeVisible()
+    await expect(status(page)).toContainText('Signing in with Microsoft')
+    return prompt
+  }
+  const first = await start('Sign in with Microsoft')
+  const state = new URL(first.url()).searchParams.get('state')
+  await first.close()
+  await expect(button(page, 'Retry sign-in')).toBeEnabled()
+  expect(context.pages()).toHaveLength(1)
+  const second = await start('Retry sign-in')
+  expect(new URL(second.url()).searchParams.get('state')).not.toBe(state)
+  await second.close()
+  await button(page, 'Cancel sign-in').click()
+  await button(page, 'Sign in').click()
+  const third = await start('Sign in with Microsoft')
+  const params = new URL(third.url()).searchParams
+  await third.goto(params.get('redirect_uri') + '#error=access_denied&error_description=private-detail&state=' + encodeURIComponent(params.get('state')), { waitUntil: 'commit' })
+  await expect(button(page, 'Sign in with Microsoft')).toBeEnabled()
+  await expect(status(page)).toContainText('keep playing as a guest')
+  await expect(status(page)).not.toContainText(/private-detail|interaction_in_progress|access_denied/)
+  await expect(button(page, 'Retry sign-in')).toHaveCount(0)
+  expect(await profile(page)).toBeNull()
+})
+
+test('a late Microsoft response cannot replace the account selected on retry', async ({ page }) => {
+  await providers(page)
+  await page.goto('/')
+  await page.evaluate(async tenant => {
+    const app = await (await import('/src/accounts/auth.ts')).prepareAuth('microsoft')
+    window.prompts = []
+    app.loginPopup = options => new Promise(resolve => {
+      window.prompts.push({
+        retry: options.overrideInteractionInProgress,
+        finish: name => resolve({ account: { tenantId: tenant, homeAccountId: name + '.' + tenant, name } }),
+      })
+    })
+    app.clearCache = async ({ account }) => { window.discarded = account.name }
+  }, tenant)
+  await button(page, 'Sign in').click()
+  await button(page, 'Sign in with Microsoft').click()
+  await button(page, 'Retry sign-in').click()
+  expect(await page.evaluate(() => window.prompts.map(p => p.retry))).toEqual([false, true])
+  await page.evaluate(() => window.prompts[1].finish('Bob'))
+  await expect(page.getByRole('heading', { name: 'Bob', exact: true })).toBeVisible()
+  await page.evaluate(() => window.prompts[0].finish('Alice'))
+  await expect.poll(() => page.evaluate(() => window.discarded)).toBe('Alice')
+  expect((await profile(page)).identity.name).toBe('Bob')
+  await expect(button(page, 'Connect OneDrive')).toBeEnabled()
+})
 
 // Keep a real popup, cross-origin navigation and the site's completion page.
 // Replace both external providers and the service at their HTTP boundaries.

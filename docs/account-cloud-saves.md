@@ -34,6 +34,12 @@ grants keep working until expiry. **Account settings → Keep me connected**
 offers an opt-in upgrade. Wait for the account indicator to confirm sync
 before closing a tab.
 
+If you close the Microsoft sign-in window, choose **Retry sign-in** to open
+another one or **Cancel sign-in** to keep playing. MSAL's
+[popup bridge](https://github.com/AzureAD/microsoft-authentication-library-for-js/blob/dev/lib/msal-browser/docs/login-user.md#handling-popup-interaction_in_progress-errors)
+can keep waiting after a window is closed. Only an explicit player action
+starts a replacement attempt. An older response cannot select the player.
+
 Hard Vacuum expedition/recovery, L.A.B. best times, L.A.B. completion, L.A.B.'s
 trial log (`L.A.B. Experiments/trials.json`), the robot's place in L.A.B.'s facility and the state of the untimed places it left
 (`L.A.B. Experiments/facility-areas.json`) are allowlisted save slots. L.A.B. opens
@@ -106,9 +112,11 @@ Sources: [Google file metadata](https://developers.google.com/workspace/drive/ap
 ## Setup
 
 1. The canonical HTTPS production origin is `https://bringacontroller.com`.
-   Keep the existing client registrations and callbacks for
-   `https://arcade.dreamlarge.com` while serving both origins. Browser storage
-   is separate on each. Use **Bring a Controller** as the OAuth app name, matching the visible homepage
+   The live host redirects `https://arcade.dreamlarge.com` to that origin
+   with HTTP 301, including API paths. Keep the legacy callbacks registered
+   for compatibility. Always start and finish a connection on the same
+   origin. A redirect cannot transfer local saves or session cookies between
+   domains. Use **Bring a Controller** as the OAuth app name, matching the visible homepage
    name and document title. Use separate development clients and do not allow
    arbitrary preview domains on production clients.
 2. In Google Cloud, enable the Drive API, configure the external OAuth consent
@@ -191,8 +199,8 @@ invalid session records and require fresh consent.
 
 CI tests and audits the locked API, packages only runtime files and dependencies,
 and deploys them from `dist/api` alongside the separately validated static
-site. The functions run under `/api/cloud/{google|microsoft}/` on both allowed
-origins. `GET status` reports configuration only. `POST start` creates a
+site. Use `/api/cloud/{google|microsoft}/` on the canonical origin.
+`GET status` reports configuration only. `POST start` creates a
 ten-minute authorization flow. `GET callback` completes it and returns a 303
 to the local completion page. `POST token` supplies short-lived access and
 `POST disconnect` deletes the matching grant. Restrict POSTs to same-origin

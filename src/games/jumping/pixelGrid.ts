@@ -1,3 +1,5 @@
+import type { Player } from './characterTypes.ts'
+
 /**
  * Thin artwork on the canvas's pixel grid. The world is shown without smoothing at a whole number of device pixels
  * per canvas pixel (lightingBudget.ts `crispPixelRatio`), and the play camera sits on whole canvas pixels
@@ -26,6 +28,25 @@ export interface PixelGrid {
  */
 export const PIXEL_TOLERANCE = 1e-3
 const EPSILON = 1e-9
+
+/** The frame's camera remainder belongs to the drawing alone. Queries for
+ * an actor's world position (including contact diagnostics) keep its origin. */
+type Origin = { x: number; y: number }
+const origins = new WeakMap<Origin, Origin>()
+export function setDrawOrigin(body: Origin, origin: Origin | null) {
+  if (origin) origins.set(body, origin)
+  else origins.delete(body)
+}
+export const drawOrigin = (body: Origin) => origins.get(body) ?? body
+
+/** Ignore the small velocities of a settled pile. While a crate slides, its
+ * pusher shares its fractional horizontal travel. Rounding the body alone
+ * makes planted feet slide backwards between one-pixel hops. */
+export const crateSliding = (crate: { vx: number }) => Math.abs(crate.vx) > .1
+export function pushingSlidingCrate(actor: Player) {
+  const push = actor.contacts?.push, prop = push?.collider.prop
+  return actor.grounded && !!push?.effort && prop?.kind === 'box' && !prop.gadget && crateSliding(prop)
+}
 
 /** The context's device transform, and whether parts drawn in it can sit on whole pixels. */
 export function pixelGrid(ctx: CanvasRenderingContext2D): PixelGrid {

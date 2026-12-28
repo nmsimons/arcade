@@ -26,6 +26,9 @@ import type { Player } from './model.ts'
 import type { LightingWorld } from './lightingModel.ts'
 import type { Run } from './challenge.ts'
 import { WATER_STEP } from './waterSurface.ts'
+import { pendingRise, pendingSwimmerLift } from './waterTransport.ts'
+import type { WaterLevels } from './waterLevel.ts'
+import { setDrawOrigin } from './pixelGrid.ts'
 
 type Key = string | number
 /** Which fields of one object blend. `angles` turn the short way round; `limit` is the farthest the first two
@@ -71,13 +74,16 @@ class Capture {
   readonly values: number[] = []
   readonly index = new Map<object, number>()
   readonly poses = new Map<Player, PoseRecord>()
+  readonly lines = new Map<WaterLevels['pools'][number], number>()
+  readonly lifts = new Map<object, number>()
   /** Each rope's terrain bends, keyed by its nodes: the corners its drawn path turns at between nodes, NaN where none. */
   readonly bends = new Map<object, number[]>()
-  water: { surface: object; accumulator: number } | null = null
+  water: { surface: NonNullable<Run['waterSurface']>; accumulator: number } | null = null
 
   clear() {
     this.objects.length = 0; this.channels.length = 0; this.offsets.length = 0; this.counts.length = 0; this.values.length = 0
-    this.index.clear(); this.poses.clear(); this.bends.clear(); this.water = null; this.key = null
+    this.index.clear(); this.poses.clear(); this.bends.clear(); this.lines.clear(); this.lifts.clear()
+    this.water = null; this.key = null
   }
 
   add(object: unknown, channel: Channel) {
@@ -133,6 +139,25 @@ function visit(world: LightingWorld, capture: Capture) {
     capture.add(robot.entrance, ELAPSED)
   }
   if (!run) return
+  // The field and wave spans rebuild at 30 Hz. The pumps have already moved
+  // between those ticks, so sample the same continuous level as the gauges.
+  let rising = false
+  for (const pool of run.water.pools) {
+    const rise = pendingRise(pool)
+    capture.lines.set(pool, pool.region.y - rise)
+    rising ||= rise > 0
+  }
+  if (rising) {
+    const lift = (actor: Player, robot?: Run['robots'][number]) => {
+      const dy = pendingSwimmerLift(actor, run.water, run.gravityField, run.platforms)
+      if (!dy) return
+      capture.lifts.set(actor, dy)
+      if (actor.waterCamera) capture.lifts.set(actor.waterCamera, dy)
+      if (robot) capture.lifts.set(robot, dy)
+    }
+    lift(run.player)
+    for (const robot of run.robots) if (robot.actor) lift(robot.actor, robot)
+  }
   for (const pickup of run.pickups) capture.add(pickup, PICKUP)
   for (const pulse of run.gadgets.pulses) { capture.add(pulse, AGE); capture.add(pulse.from, VEC); capture.add(pulse.to, VEC) }
   for (const bolt of run.gadgets.bolts) capture.add(bolt.position, VEC)
@@ -243,8 +268,32 @@ export class RenderBlend {
       if (channel.points) this.blendPoints(object as unknown as Target[], channel, previous.values, from, current.values, offset, t, span)
       else this.blendFields(object, channel, previous.values, from, current.values, offset, t, span)
     }
+    if (current.lines.size) {
+      if (current.lifts.size || previous.lifts.size) {
+        for (const object of new Set([...previous.lifts.keys(), ...current.lifts.keys()])) {
+          if (!unchanged.has(object)) continue
+          const before = previous.lifts.get(object) ?? 0, lift = current.lifts.get(object) ?? 0
+          this.shift(object, 'y', -(before + (lift - before) * t))
+        }
+      }
+      const waves = current.water?.surface
+      const shifted = new Set<object>()
+      for (const [pool, y] of current.lines) {
+        if (pool.region.y - pendingRise(pool) !== y) continue
+        const before = previous.lines.get(pool) ?? y
+        const dy = before + (y - before) * t - pool.region.y
+        if (!dy) continue
+        this.shift(pool.region, 'y', dy)
+        this.shift(pool.region, 'h', -dy)
+        // One exposed span can cross the boundary of two adjacent reservoirs.
+        if (waves?.enabled) for (const { surface } of waves.regions.get(pool.region) ?? []) {
+          if (!shifted.has(surface)) this.shift(surface, 'y', dy)
+          shifted.add(surface)
+        }
+      }
+    }
     if (current.water && blending && t < 1) {
-      const surface = current.water.surface as { accumulator: number }
+      const surface = current.water.surface
       if (surface.accumulator === current.water.accumulator) {
         // The water's own 30 Hz blend reads this accumulator: set it back by the time the frame is behind.
         this.waterSaved = { surface, value: surface.accumulator }
@@ -261,11 +310,28 @@ export class RenderBlend {
     }
   }
 
+  private shift(object: object, key: string, delta: number) {
+    if (!delta) return
+    const target = object as Target, value = target[key] as number
+    this.saved.push({ object: target, key, value })
+    target[key] = value + delta
+  }
+
+  /** Scenery needs a whole-pixel camera. Give moving bodies its remainder
+   * before their own grid alignment, so they round (body - camera) once.
+   * Otherwise a centred push can step backwards when only the camera rounds. */
+  alignCamera(world: LightingWorld, dx: number, dy: number) {
+    const place = (body: object) => { this.shift(body, 'x', dx); this.shift(body, 'y', dy) }
+    for (const actor of this.posed) setDrawOrigin(actor, { x: actor.x + dx, y: actor.y + dy })
+    for (const prop of world.props) place(prop)
+    for (const robot of world.robots) place(robot)
+  }
+
   /** Put back the exact current values and poses. */
   restore() {
     for (let i = this.saved.length - 1; i >= 0; i--) { const { object, key, value } = this.saved[i]; object[key] = value }
     this.saved.length = 0
-    for (const actor of this.posed) setPresentedAthletePose(actor, null)
+    for (const actor of this.posed) { setPresentedAthletePose(actor, null); setDrawOrigin(actor, null) }
     this.posed.length = 0
     if (this.waterSaved) { this.waterSaved.surface.accumulator = this.waterSaved.value; this.waterSaved = null }
   }

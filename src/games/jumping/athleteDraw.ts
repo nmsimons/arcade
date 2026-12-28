@@ -1,6 +1,6 @@
 // Athlete artwork: skin outlines and Canvas drawing of a solved pose.
 import { reportHead } from './debugFrames.ts'
-import { PIXEL_TOLERANCE } from './pixelGrid.ts'
+import { drawOrigin, PIXEL_TOLERANCE, pushingSlidingCrate } from './pixelGrid.ts'
 import { wallFrameAngle } from './wallFrame.ts'
 import { ArtPath } from './webgl/artPath.ts'
 import { bodySize } from './sizeFrame.ts'
@@ -222,12 +222,14 @@ export type AthleteLayers = 'all' | 'far-arm' | 'body' | 'near-arm' | 'without-n
 /** Shift the whole solved figure once, including separate arm, eye and visor passes.
  * Leave the joints and the actor used by the simulation at full precision. */
 export function placeAthlete(ctx: CanvasRenderingContext2D, p: Player) {
-  ctx.translate(p.x, p.y)
+  const origin = drawOrigin(p)
+  ctx.translate(origin.x, origin.y)
   const m = ctx.getTransform()
   if (m && !m.b && !m.c && m.a && m.d) {
     // A relative correction can leave a fractional remainder that differs
     // between the full canvas and a cropped daylight mask.
-    ctx.setTransform(m.a, 0, 0, m.d, Math.round(m.e + PIXEL_TOLERANCE), Math.round(m.f + PIXEL_TOLERANCE))
+    const x = pushingSlidingCrate(p) ? m.e : Math.round(m.e + PIXEL_TOLERANCE)
+    ctx.setTransform(m.a, 0, 0, m.d, x, Math.round(m.f + PIXEL_TOLERANCE))
   }
   const size = bodySize(p)
   if (p.wall) ctx.rotate(wallFrameAngle(p.wall))

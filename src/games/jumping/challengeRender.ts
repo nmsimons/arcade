@@ -50,7 +50,7 @@ import { powerOut } from './power.ts'
 import { layerSkipped } from './measureLayers.ts'
 import { drawImpactEffects, drawSplashes, drawSparkEffects } from './impactRender.ts'
 import { drawSlabBrackets, slabBracketsPreviewed } from './slabBrackets.ts'
-import { fillSnappedRect, pixelGrid, snapLength, snapRect } from './pixelGrid.ts'
+import { crateSliding, fillSnappedRect, pixelGrid, snapLength, snapRect } from './pixelGrid.ts'
 
 const rounded = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, radius: number) => { ctx.beginPath(); ctx.roundRect(x, y, w, h, radius) }
 export const BALL_COLOR = '#8f9e98'
@@ -88,13 +88,22 @@ export function drawProp(ctx: CanvasRenderingContext2D, b: Prop) {
   if (b.gadget) { drawLooseGadget(ctx, b); return }
   const r = b.size / 2, x = b.x - r, y = b.y - b.size
   if (b.kind === 'box') {
-    ctx.save(); ctx.translate(b.x, b.y - r); ctx.rotate(b.angle); ctx.translate(-b.x, -b.y + r)
+    // A slight rock under load shouldn't switch the whole face between its
+    // pixel layout and tumbling artwork on successive frames.
+    const quarter = Math.round(b.angle / (Math.PI / 2)) * Math.PI / 2
+    const angle = Math.abs(b.angle - quarter) * b.size * pixelGrid(ctx).scale < 1 ? quarter : b.angle
+    ctx.save(); ctx.translate(b.x, b.y - r); ctx.rotate(angle); ctx.translate(-b.x, -b.y + r)
     // A crate square to the screen (at rest, physics squares it to a whole quarter turn) is drawn on whole pixels
     // (pixelGrid.ts): its face snapped once, with a one-pixel notch at each corner for the rounding, and its bevels
     // and seams whole pixels inside it, so its edges are hard rather than half-lit. A tumbling crate keeps the
     // smooth shape.
     const grid = pixelGrid(ctx), crisp = grid.square
     const [left, top, width, height] = snapRect(grid, x, y, b.size, b.size)
+    if (crisp && crateSliding(b)) {
+      // Keep the snapped face and seams together through subpixel horizontal travel.
+      const dx = grid.a * (b.x - left - width / 2) + grid.c * (b.y - r - top - height / 2)
+      ctx.translate(dx * grid.a / grid.scale ** 2, dx * grid.c / grid.scale ** 2)
+    }
     const face = () => {
       ctx.beginPath()
       if (crisp) {

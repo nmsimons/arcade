@@ -1167,8 +1167,10 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
         const camera = gameCamera.view(width, height, player.current, level, !!run.current, dt)
         lastCamera.current = camera
         if (renderPauses) { skippedDt += dt; return }
+        const view = onPixelGrid(camera, ratio)
+        blend?.alignCamera(world, view.x - camera.x, view.y - camera.y)
         lightingStats = withScreens(() => worldRenderer.render(ctx, world, lightingForLevel(level),
-          { ...onPixelGrid(camera, ratio), width: canvas.width, height: canvas.height, zoom: camera.zoom * ratio, restZoom: camera.zoom * ratio }, dt + skippedDt))
+          { ...view, width: canvas.width, height: canvas.height, zoom: camera.zoom * ratio, restZoom: camera.zoom * ratio }, dt + skippedDt))
         skippedDt = 0
       }
       if (blend) blend.draw(key, world, clock.steps, clock.shown, draw)

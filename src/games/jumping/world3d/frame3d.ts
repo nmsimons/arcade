@@ -116,7 +116,7 @@ import { ROBOT_PALETTE } from '../equipmentPalette.ts'
 import { bodySize } from '../sizeFrame.ts'
 import { wallFrameAngle } from '../wallFrame.ts'
 import { MeshBuilder, type MeshRange } from './meshes.ts'
-import { pixelGrid, snapLength, snapRect } from '../pixelGrid.ts'
+import { drawOrigin, pixelGrid, pushingSlidingCrate, snapLength, snapRect } from '../pixelGrid.ts'
 import { buildStructure, gateSolid, structureShapes } from './structure.ts'
 import { pointInside } from '../geometry.ts'
 import { groundAt } from '../terrain.ts'
@@ -696,7 +696,9 @@ export class World3DFrame {
     const drawBody = (actor: Player, pose: AthletePose, colors: AndroidMaterials, z: number, floor: number, clinch: boolean, powered?: boolean, step?: Passage) => {
       if (step?.opacity === 0) return
       const lift = step?.lift ?? 0
-      const origin = snapBodyOrigin(view, offsets, actor.x, actor.y - lift, z)
+      const at = drawOrigin(actor)
+      const origin = snapBodyOrigin(view, offsets, at.x, at.y - lift, z)
+      if (pushingSlidingCrate(actor)) origin.x = at.x
       // Both the solid and its heel contacts apply the pod lift themselves.
       const shown = { ...actor, x: origin.x, y: origin.y + lift }
       if (framesReported) {

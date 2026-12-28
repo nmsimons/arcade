@@ -34,6 +34,16 @@ solving the pose. Move the whole figure together, keeping physics, contacts
 and joint positions at full precision. In 3D, account for the figure's depth
 and the same projection offsets as the solid geometry.
 
+When the camera follows a body, include the camera's fractional travel before
+rounding the body's screen position. Otherwise the camera and body can cross
+pixel boundaries on different frames and the body will appear to step back.
+Keep a crate's face, bevels and seams on one grid. During a push, translate
+the finished layout and its solid together through fractional horizontal
+positions so the edge coverage changes even during a very slow slide.
+The grounded android pushing that moving crate shares its fractional
+horizontal travel. Keep its vertical origin snapped and return to both
+axes on the grid when the crate stops or contact ends.
+
 Terminals, door placards and evaluation boards use [display-resolution lettering](../src/games/jumping/screenLayer.ts)
 behind openings in the world. Use the wall transform for positioning and
 world units for layout, including in the level studio.

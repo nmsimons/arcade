@@ -2116,7 +2116,8 @@ then cached as one Canvas clipping path per reservoir. Overlapping terrain
 does not reopen holes. Full-height water therefore works around islands,
 slopes, shelves and tunnel roofs without tinting their solid interiors.
 Rising and falling water changes immersion through the existing buoyancy,
-drag and contact solvers; actors are never transported by the pump itself.
+drag and contact solvers. A rising pool also carries a free swimmer by the
+rise weighted by displaced area, subject to collision clearance.
 Floats meet roofs and later settle onto terrain as the reservoir drains.
 
 Levels are scalar heights, not conserved volume: terrain does not change the
@@ -2127,6 +2128,10 @@ their rectangles. No pressure, flood grid or currents are simulated.
 The terrain mask is compiled at run creation. Moving levels update field cells
 and exposed surface spans at most 30 Hz. Idle/end-point pumps do not rebuild
 them, and surface buffers are reused while their topology is unchanged.
+Between field updates the renderer samples the same pending pump input as
+the level gauges. The fill, highlight and swimmer's carry blend at the same
+frame time as floating props. A rider follows the prop's resolved motion
+and receives no extra lift. See `tests/jumping-motion-render.test.mjs`.
 At most 128 spring points exist
 across the whole level. Springs update at 30 Hz with interpolated
 drawing and stop when settled; invisible effects submit no artwork.

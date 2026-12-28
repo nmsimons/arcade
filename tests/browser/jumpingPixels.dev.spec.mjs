@@ -1,4 +1,5 @@
 import { test, expect } from './helpers/test.mjs'
+import { readBuiltinLevel } from '../helpers/jumping-builtin-levels.mjs'
 
 // The WebGL checks include software rasterisation and synchronous pixel probes.
 test.describe.configure({ mode: 'default', timeout: 90_000 })
@@ -139,4 +140,70 @@ for (const renderer of ['canvas', 'webgl-software', '3d']) test(`${renderer}: su
   }
   expect(moved.root).toEqual([81, 80])
   expect(moved.pixels).not.toEqual(still.pixels)
+})
+
+for (const renderer of ['canvas', 'webgl-software', '3d']) test(`${renderer}: Concourse freight and its pusher move together at the room edge`, async ({ page }, info) => {
+  await page.addInitScript(() => localStorage.setItem('jumping:debug-frames', '1'))
+  await page.goto('/tests/fixtures/jumping/lighting-prototype.json?renderer=' + renderer)
+  const samples = await page.evaluate(async ({ renderer, source }) => {
+    const load = name => import('/src/games/jumping/' + name + '.ts')
+    const { WorldRenderer } = await load('worldRenderer'), { LightingRenderer } = await load('lightingRender')
+    const { lightingForLevel } = await load('lightingDefinition'), { blankTrial } = await load('level')
+    const { createActiveRun, stepRun } = await import('/tests/helpers/jumping-active-run.mjs')
+    const { NEUTRAL_INPUT } = await load('model'), { RenderBlend } = await load('renderBlend')
+    const { presentedAthletePose } = await load('athletePose')
+    // Mirror the current freight platform to the left end. At this speed a whole
+    // pixel takes about 16 frames. Measure the artwork on the heavy base.
+    const props = source.props.filter(b => b.kind === 'box').map(b => ({ ...b, x: source.width - b.x }))
+    const level = { ...blankTrial(), width: source.width, height: source.height, floor: source.floor,
+      platforms: source.platforms, props, entrance: { x: 270, y: 1740 } }
+    const run = createActiveRun(level), blend = new RenderBlend(), left = { ...NEUTRAL_INPUT, move: -1 }
+    for (let i = 0; i < 180; i++) stepRun(run, NEUTRAL_INPUT)
+    // Include a complete weight transfer, with one foot planted and the other advancing.
+    for (let i = 0; i < 246; i++) stepRun(run, left)
+    const view = { x: -40, y: 1540, width: 220, height: 130, zoom: .5 }
+    const canvas = document.body.appendChild(document.createElement('canvas'))
+    canvas.width = view.width; canvas.height = view.height
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    const world = new WorldRenderer(new LightingRenderer(), canvas, renderer === 'canvas' ? 'off' : 'software')
+    if (renderer === '3d' ? !world.world3d : renderer !== 'canvas' && !world.webgl) return null
+    let report
+    window.addEventListener('jumping-head', ({ detail }) => { if (detail.canvas === canvas) report = detail })
+    const samples = [], lighting = lightingForLevel(level)
+    for (let i = 0; i < 25; i++) {
+      stepRun(run, left); stepRun(run, left)
+      blend.draw(run, run, i * 2, i * 2 - .5, () => {
+        report = null
+        const stats = world.render(ctx, run, lighting, view, 1 / 60)
+        if (renderer === '3d' && stats.renderer !== '3d' || renderer === 'webgl-software' && stats.backend !== 'webgl') throw Error('Unexpected fallback')
+        const { body, head } = report, pose = presentedAthletePose(run.player)
+        const screenX = point => body.e + body.a * point[0] + body.c * point[1]
+        const feet = [pose.frontLeg, pose.backLeg].map(leg => leg.planted ? screenX(leg.end) : null)
+        // The branded face's vertical ribs, clear of the robot and the other crates.
+        const row = ctx.getImageData(91, 94, 18, 1).data
+        samples.push({ x: run.props.find(b => b.branded).x, row: [...row].filter((_, j) => j % 4 === 0),
+          head: screenX(head), feet, palmGap: screenX(pose.frontArm.end) - (run.props[1].x - view.x) * view.zoom })
+      })
+    }
+    world.dispose()
+    return samples
+  }, { renderer, source: readBuiltinLevel('facility-concourse') })
+  test.skip(!samples, 'WebGL2 unavailable')
+  await page.locator('body > canvas').first().screenshot({ path: info.outputPath('freight.png') })
+  const travel = (samples[0].x - samples.at(-1).x) / 2
+  expect(travel).toBeGreaterThan(1)
+  expect(travel).toBeLessThan(2)
+  expect(new Set(samples.map(s => s.row.join(','))).size).toBeGreaterThan(4)
+  expect(samples.some(s => s.feet.includes(null))).toBe(true)
+  const gaps = samples.map(s => s.palmGap)
+  expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(.05)
+  for (let i = 1; i < samples.length; i++) {
+    const a = samples[i - 1], b = samples[i]
+    expect(b.head).toBeLessThan(a.head)
+    // The contact flag switches on at touchdown while the drawn ankle is
+    // still blending out of the swing. Check the foot planted throughout.
+    const supports = [0, 1].filter(j => samples[Math.max(0, i - 2)].feet[j] !== null && a.feet[j] !== null && b.feet[j] !== null)
+    expect(supports.length).toBeGreaterThan(0)
+    for (const j of supports) expect(Math.abs(a.feet[j] - b.feet[j])).toBeLessThan(.01)
+  }
 })

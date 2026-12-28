@@ -13,7 +13,7 @@ import { parseColor } from '../webgl/recorder.ts'
 import { CUT_Z, DEPTH_RANGE, WALL_Z, planeScale, project, rounding, type View3D } from './space.ts'
 import type { MeshBuilder, Vec3 } from './meshes.ts'
 import { facetTone, scaleColor } from './palette3d.ts'
-import { PIXEL_TOLERANCE, fillSnappedRect, pixelGrid, snapLength, snapRect } from '../pixelGrid.ts'
+import { PIXEL_TOLERANCE, crateSliding, fillSnappedRect, pixelGrid, snapLength, snapRect } from '../pixelGrid.ts'
 
 /**
  * The crate is the Codex prototype's, matched rather than interpreted (the owner: "The crates of the GPT prototype
@@ -61,7 +61,7 @@ export function crateSolid(mesh: MeshBuilder, prop: Prop, id: number, seat?: Cra
     // Square to the screen: the cube stands exactly behind its front's pixels (crateSeats).
     const [left, top, right, bottom] = seat.rect
     r = (right - left) / (2 * seat.scale); angle = seat.angle
-    cx = ((left + right) / 2 - seat.origin.x - seat.solid[0]) / seat.scale; cy = ((top + bottom) / 2 - seat.origin.y - seat.solid[1]) / seat.scale
+    cx = ((left + right) / 2 + seat.travelX - seat.origin.x - seat.solid[0]) / seat.scale; cy = ((top + bottom) / 2 - seat.origin.y - seat.solid[1]) / seat.scale
   }
   const cos = Math.cos(angle), sin = Math.sin(angle)
   const { front, depth } = propDepth(prop), back = front + depth, size = prop.size, heavy = prop.weight === 'heavy'
@@ -107,13 +107,13 @@ const squareAngle = (angle: number, within = 1e-3) => {
  * next, and its cube, nudged as the room's solids are, slid under its front.) A tumbling crate is not rounded: its
  * front art is moved by the difference between its plane's nudge and a solid's there, so it stays on its cube.
  *
- * Crates that touch share one grid: the first of them is rounded, and each of the others stands a whole number of
- * pixels from it, so a stack pushed along moves as one block. Rounded each on its own, two crates moving together
- * step at different moments, and the upper one shuffles a pixel back and forth on the lower.
+ * Crates that touch share a resting grid. Under a slow push the stack may cross only three pixels a second.
+ * Keep the pixel layout, but carry the cube and all its front markings through the fraction of a pixel too.
+ * Multisampling then shows the edge travelling between pixels. Keep vertical contact with the floor steady.
  */
 export interface CrateSeat {
   scale: number; origin: { x: number; y: number }; solid: readonly [number, number]; plane: readonly [number, number]
-  angle: number; rect: [number, number, number, number] | null
+  angle: number; rect: [number, number, number, number] | null; travelX: number
 }
 /** How near (world units) two crates' squares must come to share a grid. */
 const TOUCHING = 1.5
@@ -139,7 +139,7 @@ export function crateSeats(props: readonly Prop[], view: View3D): Map<Prop, Crat
     // Square, too, while its tilt moves no corner half a pixel: a crate rocking that little on a pushed stack would
     // otherwise drop off the grid and back, a pixel's hop each time.
     const angle = squareAngle(prop.angle, Math.max(1e-3, 1 / (prop.size * scale))), quarters = angle / (Math.PI / 2)
-    seats.set(prop, { scale, origin, solid, plane, angle, rect: null })
+    seats.set(prop, { scale, origin, solid, plane, angle, rect: null, travelX: 0 })
     if (Math.abs(quarters - Math.round(quarters)) > 1e-9) continue
     const size = prop.size * scale, pixels = Math.max(1, Math.round(size))
     spans.set(prop, { pixels, x: (prop.x - prop.size / 2) * scale + origin.x + (size - pixels) / 2, y: (prop.y - prop.size) * scale + origin.y + (size - pixels) / 2 })
@@ -152,6 +152,7 @@ export function crateSeats(props: readonly Prop[], view: View3D): Map<Prop, Crat
     const group = [first]
     placed.add(first)
     for (let i = 0; i < group.length; i++) for (const other of square) if (!placed.has(other) && touching(group[i], other)) { placed.add(other); group.push(other) }
+    const moving = group.some(crateSliding)
     for (const prop of group) {
       // Its whole pixels from the first, kept from the last frame until it has truly moved most of a pixel, so the
       // physics' small tremor at a half pixel does not show as a hop.
@@ -166,7 +167,9 @@ export function crateSeats(props: readonly Prop[], view: View3D): Map<Prop, Crat
         if (against(y - last.drawn[1], span.y - last.true[1]) && Math.abs(last.drawn[1] - span.y) < STRAY) y = last.drawn[1]
       }
       offsets.set(prop, { lead: first, x: x - left, y: y - top, drawn: [x, y], true: [span.x, span.y] })
-      seats.get(prop)!.rect = [x, y, x + span.pixels, y + span.pixels]
+      const seat = seats.get(prop)!
+      seat.rect = [x, y, x + span.pixels, y + span.pixels]
+      if (moving) seat.travelX = span.x - x
     }
   }
   return seats
@@ -187,6 +190,8 @@ export function drawCrateFront(ctx: CanvasRenderingContext2D, b: Prop, seat?: Cr
     // The seat's pixels, in this context's units (the plane's offset is whole pixels, so they stay whole).
     const { a, b: skew, c, d, e, f } = grid, det = a * d - skew * c
     const local = (dx: number, dy: number) => [(d * (dx - e) - c * (dy - f)) / det, (a * (dy - f) - skew * (dx - e)) / det]
+    // All parts snap on the original grid, then move together, even after a quarter turn.
+    if (seat.travelX) ctx.translate(d * seat.travelX / det, -skew * seat.travelX / det)
     const [u0, v0] = local(seat.rect[0], seat.rect[1]), [u1, v1] = local(seat.rect[2], seat.rect[3])
     left = Math.min(u0, u1); top = Math.min(v0, v1); width = Math.abs(u1 - u0); height = Math.abs(v1 - v0)
   }

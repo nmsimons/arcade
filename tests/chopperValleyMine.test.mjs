@@ -1520,7 +1520,9 @@ test('the shaft projects the same opening from both world layers', () => {
   }
 })
 
-test('the shallow stream leaves a wake only at wet boot plants and stays walkable', () => {
+// Cross the same distance walking and jogging. A longer stride can land
+// just one boot in the channel. Check each contact, including dry steps.
+for (const [pace, ticks] of [[.2, 210], [.35, 120]]) test('the shallow stream leaves a wake only at wet boot plants and stays walkable at ' + pace, () => {
   const { state, enter, toFalls, go, tick } = route(practiceSession('mine-trail'))
   const p = state().pilot
   enter()
@@ -1529,16 +1531,20 @@ test('the shallow stream leaves a wake only at wet boot plants and stays walkabl
   go(1393, 31.55)
   assert.equal(p.travel.ripples.length, 0)
   const steps = new Set()
-  for (let i = 0; i < 120; i++) {
-    tick(1, { x: .35 })
+  for (let i = 0; i < ticks; i++) {
+    const before = p.travel.wetBoots
+    const count = steps.size
+    tick(1, { x: pace })
     assert.equal(p.travel.mode, 'ground')
     for (const ripple of p.travel.ripples) {
       steps.add(ripple)
       assert.equal(ripple.kind, 'step')
       assert.ok(inStream(ripple.x, ripple.y))
     }
+    const planted = p.travel.wetBoots & ~before
+    assert.equal(steps.size - count, Number(!!(planted & 1)) + Number(!!(planted & 2)))
   }
-  assert.ok(steps.size >= 2 && p.x > 1399)
+  assert.ok(steps.size >= (pace === .2 ? 2 : 1) && p.x > 1399)
   assert.equal(p.travel.ripples.length, 0)
 })
 

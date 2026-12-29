@@ -15,7 +15,8 @@ jobs:
     runs-on: ubuntu-latest
     name: Validate and build
     outputs:
-      fast: ${{ steps.scope.outputs.fast }}
+      scope: ${{ steps.scope.outputs.scope }}
+      fast: ${{ steps.scope.outputs.scope == 'homepage' || steps.scope.outputs.scope == 'story' }}
       playwright-image: ${{ steps.browser-image.outputs.image }}
     # Install, advisories, lint, build and upload take a few minutes. Unit
     # tests run in their own job so the browser shards don't wait for them.
@@ -108,14 +109,17 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
-        if: needs.validate.outputs.fast != 'true'
+        if: needs.validate.outputs.scope != 'homepage'
       - uses: actions/setup-node@v7
-        if: needs.validate.outputs.fast != 'true'
+        if: needs.validate.outputs.scope != 'homepage'
         with:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-        if: needs.validate.outputs.fast != 'true'
+        if: needs.validate.outputs.scope != 'homepage'
+      - name: Test Blackwood missions, dialogue, calendar and saves
+        if: needs.validate.outputs.scope == 'story'
+        run: npm run test:story
       - name: Test gameplay and saves
         if: needs.validate.outputs.fast != 'true'
         run: npm test
@@ -131,7 +135,7 @@ jobs:
     container:
       image: ${{ needs.validate.outputs.playwright-image }}
       options: --init --ipc=host
-    name: ${{ needs.validate.outputs.fast == 'true' && 'Homepage smoke checks' || format('Browser checks ({0}/9)', matrix.shard) }}
+    name: ${{ needs.validate.outputs.scope == 'homepage' && 'Homepage smoke checks' || needs.validate.outputs.scope == 'story' && 'Blackwood story checks' || format('Browser checks ({0}/9)', matrix.shard) }}
     # Include time to upload diagnostics even on slower hosts.
     timeout-minutes: 45
     permissions:
@@ -152,8 +156,11 @@ jobs:
           name: validated-site
           path: dist/web/
       - name: Test homepage layout, navigation and sign-in controls
-        if: needs.validate.outputs.fast == 'true'
+        if: needs.validate.outputs.scope == 'homepage'
         run: npm run test:homepage -- --reporter=line
+      - name: Check Blackwood production loading, editor and rescue rehearsals
+        if: needs.validate.outputs.scope == 'story'
+        run: npm run test:browser -- chopperValleyStory chopperValleySummerEditor chopperValleySearch --workers=1 --reporter=line
       - name: Test both cloud providers with simulated grants
         if: needs.validate.outputs.fast != 'true' && matrix.shard == 1
         run: npm run test:browser -- --config=playwright.cloud.config.mjs --reporter=line
@@ -201,7 +208,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-15]
+        # Keep the required job green without waiting for an idle Mac on content edits.
+        os: ${{ fromJSON(needs.validate.outputs.fast == 'true' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-15"]') }}
     runs-on: ${{ matrix.os }}
     name: UJG golden traces (${{ matrix.os }})
     timeout-minutes: 35

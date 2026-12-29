@@ -859,7 +859,7 @@ This repo includes a GitHub Actions workflow for Azure Static Web Apps deploymen
 - Required secret: `AZURE_STATIC_WEB_APPS_API_TOKEN_AGREEABLE_GLACIER_048815C10`
 
 Pushes to `main` and pull requests targeting `main` automatically select deployment
-checks. Both paths run Node 24, `npm ci`, dependency advisory checks, lint, and the
+checks. All paths run Node 24, `npm ci`, dependency advisory checks, lint, and the
 production build (including TypeScript and level-asset checks). The cloud session
 API has its own lockfile, audit and tests. The deployment packages it separately
 from the web files and deploys it to production only.
@@ -870,15 +870,22 @@ from the web files and deploys it to production only.
   `npm run test:homepage` in one browser job instead. These smoke checks cover
   320px, 390px, 768px, and desktop layouts, keyboard navigation, Sign in controls,
   and policy links without starting a game.
+- **Blackwood story and mission changes** qualify when the only edits are
+  modifications to `public/stories/blackwood.json`, `src/games/chopperValley/dialogue.json`
+  or both. `npm run test:story` checks the story, missions, calendar, dialogue,
+  rescues and saves. One browser job covers production story loading, the
+  editors and search rehearsals. Desktop main and PR builds use the same
+  focused unit tests against their own last successful main build. Desktop
+  packaging checks still run. Tags and manual builds keep the full suite.
 - **Full path:** every other change runs `npm test` and the full browser matrix.
   `npm test` has its own job beside the browser shards, so the shards start as
   soon as the build is uploaded.
-  Changes to shared styles, accounts, games, levels, dependencies, tests, or CI
+  Changes to shared styles, accounts, game code, levels, dependencies, tests, or CI
   always take this path, as do added, deleted, renamed, or type-changed files.
 
 Selection compares the complete checkout against a successful production
 workflow run that is an ancestor of it, looking through the latest 100 workflow
-runs. A later homepage-only push cannot hide earlier unvalidated game
+runs. A later homepage or story edit cannot hide earlier unvalidated game
 changes. Missing API access/history or an uncertain diff falls back to full
 validation. The chosen path and baseline appear in the GitHub run summary.
 No commit-message or label override bypasses checks.

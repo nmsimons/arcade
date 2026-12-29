@@ -28,6 +28,7 @@
     "test:desktop": "node scripts/desktop.mjs test",
     "lint": "eslint .",
     "test": "node --test tests/*.test.mjs",
+    "test:story": "node --test tests/chopperValleyStory.test.mjs tests/chopperValleySummerEditor.test.mjs tests/chopperValleyPlanning.test.mjs tests/chopperValleyDispatch.test.mjs tests/chopperValleyConversation.test.mjs tests/chopperValleyConversations.test.mjs tests/chopperValleySpeech.test.mjs tests/chopperValleyTeleplay.test.mjs tests/chopperValleyFirstWeek.test.mjs tests/chopperValleySummerStories.test.mjs tests/chopperValleySummerLife.test.mjs tests/chopperValleyAfterFlight.test.mjs tests/chopperValleySeason.test.mjs tests/chopperValleyFares.test.mjs tests/chopperValleyVisitors.test.mjs tests/chopperValleyLives.test.mjs tests/chopperValleyRescue.test.mjs tests/chopperValleyHoist.test.mjs tests/chopperValleyCarry.test.mjs tests/chopperValleySaveReload.test.mjs",
     "test:fast": "node scripts/test-jumping-fast.mjs",
     "test:browser": "playwright test",
     "test:homepage": "playwright test --config=playwright.homepage.config.mjs",

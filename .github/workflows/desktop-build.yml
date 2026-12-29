@@ -13,12 +13,17 @@ permissions:
 
 jobs:
   validate:
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-latest
     # npm test alone can take 27 minutes on a hosted runner. Leave room
     # for lint, the desktop build and the upload on a slow one.
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
@@ -26,7 +31,16 @@ jobs:
       - run: npm ci
       - run: npm run levels:check
       - run: npm run lint
+      - name: Check for Blackwood content changes since the last successful desktop build
+        id: scope
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        run: node scripts/deploy-scope.mjs --desktop
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: npm run test:story
+        if: steps.scope.outputs.scope == 'story'
       - run: npm test
+        if: steps.scope.outputs.scope != 'story'
         env:
           # The web workflow's golden traces job replays them.
           SKIP_UJG_GOLDEN: '1'

@@ -59,11 +59,11 @@ export function request(provider, action, { method = 'POST', data, headers, cook
   })
 }
 
-export function fixture(provider = 'google') {
+export function fixture(provider = 'google', now) {
   const microsoft = provider === 'microsoft'
   const id = microsoft ? 'user.' + tenant : 'user'
   const table = memoryTable(), encryption = vault(randomId())
-  const sessions = sessionStore(table, encryption)
+  const sessions = sessionStore(table, encryption, now)
   const calls = []
   const override = { claims: {}, grant: {} }
   let nonce

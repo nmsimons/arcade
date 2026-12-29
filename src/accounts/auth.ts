@@ -10,6 +10,7 @@ export interface Login {
   replaceConnection?(connection?: string): void
   authorize(): Promise<void>
   token(rejected?: string): Promise<string>
+  recordSync?(): void
   disconnect(): void | Promise<void>
   signOut(): Promise<void>
 }

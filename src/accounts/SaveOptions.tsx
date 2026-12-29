@@ -72,6 +72,10 @@ export function FolderLink({ href, drive }: { href: string; drive: string }) {
   </a>
 }
 
+export function CloudSessionNotice({ drive }: { drive: string }) {
+  return <>Each successful sync renews this browser’s connection for 90 days. We store an encrypted access grant in Azure. Saves go directly to {drive}.</>
+}
+
 export function AccountSettings({ drive, provider, folder, connected, renewable, upgrade, busy, disconnect, signOut }: {
   drive: string; provider: Provider; folder?: CloudFolder; connected: boolean; busy: boolean
   renewable: boolean; upgrade?: () => void
@@ -83,9 +87,9 @@ export function AccountSettings({ drive, provider, folder, connected, renewable,
       <h3>{drive}</h3>
       {folder ? <p>Your {drive} folder is <strong>{folder.name}</strong>.</p> : <p>{connected ? 'Waiting for your save folder.' : `Connect ${drive} and sync to find your app folder.`}</p>}
       {folder?.webUrl && <FolderLink href={folder.webUrl} drive={drive} />}
-      {connected && renewable && <p>This browser stays connected for up to 90 days. Disconnect or sign out to end the session.</p>}
+      {connected && renewable && <p>This browser stays connected for 90 days after each successful sync. Disconnect or sign out to end the session.</p>}
       {connected && upgrade && <>
-        <p>Keep this browser connected for up to 90 days with an encrypted access grant in Azure. Saves go directly to {drive}.</p>
+        <p><CloudSessionNotice drive={drive} /></p>
         <button disabled={busy} onClick={upgrade}>Keep me connected</button>
       </>}
       <p>Bring a Controller requests access only to {provider === 'google' ? 'files you create or select through the app' : 'its OneDrive app folder'}.</p>

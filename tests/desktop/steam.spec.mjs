@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { dayKey, schoolKey } from '../../desktop/steam.mjs'
 import { desktopRuntime } from '../../desktop/packaging.mjs'
-import { installFlightPad } from '../browser/helpers/chopperValley.mjs'
+import { advanceFlight, installFlightClock, installFlightPad, pauseFlight } from '../browser/helpers/chopperValley.mjs'
 
 // Exercise the real main process, sandboxed preload, title and file store
 // together. The only installed Steam module in this temporary app is a stub.
@@ -78,6 +78,7 @@ test('offline Steam fixture isolates players and forwards panels and saved achie
     const first = '76561198000000001'
     const other = '76561198000000002'
     const page = await launch(first)
+    await installFlightClock(page)
     await installFlightPad(page)
     await page.reload()
     await page.getByRole('button', { name: 'Steam', exact: true }).click()
@@ -103,17 +104,23 @@ test('offline Steam fixture isolates players and forwards panels and saved achie
     await page.getByRole('link', { name: 'Training' }).click()
     const hud = page.locator('[data-flight]')
     await expect(hud).toHaveAttribute('data-lesson', 'start', { timeout: 30000 })
-    const starter = pressed => page.evaluate(async pressed => {
-      window.testPad.buttons[5] = { pressed, value: Number(pressed) }
-      for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame)
-    }, pressed)
-    await starter(false)
-    await starter(true)
-    await expect(hud).toHaveAttribute('data-engine', 'idle', { timeout: 20000 })
-    await starter(false)
-    await starter(true)
-    await starter(false)
-    await expect(hud).toHaveAttribute('data-lesson', 'hover', { timeout: 20000 })
+    // Hold through ignition, then tap the governor. Use flight time so
+    // software rendering cannot turn a tap into a fuel cutoff.
+    await pauseFlight(page)
+    const starter = async (pressed, ms) => {
+      await page.evaluate(pressed => {
+        window.testPad.buttons[5] = { pressed, value: Number(pressed) }
+      }, pressed)
+      await advanceFlight(page, ms)
+    }
+    await starter(false, 100)
+    await starter(true, 3200)
+    await expect(hud).toHaveAttribute('data-engine', 'idle')
+    await starter(false, 100)
+    await starter(true, 100)
+    await starter(false, 1800)
+    await expect(hud).toHaveAttribute('data-lesson', 'hover')
+    await page.clock.resume()
     await expect.poll(calls).toContain('CV_COLD_START')
     expect(await page.evaluate(key => localStorage.getItem(key), schoolKey)).toBeNull()
     expect(await page.evaluate(key => JSON.parse(window.arcadeDesktop.storage.getItem(key)).completed, schoolKey)).toEqual(['start'])

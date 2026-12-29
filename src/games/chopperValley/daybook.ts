@@ -123,6 +123,9 @@ export type Day = {
   litres: number
   engineTicks: number
   finished: number | null
+  // A pre-dawn call holds the night until the patient reaches Sal.
+  // Keep dusk free for the normal end of this working day.
+  dawn?: number | null
   dusk: number | null
   dream: boolean
   notice: string
@@ -136,6 +139,7 @@ export const litrePrice = 180
 export const serviceBase = 1200
 export const servicePerMinute = 600
 export const recoveryFee = 12000
+const dawnDuration = 40
 export const duskDuration = 26
 // Slow enough to fly home into, down in the last of the light.
 export const firstDusk = 170
@@ -329,6 +333,8 @@ export function sunlightLost(day: Day, now: number) {
   // Hold late afternoon for the entire trip home. The last receipt and
   // the landing are distinct events, even if the job ends at Riverside.
   const warm = day.arrival ? 0.24 : day.finished == null ? 0 : 0.24 * Math.min(1, Math.max(0, (now - day.finished) / 14))
+  if (day.dawn === null) return 1
+  if (day.dawn !== undefined && day.dusk === null) return Math.max(warm, 1 - Math.max(0, now - day.dawn) / dawnDuration)
   if (day.dusk === null) return warm
   const t = Math.min(1, Math.max(0, (now - day.dusk) / (day.arrival ? firstDusk : day.shift ? 90 : duskDuration)))
   return warm + (1 - warm) * t
@@ -348,6 +354,8 @@ export function dailyPeriod(day?: Day) {
 }
 
 export function phaseOfDay(day: Day, now: number) {
+  if (day.dawn === null) return 'Night'
+  if (day.dawn !== undefined && now - day.dawn < dawnDuration && day.dusk === null) return 'Dawn'
   if (day.dusk === null) return dailyPeriod(day) === 'afternoon' ? 'Afternoon' : 'Morning'
   return sunlightLost(day, now) < 1 ? 'Dusk' : 'Night'
 }
@@ -426,6 +434,7 @@ export function settle(day: Day, job: Booking, cents: number, now: number, title
   missionUpdate(day, day.jobs.indexOf(job), now, (thanksLine ?? title + ' · Complete') +
     (tip ? ' · Local knowledge +' + money(tip) : '') + (polish ? ' · Fresh paint +' + money(polish) : '') +
     (thanks ? ' · Tip +' + money(thanks) : ''), true)
+  if (day.dawn === null && job.id === 'lost') day.dawn = now
   job.paid = true
   job.received = cents
   day.earnings += cents

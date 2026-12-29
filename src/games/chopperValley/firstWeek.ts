@@ -40,7 +40,7 @@ export function leftOpening(f: WorkingFlight, scene: Scene) {
     case 'fuel': return !nearby(f, 'bo', 20)
     case 'name': return !nearby(f, 'june', 16)
     case 'waybill': return !atWaybill(f)
-    case 'pack': return !f.day.jobs.some(j => j.id === 'lost' && !j.paid && j.rescue?.stage === 'search' && !j.rescue.lastCall)
+    case 'pack': return !f.day.jobs.some(j => j.id === 'lost' && !j.paid && j.rescue?.stage === 'search' && !j.rescue.lastCall && !j.rescue.torch)
     default: return false
   }
 }
@@ -94,8 +94,8 @@ export function firstEncounter(f: WorkingFlight, state: Exchanges): Scene | unde
     const lou = job('lost', 'lou')
     if (lou && !lou.paid && lou.rescue) {
       const here = p.mode === 'seated' ? f : p
-      if (lou.rescue.stage === 'search' && !lou.rescue.lastCall &&
-          Math.hypot(here.x - lastSeen.x, here.y - lastSeen.y) < 115) return 'pack'
+      if (lou.rescue.stage === 'search' && !lou.rescue.lastCall && !lou.rescue.torch &&
+          (lou.rescue.call === 'sar' ? airborne : Math.hypot(here.x - lastSeen.x, here.y - lastSeen.y) < 115)) return 'pack'
       if (lou.rescue.stage === 'guide' && nearby(f, 'lou', 7) && !f.carry) {
         if (fresh('bird')) return 'bird'
         if (state.answered.includes('bird')) return 'found'

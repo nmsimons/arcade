@@ -423,7 +423,7 @@ export function flightMix(ctx: BaseAudioContext, blades = 4) {
         tap(t, 715, volume * 1.4, .18)
       }
     }
-    const search=f.day?.jobs.find(job=>job.rescue?.stage==='search' && job.rescue.call==='woods')?.rescue
+    const search=f.day?.jobs.find(job=>job.rescue?.stage==='search' && job.rescue.lastCall!==undefined)?.rescue
     if (search && active && live && f===previous) {
       if (search.lastCall!==undefined && search.lastCall!==called)
         whistle(t,1330,.041,.42,0)

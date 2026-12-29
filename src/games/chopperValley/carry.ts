@@ -1,3 +1,4 @@
+import { needsSweep } from './backcountry.ts'
 import { atWinch, loadDelay, reboard, runWinch, winchHint, winchSite, type RescueWinch } from './rescueWinch.ts'
 import { hookSpot, mineFloor } from './mine.ts'
 import { besideCot, escortInside, inTreatment, treatmentCot } from './admission.ts'
@@ -27,7 +28,7 @@ const first = (a: Person) => a.profile.name.split(' ')[0]
 // The rescue collar fits anyone the pilot can carry, including a
 // patient already being led or set down at a different pickup point.
 export function carryable(r: Rescue, a: Person) {
-  return !!a.injury && (r.stage === 'search' || r.stage === 'guide' || r.stage === 'escort' || r.stage === 'pickup')
+  return !!a.injury && !needsSweep(r) && (r.stage === 'search' || r.stage === 'guide' || r.stage === 'escort' || r.stage === 'pickup')
 }
 
 export function canLift(f: Flight, r: Rescue, a: Person) {

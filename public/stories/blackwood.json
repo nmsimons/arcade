@@ -1382,7 +1382,7 @@
     },
     {
       "title": "Two whistles",
-      "note": "Find Lou first. Ray puts the whole camp to work searching. After the handoff he wants to return one small thing himself.",
+      "note": "Ray’s crew has been out all night. They’ve covered the trails from Logging camp. They need your searchlight over the North woods.",
       "jobs": [],
       "calls": [
         {
@@ -1398,22 +1398,22 @@
       "lives": {
         "lou": {
           "morning": {
-            "note": "Leaves the pack to follow a bird through the trees.",
+            "note": "Falls on the far side of the ridge and calls Ray before his radio dies.",
             "steps": [
               {
                 "at": "here",
                 "motion": "watch",
-                "action": "Following the bird call"
+                "action": "Listening for the helicopter"
               }
             ]
           },
           "afternoon": {
-            "note": "Listens for a second whistle.",
+            "note": "Rests his ankle in Treatment.",
             "steps": [
               {
-                "at": "patient",
-                "motion": "look",
-                "action": "Listening for a second whistle"
+                "at": "here",
+                "motion": "rest",
+                "action": "Resting his ankle"
               }
             ]
           },
@@ -1421,7 +1421,7 @@
             "note": "Takes an inventory of loose bookmarks.",
             "steps": [
               {
-                "at": "patient",
+                "at": "here",
                 "motion": "list",
                 "action": "Counting the loose bookmarks"
               }
@@ -1449,7 +1449,7 @@
             "note": "Finds a month’s worth of notes inside the guide.",
             "steps": [
               {
-                "at": "waitingRoom",
+                "at": "visitor",
                 "motion": "read",
                 "action": "Comparing notes with Lou",
                 "meet": "lou"
@@ -5181,16 +5181,20 @@
       ]
     },
     "lost": {
-      "type": "woods",
+      "type": "sar",
       "title": "Two whistles",
       "client": "lou",
-      "from": "Logging camp",
+      "from": "North woods",
       "to": "Riverside",
       "side": 1,
-      "plan": "Listening for a whistle",
-      "arrival": "Checking in with Sal",
-      "request": "Lou’s missing. Ray found his pack northeast of Logging camp. Look for an orange jacket in the trees. Give a whistle. Lou will whistle twice in reply. Bring Lou to Riverside.",
-      "clue": "Orange jacket",
+      "injury": {
+        "kind": "leg",
+        "side": 1
+      },
+      "plan": "Listening for the helicopter",
+      "arrival": "Getting his right ankle strapped",
+      "request": "Lou radioed once before his battery died. He’s hurt his ankle and can’t hike out. Ray’s crew has searched the trails all night. Fly over the North woods and sweep the circle with your searchlight. Watch for two flashes. On foot, whistle once and he’ll answer twice. Bring him to Sal at Riverside.",
+      "clue": "Two flashes, then two whistles",
       "contacts": [
         {
           "role": "caller",

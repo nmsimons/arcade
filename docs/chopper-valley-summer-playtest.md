@@ -43,6 +43,7 @@ The following `?practice=` starts require the local development build. They are 
 
 | Day | Value | Check |
 | --- | --- | --- |
+| 5 | `two-whistles` | Sweep the North woods before dawn. Find Lou’s torch with the searchlight. Land and whistle or hoist him out. Check that Ray calls after the handoff in Treatment. |
 | 19 | `ridge` | Give Beck enough distance to fit the summit. A slow offset pass should work. |
 | 23 | `mina` | Have breakfast with Mina. Leave a question unanswered, then come back to the table for the next subject. |
 | 23 | `two-banks` | Let Jo and June see Box Canyon. Check the chart, land on either bank and let both out together. Compare the walks. |

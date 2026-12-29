@@ -11,11 +11,12 @@ import { workingPose } from '../src/games/chopperValley/chores.ts'
 import { riverside } from '../src/games/chopperValley/district.ts'
 import { worldPoint } from '../src/games/chopperValley/buildings/axes.ts'
 import { paceLimit } from '../src/games/chopperValley/injury.ts'
-import { settle } from '../src/games/chopperValley/daybook.ts'
+import { isNight, settle } from '../src/games/chopperValley/daybook.ts'
 import { firstMorning } from '../src/games/chopperValley/workingDay.ts'
 import { newSummer } from '../src/games/chopperValley/season.ts'
 import { summerPlan } from '../src/games/chopperValley/summerSchedule.ts'
-import { neutral, dt } from '../src/games/chopperValley/flight.ts'
+import { neutral, dt, hoverLever } from '../src/games/chopperValley/flight.ts'
+import { engine } from '../src/games/chopperValley/engine.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { handleMark, passengerAction } from '../src/games/chopperValley/passenger.ts'
 import { rearOpening } from '../src/games/chopperValley/boarding.ts'
@@ -45,12 +46,25 @@ const toHospital = side => [[3 * side, 1], [3 * side, 6], [3.5, 10], clinic(0, 6
 const camp = jobSites().find((s) => s.name === 'Logging camp')
 const near = (p, q) => Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z)
 
-function route(day, start, prerequisite, keepsakes) {
+// Already posted forest calls retain their original terms, even after
+// the new air search ships. Exercise those routes from a saved offer.
+function oldForest(day, start) {
+  const season = newSummer(7)
+  const plan = summerPlan(season, 5)
+  const job = plan.jobs.find(j => j.id === 'lost')
+  Object.assign(job.terms, { type: 'woods', from: 'Logging camp', arrival: 'Checking in with Sal',
+    request: 'Search from the pack northeast of Logging camp.' })
+  delete job.terms.injury
+  plan.note = job.terms.request
+  return route(day, start, undefined, {}, plan)
+}
+
+function route(day, start, prerequisite, keepsakes, savedPlan) {
   const morning = firstMorning()
   morning.number = day
   if (keepsakes) {
     morning.season = { ...newSummer(7), keepsakes }
-    morning.season.plan = summerPlan(morning.season, day)
+    morning.season.plan = savedPlan ?? summerPlan(morning.season, day)
   }
   Object.assign(morning.aircraft, start)
   let value = JSON.stringify({ morning })
@@ -521,6 +535,66 @@ test('the pilot can take over an invitation and a seated patient waits by an ope
   assert.equal(state().day.earnings, 0)
 })
 
+test('Two whistles needs a night sweep, then Lou can answer, board and reach Sal before Ray calls', () => {
+  const { state, job, guest, place, tick, use, reload, airlift, handover } = route(5, padAtHome, undefined, {})
+  let f = state()
+  assert.ok(isNight(f))
+  assert.equal(job().rescue.call, 'sar')
+  assert.deepEqual(guest().injury, { kind: 'leg', side: 1 })
+  assert.ok(near(guest(), camp) > 280)
+  assert.equal(waypoint(f).label, 'Heli')
+  assert.equal(chartRoute(f).stops[0].name, 'North woods')
+  const { x, y, z } = guest()
+  place(x - 1, y, z)
+  tick(8)
+  assert.equal(rescueAction(f), undefined)
+  assert.equal(liftHint(f, true), undefined)
+  assert.equal(greetingTarget(f, guest()), undefined)
+  tick(1, {}, { carry: true, whistle: true })
+  use()
+  assert.ok(!f.carry && !job().rescue.found && !job().rescue.lastCall)
+  assert.equal(job().rescue.stage, 'search')
+  assert.equal(passengerAction(f), undefined)
+  Object.assign(f, { x, y: y + 22, z: z + 45, yaw: -Math.PI / 2, autoHover: true, hoverAnchor: { x, y: y + 22 },
+    engine: engine(false), grounded: false, rpm: 1, lever: hoverLever(0), steadyTime: 1 })
+  Object.assign(f.pilot, { mode: 'seated', focus: 0 })
+  tick(90)
+  assert.ok(!job().rescue.found)
+  assert.match(jobHint(f, job(), true), /D-pad ↓.*Searchlight/)
+  tick(1, {}, { toggleLight: true })
+  tick(15)
+  assert.ok(job().rescue.torch && !job().rescue.found)
+  reload()
+  f = state()
+  tick(85)
+  assert.ok(job().rescue.found)
+  const spot = chartRoute(f).stops[0]
+  assert.equal(spot.name, 'Clearing')
+  assert.ok(Math.abs(x - spot.x - 5) < .01)
+  Object.assign(f, { x: spot.x, y, z: f.ground(spot.x, y), grounded: true, autoHover: false,
+    hoverAnchor: null, engine: engine(true), rpm: 0, lever: 0, vx: 0, vy: 0, vz: 0 })
+  place(x - 2.8, y - 2, f.ground(x - 2.8, y - 2))
+  tick(6)
+  assert.equal(rescueAction(f), 'Whistle')
+  tick(1, {}, { whistle: true })
+  tick(60)
+  assert.ok(job().rescue.answered)
+  assert.match(f.day.notice, /Two whistles · southeast/)
+  assert.equal(waypoint(f).label, 'Lou')
+  place(x - 1, y, f.ground(x - 1, y))
+  assert.equal(rescueAction(f), 'Lead Lou back')
+  assert.match(liftHint(f, true), /Carry Lou/)
+  use()
+  tick(30)
+  airlift()
+  assert.ok(isNight(state()))
+  assert.equal(state().day.jobs[1].offer, 'standby')
+  handover('ankle')
+  assert.equal(state().day.jobs[1].offer, 'radio')
+  tick(2450)
+  assert.ok(!isNight(state()))
+})
+
 const trailFromPack = [
   [64, -519],
   [73, -530],
@@ -529,8 +603,10 @@ const trailFromPack = [
 ]
 
 test('a whistle gives a bearing, not a precise fix, and Lou walks the turns back to camp', () => {
-  const { state, job, guest, walk, place, tick, use, reload, airlift } = route(5, camp)
+  const { state, job, guest, walk, place, tick, use, reload, airlift } = oldForest(5, camp)
   assert.equal(state().wildlife.calf, undefined)
+  assert.equal(state().day.shift.note, 'Search from the pack northeast of Logging camp.')
+  assert.ok(!isNight(state()))
   assert.equal(guest().injury, undefined)
   const goal = () => waypoint(state())
   place(lastSeen.x, lastSeen.y)
@@ -629,8 +705,8 @@ test('Willa can start back immediately even when Jason leaves the question unask
   assert.ok(state().wildlife.calf.x < 90)
 })
 
-test('Lou can be found on foot and driven back from camp while the helicopter stays at Riverside', () => {
-  const { state, job, guest, place, tick, use, walk } = route(5, padAtHome, undefined, {})
+test('in an older save Lou can still be found on foot and driven back from camp while the helicopter stays at Riverside', () => {
+  const { state, job, guest, place, tick, use, walk } = oldForest(5, padAtHome)
   const f = state(), p = f.pilot, car = f.truck
   function follow(to, radius, pace) {
     for (let i = 0; i < 2200 && near(p, to) > radius; i++) {
@@ -695,7 +771,7 @@ test('Lou can be found on foot and driven back from camp while the helicopter st
 })
 
 test('a second tracked job cannot put a pin over the forest while Jason listens for Lou', () => {
-  const { state, place } = route(5, camp, undefined, {})
+  const { state, place } = oldForest(5, camp)
   const f = state()
   place(camp.x + 4, camp.y)
   f.day.shift.recovery = { stops: 0, total: 0 }
@@ -716,7 +792,7 @@ test('a second tracked job cannot put a pin over the forest while Jason listens 
 })
 
 test('an unanswered call still gives the search party a way to find the pack', () => {
-  const { state, place, tick, use } = route(5, camp)
+  const { state, place, tick, use } = oldForest(5, camp)
   place(12, -482)
   assert.equal(rescueAction(state()), 'Whistle')
   use()
@@ -749,7 +825,7 @@ test('an injured passenger reaching the hospital by road can go directly to Trea
 })
 
 test('the search leaves the pickup door and freight interaction available on the same key', () => {
-  const { state, place } = route(5, camp)
+  const { state, place } = oldForest(5, camp)
   const f = state()
   place(lastSeen.x, lastSeen.y)
   assert.equal(rescueAction(f), 'Whistle')
@@ -762,8 +838,8 @@ test('the search leaves the pickup door and freight interaction available on the
 
 test('the same search can start without a whistle, and all alternates have open footing', () => {
   const locations = new Set()
-  for (const day of [5, 17, 29]) {
-    const { state, guest, place, job, use } = route(day, camp)
+  for (const day of [5, 50, 29]) {
+    const { state, guest, place, job, use } = day === 50 ? route(day, camp, undefined, {}) : oldForest(day, camp)
     const q = rescueStart('woods', day)
     assert.ok(near(q, guest()) < 0.01)
     locations.add(q.x)
@@ -789,7 +865,7 @@ for (const pace of [0.2, 0.54])
         [87, -555],
       ],
     ]) {
-      const { tick, use, place, guest, job, pilot, walk, reload } = route(29, camp)
+      const { tick, use, place, guest, job, pilot, walk, reload } = oldForest(29, camp)
       place(...start)
       use()
       tick(94)

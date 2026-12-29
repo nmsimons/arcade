@@ -265,13 +265,19 @@ test('Ray’s invitation and the field guide are in the regular fifth evening, w
       const task = order(j), site = jobSites().find(p => p.name === task.to)
       j.aboard = true
       j.transport = 'helicopter'
-      waitHere(f.staff.find(a => a.profile.id === task.client), { x: site.x + 2, y: site.y, z: site.z }, 0, 'Stepping clear')
+      const person = f.staff.find(a => a.profile.id === task.client)
+      if (j.rescue) {
+        Object.assign(person, treatmentCot)
+        j.rescue.admission = { ...treatmentCot, carried: true }
+        escortInside(person, j.rescue.admission)
+        j.rescue.stage = 'treated'
+      } else waitHere(person, { x: site.x + 2, y: site.y, z: site.z }, 0, 'Stepping clear')
       checkJobs(f)
       expect(j.paid).toBeTruthy()
     }
   })
   await advanceFlight(page, 500)
-  await expect(page.locator('.valley-subtitles')).toContainText('waiting room with Lou')
+  await expect(page.locator('.valley-subtitles')).toContainText(dialogue.incidental.rayWaitingRoom)
   await page.keyboard.press('e')
   await advanceFlight(page, 160)
   const guide = page.locator('[data-paper="guide"]')

@@ -137,7 +137,8 @@ function incident(s: Summer, date: number, slot: ReturnType<typeof roster>): Rec
   }
   if (date === 50 || (owner && slot === 5)) return {
     lost: withRoute('lost', {
-      title: 'A broken fence', client: 'willa', clue: 'White hat',
+      type: 'woods', from: 'Logging camp', title: 'A broken fence', client: 'willa', clue: 'White hat',
+      plan: 'Listening for a whistle', arrival: 'Checking in with Sal',
       contacts: [{ role: 'caller', person: 'ray' }, { role: 'witness', person: 'art' }],
       request: 'Willa went after a calf. Ray found her pack northeast of Logging camp. Listen for two whistles. Walk them out together, then take Willa to Riverside for a check.',
     }),

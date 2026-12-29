@@ -1,3 +1,4 @@
+import { nightSearch } from './backcountry.ts'
 import { dressPier, weddingPose } from './weddingModel.ts'
 import { gatePose, musterGate } from './musterGate.ts'
 import { fireHose, firePose } from './fireWatch.ts'
@@ -1008,7 +1009,7 @@ export function activity(
   const fitted = !!gate && !!f.day?.jobs.some(j => j.id === 'shears' && j.paid)
   const watch = f.day && !f.region && !roomsOnly && (!view || inFrame(view, -27, -94, 1, 26)) && millWatch(f.day)
   const marked = watch ? watchTime(watch, f.time) : 0
-  const reply = f.day?.shift?.alarm && f.day.jobs.find(j => j.rescue?.stage === 'search' &&
+  const reply = f.day?.jobs.find(j => j.rescue?.stage === 'search' &&
     j.rescue.torch !== undefined && f.time - j.rescue.torch < 1.77)?.rescue
   for (const person of f.staff) {
     // Keep the photographer’s hands and camera out of the exposure.
@@ -1118,7 +1119,7 @@ export function activity(
   }
   // Two high-visibility fabric strips on the ground beside the survivor.
   // Follow the glade's slope and leave the centre clear for the skids.
-  const signal = !f.day?.shift?.alarm && f.day?.jobs.find(job => job.rescue?.call === 'sar' && job.rescue.stage === 'search')?.rescue
+  const signal = !nightSearch(f.day) && f.day?.jobs.find(job => job.rescue?.call === 'sar' && job.rescue.stage === 'search')?.rescue
   if (signal) {
     const a = f.staff.find(p => p.profile.id === signal.id)
     if (a && !f.carry && (!view || inFrame(view, a.x, a.y, a.z, 6))) {

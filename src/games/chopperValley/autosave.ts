@@ -370,7 +370,8 @@ function refreshBriefs(morning: Morning, day?: Day) {
   if (saved.title === current.title && saved.part === current.part && saved.jobs.length === current.jobs.length &&
       saved.jobs.every((job, i) => {
         const row = current.jobs[i]
-        return typeof job !== 'string' && typeof row !== 'string' && job.id === row.id
+        return typeof job !== 'string' && typeof row !== 'string' && job.id === row.id &&
+          job.terms?.type === row.terms?.type
       })) {
     saved.note = current.note
     if (day?.shift) day.shift.note = current.note
@@ -1020,7 +1021,7 @@ export function practiceSession(name: string | null) {
   if (ready) return rehearsal(newGameSave(ready))
   const practice = {
     tether: 'generator', canyon: 'bolts', pickup: 'crag', breakfast: 'two-rolls',
-    forest: 'lost', cliff: 'ledge', arm: 'pier', ankle: 'last-step', head: 'cove',
+    cliff: 'ledge', arm: 'pier', ankle: 'last-step', head: 'cove',
   } as const
   if (!name || !Object.hasOwn(practice, name)) return
   const id = practice[name as keyof typeof practice]

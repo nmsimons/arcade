@@ -162,7 +162,7 @@ These are the opening shifts in a new summer. Later flights vary by save. The or
 | 2 | Fly Doug North from Town green into Box Canyon. Lucia Solis has hurt her arm at Canyon camp. Find her on the fishing pier and bring her to Riverside Hospital. |
 | 3 | Fly Sylvie and Robin past the fire tower, then show Sylvie the spillway from her own window. Turn the side she calls out toward the dam. Hold 40–100 m above Dam works at 16 m/s or less. She takes the photo. Return to town. Carry the mill’s generator to Logging camp. |
 | 4 | Fly Jo and June over Box Canyon to Granite crown. Bring Doug down to Canyon camp. Take the filter carton from the freight depot to Mel in the logging camp mess hall. She’ll point out the kitchen bench. Take her and the signed waybill back to the depot by road or air. |
-| 5 | Search on foot for Lou Marshal northeast of the logging camp. Bring him back to Riverside in the SUV or helicopter. Ray calls from camp to bring Lou’s field guide. |
+| 5 | Sweep the North woods by helicopter before dawn. Take Lou to Sal in Treatment. Ray calls from camp to bring Lou’s field guide. |
 | 6 | Take Nate up to the lookout and deliver the toolbox from Pike Hardware to South muster. After Nate arrives, Fran asks for a flight over the mill and lookout. |
 | 7 | Pick Nate up at the lookout and take Doug’s green bolt kit to Box Canyon. |
 | 8 | Take Sal to the lake cottages. Val calls for a lift to Town green. Once Val arrives, take Lou and Doug from Spruce hollow to Fox ridge. |
@@ -244,9 +244,15 @@ The wayfinder changes from the search area to the person once you spot them. Lan
 
 ### Two whistles
 
-Look for the field pack at the tree line. Whistle with **X / □** or **E**. **RT / R2** also works while searching. Lou answers with two notes if close enough. Listen for the direction and distance or read the compass bearing. Move, call again and look for the orange jacket. The clue gives a direction without placing a pin on Lou.
+Day 5 begins in the dark. Ray’s crew has checked the trails all night. Lou has hurt his right ankle and can’t hike back. [Start a practice sweep over the North woods](/chopper-valley/blackwood?practice=two-whistles).
 
-Walk over and press **X / □** or **E** to lead Lou back. Pick a route around the trees and wait after a sprint. If you get separated, go back for him. The wayfinder points to the nearer vehicle. You can drive the entire rescue with the helicopter parked at Riverside.
+Switch on the helicopter searchlight with **D-pad down** or **L**. Fly overlapping passes across the amber circle at about 60 m. When the beam reaches Lou, his torch flashes twice and the chart marks the clearing. The search needs an airborne sighting even if you know where to look.
+
+Land and step clear of the doors. Whistle with **X / □**, **RT / R2** or **E**. Lou answers twice and the compass points to him. Help him to the rear cabin or [hoist him out](#hoisting-a-patient). Fly to Riverside. Dawn breaks when you hand Lou over to Sal in Treatment.
+
+### A broken fence
+
+On Day 50, look for Willa’s pack northeast of Logging camp. Whistle and follow her replies through the trees. Lead her and the calf back to camp. You can take Willa to Riverside in the SUV or helicopter.
 
 ### The other side of the gate
 
@@ -295,9 +301,9 @@ The hospital shares the white H with Riverside Dispatch. From the pad, follow th
 
 If your patient can walk, lead them to an open rear door or invite them aboard on the way there. At Riverside, get out and open their door. Walk together or carry the patient to the covered entrance. Follow the hall to the last door on the left. In Treatment, hand over to Sal with **X / □** or **E** to earn the fare. If you’re carrying the patient, the pilot helps them onto the cot.
 
-After the handoff, Sal checks Lucia’s or Joy’s arm, Robin’s or Doug’s ankle or Sylvie’s vision. Stay nearby to hear what the patient has to say. Tap **X / □** when a reply appears. Lou’s check takes place outside by the pad.
+After the handoff, Sal checks Lucia’s or Joy’s arm, Lou’s, Robin’s or Doug’s ankle or Sylvie’s vision. Stay nearby to hear what the patient has to say. Tap **X / □** when a reply appears. Willa’s check takes place outside by the pad.
 
-On a local Vite server, practice at [Canyon camp](/chopper-valley/blackwood?practice=arm), [the forest clearing](/chopper-valley/blackwood?practice=forest), [the north bank](/chopper-valley/blackwood?practice=cliff), [Granite crown](/chopper-valley/blackwood?practice=ankle) or [South cove](/chopper-valley/blackwood?practice=head). These shortcuts use isolated in-memory saves.
+On a local Vite server, practice at [Canyon camp](/chopper-valley/blackwood?practice=arm), [Willa’s trail](/chopper-valley/blackwood?practice=forest), [the north bank](/chopper-valley/blackwood?practice=cliff), [Granite crown](/chopper-valley/blackwood?practice=ankle) or [South cove](/chopper-valley/blackwood?practice=head). These shortcuts use isolated in-memory saves.
 
 ### Extra work
 

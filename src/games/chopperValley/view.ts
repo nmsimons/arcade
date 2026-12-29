@@ -1,4 +1,4 @@
-import { searchArea } from './backcountry.ts'
+import { nightSearch, searchArea } from './backcountry.ts'
 import { mineExposure } from './mineDoor.ts'
 import { chimney, inChimney, onChimney } from './mine.ts'
 import { minePitch } from './mineView.ts'
@@ -388,7 +388,7 @@ export function framing(
   const glide = pilot.mode === 'seated' ? look?.cruise ?? 0 : 0
   // Bring the pool of light above the instruments on approach. Ease
   // out for the landing or rappel, retaining manual trim and free look.
-  const assignment = f.day?.shift?.alarm && f.day.jobs[f.day.selected]
+  const assignment = nightSearch(f.day) ? f.day?.jobs[f.day.selected] : undefined
   const sector = assignment?.rescue?.call === 'sar' && assignment.rescue.stage === 'search' &&
     assignment.terms && searchArea(assignment.terms.from)
   const sweep = sector && follow !== undefined

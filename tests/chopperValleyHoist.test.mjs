@@ -253,6 +253,24 @@ test('the pilot can see when the line falls short or the rear cabin is full befo
   assert.ok(f.staff.includes(person))
 })
 
+test('Lou can be hoisted straight from the torch sighting without a ground search', () => {
+  const f = practiceSession('two-whistles').flight
+  const { r, hover, tick, press, descend, lift, board } = rescue(f)
+  hover(38, 20, 1, -Math.PI / 2, 45)
+  press('toggleLight')
+  tick(100)
+  assert.ok(!r.found && r.torch === undefined)
+  hover(0, 20, 1, -Math.PI / 2, 45)
+  tick(90)
+  assert.ok(r.found && !r.answered)
+  assert.equal(chartRoute(f).stops[0].name, 'Clearing')
+  hover(-1.35, 0)
+  descend()
+  lift()
+  board()
+  assert.equal(chartRoute(f).index, 1)
+})
+
 test('a sweep in the southeast finds Paz only after her torch reply, then the pilot can hoist her out', () => {
   const f = practiceSession('two-flashes').flight
   const { job, r, person, tick, hover, descend, lift, board, press } = rescue(f)

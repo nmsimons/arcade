@@ -214,6 +214,11 @@ export function defaultActivities(day: Day, id: string, period: Period, authored
     if (id === 'nate') return [{ at: 'hartKitchen', motion: 'work', action: 'Making a pot of chili' }]
     if (id === 'mel') return [{ at: 'hartSeat', motion: 'talk', action: 'Catching up with Fran' }]
   }
+  // Older Day 5 saves have a walking patient who never enters Treatment.
+  if (morning.number === 5 && period === 'afternoon' && day.jobs.some(j => j.terms?.type === 'woods' && j.terms.client === 'lou')) {
+    if (id === 'lou') return [{ at: 'patient', motion: 'look', action: 'Waiting for Ray' }]
+    if (id === 'ray') return [{ at: 'waitingRoom', motion: 'read', action: 'Comparing notes with Lou', meet: 'lou' }]
+  }
   const local = otherPlans(day, id)
   if (local) return period === 'evening' ? undefined : [local]
   if (period !== 'morning') {

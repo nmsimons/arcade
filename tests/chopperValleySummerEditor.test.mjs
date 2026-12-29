@@ -136,7 +136,8 @@ test('each search area and the overnight timing survive a calendar edit, save an
   const day = 'orange-cross', night = 'two-flashes'
   assert.equal(draft.missions[day].type, 'sar')
   assert.equal(draft.missions[night].type, 'sar')
-  assert.equal(draft.missions.lost.type, 'woods')
+  assert.equal(draft.missions.lost.type, 'sar')
+  assert.equal(draft.missions.lost.from, 'North woods')
   draft.missions[day].from = 'Southeast woods'
   schedule(draft.days[25], day, 'board')
   draft.edition.nights[26] = day

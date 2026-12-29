@@ -3,14 +3,14 @@ import test from 'node:test'
 import dialogue from '../src/games/chopperValley/dialogue.json' with { type: 'json' }
 import { practiceSession, summerSession } from '../src/games/chopperValley/autosave.ts'
 import { dt, neutral } from '../src/games/chopperValley/flight.ts'
-import { checkFlight, settle } from '../src/games/chopperValley/daybook.ts'
+import { checkFlight, isNight, phaseOfDay, settle } from '../src/games/chopperValley/daybook.ts'
 import { checkJobs, jobGoal, jobHint, jobSites, order, waitHere, waypoint } from '../src/games/chopperValley/jobs.ts'
 import { deliverySurface, filterBench } from '../src/games/chopperValley/consignments.ts'
 import { bagAction, startTransfer } from '../src/games/chopperValley/supplies.ts'
 import { leaveErrand } from '../src/games/chopperValley/passenger.ts'
 import { updateStaff } from '../src/games/chopperValley/staff.ts'
 import { updateParking } from '../src/games/chopperValley/parking.ts'
-import { lastSeen } from '../src/games/chopperValley/rescue.ts'
+import { escortInside, treatmentCot } from '../src/games/chopperValley/admission.ts'
 import { beginScene, exchange, stepExchanges, validExchanges } from '../src/games/chopperValley/exchanges.ts'
 import { dialogueCaption } from '../src/games/chopperValley/speech.ts'
 import { summerMorning } from '../src/games/chopperValley/workingDay.ts'
@@ -62,6 +62,13 @@ function shift(number) {
     Object.assign(j, { aboard: true, transport: 'helicopter', visits: task.sights?.length ?? 0 })
     for (const [i, id] of task.party.entries())
       waitHere(person(id), { x: stop.x + 2, y: stop.y - 2*i, z: stop.z }, 0, 'Stepping clear')
+    if (j.rescue && task.injury) {
+      const a = person(task.client)
+      Object.assign(a, treatmentCot)
+      j.rescue.admission = { ...treatmentCot, carried: true }
+      escortInside(a, j.rescue.admission)
+      j.rescue.stage = 'treated'
+    }
     checkJobs(f)
     assert.ok(j.paid, key)
   }
@@ -332,9 +339,6 @@ test('the search, Lou’s two whistles and the visit from Ray have separate trig
   a.f.pilot.mode = 'seated'
   a.f.grounded = false
   a.wait(.1)
-  assert.equal(exchange(a.f), undefined)
-  Object.assign(a.f, { x: lastSeen.x, y: lastSeen.y + 95, z: 61 })
-  a.wait(.1)
   assert.equal(lines(a.f).at(-1), 'Ray · ' + dialogue.whistles.long)
   a.walkTo('lou')
   lost.rescue.stage = 'guide'
@@ -346,14 +350,15 @@ test('the search, Lou’s two whistles and the visit from Ray have separate trig
   assert.ok(!a.f.day.shift.firstWeek.seen.includes('guide'))
 })
 
-test('a whistle interrupts the search briefing and walking away ends Lou’s invitation', () => {
+test('the torch interrupts the search briefing and walking away ends Lou’s invitation', () => {
   const a = shift(5), job = a.accept('lost')
   a.wait(5)
-  Object.assign(a.f.pilot, lastSeen)
+  a.f.pilot.mode = 'seated'
+  a.f.grounded = false
   a.f.rooms.resume(a.f, 0)
   a.wait(.1)
   assert.equal(exchange(a.f)?.text, 'Ray · ' + dialogue.whistles.bird)
-  job.rescue.lastCall = a.f.time
+  job.rescue.torch = a.f.time
   assert.equal(turn(a.f, true), undefined)
   a.walkTo('lou')
   job.rescue.stage = 'guide'
@@ -369,8 +374,15 @@ test('a whistle interrupts the search briefing and walking away ends Lou’s inv
 
 test('the field guide is returned at the hospital after the two real handoffs', () => {
   const a = shift(5)
+  assert.ok(isNight(a.f))
+  assert.equal(phaseOfDay(a.f.day, a.f.time), 'Night')
+  assert.equal(a.job('field-notes').offer, 'standby')
   a.land('lost')
+  assert.equal(a.job('field-notes').offer, 'radio')
+  assert.equal(phaseOfDay(a.f.day, a.f.time), 'Dawn')
   a.wait(70, true)
+  assert.ok(!isNight(a.f))
+  assert.equal(a.person('lou').trip.motion, 'cot')
   a.land('field-notes')
   a.wait(75, true)
   assert.equal(a.person('ray').trip.company, 'present')

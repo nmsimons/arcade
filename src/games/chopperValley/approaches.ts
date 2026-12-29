@@ -83,6 +83,7 @@ const rehearsals = {
   ridge: [19, 'negatives'], washout: [52, 'washout'], 'first-to-notice': [33, ''],
   'first-map': [49, 'first-map', 3], 'new-map': [49, 'new-map', 7],
   'smoke-drill': [7, 'relief'], 'wrong-smoke': [54, 'smoke-test'],
+  forest: [50, 'lost'], 'two-whistles': [5, 'lost', 7],
   'orange-cross': [26, 'orange-cross', 7], 'two-flashes': [57, 'two-flashes', 7],
   'dark-pier': [42, 'pier'], 'dark-bank': [54, 'cove'],
   'two-banks': [23, 'two-rolls'], 'one-last-photo': [46, 'ledge'], hoist: [46, 'ledge'],
@@ -176,6 +177,12 @@ export function approach(name: string) {
     Object.assign(f, { x: eastShelf.x, y: eastShelf.y, z: eastShelf.z, yaw: 0 })
     const x = mineClimb.x, y = mineClimb.y - 3, yaw = Math.PI / 2
     Object.assign(f.pilot, { x, y, z: ground(x, y), yaw })
+    stand(f.pilot)
+    f.rooms = cottageRooms()
+  } else if (name === 'forest') {
+    const { x, y, z } = jobSites().find(s => s.name === order(job).from)!
+    Object.assign(f, { x, y, z })
+    Object.assign(f.pilot, { x: x + 2.37, y: y + .49, z, yaw: -Math.PI / 2 })
     stand(f.pilot)
     f.rooms = cottageRooms()
   } else if (job?.rescue?.call === 'sar') {

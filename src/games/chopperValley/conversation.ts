@@ -1,3 +1,4 @@
+import { needsSweep } from './backcountry.ts'
 import { breadDone } from './summerStories.ts'
 import { gateRepair, supperTonight } from './summerCalendar.ts'
 import { watchStation } from './sawdust.ts'
@@ -57,7 +58,7 @@ export function available(f: Flight, person: ReturnType<typeof nearbyPerson>) {
     const r = job.rescue
     if (!r || job.paid) continue
     if (r.stage === 'rig' || r.stage === 'descent') return
-    if (r.id === profile.id && r.stage !== 'search') return
+    if (r.id === profile.id && (r.stage !== 'search' || needsSweep(r))) return
     if (
       r.id === profile.id &&
       Math.hypot(person.x - f.pilot.x, person.y - f.pilot.y) >= (r.call === 'cliff' ? 1.92 : 1.63)

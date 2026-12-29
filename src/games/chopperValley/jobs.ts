@@ -322,6 +322,8 @@ export function setUpJobs(f: WorkingFlight) {
   let counter: string | undefined
   for (const job of f.day.jobs) {
     const task = order(job)
+    if (job.id === 'lost' && !job.overnight && task.kind === 'passenger' && task.call === 'sar' && task.client === 'lou')
+      f.day.dawn = null
     // A posted fare stays the same across a save, even if the story changes.
     job.agreed ??= task.fare
     if (task.kind === 'freight' && job.offer !== 'standby') {
@@ -809,7 +811,7 @@ export function jobHint(f: WorkingFlight, job: Booking, pad = false): string {
         return 'The tail is in ' + first + '’s way · Turn the helicopter'
       return 'Leave a clear path to the ' + (vehicle === 'truck' ? 'passenger' : 'rear') + ' door for ' + first
     }
-    if (park && via !== chimneyHover && distance(f, searchContact(f, job) ?? site(task.from)) < 24) return parked('stepping out')
+    if (park && !sweeping(job) && via !== chimneyHover && distance(f, searchContact(f, job) ?? site(task.from)) < 24) return parked('stepping out')
     if (guest && visitingOffice(guest)) return 'Invite Vera back aboard for the flight over Mill yard'
     if (springPickup(job)) return guest && distance(p, guest) < 22 && p.mode === 'walking'
       ? 'Invite Ines aboard outside the bathhouse' : 'Meet Ines at the bathhouse · Land by the springs or walk down from the station'

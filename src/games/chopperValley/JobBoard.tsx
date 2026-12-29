@@ -511,7 +511,7 @@ export function JobBoard({
     </section>
   </KeyboardDialog>
   const phase = phaseOfDay(day, time)
-  const Light = { Morning: Sunrise, Afternoon: Sun, Dusk: Sunset, Night: Moon }[phase]
+  const Light = { Dawn: Sunrise, Morning: Sunrise, Afternoon: Sun, Dusk: Sunset, Night: Moon }[phase]
   const title = rules ? 'Flying rules' : bedtime ? day.shift ? 'Kit’s evening report' : 'Daily report' :
     review === 'release' ? 'Release order?' : review ? 'Take the order?' :
     incoming.length && jobs.length === 1 ? 'Dispatch radio' : 'Job board'

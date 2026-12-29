@@ -119,7 +119,8 @@ export function pickupVehicle(
   const canDrive = f.day && party.every(a => range(a, f.truck) < 45 && Math.abs(a.z - f.truck.z) < .4)
   // A charter is flown from pickup. For other remote trips the SUV
   // can still ferry guests to an aircraft parked away from them.
-  if (trip?.charter) return canFly && !f.rider?.truck ? 'heli' : undefined
+  if (trip?.charter || f.day?.jobs.some(j => j.rescue?.call === 'sar' && j.rescue.id === person.profile.id))
+    return canFly && !f.rider?.truck ? 'heli' : undefined
   // A second invitation is for the vehicle the first guest is using.
   if (f.rider) return f.rider.truck ? (canDrive ? 'truck' : undefined) : (canFly ? 'heli' : undefined)
   if (trip?.flight && canFly) return 'heli'

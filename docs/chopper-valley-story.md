@@ -19,7 +19,7 @@ The **Original** link opens the [original repeating rotation](/chopper-valley/st
 
 Choose **Search and rescue** in **Missions**, then set the missing person, injury and **Search area**. Pick **North woods** or **Southeast woods**. The pilot sees a 60 m search circle. The game chooses one of three clearings in that forest for each summer. Keep the mission brief and search clue consistent with the area and time you choose.
 
-Schedule the mission on a day with no other rescue. Choose **Overnight rescue** in its timing menu for a call after the pilot goes to bed. Use **At check-in** to send the pilot out in daylight. The **Forest search** type still uses the pack and whistle near Logging camp.
+Schedule the mission on a day with no other rescue. Choose **Overnight rescue** in its timing menu for a call after the pilot goes to bed. Check-in searches normally start in daylight. [Two whistles](/chopper-valley/story#missions/lost) starts before dawn so the field guide trip can follow the rescue. The **Forest search** type still uses the pack and whistle near Logging camp.
 
 Try [The orange cross](/chopper-valley/story#missions/orange-cross) or [Two flashes in the trees](/chopper-valley/story#missions/two-flashes) to see the two setups.
 

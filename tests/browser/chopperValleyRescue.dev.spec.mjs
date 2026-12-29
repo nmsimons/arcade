@@ -111,14 +111,14 @@ test('RT whistles while A still jumps in the search area and the main save stays
   page,
 }) => {
   const { stick, hud } = await practise(page, 'forest')
-  await expect(hud).toHaveAttribute('data-day', '5')
+  await expect(hud).toHaveAttribute('data-day', '50')
   await stick(0.63, -0.57, 1408)
   await stick(0, 0, 481)
   await expect(page.locator('.chopper-valley-tip')).toContainText('X / □  Whistle')
   await stick(0, 0, 210, 7)
   await expect(page.locator('.valley-task')).toContainText('Listening')
   await stick(0, 0, 1250)
-  await expect(page.locator('.valley-task')).toContainText('northeast')
+  await expect(page.locator('.valley-task')).toContainText('A faint whistle · east')
   await stick(0, 0, 160, 0)
   await expect(hud).toHaveAttribute('data-motion', 'air')
   await stick(0, 0, 7050)
@@ -127,7 +127,7 @@ test('RT whistles while A still jumps in the search area and the main save stays
   expect(await page.evaluate((k) => localStorage.getItem(k), slot)).toBe('the regular save')
 })
 
-test('two quieter whistles come from Lou’s side after the pilot stops calling', async ({ page }) => {
+test('two quieter whistles come from Willa’s side after the pilot stops calling', async ({ page }) => {
   await page.route('**/forest-sound', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<body></body>' }),
   )

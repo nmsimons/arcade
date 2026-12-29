@@ -1,4 +1,4 @@
-import { searchStart, searchAreas, searchRadius } from './backcountry.ts'
+import { clearing, needsSweep, nightSearch, twoWhistles, searchStart, searchAreas, searchRadius } from './backcountry.ts'
 import dialogue from './gameDialogue.ts'
 import type { Flight, Controls } from './flight.ts'
 import { chimneyFoot, inChimney, rappelEdge } from './chimney.ts'
@@ -106,7 +106,7 @@ export function rescueAction(f: Flight) {
     return
   if (f.mine.inside && chimneyFoot(p) && !winchSite(f)) return
   const r = rescueJob(f)?.rescue
-  if (!r) return
+  if (!r || needsSweep(r)) return
   const a = f.staff.find((person) => person.profile.id === r.id)
   if (!a) return
   if ((r.resting !== undefined || p.rappel) && canLift(f, r, a))
@@ -116,10 +116,9 @@ export function rescueAction(f: Flight) {
   if (!p.rappel && distance(p, a) < (r.call === 'cliff' ? 1.92 : 1.63) && Math.abs(p.z - a.z) < 0.36)
     return r.call === 'cliff' ? 'Rig ropes with ' + a.profile.name.split(' ')[0] : 'Lead ' + a.profile.name.split(' ')[0] + ' back'
   if (
-    r.call === 'woods' &&
+    (r.call === 'woods' ? distance(p, lastSeen) < 138 && distance(p, f) > 4 :
+      twoWhistles(r) && distance(p, a) <= 83 && !rearReach(f, false)) &&
     !atLine(f) &&
-    distance(p, lastSeen) < 138 &&
-    distance(p, f) > 4 &&
     !nearTruck(f) &&
     !bagAction(f) &&
     (r.lastCall === undefined || f.time - r.lastCall > 3.2)
@@ -202,7 +201,11 @@ export function rescueGoal(f: Flight, r: Rescue, person: Person) {
   }
   if (r.resting !== undefined && !f.carry) return guest()
   if (r.stage === 'search') {
-    if (r.call === 'sar') return r.found ? guest() : { x: f.x, y: f.y, z: f.z, vehicle: true, label: 'Heli' }
+    if (r.call === 'sar') {
+      if (!r.found) return { x: f.x, y: f.y, z: f.z, vehicle: true, label: 'Heli' }
+      if (twoWhistles(r) && !r.answered && distance(p, person) > 2) return { ...clearing(f, person), label: 'Clearing' }
+      return guest()
+    }
     if (r.call === 'medevac') return guest()
     if (r.call === 'pier' || r.call === 'cove') {
       const label = distance(p, person) < 8 ? person.profile.name.split(' ')[0] : r.call === 'pier' ? 'Pier' : 'Cabin'
@@ -305,11 +308,11 @@ export function rescueTask(f: Flight, r: Rescue, a: Person, clue?: string, picku
   if (r.call === 'sar' && r.stage === 'search' && !r.found) {
     const area = pickup?.from ?? 'Search area'
     if (p.mode !== 'seated') return 'Fly over the ' + area + ' to find ' + first
-    if (f.day?.shift?.alarm) {
+    if (nightSearch(f.day)) {
       if (r.torch !== undefined) return 'Watch for two flashes from ' + first
       if (!f.searchlight) return (pad ? 'D-pad ↓' : 'L') + '  Searchlight · Sweep the ' + area
       if (f.z > 105) return 'Descend below 105 m for a stronger beam'
-      return area + ' · Sweep the circle for two flashes'
+      return area + ' · Sweep the circle at 60 m for two flashes'
     }
     if (f.z - a.z > 75) return 'Descend below 75 m to spot ' + first
     return area + ' · Search within ' + searchRadius + ' m · ' + (clue || 'Look for an orange cross')
@@ -334,6 +337,11 @@ export function rescueTask(f: Flight, r: Rescue, a: Person, clue?: string, picku
         return first + ' · ' + (pier ? dialogue.incidental.patientPier : dialogue.incidental.patientCove)
     }
     if (r.call === 'sar') {
+      if (twoWhistles(r) && !r.answered) {
+        if (p.mode !== 'walking') return 'Land in the clearing or hoist Lou out'
+        if (distance(p, a) > 83) return 'Return to the clearing in the ' + (pickup?.from ?? 'woods')
+        if (distance(p, a) > 2) return 'Whistle once · Listen for two notes from Lou'
+      }
       if (p.mode === 'walking') return 'Lead or carry ' + first + ' back to the helicopter' + condition
       return first + ' located · Land nearby or use the hoist'
     }
@@ -407,7 +415,7 @@ function callBack(f: Flight, r: Rescue, a: Person) {
   const p = f.pilot
   const d = distance(p, a)
   if (d > 83) {
-    notify(f.day!, f.time, 'No reply · Try nearer the trees northeast of camp')
+    notify(f.day!, f.time, twoWhistles(r) ? 'No reply · Try nearer the clearing' : 'No reply · Try nearer the trees northeast of camp')
     return
   }
   const directions = ['east', 'southeast', 'south', 'southwest', 'west', 'northwest', 'north', 'northeast']
@@ -415,7 +423,8 @@ function callBack(f: Flight, r: Rescue, a: Person) {
   const bearing = directions[(step + 8) % 8]
   r.bearing = (step * Math.PI) / 4
   r.answered = true
-  notify(f.day!, f.time, (d > 42 ? 'A faint whistle' : d > 17 ? 'Two whistles' : 'Close by') + ' · ' + bearing)
+  const reply = d > 42 ? 'A faint whistle' : d > 17 || twoWhistles(r) ? 'Two whistles' : 'Close by'
+  notify(f.day!, f.time, reply + ' · ' + bearing)
 }
 
 export function helpHiker(f: Flight, input: Controls, dt: number, use: boolean, lineUp: LineUp) {
@@ -579,15 +588,16 @@ function paceBehind(f: Flight, r: Rescue, a: Person, dt: number) {
 export function updateRescue(f: Flight, job: Booking, person: Person, dt: number) {
   const r = job.rescue!
   if (r.call === 'sar' && r.stage === 'search' && !r.found) {
-    const night = !!f.day?.shift?.alarm
+    const night = nightSearch(f.day)
     if (night && r.torch === undefined && inBeam(f, person)) r.torch = f.time
-    // Let both flashes finish even if the beam has moved on. At ground
-    // level the pilot can also recognise someone within a few steps.
+    // A pass counts once both flashes finish. Other searches still
+    // allow the pilot to recognise the patient from the ground.
     const sighted = night ? r.torch !== undefined && f.time - r.torch >= 1.33 :
       f.pilot.mode === 'seated' && !f.grounded && f.z > person.z && f.z - person.z <= 75 && distance(f, person) < 26
-    if (sighted || (f.pilot.mode === 'walking' && distance(f.pilot, person) < 6 && Math.abs(f.pilot.z - person.z) < 2)) {
+    if (sighted || (!needsSweep(r) && f.pilot.mode === 'walking' && distance(f.pilot, person) < 6 && Math.abs(f.pilot.z - person.z) < 2)) {
       r.found = true
-      notify(f.day!, f.time, person.profile.name.split(' ')[0] + ' located · Land nearby or use the hoist')
+      notify(f.day!, f.time, twoWhistles(r) ? 'Two flashes · Land in the clearing or use the hoist' :
+        person.profile.name.split(' ')[0] + ' located · Land nearby or use the hoist')
     }
   }
   if (r.call === 'mine' && r.stage === 'search' && !r.found && f.mine.inside &&
@@ -614,7 +624,7 @@ export function updateRescue(f: Flight, job: Booking, person: Person, dt: number
       r.inLight = true
       if (r.torch === undefined || f.time - r.torch > 5) r.torch = f.time
     }
-  } else if (r.stage === 'search' && r.call === 'woods') callBack(f, r, person)
+  } else if (r.stage === 'search' && (r.call === 'woods' || twoWhistles(r))) callBack(f, r, person)
   else if (r.stage === 'guide' || r.stage === 'escort') {
     if (r.resting !== undefined) return
     paceBehind(f, r, person, dt)

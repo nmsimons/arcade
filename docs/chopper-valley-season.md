@@ -107,7 +107,7 @@ The [radio rules](../src/games/chopperValley/daybook.ts) use advance bookings, e
 | Date | Patient and place | Trigger |
 | --- | --- | --- |
 | 2 | Lucia on the pier at Canyon camp | Finish Doug’s trip or reach 45 seconds after check-in |
-| 5 | Lou in the woods | Check in |
+| 5 | Lou in the North woods | Check in before dawn. Night lasts until Sal takes over. |
 | 11 | Martin on Granite crown | Bring Lou back |
 | 17 | Joy at the gate | Night call |
 | 24 | Robin on the ledge | Check in |

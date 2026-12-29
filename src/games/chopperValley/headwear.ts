@@ -92,35 +92,50 @@ function helmet(m: Mesh, fit: Appearance, id: ResidentId | undefined, far: boole
 // so the way someone faces still reads from behind and above.
 function ballCap(m: Mesh, far: boolean) {
   const orange = 0xf76012, ivory = 0xfff0cc, under = 0xb8430f
-  form(
-    m,
-    [
-      [0.012, 0, 0.214, 0.166, 0.16],
-      [0.012, 0, 0.25, 0.169, 0.163],
-      [0.006, 0, 0.301, 0.157, 0.151],
-      [-0.004, 0, 0.343, 0.112, 0.109],
-      [-0.008, 0, 0.358, 0.05, 0.05],
-    ],
-    (band, face) => (band < 3 && !far && (face < 2 || face >= 10) ? ivory : orange),
-    far ? 6 : 12,
-  )
-  // The pilot lifts his chin to keep this clear of someone in his arms.
-  const bill = 0.11
-  const n = far ? 2 : 6
-  const edge = (i: number, out: number, lift: number): Point => {
-    const u = (2 * i) / n - 1
-    const droop = 0.026 * u * u
-    return [
-      0.012 + 0.166 * Math.sqrt(1 - 0.72 * u * u) + out * Math.sqrt(1 - 0.55 * u * u),
-      u * (0.141 - 0.018 * out),
-      0.236 - droop - 0.08 * out + lift,
-    ]
-  }
+  const front = far ? 2 : 6, back = far ? 4 : 8, n = front + back
+  // Use a few extra panels between the temples for the curve of the bill.
+  const ring = (x: number, z: number, depth: number, width: number) =>
+    Array.from({ length: n }, (_, i): Point => {
+      const t = (i < front ? 2 * i / front - 1 : 1 + 4 * (i - front) / back) * Math.PI / 3
+      return [x + depth * Math.cos(t), width * Math.sin(t), z]
+    })
+  const seam = ring(0.012, 0.228, 0.166, 0.16)
+  const curve = (y: number) => (y / seam[0][1]) ** 2
+  for (const p of seam.slice(0, front + 1)) p[2] = 0.244 - 0.025 * curve(p[1])
+  const crown = [
+    seam, ring(0.012, 0.258, 0.169, 0.163), ring(0.006, 0.301, 0.157, 0.151),
+    ring(-0.004, 0.343, 0.112, 0.109), ring(-0.008, 0.358, 0.05, 0.05),
+  ]
+  // The bound edge runs from the back of the cap all the way around
+  // the bill, including the two short sides at the temples.
+  const below = ([x, y, z]: Point): Point => [x, y, z - 0.014]
+  const bind = (a: Point, b: Point) => m.quad(below(a), below(b), b, a, orange)
   for (let i = 0; i < n; i++) {
-    m.quad(edge(i, -0.02, 0.008), edge(i, bill, 0.008), edge(i + 1, bill, 0.008), edge(i + 1, -0.02, 0.008), orange)
-    m.quad(edge(i, -0.02, -0.006), edge(i + 1, -0.02, -0.006), edge(i + 1, bill, -0.006), edge(i, bill, -0.006), under)
-    m.quad(edge(i, bill, -0.006), edge(i + 1, bill, -0.006), edge(i + 1, bill, 0.008), edge(i, bill, 0.008), orange)
+    const k = (i + 1) % n
+    for (let j = 1; j < crown.length; j++) {
+      const a = crown[j - 1], b = crown[j]
+      m.quad(a[i], a[k], b[k], b[i], !far && i < front && j <= 3 ? ivory : orange)
+    }
+    if (i >= front) bind(seam[i], seam[k])
+    triangle(m, [0, 0, 0.214], below(seam[k]), below(seam[i]), under)
   }
+  const top = crown[crown.length - 1]
+  for (let i = 2; i < n; i++) triangle(m, top[0], top[i - 1], top[i], orange)
+
+  // Keep the tip clear of a passenger when the pilot lifts his chin.
+  const tip = (y: number): Point => {
+    const u = curve(y)
+    return [0.288 - u * (0.065 + 0.049 * u), y, 0.235 - 0.026 * u]
+  }
+  bind(seam[0], tip(seam[0][1]))
+  for (let i = 1; i <= front; i++) {
+    const a = seam[i - 1], b = seam[i]
+    const c = tip(a[1]), d = tip(b[1])
+    m.quad(a, c, d, b, orange)
+    m.quad(below(a), below(b), below(d), below(c), under)
+    bind(c, d)
+  }
+  bind(tip(seam[front][1]), seam[front])
   if (!far) m.tube([-0.008, 0, 0.354], [-0.008, 0, 0.368], 0.018, ivory, 6)
 }
 
@@ -350,20 +365,32 @@ export function hairAndHat(
         const t = (i * Math.PI) / 6
         return [cx + rx * Math.cos(t), cy + ry * Math.sin(t), z + slant * Math.sin(t)]
       })
-    const roots = swirl.map(([x, y, z]): Point => (cap && z > 0.2 ? [x * 0.91, y * 0.89, z - 0.007] : [x, y, z]))
+    const roots = swirl.map(([x, y, z]): Point => {
+      if (!cap || z <= 0.2) return [x, y, z]
+      return style === 'pilot' ? [x * 0.68, y * 0.89, 0.245] : [x * 0.91, y * 0.89, z - 0.007]
+    })
+    const sides = sweep(
+      high ? -0.018 : 0.009,
+      0,
+      high ? 0.281 : 0.269,
+      high ? 0.124 : cap ? 0.14 : 0.167,
+      cap ? 0.13 : high ? width + 0.002 : width + 0.021,
+      cap ? 0 : 0.009,
+    )
+    // The pilot's hair runs straight up from both temples into the
+    // cap band. Keep the fringe tucked behind the forehead.
+    if (style === 'pilot') {
+      for (const [side, temple, ear] of [[1, 2, 3], [-1, 10, 9]]) {
+        sides[temple] = [0.092, side * 0.138, 0.218]
+        sides[ear] = [0.012, side * 0.154, 0.225]
+      }
+    }
     const silver = fit.silver ? 0x948780 : crop ? 0x6a5040 : hair
     shell(
       m,
       [
         roots,
-        sweep(
-          high ? -0.018 : 0.009,
-          0,
-          high ? 0.281 : 0.269,
-          high ? 0.124 : cap ? 0.14 : 0.167,
-          cap ? 0.13 : high ? width + 0.002 : width + 0.021,
-          cap ? 0 : 0.009,
-        ),
+        sides,
         sweep(
           high ? -0.024 : -0.005,
           nina ? 0 : 0.009,

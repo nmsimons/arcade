@@ -1,9 +1,58 @@
-import { activeCall } from './daybook.ts'
+import { activeCall, dispatchCalls } from './daybook.ts'
+import { takeWalk, walkBetween } from './dailyLife.ts'
+import dialogue from './gameDialogue.ts'
 import { lastSeen } from './rescue.ts'
 import { atWaybill, filterRecipient } from './consignments.ts'
-import { jobSites } from './jobs.ts'
+import { jobSites, order } from './jobs.ts'
+import type { Flight } from './flight.ts'
 import type { WorkingFlight } from './workingDay.ts'
 import type { Scene, Exchanges } from './exchanges.ts'
+
+// Only hold the original day-one call. An edited schedule can give
+// Bo a different pickup or trigger his booking independently.
+export function deliveredRelay({ day, time }: WorkingFlight) {
+  if (day.morning.number !== 1) return
+  const ride = day.jobs.find(j => j.id === 'spare-seat' && j.offer === 'standby' && !j.closed)
+  if (ride?.call?.when !== 'completed' || ride.call.after !== 'relay') return
+  const task = order(ride)
+  if (task.kind === 'passenger' && task.client === 'bo' && task.from === 'Dam works') day.hydroDeparture = time
+}
+
+// Once the pilot takes a step, stopping again shouldn't turn them back.
+export function watchingKen(f: Flight) {
+  const since = f.day?.hydroDeparture
+  return typeof since === 'number' && f.pilot.idle >= f.time - since && !f.rooms?.cut
+}
+
+// Bo's call waits for the actual driver, even if the pilot reopens the
+// board or saves during boarding.
+export function updateHydroDeparture(f: WorkingFlight) {
+  const { day, time } = f
+  if (typeof day.hydroDeparture !== 'number') return
+  const drive = f.staff.find(a => a.profile.id === 'ken')?.trip?.driving
+  const distance = drive?.id === 'hydro' ? drive.distance : 0
+  if (distance > 0) {
+    const bo = f.staff.find(a => a.profile.id === 'bo')
+    const trip = bo?.trip
+    const wheel = trip?.path[trip.next - 1]
+    if (bo && trip?.wait && wheel?.untilCall === 'spare-seat') {
+      // Give Bo a moment to get off his knee, then jog toward the
+      // pickup along the shoulder while the truck pulls away.
+      const rise = { ...wheel, untilCall: undefined, wait: 1 }
+      const pickup = { ...trip.path.at(-1)!, pace: 3.8 }
+      takeWalk(bo, walkBetween([rise, pickup]), 'pickup')
+      bo.trip!.elapsed = trip.elapsed
+      day.notice = 'Bo · ' + dialogue.hydro.ken
+      day.until = time + 2.4
+    }
+  }
+  // At the bend, Bo slows to a walk and Kit can call. An obstructed
+  // road or a displaced truck can send Ken on foot instead.
+  if (distance >= 18) delete day.hydroDeparture
+  else if (drive?.interrupted || time - day.hydroDeparture >= 20) day.hydroDeparture = 'blocked'
+  else return
+  dispatchCalls(day, time)
+}
 
 // Jo and June already have their view. Only a return to it counts as a
 // second pass. Never add a waypoint, reset the booking or change the fare.
@@ -62,8 +111,9 @@ export function firstEncounter(f: WorkingFlight, state: Exchanges): Scene | unde
     if (bo.paid) {
       if (bo.transport === 'helicopter' && nearby(f, 'bo', 16)) return 'fuel'
     } else if (aboard('bo')) {
-      if (p.mode === 'driving') return 'ride'
       if (airborne) return 'rattle'
+      if (day.hydroDeparture === 'blocked') return
+      if (p.mode === 'driving') return 'ride'
       if (!bo.aboard) return 'wheels'
     }
   } else if (date === 2) {

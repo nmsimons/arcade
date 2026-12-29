@@ -2,6 +2,7 @@ import { attachTether } from './tether.ts'
 import { converse, startConversation } from './conversation.ts'
 import { fromPump, handleHose, pumpAt, reach } from './hose.ts'
 import { helpHiker } from './rescue.ts'
+import { watchingKen } from './firstWeek.ts'
 import { paceLimit } from './injury.ts'
 import { atControls, millFor, operatorSpot } from './millStation.ts'
 import { traceLine } from './abseil.ts'
@@ -436,11 +437,14 @@ function walk(f: Flight, move: FootInput, dt: number, speed = runSpeed) {
     p.yaw = yaw + Math.max(-most, Math.min(most, turn))
   }
   if (loaded && space(p.x, p.y, p.yaw) < margin) p.yaw = yaw
-  if (f.conversation && !length && p.speed < .05) {
-    const a = f.staff.find(person => person.profile.id === f.conversation!.id)
+  if (!length && p.speed < .05 && (f.conversation || watchingKen(f))) {
+    const a = f.staff.find(person => person.profile.id === (f.conversation?.id ?? 'ken'))
     if (a) {
-      const turn = Math.atan2(a.y-p.y,a.x-p.x) - p.yaw
-      p.yaw += Math.max(-dt*5.6, Math.min(dt*5.6, Math.atan2(Math.sin(turn),Math.cos(turn))))
+      // Follow the wave, then look a little ahead of the truck.
+      const lead = a.trip?.driving?.id === 'hydro' ? 2 : 0
+      const turn = Math.atan2(a.y-p.y,a.x-p.x-lead) - p.yaw
+      const limit = dt * (f.conversation ? 5.6 : 3.8)
+      p.yaw += Math.max(-limit, Math.min(limit, Math.atan2(Math.sin(turn),Math.cos(turn))))
     }
   }
   balance(p, previous, yaw, aim, dt)

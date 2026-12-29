@@ -116,6 +116,8 @@ export type Day = {
   updates?: MissionUpdate[]
   // A passenger can accept before the pilot has parked within walking range.
   invitation?: { id: string; retry: number }
+  // Day one keeps Bo off the radio until Ken has driven out of the bay.
+  hydroDeparture?: number | 'blocked'
   radioAt?: number
   checkedIn?: number
   transmission?: string
@@ -265,6 +267,7 @@ export function dispatchCalls(day: Day, now: number) {
   let next = Infinity
   for (const job of day.jobs) {
     if (job.offer !== 'standby' || job.overnight || job.closed) continue
+    if (job.id === 'spare-seat' && typeof day.hydroDeparture === 'number') continue
     const call = job.call
     let at = Infinity
     if (!call) {
@@ -430,7 +433,8 @@ export function settle(day: Day, job: Booking, cents: number, now: number, title
   if (polish) job.polish = polish
   if (thanks) job.thanks = thanks
   cents += tip + polish + thanks
-  const thanksLine = acknowledgement(job, day.morning.season && day.morning.number, day.shift?.firstWeek?.seen)
+  const thanksLine = acknowledgement(job, day.morning.season && day.morning.number, day.shift?.firstWeek?.seen) ??
+    (job.id === 'relay' && typeof day.hydroDeparture === 'number' ? 'Ken · ' + dialogue.incidental.kenRelay : undefined)
   missionUpdate(day, day.jobs.indexOf(job), now, (thanksLine ?? title + ' · Complete') +
     (tip ? ' · Local knowledge +' + money(tip) : '') + (polish ? ' · Fresh paint +' + money(polish) : '') +
     (thanks ? ' · Tip +' + money(thanks) : ''), true)

@@ -539,14 +539,16 @@ test('visit an edited resident in the right room, observe the next stop and talk
 test('travel, partner and delivery conditions stay with the right stops in the timeline', async ({ page }) => {
   await page.goto(editor + '#timeline/1/ken/afternoon')
   await button(page, 'Edit afternoon stops').click()
-  await expect(field(page, 'Afternoon stop 4 travel')).toHaveValue('hydro')
+  // Ken now drives out first, then comes back to fit the relay.
+  await expect(field(page, 'Afternoon stop 2 travel')).toHaveValue('hydro')
   await field(page, 'Afternoon stop 1 wait for').selectOption('paid:relay')
-  await field(page, 'Afternoon stop 2 wait for').selectOption('martin')
+  await field(page, 'Afternoon stop 3 wait for').selectOption('martin')
+  await button(page, 'Move Afternoon stop 3 earlier').click()
   await button(page, 'Move Afternoon stop 2 earlier').click()
   const stops = async () => (await saveDraft(page)).days[0].lives.ken.afternoon.steps
   expect((await stops())[0].meet).toBe('martin')
   expect((await stops())[1].after).toEqual({ mission: 'relay', when: 'paid' })
-  for (let i = 4; i > 1; i--) await button(page, 'Move Afternoon stop ' + i + ' earlier').click()
+  for (let i = 3; i > 1; i--) await button(page, 'Move Afternoon stop ' + i + ' earlier').click()
   expect((await stops())[0].at).toBe('valves')
   expect((await stops())[0].via).toBeUndefined()
   await button(page, 'Move Afternoon stop 1 later').click()

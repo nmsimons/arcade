@@ -369,6 +369,19 @@ test('Sal completes a step on the hotel stairs before reporting for duty, even t
   assert.equal(doctor.trip.path.at(-1).lot, duty.lot)
 })
 
+test('a saved morning at the old switches resumes by the Hydro truck', () => {
+  const game = practice(1)
+  game.f.time = 35
+  const loaded = game.resume(state => {
+    const ken = state.staff.find(a => a.id === 'ken')
+    Object.assign(ken, stationPoint('hydro'), { routeSize: 3 })
+    ken.trip.next = 3
+  })
+  const ken = person(loaded, 'ken')
+  assert.ok(gap(ken, stationPoint('hydroBay')) < 0.04)
+  assert.equal(ken.trip.next, 1)
+})
+
 test('Ken takes the Hydro truck to the valves, with a reload inside the cab', () => {
   const { f, resume } = practice(1)
   assert.ok(rehearseVisit(f, 'ken', 'afternoon'))
@@ -396,7 +409,7 @@ test('Ken takes the Hydro truck to the valves, with a reload inside the cab', ()
       else exited = true
     }
   }
-  advance(f, 62, () => inspect(f, ken))
+  advance(f, 10, () => inspect(f, ken))
   assert.ok(boarded && rolling && !exited)
   const loaded = resume(),
     same = person(loaded, 'ken')
@@ -418,7 +431,7 @@ test('a service truck still on the road at dusk uses its lamps until the driver 
   const ken = person(f, 'ken')
   const lamps = movingLights()
   const count = () => lamps.update(f, framing(f, 0, 1180, 740, false))
-  advance(f, 62)
+  advance(f, 10)
   assert.equal(count(), 0)
   f.day.dusk = f.time
   assert.equal(count(), 1)
@@ -439,14 +452,18 @@ test('a blocked vehicle yields to the pilot and a displaced one stays put while 
     }
     if (obstacle === 'brief') Object.assign(f.pilot, { x: -670, y: 64, z: 0 })
     if (obstacle === 'parked') Object.assign(f.truck, { x: -679, y: 63, c: -1, s: 0 })
-    advance(f, 62)
+    advance(f, 12)
     if (obstacle === 'brief') {
       assert.equal(car.speed, 0)
       assert.ok(gap(car, f.pilot) > 3)
       f.pilot.y += 5
     }
-    advance(f, 65)
-    assert.ok(gap(person(f, 'ken'), stationPoint('valves')) < 0.04, obstacle)
+    // Ken walks back to the powerhouse after isolating the valves.
+    let reached = false
+    advance(f, 65, () => {
+      if (gap(person(f, 'ken'), stationPoint('valves')) < 0.04) reached = true
+    })
+    assert.ok(reached, obstacle)
     if (obstacle === 'moved') assert.equal(car.x, -663)
     if (obstacle === 'parked') assert.ok(car.x > -675 && car.x < -669)
     if (obstacle === 'brief') assert.ok(car.y < 37)

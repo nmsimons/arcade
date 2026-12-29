@@ -124,6 +124,7 @@ export const stations = {
   hydro:inside('powerhouse','Switches',-3.28,4.01,south),
   turbine:inside('powerhouse','Turbine',-1.24,1,west),
   eastMeter:inside('powerhouse','Second console',2.9,3.95,south),
+  hydroBay:outside('Blackwood Hydro · Tailgate',-654.5,65.8,-1.95),
   hydroTruck:outside('Blackwood Hydro · Service bay',-657.1,62.56,south),
   hydroDoor:outside('Blackwood Hydro · Veranda',-656.56,56.8,west),
   valves:outside('Blackwood Hydro · Valve house',-689,28.2,north),

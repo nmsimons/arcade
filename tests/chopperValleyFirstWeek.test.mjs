@@ -3,6 +3,9 @@ import test from 'node:test'
 import dialogue from '../src/games/chopperValley/dialogue.json' with { type: 'json' }
 import { practiceSession, summerSession } from '../src/games/chopperValley/autosave.ts'
 import { dt, neutral } from '../src/games/chopperValley/flight.ts'
+import { watchingKen } from '../src/games/chopperValley/firstWeek.ts'
+import { stand } from '../src/games/chopperValley/footwork.ts'
+import { behind, footCamera, framing, orbitPilot } from '../src/games/chopperValley/view.ts'
 import { checkFlight, isNight, phaseOfDay, settle } from '../src/games/chopperValley/daybook.ts'
 import { checkJobs, jobGoal, jobHint, jobSites, order, waitHere, waypoint } from '../src/games/chopperValley/jobs.ts'
 import { deliverySurface, filterBench } from '../src/games/chopperValley/consignments.ts'
@@ -133,6 +136,105 @@ test('a passenger never answers for Jason, even if the use key is held, a rescue
   rescue.day.jobs[1].offer = 'radio'
   assert.equal(turn(rescue, true), undefined)
   assert.deepEqual(rescue.day.shift.firstWeek.answered, [])
+})
+
+function dropRelay(blocked = false) {
+  const a = shift(1)
+  const { f } = a
+  a.accept('relay')
+  a.wait(12, true)
+  // Park beside the porch, or deliberately across the truck's exit.
+  Object.assign(f.truck, blocked ? { x: -664.5, y: 64.2, c: -1, s: 0 } : { x: -653.85, y: 59.27, c: -1, s: 0 })
+  Object.assign(f.pilot, { mode: 'walking', x: -658, y: 56.8, z: 0, yaw: -Math.PI / 2, focus: 1 })
+  stand(f.pilot)
+  f.rooms.resume(f, 0)
+  Object.assign(f.kit, { place: 'hands', shelf: 0, freight: 'relay' })
+  assert.equal(bagAction(f), 'put')
+  a.s.tick({ ...neutral(), interact: true }, 0)
+  for (let n = 0; n < 3 / dt && !a.job('relay').paid; n++) a.s.tick(neutral(), 0)
+  assert.ok(a.job('relay').paid)
+  assert.equal(a.job('spare-seat').offer, 'standby')
+  return a
+}
+
+test('standing on the relay drop leaves Ken a clear walk to the cab and a visible departure before Bo calls', () => {
+  const a = dropRelay()
+  const { f } = a
+  const { x, y, yaw } = f.pilot
+  const camera = footCamera(behind(yaw))
+  const walk = { x: 0, y: 0, orbit: 0, tilt: 0 }
+  const car = f.parking.cars.find(c => c.id === 'hydro')
+  const visible = actor => {
+    const view = framing(f, 0, 1280, 800, false, false, camera.rotation, camera.tilt)
+    const p = view.project(actor.x, actor.y, actor.z + 1)
+    return p.x > 120 && p.x < 1160 && p.y > 80 && p.y < 680
+  }
+  let waved = false, called = false, chased = false
+  for (let i = 0; i < 14 / dt && !f.day.transmission; i++) {
+    a.s.tick({ ...neutral(), walk }, 0)
+    orbitPilot(camera, f, walk, true, dt)
+    const ken = a.person('ken'), bo = a.person('bo')
+    if (ken.trip.motion === 'signal' && visible(ken)) waved = true
+    const driven = ken.trip.driving?.distance ?? 0
+    if (driven < 18) assert.equal(a.job('spare-seat').offer, 'standby')
+    if (driven > 0) {
+      assert.ok(visible(car))
+      if (f.day.notice === 'Bo · ' + dialogue.hydro.ken) called = true
+      if (bo.speed > 2 && visible(bo)) chased = true
+    }
+  }
+  assert.ok(waved && called && chased)
+  assert.deepEqual([f.pilot.x, f.pilot.y], [x, y])
+  assert.ok(car.x < -675 && car.speed > 0)
+  assert.equal(f.day.transmission, 'spare-seat')
+  a.accept('spare-seat')
+})
+
+test('a step away releases the camera without cancelling Ken’s trip', () => {
+  const a = dropRelay()
+  for (let i = 0; i < 2 / dt; i++) a.s.tick(neutral(), 0)
+  assert.ok(watchingKen(a.f))
+  for (let i = 0; i < 0.5 / dt; i++) a.s.tick({ ...neutral(), walk: { x: -1, y: 0 } }, 0)
+  for (let i = 0; i < 2 / dt; i++) a.s.tick(neutral(), 0)
+  assert.ok(!watchingKen(a.f))
+  assert.equal(a.job('spare-seat').offer, 'standby')
+  for (let i = 0; i < 10 / dt; i++) a.s.tick(neutral(), 0)
+  assert.equal(a.f.day.transmission, 'spare-seat')
+  assert.ok(a.person('ken').trip.driving.distance >= 18)
+})
+
+test('checking the board or reloading while Ken boards and Bo gives chase cannot skip the departure', () => {
+  const a = dropRelay()
+  for (const phase of ['enter', 'road']) {
+    const drive = () => a.person('ken').trip.driving
+    for (let i = 0; i < 10 / dt && (drive()?.phase !== phase || (phase === 'road' && drive().distance < 4)); i++)
+      a.s.tick(neutral(), 0)
+    assert.equal(drive()?.phase, phase)
+    a.s.board('open')
+    assert.equal(a.s.board(a.f.day.jobs.indexOf(a.job('spare-seat'))), false)
+    a.reload()
+    assert.equal(a.job('spare-seat').offer, 'standby')
+    assert.equal(drive().phase, phase)
+  }
+  for (let i = 0; i < 5 / dt && !a.f.day.transmission; i++) a.s.tick(neutral(), 0)
+  assert.equal(a.f.day.transmission, 'spare-seat')
+  assert.ok(a.person('ken').trip.driving.distance >= 18)
+  a.accept('spare-seat')
+  a.reload()
+  assert.ok(!a.job('spare-seat').offer)
+})
+
+test('parking across the Hydro exit still offers Bo a ride without joking that Ken drove away', () => {
+  const a = dropRelay(true)
+  for (let n = 0; n < 22 / dt && !a.f.day.transmission; n++) a.s.tick(neutral(), 0)
+  const car = a.f.parking.cars.find(c => c.id === 'hydro')
+  assert.ok(car.speed === 0 && car.x > -661)
+  assert.equal(a.f.day.transmission, 'spare-seat')
+  assert.equal(a.f.day.hydroDeparture, 'blocked')
+  a.reload()
+  a.ride('spare-seat', true)
+  a.wait(1)
+  assert.equal(exchange(a.f), undefined)
 })
 
 test('the first morning at Hydro has different banter for the SUV and a check flight', () => {

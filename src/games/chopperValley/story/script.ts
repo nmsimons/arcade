@@ -29,7 +29,7 @@ for (const { id, title, mission, day, beats } of scenes.values()) {
 // Optional exchanges, radio directions and letters outside the teleplay.
 const extra = [
   ['0', 'jasonBag kitFour kitDays kitPark kitWalk kitFly kitSleep kitLanding kitSeat'],
-  ['1', 'jasonTruck boCar boTruck'],
+  ['1', 'kenRelay kitHydroRide jasonTruck boCar boTruck'],
   ['2', 'dougPartner luciaSign'],
   ['5', 'louBranch louHearThat rayWaitingRoom'],
   ['7', 'natePlume'],

@@ -44,6 +44,11 @@ import type { BoardAction } from './autosave'
 
 export type Desk = 'Job board' | 'Turn in' | 'Restart day'
 
+function bookingRequest(f: WorkingFlight, job: Booking) {
+  if (job.id === 'spare-seat' && f.day.hydroDeparture === 'blocked') return dialogue.incidental.kitHydroRide
+  return requestFor(story, f.day.morning.number, job.id, f.memories, job.terms)
+}
+
 function jobType(job: Booking) {
   const work = order(job)
   if (job.terms?.line) return { name: 'Line work', Icon: Cable }
@@ -115,7 +120,7 @@ function Orders({ flight, jobs, track }: { flight: WorkingFlight; jobs: Booking[
               )}
             </span>
             {source && <span className="valley-client">Called in by {source.name}</span>}
-            <span className="valley-request">{requestFor(story, flight.day.morning.number, job.id, flight.memories, job.terms)}</span>
+            <span className="valley-request">{bookingRequest(flight, job)}</span>
             {pending(job) && <span className="valley-order-task">
               {held ? route?.hint ?? 'Held until the rescue is complete' : locked ? 'Essential jobs only today' : radio ? <><Radio size={17} /> Respond to call</> :
                 job.offer ? <><Check size={16} /> Accept job</> :
@@ -403,7 +408,7 @@ export function JobBoard({
   const bedtime = desk === 'Turn in'
   // Kit reads out the call that's waiting.
   const waiting = bedtime ? undefined : incoming.find(job => job.id === day.transmission)
-  const request = waiting && requestFor(story, morning.number, waiting.id, flight.memories, waiting.terms)
+  const request = waiting && bookingRequest(flight, waiting)
   useEffect(() => { if (request) say?.('Kit', request) }, [request, say])
   const completed = jobs.filter(job => job.paid).length
   const unfinished = day.finished === null

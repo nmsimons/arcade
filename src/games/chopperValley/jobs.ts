@@ -42,7 +42,7 @@ import { fieldFor, fieldHint } from './fieldSurvey.ts'
 import { byStation, readLedger, springPickup, stationStop, visitingOffice } from './timberTrips.ts'
 import { bathhouseDoor, mailTrain, springMeadow, stationMeadow, steamPools, trestle } from './lostTimber.ts'
 import { flightPath, passBearing, passHint, timberBends } from './timberRoute.ts'
-import { canyonPass, secondPass } from './firstWeek.ts'
+import { canyonPass, deliveredRelay, secondPass, updateHydroDeparture } from './firstWeek.ts'
 import { beginScene } from './exchanges.ts'
 
 type Building = (typeof riverside)[keyof typeof riverside]
@@ -419,6 +419,7 @@ export function atPassengerStop(f: Flight, person: Person, position: Spot = pers
 
 export function checkJobs(f: WorkingFlight) {
   const { day, kit } = f
+  updateHydroDeparture(f)
   for (const job of day.jobs) {
     if (job.offer === 'radio' && job.terms?.hitch && distance(f.pilot, site(job.terms.from)) > 95) {
       job.closed = 'unneeded'
@@ -441,6 +442,7 @@ export function checkJobs(f: WorkingFlight) {
         if (kit.shelf !== filterBench().shelf || !inRange(kit, filterBench(), 0.05)) continue
       } else if (!inRange(kit, dropPoint(task), deliveryRadius)) continue
       kit.delivered = true
+      if (job.id === 'relay' && task.client === 'ken' && task.to === 'Dam works') deliveredRelay(f)
     } else {
       if (job.rescue && f.carry?.person.profile.id === task.client) {
         if (f.carry.move?.kind !== 'lift') {

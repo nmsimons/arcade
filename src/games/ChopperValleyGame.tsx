@@ -1549,7 +1549,7 @@ function FlightSession({
           landmark ??
           (offDuty(day) ? movedIn(day) ? 'Off duty · Sleep at Turnoff Cabin' : 'Off duty · Sleep at Kit’s Cabin southwest of Dispatch' :
           day.finished != null ? movedIn(day) ? 'Last job done · Head home to Turnoff Cabin' : 'Last job done · Head home to Riverside' :
-          day.selected < 0 ? call ? '' : day.checkedIn !== undefined && day.jobs.every(j => j.paid || j.offer === 'standby')
+          day.selected < 0 ? call || typeof day.hydroDeparture === 'number' ? '' : day.checkedIn !== undefined && day.jobs.every(j => j.paid || j.offer === 'standby')
             ? standbyMessage : 'Check the job board · ' + (padHints ? 'D-pad ↑' : 'J') :
           jobHint(session.flight, day.jobs[day.selected], padHints)))
         // Whoever is talking gets a voice, and time to finish the sentence.

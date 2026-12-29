@@ -17,6 +17,7 @@ import { cameraDrop, cameraFocal, cameraTilt, type Camera as AerialCamera } from
 import { riverside } from './district.ts'
 import { highLine, platformView, sections } from './lineSurvey.ts'
 import { surveyAreas, type SurveyKind } from './fieldSurvey.ts'
+import { watchingKen } from './firstWeek.ts'
 import { smokeSource } from './sawdust.ts'
 
 export const fixedRotation = Math.PI / 4
@@ -983,6 +984,9 @@ export function orbitPilot(
     const weight = moving ? clamp((2.96 - Math.abs(angle)) / 0.85, 0, 1) : 1
     const desired = moving ? clamp(angle + excursion, -0.63, 0.63) - excursion : angle
     let rate = clamp(desired * (moving ? 1.08 : 0.67), -0.85, 0.85) * weight
+    // The door is directly opposite the truck. Catch Ken's wave
+    // before he reaches the cab, yielding to movement or manual orbit.
+    if (!moving && watchingKen(f)) rate = clamp(angle * 1.8, -1.52, 1.52)
     if (camera.conversation) {
       const other = partner && !camera.framed && f.staff.find(a => a.profile.id === partner)
       // Move only far enough to clear Jason’s shoulder. Choose the

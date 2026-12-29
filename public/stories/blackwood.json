@@ -3,7 +3,7 @@
   "days": [
     {
       "title": "No hurry",
-      "note": "Take the relay up to Hydro. Ken can go home now. Bo, who came to help, has just watched his ride leave without him.",
+      "note": "Drop the relay on the Hydro porch. Ken heads for the valve house in the truck Bo just fixed. Bo misses his ride.",
       "jobs": [
         "relay"
       ],
@@ -73,35 +73,30 @@
         },
         "ken": {
           "morning": {
-            "note": "Throws the turbine switch by hand every half hour.",
+            "note": "Waits by the truck for the yellow case to land on the porch.",
             "steps": [
               {
-                "at": "hydro",
-                "motion": "work",
-                "action": "Throwing the turbine switch",
-                "seconds": 31
-              },
-              {
-                "at": "eastMeter",
+                "at": "hydroBay",
                 "motion": "list",
-                "action": "Logging the changeover",
-                "seconds": 24
-              },
-              {
-                "at": "hydro",
-                "motion": "work",
-                "action": "Keeping the turbine on line"
+                "action": "Checking the valve sequence"
               }
             ]
           },
           "afternoon": {
-            "note": "Fits the relay. Waits for the click. Takes the truck to check the valves.",
+            "note": "Waves his thanks. Drives off without Bo to shut the valves before fitting the relay.",
             "steps": [
               {
-                "at": "hydroDoor",
-                "motion": "list",
-                "action": "Checking the delivery",
-                "seconds": 5
+                "at": "hydroBay",
+                "motion": "signal",
+                "action": "Waving thanks for the relay",
+                "seconds": 2
+              },
+              {
+                "at": "valves",
+                "motion": "kneel",
+                "action": "Closing the valves",
+                "via": "hydro",
+                "seconds": 14
               },
               {
                 "at": "turbine",
@@ -112,14 +107,7 @@
               {
                 "at": "hydro",
                 "motion": "work",
-                "action": "Testing the switch",
-                "seconds": 8
-              },
-              {
-                "at": "valves",
-                "motion": "kneel",
-                "action": "Checking the valves",
-                "via": "hydro"
+                "action": "Testing the switch"
               }
             ]
           },

@@ -15,6 +15,7 @@ import { activitiesFor, beforeHandOff, kitHome, runningPace, visitingJo } from '
 import { draw } from './summerCalendar.ts'
 import type { Booking } from './daybook.ts'
 import { cabStops } from './serviceRoad.ts'
+import { collectRelay } from './hydroRelay.ts'
 import { fuelPath } from './fuelStop.ts'
 import { stanley } from './stanley.ts'
 import { stations } from './destinations.ts'
@@ -73,7 +74,7 @@ function walk(a: Person, part: PeriodOfWork, stops: Point[], spawn = false) {
   const j = a.trip!
   if (!spawn) {
     const current = j.path[j.next - 1]
-    const hold = part === 'care' ? 0.65 : 0.74 + ((a.index * 19) % 37) * 0.19
+    const hold = stops[0]?.relay ? .35 : part === 'care' ? 0.65 : 0.74 + ((a.index * 19) % 37) * 0.19
     const chair = j.wait ? current.chair : undefined
     const { x, y } = chair ? current : a
     const delay = chair ? Math.max(hold, sittingTime) : hold
@@ -102,8 +103,12 @@ export function walkBetween(stops: Point[]) {
         const [from, to] = cabStops(stop.via)
         path.push(...commute(path.at(-1)!, from).slice(1, -1), from, to)
       }
-      const leg = commute(path[path.length - 1], stop)
-      path.push(...leg.slice(1, -1))
+      if (stop.relay) {
+        for (const p of stop.relay.bends) path.push({ ...trail(p.x, p.y), pace: 2.25 })
+      } else {
+        const leg = commute(path[path.length - 1], stop)
+        path.push(...leg.slice(1, -1))
+      }
     }
     path.push(stop)
   }
@@ -120,7 +125,9 @@ export function walkBetween(stops: Point[]) {
     path[i - 1] = { ...p, x: p.x - offset }
     path[i] = { ...q, x: q.x - offset }
   }
-  const route = roundTurns(path)
+  // Preserve the short bends around the pilot and the veranda posts.
+  const load = path.findIndex(p => p.relay?.action === 'load')
+  const route = load < 0 ? roundTurns(path) : [...path.slice(0, load), ...roundTurns(path.slice(load))]
   // Keep the pace on the saved destination. Reapply it to the curved
   // outdoor route after loading, slowing down at kerbs and doorways.
   const finish = route.at(-1)!
@@ -566,6 +573,7 @@ export function continueDay(f: Flight, a: Person, part: Period) {
   const steps = activitiesFor(day, id, part)
   if (steps) {
     const stops = stopsFor(steps, j.path[j.next - 1])
+    if (part === 'afternoon' && id === 'ken') collectRelay(f, a, stops)
     if (j.period === 'arrival') stops.at(-1)!.pace = runningPace(day, id)
     walk(a, part, stops)
   }

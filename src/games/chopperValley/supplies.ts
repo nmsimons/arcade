@@ -36,7 +36,7 @@ export function medicalBag(start = { x: 0, y: 0, z: 0 }) {
     freight: null as Parcel | null,
     shelf: 0,
     delivered: false,
-    place: 'ground' as 'ground' | 'hands' | 'aboard' | 'truck',
+    place: 'ground' as 'ground' | 'hands' | 'aboard' | 'truck' | 'ken' | 'hydro',
     transfer: null as Transfer | null,
   }
 }
@@ -186,7 +186,8 @@ export const stowedAt = 1.086
 export const liftedAt = 0.5
 export const throughDoor = (t: Transfer) => t.action === 'load' || t.action === 'unload'
 export const tailgate = (t: Transfer) => t.action === 'take' || t.action === 'pack'
-export const transferDuration = (t: Transfer) => (throughDoor(t) || tailgate(t) ? 1.86 : 1.14)
+export const pickDuration = 1.14
+export const transferDuration = (t: Transfer) => (throughDoor(t) || tailgate(t) ? 1.86 : pickDuration)
 export function tailgateOpen(bag: Flight['kit']) {
   const t = bag.transfer
   return t && tailgate(t) ? ease((t.time - 0.15) / 0.38) * ease((1.71 - t.time) / 0.38) : 0

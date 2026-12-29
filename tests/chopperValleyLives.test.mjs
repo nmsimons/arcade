@@ -369,7 +369,7 @@ test('Sal completes a step on the hotel stairs before reporting for duty, even t
   assert.equal(doctor.trip.path.at(-1).lot, duty.lot)
 })
 
-test('a saved morning at the old switches resumes by the Hydro truck', () => {
+test('a saved morning at the old switches resumes beside the Hydro porch', () => {
   const game = practice(1)
   game.f.time = 35
   const loaded = game.resume(state => {
@@ -378,7 +378,7 @@ test('a saved morning at the old switches resumes by the Hydro truck', () => {
     ken.trip.next = 3
   })
   const ken = person(loaded, 'ken')
-  assert.ok(gap(ken, stationPoint('hydroBay')) < 0.04)
+  assert.ok(gap(ken, stationPoint('hydroPorch')) < 0.04)
   assert.equal(ken.trip.next, 1)
 })
 
@@ -454,6 +454,8 @@ test('a blocked vehicle yields to the pilot and a displaced one stays put while 
     if (obstacle === 'parked') Object.assign(f.truck, { x: -679, y: 63, c: -1, s: 0 })
     advance(f, 12)
     if (obstacle === 'brief') {
+      for (let i = 0; i < 3 / dt && car.speed; i++) advance(f, dt)
+      assert.ok(car.x < -662)
       assert.equal(car.speed, 0)
       assert.ok(gap(car, f.pilot) > 3)
       f.pilot.y += 5

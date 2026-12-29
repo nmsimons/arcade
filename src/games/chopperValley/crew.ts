@@ -17,6 +17,7 @@ import { drawDog } from './dogs.ts'
 import { surprise } from './pepperCompany.ts'
 import { restingPose } from './carryPose.ts'
 import { flash } from './searchlight.ts'
+import { kenRelay } from './medicalBag.ts'
 import { drawProp, embrace, eyepiece, propGrip, liftToMouth, workingPose, type HandProp } from './chores.ts'
 import { drawBallHand, drawBallTray, looseBall } from './ballPose.ts'
 import { ballsAtHome } from './ball.ts'
@@ -1052,6 +1053,7 @@ export function activity(
       rest?.id === person.profile.id && person.injury ? restingPose(person.injury, f.time - rest.resting!) :
       (gate && f.conversation?.id !== person.profile.id && gatePose(person, f.time, fitted)) ||
       (watch && f.conversation?.id !== person.profile.id && firePose(person, f.day!, marked)) ||
+      (person.profile.id === 'ken' && kenRelay(f, person)?.pose) ||
       (f.day && partnerPose(m,person)) || surprise(f.pepper, person, workingPose(person, f.time,
         f.conversation?.id === person.profile.id ? f.conversation : undefined)),
       person.profile.id,

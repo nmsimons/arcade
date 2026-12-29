@@ -440,7 +440,7 @@ function walk(f: Flight, move: FootInput, dt: number, speed = runSpeed) {
   if (!length && p.speed < .05 && (f.conversation || watchingKen(f))) {
     const a = f.staff.find(person => person.profile.id === (f.conversation?.id ?? 'ken'))
     if (a) {
-      // Follow the wave, then look a little ahead of the truck.
+      // Follow the handoff, then look a little ahead of the truck.
       const lead = a.trip?.driving?.id === 'hydro' ? 2 : 0
       const turn = Math.atan2(a.y-p.y,a.x-p.x-lead) - p.yaw
       const limit = dt * (f.conversation ? 5.6 : 3.8)

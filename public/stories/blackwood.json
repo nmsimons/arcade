@@ -73,22 +73,22 @@
         },
         "ken": {
           "morning": {
-            "note": "Waits by the truck for the yellow case to land on the porch.",
+            "note": "Waits beside the porch for the yellow case.",
             "steps": [
               {
-                "at": "hydroBay",
+                "at": "hydroPorch",
                 "motion": "list",
                 "action": "Checking the valve sequence"
               }
             ]
           },
           "afternoon": {
-            "note": "Waves his thanks. Drives off without Bo to shut the valves before fitting the relay.",
+            "note": "Picks up the yellow case, loads it in the truck and drives off without Bo.",
             "steps": [
               {
                 "at": "hydroBay",
-                "motion": "signal",
-                "action": "Waving thanks for the relay",
+                "motion": "work",
+                "action": "Loading the relay into the truck",
                 "seconds": 2
               },
               {

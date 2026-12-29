@@ -2,7 +2,7 @@ import type { Mesh } from './geometry.ts'
 import { roadWheel, chrome } from './roadWheel.ts'
 import { panels, shell } from './forms.ts'
 import type { Point } from './flight.ts'
-import type { Tray, VehicleId } from './motorPool.ts'
+import { hydroLocker, type Tray, type VehicleId } from './motorPool.ts'
 
 const iron = 0x3a494e, alloy = 0xc3c6b8, leather = 0x694635, linen = 0xe5d9b9
 
@@ -100,7 +100,7 @@ export function truckLoad(m: Mesh, tray: Tray | undefined, id?: Truck) {
     case 'hydro': {
       // Irrigation hose and the Hydro crew's cable reel.
       const hose = id === 'pump'
-      const x = -1.452, r = hose ? .313 : .272, h = 1.104 + r
+      const x = hose ? -1.452 : hydroLocker.reel, r = hose ? .313 : .272, h = 1.104 + r
       const paint = hose ? 0xb35c38 : 0xe6a52f
       m.tube([x, -.49, h], [x, .49, h], r - .045, hose ? 0x365756 : 0x344156, 12)
       for (const side of [-1, 1]) {
@@ -109,7 +109,8 @@ export function truckLoad(m: Mesh, tray: Tray | undefined, id?: Truck) {
         m.tube([x, y * 1.075, h], [x, y * 1.14, h], .099, iron, 8)
         m.box(x - .24, side * .585 - .032, 1.105, .48, .064, .122, iron)
       }
-      caseBox(m, -1.035, -.655, .31, 1.31, 1.486, iron)
+      if (hose) caseBox(m, -1.035, -.655, .31, 1.31, 1.486, iron)
+      else caseBox(m, hydroLocker.x - hydroLocker.width / 2, -.655, hydroLocker.width, 1.31, hydroLocker.top, iron)
       break
     }
     case 'mill': {

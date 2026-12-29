@@ -34,6 +34,7 @@ export type Point = XY & {
   meet?:string
   after?:Activity['after']
   basket?: boolean
+  relay?: { action: 'lift' | 'load'; bends: XY[] }
   action?: string
   motion?: Motion
   terrain?: boolean

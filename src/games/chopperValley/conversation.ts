@@ -48,6 +48,7 @@ export function available(f: Flight, person: ReturnType<typeof nearbyPerson>) {
   if (
     crossing ||
     (profile.id === 'bo' && f.day?.shift?.service?.stage === 'fitting') ||
+    (profile.id === 'ken' && typeof f.day?.hydroDeparture === 'number') ||
     trip?.stairs !== undefined ||
     trip?.climbing !== undefined ||
     examining(trip?.motion) ||

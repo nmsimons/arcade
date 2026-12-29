@@ -3,6 +3,9 @@ import test from 'node:test'
 import dialogue from '../src/games/chopperValley/dialogue.json' with { type: 'json' }
 import { practiceSession, summerSession } from '../src/games/chopperValley/autosave.ts'
 import { dt, neutral } from '../src/games/chopperValley/flight.ts'
+import { bagPose } from '../src/games/chopperValley/medicalBag.ts'
+import { hydroLocker } from '../src/games/chopperValley/motorPool.ts'
+import { roadFrame } from '../src/games/chopperValley/roadFrame.ts'
 import { watchingKen } from '../src/games/chopperValley/firstWeek.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { behind, footCamera, framing, orbitPilot } from '../src/games/chopperValley/view.ts'
@@ -12,7 +15,7 @@ import { deliverySurface, filterBench } from '../src/games/chopperValley/consign
 import { bagAction, startTransfer } from '../src/games/chopperValley/supplies.ts'
 import { leaveErrand } from '../src/games/chopperValley/passenger.ts'
 import { updateStaff } from '../src/games/chopperValley/staff.ts'
-import { updateParking } from '../src/games/chopperValley/parking.ts'
+import { release, updateParking } from '../src/games/chopperValley/parking.ts'
 import { escortInside, treatmentCot } from '../src/games/chopperValley/admission.ts'
 import { beginScene, exchange, stepExchanges, validExchanges } from '../src/games/chopperValley/exchanges.ts'
 import { dialogueCaption } from '../src/games/chopperValley/speech.ts'
@@ -138,14 +141,14 @@ test('a passenger never answers for Jason, even if the use key is held, a rescue
   assert.deepEqual(rescue.day.shift.firstWeek.answered, [])
 })
 
-function dropRelay(blocked = false) {
+function dropRelay(blocked = false, x = -658, y = 56.8, yaw = -Math.PI / 2) {
   const a = shift(1)
   const { f } = a
   a.accept('relay')
   a.wait(12, true)
   // Park beside the porch, or deliberately across the truck's exit.
   Object.assign(f.truck, blocked ? { x: -664.5, y: 64.2, c: -1, s: 0 } : { x: -653.85, y: 59.27, c: -1, s: 0 })
-  Object.assign(f.pilot, { mode: 'walking', x: -658, y: 56.8, z: 0, yaw: -Math.PI / 2, focus: 1 })
+  Object.assign(f.pilot, { mode: 'walking', x, y, z: 0, yaw, focus: 1 })
   stand(f.pilot)
   f.rooms.resume(f, 0)
   Object.assign(f.kit, { place: 'hands', shelf: 0, freight: 'relay' })
@@ -169,12 +172,26 @@ test('standing on the relay drop leaves Ken a clear walk to the cab and a visibl
     const p = view.project(actor.x, actor.y, actor.z + 1)
     return p.x > 120 && p.x < 1160 && p.y > 80 && p.y < 680
   }
-  let waved = false, called = false, chased = false
-  for (let i = 0; i < 14 / dt && !f.day.transmission; i++) {
+  const sequence = []
+  let called = false, chased = false, carried = false
+  let last = bagPose(f)
+  for (let i = 0; i < 28 / dt && !f.day.transmission; i++) {
     a.s.tick({ ...neutral(), walk }, 0)
     orbitPilot(camera, f, walk, true, dt)
     const ken = a.person('ken'), bo = a.person('bo')
-    if (ken.trip.motion === 'signal' && visible(ken)) waved = true
+    const item = bagPose(f)
+    if (f.kit.place !== sequence.at(-1)) sequence.push(f.kit.place)
+    assert.ok(Math.hypot(item.x - last.x, item.y - last.y, item.z - last.z) < .13, 'case jumped')
+    last = item
+    if (f.kit.place === 'ken' && ken.speed > 1) {
+      assert.ok(visible(ken))
+      assert.ok(Math.hypot(item.x - ken.x, item.y - ken.y) < .5 && item.z > .7)
+      carried = true
+    }
+    if (f.kit.place === 'hydro') {
+      const [u, v, h] = roadFrame(car).local([item.x, item.y, item.z])
+      assert.ok(Math.abs(u - hydroLocker.x) < .001 && Math.abs(v) < .4 && Math.abs(h - hydroLocker.top) < .001)
+    } else assert.ok(!ken.trip.driving, 'Ken boarded empty-handed')
     const driven = ken.trip.driving?.distance ?? 0
     if (driven < 18) assert.equal(a.job('spare-seat').offer, 'standby')
     if (driven > 0) {
@@ -183,7 +200,8 @@ test('standing on the relay drop leaves Ken a clear walk to the cab and a visibl
       if (bo.speed > 2 && visible(bo)) chased = true
     }
   }
-  assert.ok(waved && called && chased)
+  assert.deepEqual(sequence, ['ground', 'ken', 'hydro'])
+  assert.ok(carried && called && chased)
   assert.deepEqual([f.pilot.x, f.pilot.y], [x, y])
   assert.ok(car.x < -675 && car.speed > 0)
   assert.equal(f.day.transmission, 'spare-seat')
@@ -198,23 +216,46 @@ test('a step away releases the camera without cancelling Ken’s trip', () => {
   for (let i = 0; i < 2 / dt; i++) a.s.tick(neutral(), 0)
   assert.ok(!watchingKen(a.f))
   assert.equal(a.job('spare-seat').offer, 'standby')
-  for (let i = 0; i < 10 / dt; i++) a.s.tick(neutral(), 0)
+  for (let i = 0; i < 25 / dt && !a.f.day.transmission; i++) a.s.tick(neutral(), 0)
   assert.equal(a.f.day.transmission, 'spare-seat')
   assert.ok(a.person('ken').trip.driving.distance >= 18)
 })
 
-test('checking the board or reloading while Ken boards and Bo gives chase cannot skip the departure', () => {
+test('a case against a post or between the pilot and the SUV still gets loaded', () => {
+  for (const [x, y, yaw] of [
+    [-659.5, 55.87, 7 * Math.PI / 6], [-655.5, 57.9, -2.48], [-657, 58.39, 0],
+    [-660.82, 57.82, .14], [-661, 57.13, -Math.PI / 2], [-661, 55.87, -Math.PI / 2], [-657.5, 58.39, 0], [-657, 57.55, Math.PI / 6],
+  ]) {
+    const a = dropRelay(false, x, y, yaw)
+    for (let i = 0; i < 29 / dt && !a.f.day.transmission; i++) a.s.tick(neutral(), 0)
+    assert.deepEqual([a.f.pilot.x, a.f.pilot.y], [x, y])
+    assert.equal(a.f.kit.place, 'hydro')
+    assert.equal(a.f.day.transmission, 'spare-seat')
+    assert.ok(a.person('ken').trip.driving.distance >= 18)
+  }
+})
+
+test('checking the board and reloading preserves the lift, walk, loading, boarding and chase', () => {
   const a = dropRelay()
-  for (const phase of ['enter', 'road']) {
-    const drive = () => a.person('ken').trip.driving
-    for (let i = 0; i < 10 / dt && (drive()?.phase !== phase || (phase === 'road' && drive().distance < 4)); i++)
-      a.s.tick(neutral(), 0)
-    assert.equal(drive()?.phase, phase)
+  const phase = () => {
+    const ken = a.person('ken'), j = ken.trip
+    if (j.driving) return j.driving.distance > 4 ? 'road' : j.driving.phase === 'enter' ? 'enter' : ''
+    if (j.wait && j.elapsed > 1.2) return j.path[j.next - 1].relay?.action
+    if (ken.speed > 1 && a.f.kit.place === 'ken') return 'walk'
+  }
+  for (const stage of ['lift', 'walk', 'load', 'enter', 'road']) {
+    for (let i = 0; i < 14 / dt && phase() !== stage; i++) a.s.tick(neutral(), 0)
+    assert.equal(phase(), stage)
+    const before = bagPose(a.f)
     a.s.board('open')
     assert.equal(a.s.board(a.f.day.jobs.indexOf(a.job('spare-seat'))), false)
     a.reload()
     assert.equal(a.job('spare-seat').offer, 'standby')
-    assert.equal(drive().phase, phase)
+    assert.equal(phase(), stage)
+    const item = bagPose(a.f)
+    assert.ok(Math.hypot(item.x - before.x, item.y - before.y) < .001, stage)
+    // The walker resumes on planted feet, within one bob of the same height.
+    assert.ok(Math.abs(item.z - before.z) < .03, stage)
   }
   for (let i = 0; i < 5 / dt && !a.f.day.transmission; i++) a.s.tick(neutral(), 0)
   assert.equal(a.f.day.transmission, 'spare-seat')
@@ -224,9 +265,36 @@ test('checking the board or reloading while Ken boards and Bo gives chase cannot
   assert.ok(!a.job('spare-seat').offer)
 })
 
+test('an obstructed tailgate keeps Ken from leaving with an empty truck', () => {
+  const a = dropRelay()
+  Object.assign(a.f.truck, { x: -653.5, y: 64.2, c: -1, s: 0 })
+  for (let n = 0; n < 37 / dt && !a.f.day.transmission; n++) a.s.tick(neutral(), 0)
+  const car = a.f.parking.cars.find(c => c.id === 'hydro')
+  assert.equal(a.f.day.hydroDeparture, 'blocked')
+  assert.equal(a.f.day.transmission, 'spare-seat')
+  assert.equal(a.f.kit.place, 'ground')
+  assert.ok(!a.person('ken').trip.driving && car.speed === 0 && car.x === -658)
+})
+
+test('a truck knocked out of its bay cannot take the case out of Ken’s hands', () => {
+  const a = dropRelay()
+  for (let n = 0; n < 8 / dt && a.f.kit.place !== 'ken'; n++) a.s.tick(neutral(), 0)
+  assert.equal(a.f.kit.place, 'ken')
+  for (let n = 0; n < 2 / dt; n++) a.s.tick(neutral(), 0)
+  const car = a.f.parking.cars.find(c => c.id === 'hydro')
+  release(a.f, car)
+  car.x -= 5
+  for (let n = 0; n < 15 / dt; n++) a.s.tick(neutral(), 0)
+  assert.equal(a.f.day.transmission, 'spare-seat')
+  assert.equal(a.f.day.hydroDeparture, 'blocked')
+  assert.equal(a.f.kit.place, 'ken')
+  const ken = a.person('ken'), item = bagPose(a.f)
+  assert.ok(!ken.trip.driving && Math.hypot(ken.x - item.x, ken.y - item.y) < .5)
+})
+
 test('parking across the Hydro exit still offers Bo a ride without joking that Ken drove away', () => {
   const a = dropRelay(true)
-  for (let n = 0; n < 22 / dt && !a.f.day.transmission; n++) a.s.tick(neutral(), 0)
+  for (let n = 0; n < 37 / dt && !a.f.day.transmission; n++) a.s.tick(neutral(), 0)
   const car = a.f.parking.cars.find(c => c.id === 'hydro')
   assert.ok(car.speed === 0 && car.x > -661)
   assert.equal(a.f.day.transmission, 'spare-seat')

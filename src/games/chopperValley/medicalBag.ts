@@ -2,11 +2,13 @@ import type { Flight, Point } from './flight.ts'
 import type { LiveMesh, Mesh } from './geometry.ts'
 import type { BoardingPose } from './crew.ts'
 import { roadFrame } from './roadFrame.ts'
-import { suv } from './motorPool.ts'
+import { hydroLocker, suv } from './motorPool.ts'
 import { handleGrip, hingeGrip, slideOffset, slideTravel } from './doors.ts'
 import { panels } from './forms.ts'
 import { ease } from './gait.ts'
-import { liftedAt, stowedAt, bagAction, sliderOpen, cargoOpening, tailgate, throughDoor, transferDuration, parcels, type Parcel } from './supplies.ts'
+import { pilotPose } from './footwork.ts'
+import { hydroTruck, relayLift, relayLoad } from './hydroRelay.ts'
+import { liftedAt, pickDuration, stowedAt, bagAction, sliderOpen, cargoOpening, tailgate, throughDoor, transferDuration, parcels, type Parcel } from './supplies.ts'
 
 function cargoGrip(f: Flight, open: number, hand: number): Point {
   const p = f.pilot, c = Math.cos(p.yaw), s = Math.sin(p.yaw)
@@ -326,13 +328,30 @@ export function bagPose(f: Flight, pose?: BoardingPose) {
     return { x, y, z, yaw: Math.atan2(d.s, d.c) }
   }
   if (bag.place === 'truck' && !t?.time) return bed()
+  if (bag.place === 'hydro') return onLocker(f)
+  if (bag.place === 'ken' || (bag.delivered && typeof f.day?.hydroDeparture === 'number')) {
+    const ken = f.staff.find(a => a.profile.id === 'ken')
+    const carried = ken && kenRelay(f, ken)
+    if (carried) return carried.case
+  }
   if (!t?.time && bag.place !== 'hands') return bag.place === 'ground' ? floor : aboard
+  if (t?.time && (throughDoor(t) || tailgate(t)))
+    return stow(f, pose, t, motionTime(t), heldHeight(p, pose), tailgate(t) ? bed() : aboard)
+  return liftCase(p, pose, floor, bag.shelf, t?.time ? motionTime(t) : undefined)
+}
+
+function heldHeight(p: Placement, pose?: BoardingPose) {
+  return p.z + .87 + (pose?.gait ? .52 * (pose.gait.height - .956) : 0)
+}
+
+// Both people use the same two grips and crouch, including an approach
+// from the short end of a case left sideways on the veranda.
+function liftCase(p: Placement, pose: BoardingPose | undefined, floor: Placement, shelf: number, time?: number) {
   const c = Math.cos(p.yaw),
     s = Math.sin(p.yaw)
-  const bob = pose?.gait ? 0.52 * (pose.gait.height - 0.956) : 0
   let x = p.x + 0.405 * c,
     y = p.y + 0.405 * s,
-    z = p.z + 0.87 + bob,
+    z = heldHeight(p, pose),
     yaw = p.yaw
   let angleTurn = 0,
     aim = 0
@@ -340,29 +359,24 @@ export function bagPose(f: Flight, pose?: BoardingPose) {
     bend = 0,
     sink = 0,
     support = 1
-  if (t?.time) {
-    const time = motionTime(t)
-    if (throughDoor(t) || tailgate(t)) {
-      return stow(f, pose, t, time, z, tailgate(t) ? bed() : aboard)
-    } else {
-      const lift = ease((time - liftedAt) / (transferDuration(t) - liftedAt))
-      support = ease((lift - 0.38) / 0.62)
-      const reach = ease(time / 0.48)
-      // Bring the palms forward clear of the bent knees, then lower
-      // them onto the ends. Turn only once both grips are loaded.
-      aim = 1 - ease((time - 0.22) / 0.248)
-      const sweep = bag.shelf ? 0 : 0.084 * Math.sin(lift * Math.PI)
-      x = mix(floor.x, x, lift) + c * sweep
-      y = mix(floor.y, y, lift) + s * sweep
-      z = bag.shelf ? mix(floor.z,z,ease((lift-.33)/.67)) + .102*Math.sin(lift*Math.PI) : mix(floor.z, z, lift)
-      // The two ends are interchangeable. Turn by at most a quarter turn.
-      const angle = 2 * (bag.yaw - yaw)
-      angleTurn = 0.5 * Math.atan2(Math.sin(angle), Math.cos(angle)) * (1 - ease((time - 0.497) / 0.331))
-      yaw += angleTurn
-      grip = ease(time / (0.336 + 0.069 * Math.abs(Math.sin(angleTurn))))
-      bend = reach * (1 - lift) * Math.max(.105,1-(bag.shelf || 0) / .98)
-      sink = 0.421 * bend
-    }
+  if (time !== undefined) {
+    const lift = ease((time - liftedAt) / (pickDuration - liftedAt))
+    support = ease((lift - 0.38) / 0.62)
+    const reach = ease(time / 0.48)
+    // Bring the palms forward clear of the bent knees, then lower
+    // them onto the ends. Turn only once both grips are loaded.
+    aim = 1 - ease((time - 0.22) / 0.248)
+    const sweep = shelf ? 0 : 0.084 * Math.sin(lift * Math.PI)
+    x = mix(floor.x, x, lift) + c * sweep
+    y = mix(floor.y, y, lift) + s * sweep
+    z = shelf ? mix(floor.z,z,ease((lift-.33)/.67)) + .102*Math.sin(lift*Math.PI) : mix(floor.z, z, lift)
+    // The two ends are interchangeable. Turn by at most a quarter turn.
+    const angle = 2 * (floor.yaw - yaw)
+    angleTurn = 0.5 * Math.atan2(Math.sin(angle), Math.cos(angle)) * (1 - ease((time - 0.497) / 0.331))
+    yaw += angleTurn
+    grip = ease(time / (0.336 + 0.069 * Math.abs(Math.sin(angleTurn))))
+    bend = reach * (1 - lift) * Math.max(.105,1-(shelf || 0) / .98)
+    sink = 0.421 * bend
   }
   if (pose) {
     const endOn = Math.sin(angleTurn),
@@ -392,6 +406,48 @@ export function bagPose(f: Flight, pose?: BoardingPose) {
   return { x, y, z, yaw }
 }
 
+function onLocker(f: Flight) {
+  const truck = hydroTruck(f)
+  const [x, y, z] = roadFrame(truck).place([hydroLocker.x, .14, hydroLocker.top])
+  return { x, y, z, yaw: Math.atan2(truck.s, truck.c) }
+}
+
+// The mesh and Ken's hands share a position through the whole transfer.
+// Lift vertically above the tailgate before reaching over it. Relax the
+// grip only once the bottom has landed on the locker.
+export function kenRelay(f: Flight, ken: Flight['staff'][number]) {
+  const j = ken.trip
+  const action = j?.wait && j.path[j.next - 1].relay?.action
+  if (!action && f.kit.place !== 'ken') return
+  const pose: BoardingPose = pilotPose(ken)
+  if (action === 'load') {
+    const time = j!.elapsed - relayLoad.start
+    const target = onLocker(f)
+    const lift = ease(time / .59), reach = ease((time - .38) / .53)
+    const down = ease((time - .84) / (relayLoad.contact - .84))
+    const grip = 1 - ease((time - relayLoad.contact) / (relayLoad.duration - relayLoad.contact))
+    const c = Math.cos(ken.yaw), s = Math.sin(ken.yaw)
+    const x = mix(ken.x + .405 * c, target.x, reach)
+    const y = mix(ken.y + .405 * s, target.y, reach)
+    const z = mix(heldHeight(ken, pose), target.z + .116, lift) - .116 * down
+    const lean = reach * grip
+    pose.hipX = .15 * lean
+    pose.duck = .36 * lean
+    pose.elbowDown = .5 * grip
+    supportCase(pose, grip)
+    pose.gripWeight = () => grip
+    pose.grip = () => ({ axis: [1, 0, 0], wristLift, amount: grip })
+    pose.hand = side => [
+      (x - ken.x) * c + (y - ken.y) * s,
+      (y - ken.y) * c - (x - ken.x) * s + side * gripWidth,
+      z - ken.z + gripHeight,
+    ]
+    return { pose, case: { x, y, z, yaw: ken.yaw } }
+  }
+  const time = action === 'lift' ? Math.max(0, j!.elapsed - relayLift.start) : undefined
+  return { pose, case: liftCase(ken, pose, f.kit, 0, time) }
+}
+
 export function drawBag(m: LiveMesh, model: Mesh, f: Flight, pose?: BoardingPose) {
   if (f.day?.shift?.service?.stage === 'ready' && f.kit.delivered) return
   const start = m.length
@@ -409,7 +465,10 @@ export function drawBag(m: LiveMesh, model: Mesh, f: Flight, pose?: BoardingPose
     return
   }
   const t = f.kit.transfer
-  if (f.kit.place === 'truck' || (t?.time && tailgate(t))) {
+  if (f.kit.place === 'hydro') {
+    const frame = roadFrame(hydroTruck(f))
+    m.transform = ([a, b, h]) => frame.place([hydroLocker.x + a, .14 + b, hydroLocker.top + h])
+  } else if (f.kit.place === 'truck' || (t?.time && tailgate(t))) {
     // Roll onto the bed during the lift. The first resting frame is
     // identical to the last one in the pilot's hands.
     const weight = t?.time ? ease((motionTime(t) - 0.688) / (stowedAt - 0.688)) : 1

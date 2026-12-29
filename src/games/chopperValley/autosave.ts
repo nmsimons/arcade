@@ -531,10 +531,11 @@ function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper']
     const a = residents.get(id)!
     const booking = f.day.jobs.find((j) => !j.offer && order(j).kind === 'passenger' &&
       order(j).party.includes(id))
-    // The original morning route started inside the powerhouse. Its
-    // indices cannot resume at the new single stop beside the truck.
-    if (id === 'ken' && !booking && trip?.period === 'morning' && !stops && routeSize !== 1 &&
-        a.trip?.path.length === 1 && a.trip.path[0].destination === stations.hydroBay.name) return a
+    // Earlier routes left Ken at the switches or waiting by the truck.
+    // Start an untouched morning on the porch beside the delivery.
+    if (id === 'ken' && !booking && trip?.period === 'morning' && !stops &&
+        a.trip?.path[0].destination === stations.hydroPorch.name &&
+        (routeSize !== 1 || pose.x !== a.x || pose.y !== a.y)) return a
     // Older saves have Kit at Dispatch and Ruth at the kiln. Their
     // workplace coordinates and route indices don't belong on the
     // pier or porch. Keep actual guests' strides, including after the photo.

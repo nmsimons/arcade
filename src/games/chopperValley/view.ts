@@ -984,9 +984,22 @@ export function orbitPilot(
     const weight = moving ? clamp((2.96 - Math.abs(angle)) / 0.85, 0, 1) : 1
     const desired = moving ? clamp(angle + excursion, -0.63, 0.63) - excursion : angle
     let rate = clamp(desired * (moving ? 1.08 : 0.67), -0.85, 0.85) * weight
-    // The door is directly opposite the truck. Catch Ken's wave
-    // before he reaches the cab, yielding to movement or manual orbit.
-    if (!moving && watchingKen(f)) rate = clamp(angle * 1.8, -1.52, 1.52)
+    if (!moving && watchingKen(f)) {
+      // Look across the two people at the handoff, then pan towards
+      // the bed as Ken walks out. Following his every turn here would
+      // put Jason's back between the viewer and the yellow case.
+      const ken = f.staff.find(a => a.profile.id === 'ken')
+      const pickup = ken?.trip?.path.find(stop => stop.relay?.action === 'lift')
+      let target = angle
+      if (ken && pickup && f.kit.place !== 'hydro') {
+        const axis = Math.atan2(pickup.y - p.y, pickup.x - p.x)
+        const side = arc(behind(axis) - behind(f.kit.yaw)) < 0 ? -1 : 1
+        const across = behind(axis) + side * 1.42
+        const away = f.kit.place === 'ken' ? ease((Math.hypot(ken.x - p.x, ken.y - p.y) - 1) / 2.6) : 0
+        target = arc(across + away * arc(behind(p.yaw) - across) - camera.rotation)
+      }
+      rate = clamp(target * 1.8, -1.52, 1.52)
+    }
     if (camera.conversation) {
       const other = partner && !camera.framed && f.staff.find(a => a.profile.id === partner)
       // Move only far enough to clear Jason’s shoulder. Choose the

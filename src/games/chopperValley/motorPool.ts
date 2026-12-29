@@ -10,6 +10,10 @@ export const suv = {
   tailHinge: .604, tailHandle: -.125, loadHeight: .934,
 }
 
+// A flat locker just inside the tailgate supports the relay case.
+// The cable reel sits ahead of it, clear of the two end grips.
+export const hydroLocker = { x: -1.82, width: .394, top: 1.418, reel: -1.27 }
+
 // These are vehicle identities, not space numbers. Owners can share keys
 // and a vehicle keeps its identity and load when it leaves its usual bay.
 export type Tray = 'flight'|'medical'|'canvas'|'tools'
@@ -65,11 +69,14 @@ function trayHeight(id: VehicleId | 'practice' | undefined, x: number, y: number
       break
     case 'hydro':
     case 'pump': {
-      if (x > -1.048 && x < -.712 && b < .667) return 1.486
-      const r = (id === 'pump' ? .313 : .272)
-      if (b < .52 && Math.abs(x + 1.452) < r) {
+      if (id === 'hydro' && Math.abs(x - hydroLocker.x) < hydroLocker.width / 2 + .013 && b < .667)
+        return hydroLocker.top
+      if (id === 'pump' && x > -1.048 && x < -.712 && b < .667) return 1.486
+      const r = id === 'pump' ? .313 : .272
+      const offset = x - (id === 'pump' ? -1.452 : hydroLocker.reel)
+      if (b < .52 && Math.abs(offset) < r) {
         const outer = r - (b < .48 ? .045 : 0)
-        return 1.104 + r + Math.sqrt(Math.max(0, outer ** 2 - (x + 1.452) ** 2))
+        return 1.104 + r + Math.sqrt(Math.max(0, outer ** 2 - offset ** 2))
       }
       break
     }

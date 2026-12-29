@@ -1,5 +1,7 @@
 import { activeCall, dispatchCalls } from './daybook.ts'
 import { takeWalk, walkBetween } from './dailyLife.ts'
+import { pause, trail } from './errands.ts'
+import { relayLift, relayLoad, truckAtBay } from './hydroRelay.ts'
 import dialogue from './gameDialogue.ts'
 import { lastSeen } from './rescue.ts'
 import { atWaybill, filterRecipient } from './consignments.ts'
@@ -29,7 +31,22 @@ export function watchingKen(f: Flight) {
 export function updateHydroDeparture(f: WorkingFlight) {
   const { day, time } = f
   if (typeof day.hydroDeparture !== 'number') return
-  const drive = f.staff.find(a => a.profile.id === 'ken')?.trip?.driving
+  const ken = f.staff.find(a => a.profile.id === 'ken')
+  const trip = ken?.trip
+  const drive = trip?.driving
+  const overdue = time - day.hydroDeparture >= 35
+  const collecting = trip?.period === 'afternoon' && !drive && f.kit.place !== 'hydro'
+  const displaced = collecting && !truckAtBay(f)
+  const relay = trip?.path[trip.next - 1].relay
+  if (ken && collecting && (displaced || overdue) && trip.path.some(p => p.relay)) {
+    // Leave the case on the ground or in Ken's hands. Never reach
+    // across the work yard to load a truck that's been knocked away.
+    const here = trail(ken.x, ken.y, ken.z)
+    takeWalk(ken, [pause(here, 'Waiting for access to the truck', Infinity, ken.yaw, 'rest')], 'afternoon')
+  } else if (relay && trip?.wait) {
+    if (relay.action === 'lift' && trip.elapsed >= relayLift.start + relayLift.contact) f.kit.place = 'ken'
+    if (relay.action === 'load' && trip.elapsed >= relayLoad.start + relayLoad.contact) f.kit.place = 'hydro'
+  }
   const distance = drive?.id === 'hydro' ? drive.distance : 0
   if (distance > 0) {
     const bo = f.staff.find(a => a.profile.id === 'bo')
@@ -46,10 +63,10 @@ export function updateHydroDeparture(f: WorkingFlight) {
       day.until = time + 2.4
     }
   }
-  // At the bend, Bo slows to a walk and Kit can call. An obstructed
-  // road or a displaced truck can send Ken on foot instead.
+  // At the bend, Bo slows to a walk and Kit can call. Use Kit's
+  // alternate request if the truck or the road was blocked.
   if (distance >= 18) delete day.hydroDeparture
-  else if (drive?.interrupted || time - day.hydroDeparture >= 20) day.hydroDeparture = 'blocked'
+  else if (drive?.interrupted || overdue || displaced) day.hydroDeparture = 'blocked'
   else return
   dispatchCalls(day, time)
 }

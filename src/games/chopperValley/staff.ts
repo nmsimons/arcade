@@ -196,6 +196,10 @@ function clear(f: Flight, a: Flight['staff'][number], x: number, y: number) {
     }
   const d = f.truck,
     p = f.pilot
+  // The short bends into and out of the handoff need the same clearance
+  // as the final step to the handles, even when the pilot stays put.
+  const handoff = a.profile.id === 'ken' && typeof f.day?.hydroDeparture === 'number' &&
+    Math.hypot(x - f.kit.x, y - f.kit.y) < 1.3
   if (p.mode !== 'seated' && p.mode !== 'driving' && Math.abs(z - p.z) < 1.7) {
     // Look to the closest point on the pilot's next stride, including
     // the landing run of a jump. Leave the pilot a clear line through.
@@ -204,7 +208,7 @@ function clear(f: Flight, a: Flight['staff'][number], x: number, y: number) {
     const t = Math.max(0, Math.min(0.9, (dx * p.vx + dy * p.vy) / Math.max(0.01, p.speed ** 2)))
     const ahead = (dx - t * p.vx) ** 2 + (dy - t * p.vy) ** 2
     const here = (a.x - p.x - t * p.vx) ** 2 + (a.y - p.y - t * p.vy) ** 2
-    const radius = yielding ? 1.44 : f.carry ? 1.2 : a.trip?.inside ? .7 : .95
+    const radius = yielding ? 1.44 : f.carry ? 1.2 : trip?.inside || handoff ? .7 : .95
     if (ahead < radius ** 2 && ahead <= here) return false
   }
   const u = x - d.x,
@@ -218,7 +222,7 @@ function clear(f: Flight, a: Flight['staff'][number], x: number, y: number) {
       const dx = a.x - d.x, dy = a.y - d.y
       const here = Math.min(2.94 - Math.abs(dx * d.c + dy * d.s), 1.67 - Math.abs(dx * d.s - dy * d.c))
       const next = Math.min(2.94 - Math.abs(along), 1.67 - Math.abs(u * d.s - v * d.c))
-      if (next > here + 1e-6) return false
+      if (!handoff && next > here + 1e-6) return false
     }
   }
   if (!trip?.aside && f.z - z < 2.3 && landingLane(f, x, y)) {

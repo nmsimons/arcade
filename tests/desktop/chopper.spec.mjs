@@ -34,7 +34,10 @@ async function button(page, id) {
     for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame)
     for (const pressed of [true, false]) {
       window.testPad.buttons[id] = { pressed, value: Number(pressed) }
-      for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame)
+      // A slow profile redraw can take longer than the D-pad repeat
+      // delay. Keep each directional tap down for exactly one menu poll.
+      const frames = pressed && id >= 12 && id <= 15 ? 1 : 4
+      for (let i = 0; i < frames; i++) await new Promise(requestAnimationFrame)
     }
   }, id)
 }
@@ -213,6 +216,7 @@ test('standalone controller launch, rendering profiles, sleep, offline saves and
 
 test('Handheld draws at compatible refresh intervals and reads a short press between two draws', async () => {
   test.setTimeout(150000)
+  test.slow(process.env.GITHUB_ACTIONS === 'true', 'Hosted software rendering must draw hundreds of real WebGL frames')
   const dir = mkdtempSync(join(tmpdir(), 'cv-handheld-'))
   let app
   try {

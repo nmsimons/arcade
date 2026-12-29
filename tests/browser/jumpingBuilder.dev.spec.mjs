@@ -1449,7 +1449,8 @@ test('rope layout is resolved in the editor, saved, and reused unchanged on play
   await expect(page).toHaveURL(/\/builder\/built-in\//)
   await reopenTestLevel(page, file)
   await expect(page.getByRole('textbox', { name: 'Level name' })).toHaveValue('Rope layout')
-  expect(await editor.evaluate(canvas => canvas.ropePath)).toEqual(preview)
+  // The level name can update before the first canvas draw after reload.
+  await expect(editor).toHaveJSProperty('ropePath', preview, { timeout: 15000 })
 })
 
 for (const controller of [false, true]) test(`${controller ? 'controller' : 'keyboard'} Up pulls up from a ledge and Jump jumps away with neutral direction`, async ({ page }) => {

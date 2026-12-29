@@ -1637,6 +1637,10 @@ test('Blackwood opens with the bumpers, explains the score and lets Jason put ou
 })
 
 test('Martin’s free print comes from the flight camera and leaves the paid contact sheet and clock alone', async ({ page }) => {
+  // Match Evie’s camera check. Keep the shutter frames live at a size
+  // the hosted software renderer can draw throughout the exposure.
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 640, height: 360 })
   await installFlightPad(page)
   const data = shift(25, (f, session) => {
     session.board('open')
@@ -1667,6 +1671,7 @@ test('Martin’s free print comes from the flight camera and leaves the paid con
   expect(favors.map).toBe('proof')
   expect(orders).toMatchObject({ prints: [], receipts: [], ticks: 0, approach: { id: 'approach' } })
   expect(orders.approach.image).toMatch(/^data:image\/jpeg;base64,/)
+  expect(orders.approach.image.length).toBeGreaterThan(3500)
   await advance(710)
   await press(12)
   await press(4)

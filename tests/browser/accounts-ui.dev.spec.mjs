@@ -98,6 +98,7 @@ test('the L.A.B. menu cannot restyle the account or act behind it', async ({ pag
   await expect(page.locator('.jumping-ui').first()).toHaveAttribute('inert', '')
   await expect(dialog(page)).toHaveCSS('font-family', /Archivo/)
   await expect(button(page, 'Sign in with Google')).toBeEnabled()
+  await expect(button(page, 'Sign in with Microsoft')).toBeEnabled()
   await checkInteraction(page, panel(page))
   await page.keyboard.press('Backquote')
   await page.keyboard.press('y')

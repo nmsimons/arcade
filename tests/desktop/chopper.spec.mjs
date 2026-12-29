@@ -12,6 +12,10 @@ import { installFlightClock, installFlightPad, pauseFlight } from '../browser/he
 const root = resolve(import.meta.dirname, '../..')
 const stable = process.env.ARCADE_TEST_STABLE === '1'
 const runtime = desktopRuntime('chopper-valley', stable)
+const softwareGL = process.platform === 'linux' && process.env.GITHUB_ACTIONS === 'true'
+// SwiftShader draws each profile change and the full refresh-rate sequence
+// on the CPU. Keep the frame counts and individual interaction limits intact.
+const graphicsTimeout = softwareGL ? 450000 : 150000
 const packaged = stable || process.env.ARCADE_TEST_PACKAGED === '1' || !!process.env.ARCADE_TEST_EXECUTABLE
 const target = desktopTarget(JSON.parse(readFileSync(join(root, 'release/products/chopper-valley.json'))))
 const executablePath = process.env.ARCADE_TEST_EXECUTABLE || (packaged
@@ -20,7 +24,7 @@ const executablePath = process.env.ARCADE_TEST_EXECUTABLE || (packaged
 
 async function start(dir) {
   const args = packaged ? [] : [join(root, 'desktop')]
-  if (process.platform === 'linux' && process.env.GITHUB_ACTIONS === 'true') args.unshift('--use-gl=angle', '--use-angle=swiftshader')
+  if (softwareGL) args.unshift('--use-gl=angle', '--use-angle=swiftshader')
   const env = { ...process.env, ARCADE_PRODUCT: 'chopper-valley', ARCADE_USER_DATA: dir }
   for (const key of ['ELECTRON_RUN_AS_NODE', 'SteamAppId', 'SteamGameId']) delete env[key]
   return electron.launch({ executablePath, chromiumSandbox: true, args, env })
@@ -64,7 +68,7 @@ async function connectPad(page, app) {
 }
 
 test('standalone controller launch, rendering profiles, sleep, offline saves and quit', async ({}, info) => {
-  test.setTimeout(150000)
+  test.setTimeout(graphicsTimeout)
   const root = mkdtempSync(join(tmpdir(), 'cv-desktop-'))
   const directory = join(root, 'new-player')
   const errors = []
@@ -215,8 +219,7 @@ test('standalone controller launch, rendering profiles, sleep, offline saves and
 })
 
 test('Handheld draws at compatible refresh intervals and reads a short press between two draws', async () => {
-  test.setTimeout(150000)
-  test.slow(process.env.GITHUB_ACTIONS === 'true', 'Hosted software rendering must draw hundreds of real WebGL frames')
+  test.setTimeout(graphicsTimeout)
   const dir = mkdtempSync(join(tmpdir(), 'cv-handheld-'))
   let app
   try {

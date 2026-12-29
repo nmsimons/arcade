@@ -1,0 +1,45 @@
+@import "tailwindcss";
+@import "./menu.css";
+@import "./arcade/routeMessage.css";
+
+@font-face {
+  font-family: Archivo;
+  font-weight: 100 900;
+  font-stretch: 62.5% 125%;
+  src: url(/archivo-latin.woff2) format('woff2');
+  font-display: swap;
+}
+
+body {
+  background: #0c2322;
+  margin: 0;
+  overflow: hidden;
+}
+
+.valley-title main footer {
+  justify-content: flex-start;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.valley-title main footer button { white-space: nowrap; }
+
+.valley-title main > [role="status"] {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: 7px;
+  color: #ffdf9a;
+  background: #0a2521ec;
+  font-size: 14px;
+}
+
+@media (max-width: 1180px) {
+  .valley-title main:has(footer > :nth-child(4)) { min-width: min(100%, 340px); }
+  .valley-title main footer { gap: 5px; }
+  .valley-title main footer button { padding-inline: 6px; gap: 5px; }
+}
+
+@media (max-height: 460px) {
+  .valley-title main footer button { padding-block: 6px; }
+  .valley-title main > [role="status"] { font-size: 13px; padding: 5px 7px; margin-top: 6px; }
+}

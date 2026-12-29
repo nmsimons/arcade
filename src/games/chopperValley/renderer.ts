@@ -745,9 +745,9 @@ function portalExterior(v: View, lens: number, height: typeof terrainHeight) {
   return clear / 7
 }
 
-export function createRenderer(gl: WebGL2RenderingContext, region?: Region, lighting: boolean | 'cycle' = false) {
+export function createRenderer(gl: WebGL2RenderingContext, region?: Region, lighting: boolean | 'cycle' = false,
+  highShadows = true, scenery?: ReturnType<typeof sceneryBlocks>) {
   const night = !!lighting && !region
-  const tiles = tileStream(gl, region ?? (night ? moonBuildings : lakeBuildings))
   // The shadow direction, also used for cell bounds. In the evening the
   // surfaces are shaded from their own, see eveningLight.
   let { x: sunX, y: sunY } = sunlight
@@ -756,7 +756,9 @@ export function createRenderer(gl: WebGL2RenderingContext, region?: Region, ligh
   const defines = (night ? '\n#define FULL_MOON' : '') +
     (region ? '\n#define LARGE_REGION' : '')
   const ridgeHeight = region?.terrainHeight ?? terrainHeight
-  function link(fs: string, vs = vertex) {
+  // Submit the startup programs together. Checking each shader's status
+  // immediately forces the render thread to wait on the GPU process.
+  function compile(fs: string, vs = vertex) {
     const program = gl.createProgram()
     for (const [kind, source] of [
       [gl.VERTEX_SHADER, vs],
@@ -765,12 +767,22 @@ export function createRenderer(gl: WebGL2RenderingContext, region?: Region, ligh
       const shader = gl.createShader(kind)!
       gl.shaderSource(shader, source.replace('#version 300 es', '#version 300 es' + defines))
       gl.compileShader(shader)
-      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader) ?? 'Shader error')
       gl.attachShader(program, shader)
       gl.deleteShader(shader)
     }
     gl.linkProgram(program)
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program) ?? 'Link error')
+    return program
+  }
+  function link(fs: string, vs = vertex) {
+    return uniforms(compile(fs, vs))
+  }
+  function uniforms(program: WebGLProgram) {
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      const logs = gl.getAttachedShaders(program)?.map(shader => gl.getShaderInfoLog(shader)) ?? []
+      const reason = [gl.getProgramInfoLog(program), ...logs].filter(Boolean).join('\n')
+      gl.deleteProgram(program)
+      throw Error(reason || 'Link error')
+    }
     gl.useProgram(program)
     const u = (name: string) => gl.getUniformLocation(program, name)
     return {
@@ -806,14 +818,43 @@ export function createRenderer(gl: WebGL2RenderingContext, region?: Region, ligh
       pilotRadius: u('pilotRadius'),
     }
   }
-  const shadow = link(`#version 300 es
+  const screenTriangle = `#version 300 es
+void main(){
+  gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);
+}`
+  const shadowProgram = compile(`#version 300 es
 precision highp float;
 uniform vec2 lightCenter;
 uniform float radius;
 ${light}
 ${canopyShade}`)
+  const skyProgram = compile(skyFragment, skyVertex)
+  const roomProgram = compile(roomFragment)
+  const glassProgram = compile(windowFragment)
+  const mirrorProgram = compile(mirrorFragment)
+  const valleyProgram = compile(fragment)
+  // Fading a roof or highlighting a job can happen on the very first
+  // camera turn. Queue those links before the terrain work, not in draw().
+  const blendProgram = compile(`#version 300 es
+precision highp float;
+uniform sampler2D landing;
+uniform vec4 aperture;
+uniform float opacity;
+out vec4 pixel;
+void main(){
+  // Blend a narrow view through the roof when looking down from outside.
+  float d=length(gl_FragCoord.xy-aperture.xy)*aperture.z;
+  float fade=1.-aperture.w*smoothstep(1.45,6.8,d);
+  pixel=vec4(texelFetch(landing,ivec2(gl_FragCoord.xy),0).rgb,opacity*fade);
+}`, screenTriangle)
+  const edgeProgram = compile(outlineFragment, screenTriangle)
+  gl.flush()
+  const marks = region ? new Uint8Array(2) : bakeSurface()
+  const { data, blocks, water, parts: terrainParts } = scenery ?? sceneryBlocks(region ? [] : landscape(marks))
+  const tiles = tileStream(gl, region ?? (night ? moonBuildings : lakeBuildings))
+  const shadow = uniforms(shadowProgram)
   gl.uniform1i(shadow.depth, 1)
-  const sky = link(skyFragment, skyVertex)
+  const sky = uniforms(skyProgram)
   let mine: {
     pass: ReturnType<typeof link>
     buffer: WebGLBuffer
@@ -828,10 +869,6 @@ ${canopyShade}`)
     fading: WebGLUniformLocation | null
     exitView: WebGLUniformLocation | null
   } | undefined
-  const screenTriangle = `#version 300 es
-void main(){
-  gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);
-}`
   function snapshot(unit: number = gl.TEXTURE5) {
     const texture = gl.createTexture()
     gl.activeTexture(unit)
@@ -858,18 +895,7 @@ void main(){
   // Mix the two finished views once, without stacking opacity through
   // layers of walls and furniture. Only allocate a copy when needed.
   function sceneBlend() {
-    const { program } = link(`#version 300 es
-precision highp float;
-uniform sampler2D landing;
-uniform vec4 aperture;
-uniform float opacity;
-out vec4 pixel;
-void main(){
-  // Blend a narrow view through the roof when looking down from outside.
-  float d=length(gl_FragCoord.xy-aperture.xy)*aperture.z;
-  float fade=1.-aperture.w*smoothstep(1.45,6.8,d);
-  pixel=vec4(texelFetch(landing,ivec2(gl_FragCoord.xy),0).rgb,opacity*fade);
-}`, screenTriangle)
+    const { program } = uniforms(blendProgram)
     const opacity = gl.getUniformLocation(program, 'opacity')
     const aperture = gl.getUniformLocation(program, 'aperture')
     gl.uniform1i(gl.getUniformLocation(program, 'landing'), 5)
@@ -899,14 +925,14 @@ void main(){
       },
     }
   }
-  let blend: ReturnType<typeof sceneBlend> | undefined
-  const rooms = link(roomFragment)
+  const blend = sceneBlend()
+  const rooms = uniforms(roomProgram)
   const sources = gl.getUniformLocation(rooms.program, 'sources[0]')
   const bedside = gl.getUniformLocation(rooms.program, 'alarmLamp')
-  const glass = link(windowFragment)
+  const glass = uniforms(glassProgram)
   const windows = windowView(gl, glass.program)
-  const mirror = link(mirrorFragment)
-  const valley = link(fragment)
+  const mirror = uniforms(mirrorProgram)
+  const valley = uniforms(valleyProgram)
   const passage = gl.getUniformLocation(valley.program, 'passage')
   gl.uniform1i(gl.getUniformLocation(valley.program, 'rockShaft'), 12)
   const transparency = gl.getUniformLocation(valley.program, 'transparency')
@@ -961,7 +987,6 @@ void main(){
   const surface = gl.createTexture()
   gl.activeTexture(gl.TEXTURE2)
   gl.bindTexture(gl.TEXTURE_2D, surface)
-  const marks = region ? new Uint8Array(2) : bakeSurface()
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, region ? 1 : surfaceWidth, region ? 1 : surfaceHeight, 0, gl.RG, gl.UNSIGNED_BYTE, marks)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
   for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE)
@@ -1002,7 +1027,7 @@ void main(){
     map => {
       gl.activeTexture(gl.TEXTURE1)
       gl.bindTexture(gl.TEXTURE_2D, map.texture)
-    })
+    }, highShadows)
   const grass = region ? undefined : meadow(gl, marks)
   const contact = contactShade(gl, fs => link(fs, screenTriangle).program)
   const stream = new LiveMesh()
@@ -1010,12 +1035,12 @@ void main(){
   const focusOn = missionFocus()
   let mask: ReturnType<typeof depthTarget> | undefined
   function outlineProgram() {
-    const pass = link(outlineFragment, screenTriangle)
+    const pass = uniforms(edgeProgram)
     const u = (name: string) => gl.getUniformLocation(pass.program, name)
     gl.uniform1i(u('silhouette'), 7)
     return { ...pass, bounds: u('bounds'), opacity: u('opacity'), stroke: u('stroke'), tint: u('tint') }
   }
-  let outline: ReturnType<typeof outlineProgram> | undefined
+  const edge = outlineProgram()
   function drawOutline(data: ArrayLike<number>, start: number, end: number, v: View, time: number, focus: { slot?: Goal['slot']; opacity: number }) {
     const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight
     const box = outlineBounds(data, start, end, v, w, h)
@@ -1038,7 +1063,6 @@ void main(){
     gl.disable(gl.SCISSOR_TEST)
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     gl.viewport(left, bottom, width, height)
-    const edge = outline ??= outlineProgram()
     gl.useProgram(edge.program)
     gl.uniform4i(edge.bounds, left, bottom, width, height)
     gl.uniform1i(edge.stroke, h < 310 ? 1 : 2)
@@ -1056,7 +1080,6 @@ void main(){
   let sectionData = new Float32Array(20)
   const terrain = gl.createBuffer(),
     actor = gl.createBuffer()
-  const { data, blocks, water, parts: terrainParts } = sceneryBlocks(region ? [] : landscape(marks))
   const ranges = rangeList(gl)
   const reflection = waterMirror(gl, mirror.program, valley.program, blocks, ranges)
   const blockers = foreground()
@@ -1398,7 +1421,6 @@ void main(){
     // Mix every layer against the same clear view. A passenger remains
     // visible through the glass, but multiple panels never stack opacity.
     // Normal depth writes preserve the obstruction for the next query.
-    blend ??= sceneBlend()
     blend.capture(true)
     gl.useProgram(valley.program)
     gl.uniform1i(behindObject, 5)
@@ -1558,7 +1580,6 @@ void main(){
       // Resolve only changing surfaces against the finished solid view.
       // The nearest face wins, so the back of a post, its iron shoe and
       // the lamp behind it don't stack opacity over the pilot.
-      blend ??= sceneBlend()
       blend.capture(true)
       gl.useProgram(pass.program)
       gl.uniform1i(mine.fading, 1)
@@ -1581,6 +1602,7 @@ void main(){
   }
 
   return {
+    highShadows(enabled: boolean) { highShadows = enabled },
     draw: function draw(f: Flight, v: View, wind = 0, reduced = false, goal?: Goal,
       exit?: typeof chimney, crop?: WindowRect, source = f, canyonOnly = false): void {
       const dusk = night ? lighting === 'cycle' && f.day ? ease(sunlightLost(f.day, f.time)) : 1 : 0
@@ -1602,7 +1624,6 @@ void main(){
           draw(canyon, exterior, wind, reduced, undefined, opening ? chimney : undefined, outside ? undefined : rect, f, true)
           if (outside === 1) return
           if (outside || rect) {
-            blend ??= sceneBlend()
             blend.capture(false, outside ? undefined : rect)
           }
         }
@@ -1610,7 +1631,7 @@ void main(){
         if (outside) {
           gl.enable(gl.BLEND)
           gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
-          blend!.mix(outside)
+          blend.mix(outside)
           gl.disable(gl.BLEND)
         }
         return
@@ -1674,7 +1695,7 @@ void main(){
       const angled = 1 - v.overhead
       const density = v.zoom * gl.drawingBufferWidth / v.w
       const strength = reduced ? 0 : ease((density - 8) / 6)
-      mapsForSun.prepare(strength > 0, reduced)
+      mapsForSun.prepare(strength > 0, reduced, highShadows)
       const { landscape: landscapeMap, near: actorMap } = mapsForSun
       const closeStep = (2 * closeRadius) / (landscapeMap.size / 2)
       // Keep the shadow footprint over high ledges in the angled sun.
@@ -2035,7 +2056,6 @@ void main(){
           // covering them with the near rock. Otherwise a trunk changes
           // depth order with the rock at the first fraction of opacity.
           if (cutRidge && behindRidge) {
-            blend ??= sceneBlend()
             blend.capture(true)
             gl.useProgram(valley.program)
             gl.uniform1i(behindObject, 5)
@@ -2121,7 +2141,6 @@ void main(){
         }
         if (!depth && tracked && !roomOnly && firstView) testSubject(tracked, f.time, v)
         if (!depth && (landing || threshold || blendPortal)) {
-          blend ??= sceneBlend()
           if (firstView) blend.capture()
           else if (exterior) {
             const at = v.project(px, py, pz + 1)
@@ -2142,7 +2161,7 @@ void main(){
       gl.deleteProgram(glass.program)
       grass?.dispose()
       mask?.dispose()
-      if (outline) gl.deleteProgram(outline.program)
+      gl.deleteProgram(edge.program)
       gl.deleteTexture(brushes)
       gl.deleteTexture(noise)
       gl.deleteTexture(surface)
@@ -2154,7 +2173,7 @@ void main(){
         gl.deleteBuffer(s.elements)
       }
       tiles.dispose()
-      blend?.dispose()
+      blend.dispose()
       if (shaftView) gl.deleteTexture(shaftView.texture)
       gl.deleteBuffer(section)
       gl.deleteBuffer(terrain)

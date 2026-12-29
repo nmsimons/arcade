@@ -80,6 +80,13 @@ use a single 2048 × 2048 landscape map for the rest of the flight. A restart
 restores the highest supported quality. Keep the light anchored to the active
 shadow grid when the resolution changes.
 
+Desktop players can select a [graphics profile](chopper-valley-desktop.md) in
+Pause → Settings. Quality uses the limits above. Balanced starts with the 2048
+and 1024 maps and retains reflections. Handheld starts in the reduced mode,
+with one 2048 map and no water reflection pass. All three retain the shared
+world pixel grid, independent instrument scale and player pixel-size override.
+The simulation stays at 60 Hz even when Handheld presents 40 frames per second.
+
 The [landscape shadow atlas](../src/games/chopperValley/shadowAtlas.ts) uses
 one quadrant each for radii of 16, 48, 144 and 432 metres. Keep these scales
 fixed through zooms and climbs. Snap each centre to its own texel grid and

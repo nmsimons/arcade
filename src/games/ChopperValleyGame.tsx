@@ -40,8 +40,11 @@ import {
   nextZoom,
 } from './chopperValley/view'
 import { createRenderer } from './chopperValley/renderer'
+import { loadScenery, type Scenery } from './chopperValley/installedScenery'
 import { cottageRooms } from './chopperValley/lakeBuildings'
 import { schoolSession, stations, type School } from './chopperValley/training'
+import { getPlatform } from '../platform/runtime'
+import { graphicsHelp, FlightClock, profiles, type GraphicsProfile } from './chopperValley/graphics'
 import { Approaches, Logbook } from './chopperValley/Logbook'
 import { exercise, type Exercise } from './chopperValley/exercises'
 import { FLIGHT_PIXEL_SIZES, flightCanvasSizer, storedPixelSize, storePixelSize } from './chopperValley/resolution'
@@ -101,6 +104,7 @@ const preferencesKey = 'chopper-valley:preferences'
 function initialSettings() {
   const settings = {
     wind: 0, passengers: 0, follow: true, steep: false,
+    graphics: 'Quality' as GraphicsProfile,
     wide: false, sound: true, help: true, rumble: 'Low' as RumbleLevel, pixelSize: storedPixelSize(),
   }
   try {
@@ -109,6 +113,7 @@ function initialSettings() {
     if (typeof saved?.sound === 'boolean') settings.sound = saved.sound
     if (typeof saved?.help === 'boolean') settings.help = saved.help
     if (rumbleLevels.includes(saved?.rumble)) settings.rumble = saved.rumble
+    if (getPlatform().kind === 'desktop' && profiles.includes(saved?.graphics)) settings.graphics = saved.graphics
   } catch {
     // Play with the defaults when browser storage is unavailable.
   }
@@ -276,10 +281,10 @@ function FlightSession({
   const change = useCallback((next: Partial<typeof settings>) => {
     options.current = { ...options.current, ...next }
     setSettings(options.current)
-    if (next.sound !== undefined || next.wide !== undefined || next.rumble !== undefined || next.help !== undefined) {
-      const { sound, wide, rumble, help } = options.current
+    if (next.sound !== undefined || next.wide !== undefined || next.rumble !== undefined || next.help !== undefined || next.graphics !== undefined) {
+      const { sound, wide, rumble, help, graphics } = options.current
       try {
-        localStorage.setItem(preferencesKey, JSON.stringify({ sound, wide, rumble, help }))
+        localStorage.setItem(preferencesKey, JSON.stringify({ sound, wide, rumble, help, graphics: getPlatform().kind === 'desktop' ? graphics : undefined }))
       } catch {
         // The change still applies to this flight.
       }
@@ -290,6 +295,10 @@ function FlightSession({
     const pixelSize = FLIGHT_PIXEL_SIZES[(index + step + FLIGHT_PIXEL_SIZES.length) % FLIGHT_PIXEL_SIZES.length]
     change({ pixelSize })
     storePixelSize(pixelSize)
+  }
+  function cycleGraphics(step: number) {
+    const index = profiles.indexOf(options.current.graphics)
+    change({ graphics: profiles[(index + step + profiles.length) % profiles.length] })
   }
   function cycleRumble(step: number) {
     rumbleTest.current(false)
@@ -304,6 +313,7 @@ function FlightSession({
       case 'camera': change({ wide: !settings.wide }); break
       case 'help': change({ help: !settings.help }); break
       case 'pixels': cyclePixels(step); break
+      case 'graphics': cycleGraphics(step); break
       case 'rumble': cycleRumble(step); break
       default: return false
     }
@@ -315,12 +325,15 @@ function FlightSession({
       hud = overlay.current!,
       c = hud.getContext('2d')!
     let renderer: ReturnType<typeof createRenderer> | undefined
+    let flightContext: WebGL2RenderingContext | null = null
     // A replay can batch world draws between checkpoints while the
     // controller, flight clock, view and instruments continue in real time.
     const { flightRendering } = window as Window & {
       flightRendering?: { paused: boolean; pending?: () => void }
     }
     const resolution = new AdaptiveLighting()
+    let profile = options.current.graphics
+    const cadence = new FlightClock(dt)
     const rumble = createRumble()
     const resize = flightCanvasSizer(canvas, c)
     let audio: ReturnType<typeof rotorSound> | undefined
@@ -328,7 +341,8 @@ function FlightSession({
     const practice = drill ? practiceSession(drill) :
       working && import.meta.env.DEV ? practiceSession(new URLSearchParams(location.search).get('practice')) : undefined
     const session = working ? practice ?? summerSession(undefined, recovery.current) : undefined
-    const school = training && region ? schoolSession(region, start) : undefined
+    const platform = getPlatform()
+    const school = training && region ? schoolSession(region, start, platform.standalone ? platform.storage() : undefined) : undefined
     let lastCoach: ReturnType<School['guidance']>
     const createFlight = () => {
       if (school) return school.flight
@@ -341,8 +355,6 @@ function FlightSession({
     let mode: Menu = 'Flying',
       f = createFlight(),
       rotation = behind(f.pilot.mode !== 'seated' ? f.pilot.yaw : f.yaw),
-      acc = 0,
-      last = 0,
       frame = 0,
       speedZoom = 0
     let currentPad: Gamepad | undefined
@@ -472,6 +484,7 @@ function FlightSession({
       audio?.hush()
       if (session && mode === 'Flying' && next !== 'Flying' && next !== 'Sleeping' && next !== 'Book') session.save()
       resolution.suspend()
+      cadence.reset()
       hidePixels()
       mode = next
       setMenu(next)
@@ -486,11 +499,12 @@ function FlightSession({
       sample = createInput()
       waiting = ''
       armed = false
-      acc = 0
-      last = 0
       audio?.update(f, false)
     }
     function pause() {
+      // A Menu button held through focus loss or the Steam overlay must
+      // see a release before it can resume the flight.
+      menuHeld = true
       if (mode === 'Flying') screen('Paused')
       else if (mode === 'Settings') stopFeedback()
     }
@@ -970,11 +984,18 @@ function FlightSession({
       return pad
     }
     let redraw = false
+    let scenery: Scenery | undefined
     function graphics() {
       try {
-        const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, stencil: true })
+        const gl = flightContext = canvas.getContext('webgl2', { antialias: true, alpha: false, stencil: true })
         if (!gl || gl.isContextLost()) throw Error('WebGL 2 is needed to fly.')
-        renderer = createRenderer(gl, region, working ? 'cycle' : fullMoon)
+        renderer = createRenderer(gl, region, working ? 'cycle' : fullMoon, options.current.graphics === 'Quality', scenery)
+        hud.dataset.scenery = scenery ? 'installed' : 'generated'
+        // WebGL has copied the installed mesh. Ray tests keep their own
+        // compact positions, so release the large staging buffer right away.
+        const uploaded = scenery?.data.buffer
+        if (uploaded && 'transfer' in uploaded && typeof uploaded.transfer === 'function') uploaded.transfer(0)
+        scenery = undefined
         if (session?.flight.day.shift?.final && !session.onLastDrive && mode === 'Flying') {
           screen('Book')
           setBook({ desk: 'Turn in', flight: session.flight, warning: session.warning, rehearsal: !!practice })
@@ -1000,6 +1021,18 @@ function FlightSession({
       screen('Graphics unavailable')
     }
     let failed = false
+    let checkpointTimer: number | undefined
+    // File saves wait for an acknowledged disk sync. Give the compositor
+    // the frame first. Coalesce catch-up ticks and never defer a pause,
+    // an event save or the final checkpoint on leaving the game.
+    const afterFrame = platform.standalone && !practice ? (checkpoint: () => void) => {
+      if (checkpointTimer !== undefined) return
+      checkpointTimer = window.setTimeout(() => {
+        checkpointTimer = undefined
+        if (failed) return
+        try { checkpoint() } catch (error) { failFrame(error) }
+      }, 0)
+    } : undefined
     const save = () => {
       stopFeedback()
       if (!failed) session?.save()
@@ -1007,21 +1040,42 @@ function FlightSession({
     const hidden = () => {
       if (document.hidden) pause()
     }
+    function failFrame(error: unknown) {
+      failed = true
+      cancelAnimationFrame(frame)
+      console.error('Chopper Valley frame failed', error)
+      const detail = error instanceof Error ? error.message : String(error)
+      const saved = practice ? undefined : session
+      onFailure({
+        message: detail || 'The game could not finish this frame.',
+        working: !!saved,
+        safeStop: saved?.safeStop,
+      }, saved?.point, saved?.recovery)
+    }
+    let suspended = false
+    const unsubscribe = platform.onResume?.(() => {
+      if (!suspended || failed) return
+      suspended = false
+      frame = requestAnimationFrame(tick)
+    })
     function tick(now: number) {
       try {
+        if (platform.interrupted?.()) {
+          if (mode === 'Flying') pause()
+          suspended = true
+          return
+        }
         drawFrame(now)
         frame = requestAnimationFrame(tick)
-      } catch (error) {
-        failed = true
-        console.error('Chopper Valley frame failed', error)
-        const detail = error instanceof Error ? error.message : String(error)
-        const saved = practice ? undefined : session
-        onFailure({
-          message: detail || 'The game could not finish this frame.',
-          working: !!saved,
-          safeStop: saved?.safeStop,
-        }, saved?.point, saved?.recovery)
-      }
+      } catch (error) { failFrame(error) }
+    }
+    // Keep diagnostics live for controller replays without repeatedly
+    // formatting parked vehicles or mutating dozens of identical attributes.
+    const readings: Record<string, number | string> = Object.create(null)
+    function reading(key: string, value: number | string, places?: number) {
+      if (readings[key] === value) return
+      readings[key] = value
+      hud.dataset[key] = typeof value === 'number' && places !== undefined ? value.toFixed(places) : String(value)
     }
     function drawFrame(now: number) {
       if (!renderer) return
@@ -1033,14 +1087,27 @@ function FlightSession({
       const w = window.innerWidth,
         h = window.innerHeight
       if (!w || !h) return
+      if (profile !== options.current.graphics) {
+        // A deliberate change deserves a fresh performance sample. Do not
+        // carry a previous profile's latched fallback through the menu.
+        profile = options.current.graphics
+        resolution.reset()
+        redraw = true
+      }
+      const handheld = profile === 'Handheld'
+      const reduced = handheld || resolution.reduced
+      reading('graphics', profile)
+      reading('reduced', String(reduced))
+      renderer.highShadows(profile === 'Quality')
       const resized = resize(
         w,
         h,
         window.devicePixelRatio || 1,
-        resolution.reduced,
+        reduced,
         options.current.pixelSize,
       )
       if (resized) {
+        resolution.suspend()
         setAutoPixelSize(resized.autoSize)
         // Reserve at least the height of the pickup speedometer even on a short screen.
         const height = Math.max(60, 90 * instrumentScale(w, h))
@@ -1052,20 +1119,13 @@ function FlightSession({
           steep = options.current.steep
           look.reset()
         }
-        // At 120 Hz controller polling is still useful, but avoid submitting
-        // identical geometry twice between the 60 Hz flight steps.
-        const firstFrame = !last
+        cadence.advance(now, handheld, !!resized)
+        reading('targetHz', cadence.targetHz)
+        if (!cadence.draw && !cadence.steps) return
         if (f.time === 0 && active) f.lever = 0
-        // Centre the step boundary between 240 Hz refreshes. This leaves
-        // room for timestamp jitter at 60, 120 and 240 Hz without putting
-        // a 120 Hz refresh right on the threshold.
-        acc = firstFrame ? dt / 8 : acc + Math.min(0.1, (now - last) / 1000)
-        last = now
-        if (!firstFrame && !resized && acc < dt) return
         // Count presented frames, excluding the extra controller polls at 120 Hz.
-        if (!document.hidden) resolution.observe(now)
-        while (acc >= dt) {
-          acc -= dt
+        if (cadence.draw && !document.hidden && !handheld && !resized) resolution.observe(now)
+        for (let i = 0; i < cadence.steps; i++) {
           const input = sample(keys, f.lever, armed ? pad : undefined, f.pilot.mode === 'seated')
           waiting = pad && !input.waitForRelease && input.collectiveTarget === undefined &&
             pad.buttons[7]?.value > 0.05 && !input.lever ? 'Squeeze RT to match collective' : ''
@@ -1154,7 +1214,7 @@ function FlightSession({
               sound()
               audio?.radio()
             }
-            session.tick(controls, ambient)
+            session.tick(controls, ambient, afterFrame)
             syncSaving()
             if (session.flight !== f) {
               fly(true)
@@ -1231,8 +1291,11 @@ function FlightSession({
             break
           }
         }
-        if (mode === 'Flying') rumble.update(f, pad && currentPad, options.current.rumble)
-        audio?.update(f, enabled && !f.stopped)
+        if (cadence.steps || !f.time) {
+          if (mode === 'Flying') rumble.update(f, pad && currentPad, options.current.rumble)
+          audio?.update(f, enabled && !f.stopped)
+        }
+        if (!cadence.draw && mode === 'Flying' && !redraw) return
       } else if (!resized && !redraw) return
       redraw = false
       const orders = f.day?.shift?.orders
@@ -1352,7 +1415,7 @@ function FlightSession({
       if (birthday && !birthday.image && lastWindowPrint !== birthday && !flightRendering?.paused && !incident) {
         lastWindowPrint = birthday
         const frame = photoView(f, w, h, birthday)
-        renderer.draw(f, frame, wind, resolution.reduced)
+        renderer.draw(f, frame, wind, reduced)
         printPhoto(canvas, frame, birthday)
         if (birthday.image) {
           if (enabled) audio?.shutter()
@@ -1364,7 +1427,7 @@ function FlightSession({
         const frame = photoView(f, w, h, weddingCamera)
         frame.photographer = portrait.withJason ? 'val' : 'jason'
         frame.includePilot = portrait.withJason
-        renderer.draw(f, frame, wind, resolution.reduced)
+        renderer.draw(f, frame, wind, reduced)
         printPhoto(canvas, frame, portrait)
         if (portrait.image) {
           if (enabled) audio?.shutter()
@@ -1372,8 +1435,8 @@ function FlightSession({
         }
       }
       if (flightRendering?.paused) {
-        flightRendering.pending = () => renderer?.draw(f, view, wind, resolution.reduced, goal)
-      } else renderer.draw(f, view, wind, resolution.reduced, goal)
+        flightRendering.pending = () => renderer?.draw(f, view, wind, reduced, goal)
+      } else renderer.draw(f, view, wind, reduced, goal)
       let prompt: HudMessage | undefined
       const scale = hudScale(w, h)
       const overlay = hudView(view, scale)
@@ -1419,13 +1482,13 @@ function FlightSession({
         const guide = chart ? undefined : school.guidance(padHints)
         if (guide?.heading !== lastCoach?.heading || guide?.prompt !== lastCoach?.prompt || guide?.progress !== lastCoach?.progress)
           setCoach(lastCoach = guide)
-        hud.dataset.lesson = school.id
-        hud.dataset.leg = String(school.leg)
-        hud.dataset.passed = String(school.book.completed.length)
-        hud.dataset.aircraft = f.aircraft.name
-        hud.dataset.x = f.x.toFixed(2)
-        hud.dataset.y = f.y.toFixed(2)
-        hud.dataset.z = f.z.toFixed(2)
+        reading('lesson', school.id)
+        reading('leg', school.leg)
+        reading('passed', school.book.completed.length)
+        reading('aircraft', f.aircraft.name)
+        reading('x', f.x, 2)
+        reading('y', f.y, 2)
+        reading('z', f.z, 2)
       }
       const storyLine = !chart && !incident && !view.binoculars && !prompt?.tone ? spoken : undefined
       // A specific task (opening a door, treating a patient, etc.) keeps its shortcut.
@@ -1450,15 +1513,15 @@ function FlightSession({
         holdShown = confirm.progress
         tip.current.style.setProperty('--hold', String(Math.min(1, holdShown)))
       }
-      hud.dataset.crane = crane?.operating ? crane.stage : ''
+      reading('crane', crane?.operating ? crane.stage : '')
       if (f.rooms) {
-        hud.dataset.room = f.rooms.name
-        hud.dataset.storey = String(f.rooms.level)
+        reading('room', f.rooms.name)
+        reading('storey', f.rooms.level)
       }
       if (session) {
         const { day } = session.flight
-        hud.dataset.winch = f.carry?.winch?.phase ?? ''
-        hud.dataset.carry = f.carry?.move?.kind ?? (f.carry ? 'carrying' : 'none')
+        reading('winch', f.carry?.winch?.phase ?? '')
+        reading('carry', f.carry?.move?.kind ?? (f.carry ? 'carrying' : 'none'))
         const phase = visitingFriends(session.flight) === 'dinner' ? 'Thursday at the Harts’' : phaseOfDay(day, f.time)
         const showJobs = !incident && !mill && !camera && !lens && !watch && !table && !hose && f.homecoming === undefined && f.time >= wakeTime
         const rows = showJobs && (!unmarked || routes) ? missionRows(session.flight, routes, padHints) : []
@@ -1518,16 +1581,16 @@ function FlightSession({
         if (!sameRows(lastRows, rows)) setRows(lastRows = rows)
         if (updates.length !== lastUpdates.length || updates.some((n, i) => n !== lastUpdates[i])) setUpdates(lastUpdates = updates)
         if (incoming !== lastRadio) setRadio(lastRadio = incoming)
-        hud.dataset.day = String(day.morning.number)
-        hud.dataset.phase = phase
-        hud.dataset.cash = String(balance(day))
-        hud.dataset.jobs = String(day.jobs.filter(j => j.paid).length)
+        reading('day', day.morning.number)
+        reading('phase', phase)
+        reading('cash', balance(day))
+        reading('jobs', day.jobs.filter(j => j.paid).length)
         if (day.shift) {
-          hud.dataset.summer = day.shift.off ? 'off' : day.shift.service?.stage ?? 'work'
-          hud.dataset.order = day.shift.orders.active ?? ''
-          hud.dataset.prints = String(day.shift.orders.prints.length)
-          hud.dataset.lens = lens ? lens.field ?? 'span' : camera ? 'open' : ''
-          hud.dataset.racks = String(day.shift.orders.racks)
+          reading('summer', day.shift.off ? 'off' : day.shift.service?.stage ?? 'work')
+          reading('order', day.shift.orders.active ?? '')
+          reading('prints', day.shift.orders.prints.length)
+          reading('lens', lens ? lens.field ?? 'span' : camera ? 'open' : '')
+          reading('racks', day.shift.orders.racks)
         }
       }
       if (curtain.current && mode !== 'Sleeping') {
@@ -1542,15 +1605,15 @@ function FlightSession({
           elapsed !== undefined ? 1 - (elapsed - 1.38) / 1.58 : f.day?.arrival ? 1 - (f.time - .5) / 1.5 : session || f.dreaming ? 1 - f.time / .69 : 0
         curtain.current.style.opacity = String(Math.min(1, Math.max(0,close)))
       }
-      hud.dataset.kit = f.kit.transfer?.action ?? f.kit.place
+      reading('kit', f.kit.transfer?.action ?? f.kit.place)
       hud.toggleAttribute('data-homecoming', f.homecoming !== undefined)
       hud.toggleAttribute('data-sanding', !!table)
       hud.toggleAttribute('data-mill-watch', !!hose)
-      hud.dataset.hose = f.hose.transfer?.action ?? f.hose.place
+      reading('hose', f.hose.transfer?.action ?? f.hose.place)
       if (!region) {
-        hud.dataset.truckSpeed = f.truck.speed.toFixed(2)
-        hud.dataset.truckX = f.truck.x.toFixed(2)
-        hud.dataset.truckY = f.truck.y.toFixed(2)
+        reading('truckSpeed', f.truck.speed, 2)
+        reading('truckX', f.truck.x, 2)
+        reading('truckY', f.truck.y, 2)
       }
       const status = f.grounded || incident ? 'ground' : f.autoHover ? 'on' : blocked ? 'blocked' : 'off'
       if (hud.dataset.hover !== status) {
@@ -1569,34 +1632,34 @@ function FlightSession({
         hud.dataset.engine = stage
         setEngineOff(stage === 'off')
       }
-      hud.dataset.rpm = f.rpm.toFixed(3)
-      hud.dataset.fuel = f.engine.fuel.toFixed(3)
-      hud.dataset.cutoff = f.engine.cutoffTime.toFixed(2)
-      hud.dataset.pilot = f.pilot.mode
+      reading('rpm', f.rpm, 3)
+      reading('fuel', f.engine.fuel, 3)
+      reading('cutoff', f.engine.cutoffTime, 2)
+      reading('pilot', f.pilot.mode)
       const motion = f.pilot.travel.mode
       const descent = motion === 'rappel' ? 'On line' : ''
       if (hud.dataset.descent !== descent) {
         hud.dataset.descent = descent
         setDescent(descent)
       }
-      hud.dataset.motion = f.workout?.kind ?? motion
-      hud.dataset.pilotZ = f.pilot.z.toFixed(2)
-      hud.dataset.pilotX = f.pilot.x.toFixed(2)
-      hud.dataset.pilotY = f.pilot.y.toFixed(2)
+      reading('motion', f.workout?.kind ?? motion)
+      reading('pilotZ', f.pilot.z, 2)
+      reading('pilotX', f.pilot.x, 2)
+      reading('pilotY', f.pilot.y, 2)
       const hintState = next ? 'active' : ''
       if (hud.dataset.hint !== hintState) hud.dataset.hint = hintState
-      hud.dataset.flight = f.stopped ? 'stopped' : incident ? 'crashing' : f.grounded ? 'landed' : 'flying'
+      reading('flight', f.stopped ? 'stopped' : incident ? 'crashing' : f.grounded ? 'landed' : 'flying')
       const chartMode = chart ? f.mine.inside ? 'mine' : 'valley' : 'local'
       if (hud.dataset.chart !== chartMode) hud.dataset.chart = chartMode
-      hud.dataset.pad = mark?.site.name ?? line?.name ?? landingSites[target]?.name ?? ''
-      hud.dataset.clearance = view.clearance.toFixed(2)
-      hud.dataset.collective = String(f.lever.toFixed(3))
-      hud.dataset.heading = String(f.yaw.toFixed(3))
-      hud.dataset.camera = view.transition > 0 && view.transition < 1 ? 'transition' : view.firstPerson ? 'first-person' : 'external'
+      reading('pad', mark?.site.name ?? line?.name ?? landingSites[target]?.name ?? '')
+      reading('clearance', view.clearance, 2)
+      reading('collective', f.lever, 3)
+      reading('heading', f.yaw, 3)
+      reading('camera', view.transition > 0 && view.transition < 1 ? 'transition' : view.firstPerson ? 'first-person' : 'external')
       const magnification = !chart && view.binoculars ? String(view.binoculars.power) : ''
       if (hud.dataset.binoculars !== magnification) hud.dataset.binoculars = magnification
-      hud.dataset.rotation = view.rotation.toFixed(3)
-      hud.dataset.elevation = Math.atan2(view.sin, view.cos).toFixed(3)
+      reading('rotation', view.rotation, 3)
+      reading('elevation', Math.atan2(view.sin, view.cos), 3)
     }
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
@@ -1606,7 +1669,7 @@ function FlightSession({
     document.addEventListener('visibilitychange', hidden)
     canvas.addEventListener('webglcontextlost', lost)
     canvas.addEventListener('webglcontextrestored', graphics)
-    frame = requestAnimationFrame((now) => {
+    function startRenderer(now: number) {
       if (session) {
         setOnFootMode(f.pilot.mode !== 'seated')
         setDriving(f.pilot.mode === 'driving')
@@ -1623,8 +1686,21 @@ function FlightSession({
         }
       }
       tick(now)
-    })
+    }
+    // The single-game package includes a compiled Blackwood mesh. Keep
+    // the procedural path for training, context recovery and old packages.
+    const load = import.meta.env.MODE === 'chopper-valley' && !region ? new AbortController() : undefined
+    if (load) {
+      void loadScenery(load.signal).catch(() => undefined).then(result => {
+        if (load.signal.aborted) return
+        scenery = result
+        frame = requestAnimationFrame(startRenderer)
+      })
+    } else frame = requestAnimationFrame(startRenderer)
     return () => {
+      load?.abort()
+      unsubscribe?.()
+      window.clearTimeout(checkpointTimer)
       save()
       window.clearTimeout(sleepTimer)
       cancelAnimationFrame(frame)
@@ -1641,6 +1717,15 @@ function FlightSession({
       document.removeEventListener('visibilitychange', hidden)
       canvas.removeEventListener('webglcontextlost', lost)
       canvas.removeEventListener('webglcontextrestored', graphics)
+      // Disposing GL objects leaves Chromium's drawing surface and driver
+      // allocations alive until the context itself goes away. Release them
+      // when leaving the map, never when React restarts this effect in place.
+      if (!canvas.isConnected) {
+        if (flightContext && !flightContext.isContextLost()) {
+          flightContext.getExtension('WEBGL_lose_context')?.loseContext()
+        }
+        hud.width = hud.height = 0
+      }
     }
   }, [region, landingSites, start, change, training, footStart, working, fullMoon, drill, onFailure, recovery, playback])
   const paused = menu === 'Paused',
@@ -1858,6 +1943,10 @@ function FlightSession({
                 <button data-slot="option" data-menu-id="camera" onClick={() => change({ wide: !settings.wide })}>
                   <Camera /> Camera distance <span>{settings.wide ? 'Wide' : 'Close'}</span>
                 </button>
+                {getPlatform().kind === 'desktop' && <button data-slot="option" data-menu-id="graphics"
+                  aria-describedby="valley-graphics" onClick={() => cycleGraphics(1)}>
+                  <Settings /> Graphics <span>{settings.graphics}</span>
+                </button>}
                 <button data-slot="option" data-menu-id="pixels" aria-keyshortcuts="V" aria-label={'Pixel size · ' + pixelLabel}
                   aria-describedby="valley-pixels" onClick={() => cyclePixels()}>
                   <Grid2X2 /> Pixel size <span>{pixelLabel}</span>
@@ -1873,6 +1962,7 @@ function FlightSession({
               <p className="valley-rumble-result" role="status">
                 {testResult || (settings.rumble === 'Off' ? 'Turn rumble on to test it.' : 'Test sends one strong pulse.')}
               </p>
+              {getPlatform().kind === 'desktop' && <p id="valley-graphics">{graphicsHelp[settings.graphics]}</p>}
               <p id="valley-pixels">Auto matches your display. Larger pixels help the game run faster.</p>
               <DialogPad bumpers={['Adjust', step => adjustSetting(step, document.activeElement)]}
                 horizontal={(step, current) => current.dataset.menuId !== 'rumble' && adjustSetting(step, current)} />

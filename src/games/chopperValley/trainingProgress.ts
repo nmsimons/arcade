@@ -1,3 +1,4 @@
+import { valleyProgress } from './progress.ts'
 // The title needs the pilot's logbook before the airfield or its course markers load.
 export const lessons = [
   { id: 'start', name: 'Cold start', brief: 'Start the turbine and engage the governor.' },
@@ -34,7 +35,7 @@ export function qualified(book: RecordBook) {
 
 export function readLogbook(storage?: StorageAccess): RecordBook {
   try {
-    const b = JSON.parse((storage ?? localStorage).getItem(logbookKey) ?? 'null')
+    const b = JSON.parse((storage ?? valleyProgress()).getItem(logbookKey) ?? 'null')
     if (Array.isArray(b?.completed) && lessons.some((l) => l.id === b.current)) {
       const records: Record<string, number> = {}
       for (const { id } of [lessons[4], ...drills]) {

@@ -8,15 +8,18 @@
   "type": "module",
   "main": "main.mjs",
   "scripts": {
-    "start": "electron .",
+    "start": "node node_modules/electron/cli.js .",
     "package": "node package.mjs",
     "security:check": "node ../scripts/security-check.mjs"
   },
   "devDependencies": {
+    "@electron/asar": "4.3.2",
     "@electron/packager": "20.3.0",
     "electron": "42.11.18",
+    "electron-chopper": "npm:electron@46.0.0-beta.7",
     "plist": "file:./plist-compat",
-    "plist-modern": "npm:plist@5.2.2"
+    "plist-modern": "npm:plist@5.2.2",
+    "steamworks-ffi-node": "0.13.0"
   },
   "overrides": {
     "plist": "$plist"

@@ -6,6 +6,10 @@ Google/OneDrive UI. The desktop starts in `src/main.desktop.tsx` and connects to
 the Electron bridge before mounting a game. `src/platform/contracts.ts` defines
 the small platform interface. Game code must not import Electron or Node APIs.
 
+This page covers the full arcade. The [standalone Chopper Valley build](chopper-valley-desktop.md)
+has its own entry point, benchmark, player saves and optional Steamworks packaging.
+Use its staging command only with matching Steam-enabled game packages.
+
 ## Local development
 
 Use the Node version in `.nvmrc`. There are two independent dependency lockfiles;
@@ -206,7 +210,7 @@ promote that tested build to the default branch. The preparation workflow does
 not authenticate to Steam, upload content or promote a release; unattended
 uploading needs a separately configured authenticated build environment.
 
-## Remaining Steam and Deck work
+## Remaining Steam and Deck work for the full arcade
 
 - Steam account identity and per-Steam-user save directories. This initial build
   has a local profile per OS user, with no Steamworks API integration.

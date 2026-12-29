@@ -1,4 +1,4 @@
-import { defineConfig, loadEnv, normalizePath } from 'vite'
+import { defineConfig, loadEnv, normalizePath, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
@@ -13,12 +13,27 @@ import { checkedStory } from './src/games/chopperValley/story/validate.ts'
 // https://vite.dev/config/
 export default defineConfig(({ command, mode, isPreview }) => {
   const env = loadEnv(mode, process.cwd(), '')
-  const desktop = mode === 'desktop'
+  const chopper = mode === 'chopper-valley'
+  const desktop = mode === 'desktop' || chopper
+  const outDir = chopper ? 'desktop/renderer-chopper-valley' : desktop ? 'desktop/renderer' : 'dist/web'
   return {
     plugins: [react(), devStressLevelsPlugin(), ...(desktop ? [] : [devLevelsPlugin(), devMusicPlugin(), devStoryPlugin()]), ...(desktop ? [{
       name: 'desktop-entry',
-      transformIndexHtml: { order: 'pre' as const, handler(html: string) { return html.replace('/src/main.tsx', '/src/main.desktop.tsx') } },
-    }] : []), {
+      transformIndexHtml: { order: 'pre' as const, handler(html: string) {
+        if (!chopper) return html.replace('/src/main.tsx', '/src/main.desktop.tsx')
+        return html.replace('/src/main.tsx', '/src/main.chopper.tsx')
+          .replace(/<title>.*?<\/title>/, '<title>Chopper Valley</title>')
+          .replace(/<link rel="icon"[^>]*>/, '<link rel="icon" href="/icon.png" />')
+          .replace(/<meta name="description"[^>]*>/, '')
+      } },
+      generateBundle() {
+        if (!chopper) return
+        this.emitFile({ type: 'asset', fileName: 'icon.png', source: readFileSync(resolve('release/products/chopper-valley/icon.png')) })
+        for (const fileName of ['stories/blackwood.json', 'covers/chopper-valley.webp', 'archivo-latin.woff2', 'licenses/Archivo-LICENSE.txt']) {
+          this.emitFile({ type: 'asset', fileName, source: readFileSync(resolve('public', fileName)) })
+        }
+      },
+    } satisfies Plugin] : []), {
       name: 'validated-blackwood-story', apply: 'build',
       buildStart() {
         const path = resolve('public/stories/blackwood.json')
@@ -42,16 +57,16 @@ export default defineConfig(({ command, mode, isPreview }) => {
     }, {
       name: 'validated-level-assets', apply: 'build',
       // Direct `vite build` must enforce the same boundary as npm's prebuild.
-      buildStart() { execFileSync(process.execPath, [resolve('scripts/jumping-levels.mjs'), 'check'], { stdio: 'inherit' }) },
+      buildStart() { if (!chopper) execFileSync(process.execPath, [resolve('scripts/jumping-levels.mjs'), 'check'], { stdio: 'inherit' }) },
     }],
     // shadcn/ui components import through @/ (tsconfig.app.json paths).
     resolve: { alias: { '@': resolve('src') } },
-    build: { outDir: desktop ? 'desktop/renderer' : 'dist/web', manifest: true, rollupOptions: { input: desktop ? resolve('index.html') : { main: resolve('index.html'), auth: resolve('auth-redirect.html'), downloads: resolve('downloads/index.html') } } },
+    build: { outDir, copyPublicDir: !chopper, manifest: true, rollupOptions: { input: desktop ? resolve('index.html') : { main: resolve('index.html'), auth: resolve('auth-redirect.html'), downloads: resolve('downloads/index.html') } } },
     base: desktop ? '/' : env.VITE_BASE ?? '/',
     // Output from other checkouts and concurrent builds can reload a paused game.
     server: { watch: { ignored: [
       '**/.local/**', '**/.tmp/**', '**/native/**/target/**',
-      '**/.claude/worktrees/**', '**/desktop/renderer/**', '**/desktop/out/**',
+      '**/.claude/worktrees/**', '**/desktop/renderer*/**', '**/desktop/out/**',
     ] } },
     // Browser OAuth clients are configured only for the browser entry point.
     define: {

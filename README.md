@@ -771,6 +771,13 @@ Browser and installed desktop editions share the game code. See
 Windows/Linux/Mac packaging, website downloads, CI releases and the remaining
 Steam Deck work.
 
+For the single-game edition, see [Chopper Valley on desktop](docs/chopper-valley-desktop.md)
+and the [Mac benchmark results](docs/chopper-valley-desktop-benchmark.md).
+`npm run package:chopper` builds the game for this OS on Electron 46 beta.
+`npm run package:chopper:stable` creates a separate Electron 42 fallback.
+Run `npm run benchmark:desktop` to measure the default with a temporary player profile.
+On a Mac, `npm run package:chopper:pc` also builds the offline Windows and Linux pair.
+
 ```bash
 npm run dev      # Live development, including developer tools and built-in editing
 npm run prod     # Build fresh, then run the production app locally

@@ -4,6 +4,7 @@ import { useControlHints } from '../games/hardVacuum/controlHints'
 import { LabLogo } from '../branding/LabLogo'
 import { GameCover } from './GameCover'
 import { gameForPath } from './games'
+import { getPlatform } from '../platform/runtime'
 
 type Props = {
   onExit: () => void
@@ -15,6 +16,8 @@ type Props = {
 export function GameLoading({ onExit, failed, facility }: Props) {
   const { hint } = useControlHints()
   const { pathname } = useLocation()
+  const standalone = getPlatform().standalone
+  const exitLabel = pathname === '/chopper-valley' ? 'Quit game' : 'Main menu'
   const game = gameForPath(pathname)
   const back = facility ? (facility.connected ? 'B / ○' : 'Esc') : hint('back', 'Esc')
   const label = failed ? 'Game unavailable' : facility ? 'Opening the facility' : 'Loading game'
@@ -25,12 +28,12 @@ export function GameLoading({ onExit, failed, facility }: Props) {
       <div className="entry-title">{game?.theme === 'jumping' ? <><LabLogo decorative /><span className="sr-only">{game.label}</span></> : game?.label ?? 'Bring a Controller'}</div>
       {failed ? <>
         <p role="alert">This game could not be loaded.</p>
-        <p>Check your connection, then reload to try again.</p>
+        <p>{standalone ? 'Reload to try again.' : 'Check your connection, then reload to try again.'}</p>
       </> : <p role="status">{facility?.checkingCloud ? 'Checking your cloud saves…' : 'Loading game…'}</p>}
       <div className="arcade-route-actions">
         {failed && <button className="arcade-route-primary" onClick={() => window.location.reload()}>Reload game</button>}
-        <button aria-label="Back to game selector" onClick={onExit}>
-          <span className="arcade-route-hint">{back} <span>Back</span></span> to game selector
+        <button aria-label={standalone ? exitLabel : 'Back to game selector'} onClick={onExit}>
+          <span className="arcade-route-hint">{back} <span>{standalone ? exitLabel : 'Back'}</span></span>{!standalone && ' to game selector'}
         </button>
         {facility?.openLibrary && <button onClick={facility.openLibrary}>Level library</button>}
       </div>

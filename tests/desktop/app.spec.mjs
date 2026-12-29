@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { desktopTarget } from '../../desktop/packaging.mjs'
+import { desktopRuntime, desktopTarget } from '../../desktop/packaging.mjs'
 import { decodeLevelFile } from '../../src/games/jumping/levelAssets.ts'
 import { parseCampaign } from '../../src/games/jumping/campaign.ts'
 import { linkOpen, resolveCampaign, savedProgress } from '../../src/games/jumping/facility.ts'
@@ -15,6 +15,7 @@ const packaged = process.env.ARCADE_TEST_PACKAGED === '1'
 const gameStartup = { timeout: 15_000 }
 const product = JSON.parse(readFileSync(join(root, 'release/products/arcade.json'), 'utf8'))
 const target = desktopTarget(product)
+const runtime = desktopRuntime(product.id)
 // The first course a fresh save may open by its link, as the facility's own wiring decides, wherever the
 // areas and the collection put it.
 const levels = join(root, 'public/levels/jumping')
@@ -28,7 +29,7 @@ const firstCourse = files.find(file => byFile.get(file).id === openCourse)
 // Electron installs its development binary on demand; packaged runs use the
 // tested executable directly and never download a separate runtime.
 const executablePath = process.env.ARCADE_TEST_EXECUTABLE || (packaged ? join(root, 'desktop/out', target.directory, target.executable)
-  : createRequire(join(root, 'desktop/package.json'))('electron'))
+  : createRequire(join(root, 'desktop/package.json'))(runtime.dependency))
 // GitHub's Linux virtual display has no guaranteed GPU. Request Electron's
 // software GL implementation there so both archive checks exercise WebGL 2
 // without depending on automatic fallback. Keep real device defaults elsewhere.
@@ -66,6 +67,7 @@ test('installed assets, deep routes, file saves, and fullscreen work without a s
     const errors = []
     page.on('pageerror', error => errors.push(error.message))
     await expect(page.getByRole('heading', { level: 1, name: 'Bring a Controller' })).toBeVisible()
+    if (!process.env.ARCADE_TEST_EXECUTABLE) expect(await app.evaluate(() => process.versions.electron)).toBe(runtime.version)
     expect(await app.evaluate(({ app }) => app.commandLine.hasSwitch('no-sandbox'))).toBe(false)
     expect(await app.evaluate(({ Menu }) => Menu.getApplicationMenu() !== null)).toBe(process.platform === 'darwin')
     await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toHaveCount(0)
@@ -100,7 +102,10 @@ test('installed assets, deep routes, file saves, and fullscreen work without a s
       // The native flag can change before the footer moves to its new position.
       // Wait for the renderer to catch up before targeting the button again.
       await expect.poll(async () => {
-        const state = await window.evaluate(win => ({ fullscreen: win.isFullScreen(), size: win.getContentSize() }))
+        const state = await window.evaluate(win => ({
+          fullscreen: win.isFullScreen() || (process.platform === 'darwin' && win.isSimpleFullScreen()),
+          size: win.getContentSize(),
+        }))
         const viewport = await page.evaluate(() => [innerWidth, innerHeight])
         return { fullscreen: state.fullscreen, resized: state.size.every((n, i) => n === viewport[i]) }
       }).toEqual({ fullscreen, resized: true })

@@ -1,3 +1,5 @@
+import { getPlatform } from '../../platform/runtime.ts'
+import { valleyProgress } from './progress.ts'
 import dialogue from './gameDialogue.ts'
 import { breadAvailable } from './bread.ts'
 import { breadStops, meteorShower, winterTalk } from './summerStories.ts'
@@ -772,6 +774,7 @@ function conflict(other: string | null, again = false): SaveProblem {
     // Never offer to load a missing or unreadable save.
   }
   const message = !day ? 'The other save is missing or unreadable.' :
+    getPlatform().standalone ? (again ? 'The save file changed again. Please choose again.' : 'The save file changed while you were playing.') :
     again ? 'Another tab saved again. Please choose again.' : 'Another tab saved this day.'
   return { kind: 'conflict', other, day, message }
 }
@@ -1074,7 +1077,7 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
   let problem: SaveProblem | undefined
   let notice = ''
   try {
-    store ??= localStorage
+    store ??= valleyProgress()
     current = store.getItem(saveKey)
   } catch {
     problem = unavailable
@@ -1233,7 +1236,7 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
   let attemptedAt = f.time
   function write(data: string, expected = current) {
     try {
-      store ??= localStorage
+      store ??= valleyProgress()
       // Keep the last damaged slot for recovery. Don't replace it just
       // because the pilot opened the game, or if the backup cannot fit.
       if (damaged && expected === damaged && store.getItem(saveKey) === expected)
@@ -1391,7 +1394,7 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
       save()
       return true
     },
-    tick(input: Controls, wind: number) {
+    tick(input: Controls, wind: number, afterFrame?: (checkpoint: () => void) => void) {
       if (problem?.kind === 'conflict') return
       if (drive) {
         if (drive.homecoming !== undefined) {
@@ -1470,10 +1473,20 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
         f.day.repairs?.total !== repairs ||
         dusk !== f.day.dusk ||
         (pump && !f.engine.refuelling) ||
-        f.time - attemptedAt >= (f.engine.refuelling ? 1 : 6) ||
         (mode !== f.pilot.mode && checkpoint(f))
-      )
-        save()
+      ) save()
+      else if (f.time - attemptedAt >= (f.engine.refuelling ? 1 : 6)) {
+        if (!afterFrame) save()
+        else {
+          // A pause, pagehide, incident or day change can save immediately
+          // before the queued task. Never replay an older checkpoint over
+          // that save. save() still checks the file for external changes.
+          const flight = f, previous = current, attempted = attemptedAt
+          afterFrame(() => {
+            if (f === flight && current === previous && attemptedAt === attempted) save()
+          })
+        }
+      }
     },
     sleep(recover = false, options: Settlement = {}) {
       if (problem?.kind === 'conflict' || bedtimeBlocker(f) || f.day.shift?.final) return f

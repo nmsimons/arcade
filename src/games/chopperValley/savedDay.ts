@@ -1,3 +1,4 @@
+import { valleyProgress } from './progress.ts'
 import { tankLitres } from './aircraft.ts'
 import type { Morning } from './daybook.ts'
 import { validSeason } from './savedSeason.ts'
@@ -44,7 +45,7 @@ export function savedMornings(save: SavedMornings | null) {
 export function savedGame() {
   if (preview) return
   try {
-    const store = localStorage
+    const store = valleyProgress()
     const current = store.getItem(saveKey)
     if (!current) return
     const save = JSON.parse(current) as SavedMornings & { state?: { day?: { shift?: { final?: unknown } } } } | null

@@ -3,6 +3,8 @@ import test from 'node:test'
 import { initialFlight } from '../src/games/chopperValley/flight.ts'
 import { landscape } from '../src/games/chopperValley/geometry.ts'
 import { sceneryBlocks, visitScenery } from '../src/games/chopperValley/sceneryBlocks.ts'
+import { sceneIndex } from '../scripts/chopper-valley/bake.mjs'
+import { liveSceneryKeys, readScenery } from '../src/games/chopperValley/installedScenery.ts'
 import { dam, poolEdge } from '../src/games/chopperValley/lake.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { waterPlane } from '../src/games/chopperValley/waterMirror.ts'
@@ -15,6 +17,24 @@ function drawn(blocks, view, bank, light) {
   })
   return result
 }
+
+test('the installed Blackwood mesh preserves the authored ranges, water, foreground triangles and shared fades', () => {
+  const source = sceneryBlocks(landscape())
+  const index = sceneIndex(source)
+  assert.throws(() => readScenery(index, new Float32Array()), /Incomplete scenery/)
+  const copy = readScenery(index, source.data)
+  assert.deepEqual(copy.water, source.water)
+  // This includes the bit patterns of every run boundary and bank mask.
+  assert.ok(sceneIndex(copy) === index)
+  const groups = new Map(liveSceneryKeys.map(key => [key, key]))
+  for (const [i, part] of source.parts.entries()) {
+    const restored = copy.parts[i]
+    assert.deepEqual(restored.xyz, part.xyz)
+    if (!groups.has(part.key)) groups.set(part.key, restored.key)
+    assert.equal(restored.key, groups.get(part.key))
+  }
+  assert.equal(new Set(groups.values()).size, groups.size)
+})
 
 test('Blackwood skips whole blocks without losing or reordering cells in either shadow map or the camera', () => {
   const cells = landscape()

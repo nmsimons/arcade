@@ -1,0 +1,61 @@
+name: Chopper Valley desktop checks
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: win32
+            arch: x64
+          - os: ubuntu-22.04
+            platform: linux
+            arch: x64
+          - os: macos-15
+            platform: darwin
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    env:
+      ARCADE_DESKTOP_ARCH: ${{ matrix.arch }}
+      ARCADE_TEST_PACKAGED: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - run: npm ci
+      - run: npm ci --prefix desktop
+      - run: npm run security:check --prefix desktop
+      - run: node --test tests/desktop-steam.test.mjs tests/desktop-benchmark.test.mjs tests/chopperValleyDesktopSaves.test.mjs tests/chopperValleyGraphics.test.mjs tests/chopperValleySceneryBlocks.test.mjs
+      - run: npm run package:chopper
+      - name: Install Linux test dependencies
+        if: runner.os == 'Linux'
+        run: npx playwright install-deps chromium
+      - name: Exercise the packaged game and offline Steam fixture
+        if: runner.os != 'Linux'
+        run: |
+          npm run test:chopper
+          npm run test:chopper:steam
+      - name: Exercise the packaged game and offline Steam fixture on Linux
+        if: runner.os == 'Linux'
+        run: |
+          xvfb-run --auto-servernum npm run test:chopper
+          xvfb-run --auto-servernum npm run test:chopper:steam
+      - run: npm run archive:chopper
+      - uses: actions/upload-artifact@v7
+        with:
+          name: chopper-valley-offline-${{ matrix.platform }}-${{ matrix.arch }}
+          path: desktop/out/chopper-valley-${{ matrix.platform }}-${{ matrix.arch }}.tar.gz
+          if-no-files-found: error
+          retention-days: 7

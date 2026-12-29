@@ -12,14 +12,15 @@ export function shadowMaps<T extends { dispose(): void }>(
   maximum: number,
   allocate: (size: number, close: boolean) => T | null,
   promote?: (map: T) => void,
+  startHigh = true,
 ) {
-  const large = maximum >= highSize ? allocate(highSize, false) : null
+  const large = startHigh && maximum >= highSize ? allocate(highSize, false) : null
   const first = large ?? allocate(standardSize, false)
   if (!first) throw Error('Depth buffer unavailable')
   let landscape: T = first
   let size = large ? highSize : standardSize
   // Never keep probing an allocation the device has already refused.
-  let preferred = size
+  let preferred = !startHigh && maximum >= highSize ? highSize : size
   let requested = size
   let near: T | null | undefined
   function resize(next: number) {

@@ -14,6 +14,7 @@ import { developerKey } from './buttons'
 import { touchFirst } from '../touchFirst'
 import { DevelopmentPanel } from './DevelopmentPanel'
 import { lessons, readLogbook, qualified } from './trainingProgress'
+import { getPlatform } from '../../platform/runtime'
 import './menus.css'
 
 const TitleNewGame = lazy(() => import('./NewGame'))
@@ -52,7 +53,16 @@ function PlayLink({ locked, to, ...props }: ComponentProps<typeof Link> & { lock
 }
 
 export function MainMenu({ onExit }: { onExit: () => void }) {
-  const [screen, show] = useState<'Chopper Valley' | 'Controls' | 'Developer panel' | 'New game'>('Chopper Valley')
+  const [screen, show] = useState<'Chopper Valley' | 'Controls' | 'Developer panel' | 'New game' | 'Quit game' | 'Steam'>('Chopper Valley')
+  const [notice, setNotice] = useState('')
+  const platform = getPlatform()
+  async function steamPanel(panel: 'achievements' | 'bindings') {
+    const shown = await platform.steamPanel?.(panel).catch(() => false)
+    setNotice(shown ? '' : panel === 'bindings'
+      ? 'Connect a controller and enable Steam Input and the Steam Overlay.'
+      : 'Enable the Steam Overlay to see achievements.')
+  }
+  const exit = platform.standalone ? () => show('Quit game') : onExit
   const [game] = useState(savedGame)
   const [book] = useState(readLogbook)
   const { state } = useLocation()
@@ -91,7 +101,7 @@ export function MainMenu({ onExit }: { onExit: () => void }) {
     <div className="valley-home">
       {/* Drop the selection of Controls when the play links become available. */}
       <KeyboardDialog key={locked ? 'locked' : 'ready'} className={home ? 'valley-title' : 'menu-overlay valley-menu'}
-        label={screen} globalMenu focusKey={screen} confirmation={screen === 'New game'} onClose={home ? onExit : back}>
+        label={screen} globalMenu focusKey={screen} confirmation={screen === 'New game' || screen === 'Quit game'} onClose={home ? exit : back}>
         {home ? (
           <main data-menu-grid="rows">
             <h1>Chopper <span>Valley</span></h1>
@@ -120,13 +130,36 @@ export function MainMenu({ onExit }: { onExit: () => void }) {
                 <button data-slot="controls" onClick={() => show('Controls')}><Gamepad2 size={19} /> Controls</button>
               </div>
             </nav>
+            {platform.steam === 'local' && <p role="status">Steam unavailable. Using a separate local save.</p>}
             <footer>
-              <button data-slot="exit" onClick={onExit}><ArrowLeft size={16} /> Back to arcade</button>
+              <button data-slot="exit" onClick={exit}>{platform.standalone ? 'Quit' : <><ArrowLeft size={16} /> Back to arcade</>}</button>
+              {platform.standalone && <button onClick={() => void platform.toggleFullscreen()}>Fullscreen</button>}
+              {platform.steam === 'connected' && <button onClick={() => { setNotice(''); show('Steam') }}>Steam</button>}
               {game && <button data-slot="new-game" disabled={locked} onClick={() => show('New game')}><Sunrise size={16} /> New game</button>}
             </footer>
             <DialogPad bumpers={['Mode', (step, root) => cycleFocus(root, 'nav a', step)]}
-              x={['Controls', openPanel('[data-slot="controls"]')]} back="Arcade" />
+              x={['Controls', openPanel('[data-slot="controls"]')]} back={platform.standalone ? 'Quit' : 'Arcade'} />
           </main>
+        ) : screen === 'Steam' ? (
+          <section className="menu-surface">
+            <h2>Steam</h2>
+            <div className="valley-menu-list">
+              <button data-initial-focus onClick={() => void steamPanel('achievements')}>Achievements</button>
+              <button onClick={() => void steamPanel('bindings')}>Controller layout</button>
+              <button onClick={back}>Back</button>
+            </div>
+            {notice && <p role="status">{notice}</p>}
+            <DialogPad />
+          </section>
+        ) : screen === 'Quit game' ? (
+          <section className="menu-surface">
+            <h2>Quit Chopper Valley?</h2>
+            <div className="valley-menu-list">
+              <button data-initial-focus className="valley-play" onClick={back}>Keep playing</button>
+              <button onClick={onExit}>Quit game</button>
+            </div>
+            <DialogPad />
+          </section>
         ) : screen === 'New game' && game ? (
           <TitleNewGame game={game} locked={locked} cancel={back} />
         ) : screen === 'Controls' ? <Controls back={back} /> :

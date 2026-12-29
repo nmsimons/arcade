@@ -87,6 +87,53 @@ for (const provider of ['google', 'microsoft']) {
     assert.equal((await call('token', { cookie, data })).status, 401)
   })
 
+  test(provider + ' rolls the cookie and both stored deadlines only for a matching successful sync', async () => {
+    let time = Date.now()
+    const { start, call, calls, id, table, encryption } = fixture(provider, () => time)
+    const { state, callback } = await start()
+    const cookie = checkCookie((await callback()).cookies[1], '__Host-bac-session', 90 * 86400)
+    const data = { id, connection: state }
+    const row = () => [...table.rows.values()][0]
+    const read = () => encryption.open(row().rowKey, row().sealed)
+    const original = await read(), initial = row()
+    const lifetime = 90 * 86400000
+    assert.equal(original.until, time + lifetime)
+    time += 60000
+    assert.deepEqual((await call('token', { cookie, data })).cookies, [])
+    for (const [status, options] of [
+      [401, { cookie: '' }], [401, { cookie: cookie + '; ' + cookie }],
+      [409, { data: { ...data, connection: randomId() } }], [409, { data: { ...data, id: 'other' } }],
+      [409, { headers: { origin: legacy } }], [403, { headers: { 'x-bac-cloud': '' } }],
+      [400, { data: { id } }], [400, { data: { connection: state } }],
+      [400, { data: { ...data, until: time + lifetime } }], [400, { data: { ...data, rejectedExpiry: 42 } }],
+    ]) {
+      const denied = await call('synced', { cookie, data, ...options })
+      assert.equal(denied.status, status)
+      assert.deepEqual(denied.cookies, [])
+    }
+    assert.deepEqual(row(), initial)
+    // An existing grant can keep rolling beyond its original expiry without
+    // requesting extra provider credentials, even when the token is cached.
+    time = original.until - 1
+    for (let i = 0; i < 2; i++) {
+      const result = await call('synced', { cookie, data })
+      assert.equal(result.status, 200)
+      safe(result)
+      assert.deepEqual(result.jsonBody, { synced: true })
+      assert.equal(checkCookie(result.cookies[0], '__Host-bac-session', 90 * 86400), cookie)
+      assert.deepEqual(await read(), { ...original, until: time + lifetime })
+      assert.equal(row().expiresOn, new Date(time + lifetime).toISOString())
+      assert.equal(calls.length, 1)
+      time += lifetime - 1
+    }
+    time++
+    const expired = await call('synced', { cookie, data })
+    assert.equal(expired.status, 401)
+    assert.deepEqual(expired.cookies, [])
+    assert.equal(table.rows.size, 0)
+    assert.equal((await call('token', { cookie, data })).status, 401)
+  })
+
   test(provider + ' rejects mismatched, tampered, expired or repeated state before using a code', async () => {
     const { start, call, calls, encryption } = fixture(provider)
     const { cookie, state, callback } = await start()
@@ -154,6 +201,21 @@ for (const provider of ['google', 'microsoft']) {
     assert.equal(table.rows.size, 0)
   })
 }
+
+test('a failed session write leaves the previous deadline and browser cookie alone', async () => {
+  let time = Date.now()
+  const { start, call, id, table } = fixture('google', () => time)
+  const { state, callback } = await start()
+  const cookie = checkCookie((await callback()).cookies[1], '__Host-bac-session', sessionSeconds)
+  const initial = [...table.rows.values()]
+  time += 1000
+  table.updateEntity = async () => { throw new Error('private detail') }
+  const result = await call('synced', { cookie, data: { id, connection: state } })
+  assert.equal(result.status, 503)
+  safe(result)
+  assert.deepEqual(result.cookies, [])
+  assert.deepEqual([...table.rows.values()], initial)
+})
 
 test('only same-origin JSON requests with the application header reach the provider', async () => {
   const { call, id } = fixture()

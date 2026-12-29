@@ -15,8 +15,8 @@ Players can play anonymously or sign in with Google or a personal Microsoft
 account. Optional Google Drive or OneDrive sync keeps game saves, personal bests
 and L.A.B. completion available across devices. Account controls live in game
 menus. Conflicts retain both versions. Files go directly to the player’s drive.
-The production site uses a small Azure Functions API to renew access for up
-to 90 days after the player connects. The selected local profile and its saves
+The production site uses a small Azure Functions API to renew access. Each
+successful sync restarts the browser’s 90-day session. The local profile and saves
 remain available if the provider needs fresh consent or the service is offline.
 
 Level authoring is a localhost development tool. Player accounts have no level

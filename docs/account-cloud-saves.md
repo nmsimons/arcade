@@ -27,8 +27,9 @@ one automatic upload per 30 seconds and still save locally immediately. **Sync
 now** and safe menus can sync sooner. Incoming saves apply at a safe menu or
 through **Load cloud saves**, which restarts the game. Expiry, offline mode,
 denied consent and provider failures leave local progress available. Temporary
-outages retry automatically. After a player connects, normal token expiry is
-handled silently for up to 90 days on that browser and origin. **Reconnect**
+outages retry automatically. Connecting starts a 90-day session for this browser
+and origin. Each successful sync starts a fresh 90 days, including automatic
+checks that confirm the saves already match. **Reconnect**
 is for lost or expired sessions and revoked permissions. Existing browser-only
 grants keep working until expiry. **Account settings → Keep me connected**
 offers an opt-in upgrade. Wait for the account indicator to confirm sync
@@ -202,8 +203,9 @@ and deploys them from `dist/api` alongside the separately validated static
 site. Use `/api/cloud/{google|microsoft}/` on the canonical origin.
 `GET status` reports configuration only. `POST start` creates a
 ten-minute authorization flow. `GET callback` completes it and returns a 303
-to the local completion page. `POST token` supplies short-lived access and
-`POST disconnect` deletes the matching grant. Restrict POSTs to same-origin
+to the local completion page. `POST token` supplies short-lived access.
+`POST synced` renews the session after a successful sync. `POST disconnect`
+deletes the matching grant. Restrict POSTs to same-origin
 JSON with the custom header. Never log a request body, cookie, callback query,
 authorization code, access token, SAS, or raw provider error.
 
@@ -365,8 +367,17 @@ personal high scores, not a verified competitive leaderboard.
 The selected provider, account ID, display name, cloud choice and a random
 connection reference are remembered with the local profile. This reference
 cannot authenticate API calls. A host-only Secure, HttpOnly, SameSite=Lax
-cookie identifies a session on one browser and domain. The 90-day limit is
-absolute. Sign-out and Disconnect stop local sync and request server deletion.
+cookie identifies a session on one browser and domain. After a successful sync
+or conflict resolution, the browser sends only the account ID and connection
+reference with this cookie. The service uses its receipt time to extend the
+encrypted deadline and cleanup timestamp together, then reissues the same
+cookie for 90 days. This works for existing unexpired sessions. A token request,
+failed sync, deferred download or unresolved conflict leaves the deadline alone.
+The notification runs in the background, including when the browser has cached
+access. If it fails, the drive sync still counts as saved and the next successful
+sync tries again. The last deadline recorded by Azure applies in the meantime.
+
+Sign-out and Disconnect stop local sync and request server deletion.
 Other tabs discard cached access on account changes. An offline browser queues
 only the connection reference and provider for deletion on a later visit or
 when it comes online. That retry cannot disconnect a newer connection.
@@ -428,7 +439,7 @@ same scripts would not fix this threat.
 
 Run `npm ci --prefix api --ignore-scripts` and `npm test --prefix api`
 to check signed identity fixtures, PKCE, cookie attributes, origin checks,
-concurrent rotation, expiry and deletion. After the root install, run
+concurrent rotation, rolling expiry and deletion. After the root install, run
 `npm run test:browser -- --config=playwright.cloud.config.mjs` to exercise
 popups, browser restarts, renewal, outages and cross-tab sign-out in Chromium and WebKit with
 simulated services. These tests use no real provider or storage credentials.

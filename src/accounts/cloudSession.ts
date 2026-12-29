@@ -8,12 +8,12 @@ const expired = () => new CloudAccessError('Reconnect to renew access to your sa
 const unavailable = () => new CloudConnectionError('The cloud connection service is temporarily unavailable.')
 const wrongAccount = () => new CloudAccessError('The account changed. Sign out before connecting a different account.')
 
-async function request(provider: Provider, action: 'start' | 'token' | 'disconnect', body: object, signal?: AbortSignal) {
+async function request(provider: Provider, action: 'start' | 'token' | 'synced' | 'disconnect', body: object, signal?: AbortSignal) {
   const deadline = AbortSignal.timeout(25000)
   const response = await fetch('/api/cloud/' + provider + '/' + action, {
     method: 'POST', mode: 'same-origin', credentials: 'same-origin', redirect: 'error', cache: 'no-store',
     headers: { 'Content-Type': 'application/json', 'X-BAC-Cloud': '1' }, body: JSON.stringify(body),
-    signal: signal ? AbortSignal.any([signal, deadline]) : deadline, keepalive: action === 'disconnect',
+    signal: signal ? AbortSignal.any([signal, deadline]) : deadline, keepalive: action === 'disconnect' || action === 'synced',
   }).catch(() => { signal?.throwIfAborted(); throw unavailable() })
   if (response.status === 401) throw expired()
   if (response.status === 409) throw wrongAccount()
@@ -94,9 +94,15 @@ export function withCloudSession(local: Login, saved?: string): Login {
   let cached: { access: string; expires: number; serverExpiry: number } | undefined
   let loading: Promise<string> | undefined
   let popup: AbortController | undefined
+  let reports = new AbortController()
   let live = true
 
+  function cancelReports() {
+    reports.abort()
+    reports = new AbortController()
+  }
   function reset(next?: string) {
+    cancelReports()
     connection = next && correlation.test(next) ? next : undefined
     cached = undefined; loading = undefined
     popup?.abort()
@@ -116,6 +122,7 @@ export function withCloudSession(local: Login, saved?: string): Login {
     replaceConnection(next) { void reset(next) },
     async authorize() {
       if (!live || popup) throw expired()
+      cancelReports()
       popup = new AbortController()
       try {
         const next = await authorizeCloud(identity, AbortSignal.any([popup.signal, AbortSignal.timeout(300000)]))
@@ -144,6 +151,15 @@ export function withCloudSession(local: Login, saved?: string): Login {
         return cached.access
       }).finally(() => { if (expected === connection) loading = undefined })
       return loading
+    },
+    recordSync() {
+      if (!live || !connection || popup) return
+      // A slow service must not delay play or turn a completed drive sync into
+      // a failed save. The next success reports again, even with cached access.
+      const { signal } = reports
+      void request(identity.provider, 'synced', { id: identity.id, connection }, signal).catch(error => {
+        if (!signal.aborted && error instanceof CloudAccessError) cached = undefined
+      })
     },
     disconnect,
     async signOut() {

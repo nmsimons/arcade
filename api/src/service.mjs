@@ -37,7 +37,7 @@ async function parameters(request, action) {
   }
   try {
     const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
-    const keys = action === 'token' ? ['id', 'connection'] : [action === 'start' ? 'id' : 'connection']
+    const keys = action === 'start' ? ['id'] : action === 'disconnect' ? ['connection'] : ['id', 'connection']
     if (action === 'token' && body.rejectedExpiry !== undefined) {
       if (!Number.isSafeInteger(body.rejectedExpiry) || body.rejectedExpiry <= 0) return
       keys.push('rejectedExpiry')
@@ -82,7 +82,7 @@ export function cloudService({ clients, sessions, encryption }) {
     try {
       if (request.method === 'GET' && action === 'callback') return await callback(request, provider, client)
       if (request.method === 'GET' && action === 'status') return json(200, { provider, configured: true })
-      if (request.method !== 'POST' || !['start', 'token', 'disconnect'].includes(action)) return failure(405, 'method_not_allowed')
+      if (request.method !== 'POST' || !['start', 'token', 'synced', 'disconnect'].includes(action)) return failure(405, 'method_not_allowed')
       // All browser calls are same-origin JSON fetches. No CORS. This also
       // excludes cross-site forms and untrusted Static Web Apps preview URLs.
       const origin = request.headers.get('origin')
@@ -104,6 +104,10 @@ export function cloudService({ clients, sessions, encryption }) {
         return json(200, { disconnected: true }, [cookie(sessionName)])
       }
       if (!handlePattern.test(handle)) return inactive()
+      if (action === 'synced') {
+        await sessions.synced(handle, origin, provider, id, connection)
+        return json(200, { synced: true }, [cookie(sessionName, handle, sessionSeconds)])
+      }
       const session = await sessions.access(handle, origin, provider, id, connection, client.renew, body.rejectedExpiry)
       const { access, expires } = session
       return json(200, { provider, id: session.id, access, expires, remainingMs: expires - Date.now() })

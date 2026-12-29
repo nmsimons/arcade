@@ -76,6 +76,51 @@ test('a crashed lease expires, the wrong provider cannot use a session and no ac
   assert.equal(table.rows.size, 0)
 })
 
+test('a sync waits for a rotating grant and keeps the new credentials through cleanup', async () => {
+  const { worker, fields, args, table, encryption, advance } = setup()
+  const handle = await worker().create(fields)
+  const day = 86400000
+  advance(80 * day)
+  let pending
+  const rotated = await worker().access(handle, ...args, async session => {
+    pending = worker().synced(handle, ...args)
+    await delay(25)
+    assert.ok(table.rows.get(hash(handle)).lease)
+    return { ...session, access: 'fresh', refresh: 'rotated', expires: fields.expires + 80 * day + 3600000 }
+  })
+  await pending
+  advance(11 * day)
+  await worker().create(fields)
+  const row = table.rows.get(hash(handle))
+  assert.deepEqual(await encryption.open(row.rowKey, row.sealed), { ...rotated, until: fields.expires + 170 * day })
+  assert.equal(row.lease, undefined)
+})
+
+test('a stale sync cannot shorten a newer deadline or restore a disconnected session', async () => {
+  const { worker, fields, args, table, encryption, advance } = setup()
+  const handle = await worker().create(fields)
+  const update = table.updateEntity
+  function beforeWrite(task) {
+    table.updateEntity = async (...params) => {
+      table.updateEntity = update
+      await task()
+      return update(...params)
+    }
+  }
+  advance(1000)
+  beforeWrite(async () => {
+    advance(1000)
+    await worker().synced(handle, ...args)
+  })
+  await worker().synced(handle, ...args)
+  const row = table.rows.get(hash(handle))
+  assert.equal((await encryption.open(row.rowKey, row.sealed)).until, fields.expires + sessionSeconds * 1000 + 2000)
+  advance(1000)
+  beforeWrite(() => worker().disconnect(handle, origin, fields.provider, fields.connection))
+  await assert.rejects(worker().synced(handle, ...args), GrantError)
+  assert.equal(table.rows.size, 0)
+})
+
 test('new connections prune expired records in bounded batches and preserve live grants', async () => {
   const { worker, fields, advance, table } = setup()
   for (let i = 0; i < 14; i++) await worker().create(fields)

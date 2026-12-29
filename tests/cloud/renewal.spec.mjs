@@ -78,13 +78,13 @@ async function setup({ page, context, baseURL }, provider = 'google') {
   const drive = google ? googleDrive() : oneDrive()
   const destination = google ? 'https://accounts.google.com/o/oauth2/v2/auth'
     : 'https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize'
-  const state = { starts: 0, tokens: 0, disconnects: 0, result: 'connected', failure: 0, clock: 0, drive }
+  const state = { starts: 0, tokens: 0, syncs: 0, disconnects: 0, result: 'connected', failure: 0, clock: 0, drive }
   await context.route('**/api/cloud/**', async route => {
     const request = route.request(), url = new URL(request.url()), body = request.postDataJSON()
     expect(request.method()).toBe('POST')
     expect(request.headers()['x-bac-cloud']).toBe('1')
     expect(url.origin).toBe(baseURL)
-    expect(url.pathname).toMatch(new RegExp('^/api/cloud/' + provider + '/(start|token|disconnect)$'))
+    expect(url.pathname).toMatch(new RegExp('^/api/cloud/' + provider + '/(start|token|synced|disconnect)$'))
     if (url.pathname.endsWith('/start')) {
       expect(body).toEqual({ id: identity.id })
       state.starts++
@@ -97,6 +97,12 @@ async function setup({ page, context, baseURL }, provider = 'google') {
       state.disconnects++
       if (state.offline) return route.abort()
       return route.fulfill({ json: { disconnected: true } })
+    }
+    if (url.pathname.endsWith('/synced')) {
+      expect(body).toEqual({ id: identity.id, connection: state.connection })
+      state.syncs++
+      if (state.syncFailure) return route.fulfill({ status: state.syncFailure, json: { error: 'temporarily_unavailable' } })
+      return route.fulfill({ json: { synced: true } })
     }
     if (body.rejectedExpiry) expect(body.rejectedExpiry).toBe(state.expires)
     expect(body).toEqual({ id: identity.id, connection: state.connection, rejectedExpiry: body.rejectedExpiry })
@@ -143,7 +149,7 @@ async function setup({ page, context, baseURL }, provider = 'google') {
 for (const [provider, name] of [['google', 'Google Drive'], ['microsoft', 'OneDrive']]) {
   test(name + ' renews automatically after reopening and coalesces parallel token requests', async ({ page, context, baseURL }) => {
     const state = await setup({ page, context, baseURL }, provider)
-    await expect(page.getByText(/Keep this browser connected for up to 90 days/)).toBeVisible()
+    await expect(page.getByText(/Each successful sync renews this browser’s connection for 90 days/)).toBeVisible()
     await button(page, 'Connect ' + name).click()
     await expect(status(page)).toContainText('Synced with ' + name)
     expect(state.tokens).toBe(1)
@@ -151,7 +157,8 @@ for (const [provider, name] of [['google', 'Google Drive'], ['microsoft', 'OneDr
     expect((await profile(page)).connection).toBe(state.connection)
     expect(state.drive.requests[0].headers.get('authorization')).toBe('Bearer short-lived-1')
     await settings(page)
-    await expect(page.getByText(/This browser stays connected/)).toBeVisible()
+    await expect(page.getByText(/90 days after each successful sync/)).toBeVisible()
+    await expect.poll(() => state.syncs).toBe(1)
     expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain('short-lived-')
     await page.close()
     const tab = await context.newPage()
@@ -159,6 +166,7 @@ for (const [provider, name] of [['google', 'Google Drive'], ['microsoft', 'OneDr
     tab.on('request', r => { if (/accounts.google.com|microsoftonline.com|openidconnect.googleapis.com/.test(r.url())) requests.push(r.url()) })
     await tab.goto('/')
     await expect(tab.locator('.arcade-account-bar')).toContainText('Saved to ' + name)
+    await expect.poll(() => state.syncs).toBe(2)
     expect(state.tokens).toBe(2)
     expect(requests).toEqual([])
     expect(context.pages()).toHaveLength(1)
@@ -170,6 +178,7 @@ for (const [provider, name] of [['google', 'Google Drive'], ['microsoft', 'OneDr
     })
     expect([...new Set(values)]).toEqual(['short-lived-3'])
     expect(state.tokens).toBe(3)
+    expect(state.syncs).toBe(2)
     expect(state.starts).toBe(1)
     await button(tab, 'Alice Example').click()
     await settings(tab)
@@ -181,6 +190,27 @@ for (const [provider, name] of [['google', 'Google Drive'], ['microsoft', 'OneDr
     await button(tab, 'Alice Example').click()
     await expect(button(tab, 'Connect ' + name)).toBeEnabled()
     expect(state.tokens).toBe(3)
+  })
+
+  test(name + ' reports successful syncs with cached access and tolerates an unavailable session service', async ({ page, context, baseURL }) => {
+    const state = await setup({ page, context, baseURL }, provider)
+    state.syncFailure = 503
+    await button(page, 'Connect ' + name).click()
+    await expect(status(page)).toContainText('Synced with ' + name)
+    await expect.poll(() => state.syncs).toBe(1)
+    state.syncFailure = 0
+    await button(page, 'Sync now').click()
+    await expect.poll(() => state.syncs).toBe(2)
+    await expect(status(page)).toContainText('Synced with ' + name)
+    state.drive.before = () => Response.json({ error: { code: 'unavailable' } }, { status: 503 })
+    await button(page, 'Sync now').click()
+    await expect(button(page, 'Try sync again')).toBeEnabled()
+    expect(state.syncs).toBe(2)
+    state.drive.before = undefined
+    await button(page, 'Try sync again').click()
+    await expect.poll(() => state.syncs).toBe(3)
+    expect(state.tokens).toBe(1)
+    expect(state.starts).toBe(1)
   })
 
   test(name + ' retries an early rejection once without reopening consent', async ({ page, context, baseURL }) => {
@@ -195,6 +225,7 @@ for (const [provider, name] of [['google', 'Google Drive'], ['microsoft', 'OneDr
     await button(page, 'Sync now').click()
     await expect(button(page, 'Reconnect ' + name)).toBeEnabled()
     expect(state.tokens).toBe(3)
+    expect(state.syncs).toBe(1)
     expect(state.starts).toBe(1)
   })
 
@@ -221,6 +252,62 @@ for (const [provider, name] of [['google', 'Google Drive'], ['microsoft', 'OneDr
     expect(context.pages()).toHaveLength(1)
   })
 }
+
+test('a pending sync report never blocks play and is cancelled on disconnect', async ({ page, context, baseURL }) => {
+  const state = await setup({ page, context, baseURL })
+  await page.evaluate(() => {
+    const send = window.fetch
+    window.fetch = (url, init) => {
+      if (!String(url).endsWith('/synced')) return send(url, init)
+      window.reportSignal = init.signal
+      return new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)))
+    }
+  })
+  await button(page, 'Connect Google Drive').click()
+  await expect(status(page)).toContainText('Synced with Google Drive')
+  expect(await page.evaluate(() => window.reportSignal.aborted)).toBe(false)
+  await settings(page)
+  await button(page, 'Disconnect cloud').click()
+  await expect(button(page, 'Connect Google Drive')).toBeEnabled()
+  expect(await page.evaluate(() => window.reportSignal.aborted)).toBe(true)
+  expect(state.disconnects).toBe(1)
+})
+
+test('a deferred download extends the session when the new saves are applied', async ({ page, context, baseURL }) => {
+  const state = await setup({ page, context, baseURL }, 'microsoft')
+  await button(page, 'Connect OneDrive').click()
+  await expect.poll(() => state.syncs).toBe(1)
+  state.drive.put('L.A.B. Experiments/personal-bests.json', '{"Tower":110}')
+  const best = () => page.evaluate(async () => (await import('/src/accounts/profileStorage.ts')).gameStorage().getItem('arcade.jumping.times.v1'))
+  await page.goto('/bumper-ball')
+  await expect.poll(() => state.tokens).toBe(2)
+  await expect.poll(() => page.evaluate(async () => (await import('/src/accounts/runtime.ts')).cloudCheckPending())).toBe(false)
+  expect(await best()).toBeNull()
+  expect(state.syncs).toBe(1)
+  await page.goto('/')
+  await expect.poll(() => state.syncs).toBe(2)
+  expect(await best()).toBe('{"Tower":110}')
+})
+
+test('a conflict extends the session only after a successful resolution', async ({ page, context, baseURL }) => {
+  const state = await setup({ page, context, baseURL }, 'microsoft')
+  const save = time => page.evaluate(async time => {
+    const { gameStorage } = await import('/src/accounts/profileStorage.ts')
+    gameStorage().setItem('arcade.jumping.times.v1', JSON.stringify({ Tower: time }))
+  }, time)
+  await save(123)
+  await button(page, 'Connect OneDrive').click()
+  await expect.poll(() => state.syncs).toBe(1)
+  await save(100)
+  state.drive.put('L.A.B. Experiments/personal-bests.json', '{"Tower":110}')
+  await button(page, 'Sync now').click()
+  await expect(status(page)).toContainText('Which progress would you like to keep playing?')
+  expect(state.syncs).toBe(1)
+  await page.getByRole('button', { name: /^Use this device/ }).click()
+  await button(page.getByRole('alertdialog'), 'Use this device').click()
+  await expect(status(page)).toContainText('Synced with OneDrive')
+  await expect.poll(() => state.syncs).toBe(2)
+})
 
 test('cancelling, denying consent and choosing a different account leave saves local', async ({ page, context, baseURL }) => {
   const state = await setup({ page, context, baseURL })
@@ -292,6 +379,7 @@ test('an existing grant stays in the tab until the player explicitly upgrades', 
   expect(state.starts).toBe(0)
   expect(state.tokens).toBe(0)
   expect(state.drive.requests[0].headers.get('authorization')).toBe('Bearer old-tab-only')
+  expect(state.syncs).toBe(0)
   await button(page, 'Alice Example').click()
   await settings(page)
   let resume
@@ -301,6 +389,7 @@ test('an existing grant stays in the tab until the player explicitly upgrades', 
   await expect(status(page)).not.toContainText('Synced with Google Drive')
   resume()
   await expect(status(page)).toContainText('Synced with Google Drive')
+  await expect.poll(() => state.syncs).toBe(1)
   expect(state.starts).toBe(1)
   expect(state.tokens).toBe(1)
   expect(await page.evaluate(() => sessionStorage.getItem('arcade.google.access.v1'))).toBeNull()

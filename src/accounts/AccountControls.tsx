@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { createPortal } from 'react-dom'
 import { AccountPanel, AccountPolicies, AccountSetup, AccountStatus } from './AccountPanel'
 import type { Confirmation, Notice } from './AccountPanel'
-import { AccountSettings, CloudHistory, FolderLink, SaveOptions } from './SaveOptions'
+import { AccountSettings, CloudHistory, CloudSessionNotice, FolderLink, SaveOptions } from './SaveOptions'
 import { HARD_VACUUM_NAME, LAB_NAME } from '../branding/names'
 import { configured, prepareAuth, signIn } from './auth'
 import { cloudSessions } from './cloudSession'
@@ -192,10 +192,11 @@ function AccountView() {
               : { tone: 'warning', title: 'Which progress would you like to keep playing?', detail: 'This device and the cloud have different saves. Choose one to continue. Both versions will stay in history.' })
           } else if (next.status === 'deferred') {
             setNotice({ title: 'New cloud saves are available', detail: 'Your current game is unchanged. Load the cloud saves here to restart this game with the saved progress.' })
-          } else {
+          } else if (next.status === 'synced') {
             const current = serializeWorkspace(await readCurrentWorkspace(store))
             const confirmed = await digest(current) === next.hash && serializeWorkspace(readWorkspace(store)) === current
-            if (!active) return next
+            if (!active || op.controller.signal.aborted) return next
+            login.recordSync?.()
             setPendingLocal(!confirmed); queued = !confirmed
             const at = new Date().toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); setLastSync(at)
             setNotice({ tone: 'success', title: completed || 'Your saves are up to date', detail: `Synced with ${driveName} at ${at}.` })
@@ -509,7 +510,7 @@ function AccountView() {
           {result?.status === 'deferred' && !syncProblem && <button disabled={busy}
             onClick={() => confirm('Load cloud saves', 'Restart this game with the cloud saves? We’ll keep your local progress in history.', () => restoreCloud(result.heads[0]))}>Load cloud saves</button>}
           {cloudSessions && (!account.cloudEnabled || syncProblem === 'reconnect') && !authorizing
-            ? <p className="account-note">Keep this browser connected for up to 90 days. We store an encrypted access grant in Azure. Saves go directly to {drive}. <a data-menu-link href="/privacy.html" target="_blank" rel="noopener noreferrer">Privacy policy <ArrowUpRight /></a></p>
+            ? <p className="account-note"><CloudSessionNotice drive={drive} /> <a data-menu-link href="/privacy.html" target="_blank" rel="noopener noreferrer">Privacy policy <ArrowUpRight /></a></p>
             : !conflict && !syncProblem && <p className="account-note">{account.cloudEnabled
               ? 'Progress saves here first. Wait for sync to finish before closing this tab.'
               : 'Cloud saves are optional. Choose Manage saves to import guest progress.'}</p>}

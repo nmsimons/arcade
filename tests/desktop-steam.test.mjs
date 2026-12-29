@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
@@ -166,11 +167,16 @@ test('Steam build stages the selected redistributable and loads the adapter from
     assert.equal(existsSync(join(staged, 'steam_appid.txt')), false)
     for (const [platform, path] of Object.entries(files))
       assert.equal(existsSync(join(staged, 'redistributable_bin', path)), platform === target.platform)
-    const { SteamworksSDK } = createRequire(import.meta.url)(join(staged, 'node_modules/steamworks-ffi-node'))
-    const offline = SteamworksSDK.getInstance()
-    assert.equal(offline.getStatus().initialized, false)
-    for (const method of [offline.utils.getAppID, offline.input.init, offline.input.showBindingPanel,
-      offline.overlay.onGameOverlayActivated, offline.achievements.unlockAchievement]) assert.equal(typeof method, 'function')
+    // Windows locks koffi.node until its loader exits. Run the adapter check
+    // in the staged directory and let the child exit before removing it.
+    execFileSync(process.execPath, ['--input-type=commonjs', '-e', `
+      const assert = require('node:assert/strict')
+      const { SteamworksSDK } = require('./node_modules/steamworks-ffi-node')
+      const offline = SteamworksSDK.getInstance()
+      assert.equal(offline.getStatus().initialized, false)
+      for (const method of [offline.utils.getAppID, offline.input.init, offline.input.showBindingPanel,
+        offline.overlay.onGameOverlayActivated, offline.achievements.unlockAchievement]) assert.equal(typeof method, 'function')
+    `], { cwd: staged })
   } finally { rmSync(output, { recursive: true, force: true }) }
 })
 

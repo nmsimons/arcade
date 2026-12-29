@@ -32,7 +32,8 @@ export function luggage(m: Mesh) {
   roll(-1.876, .019, .191, 0x8db2a1)
   roll(-1.89, .016, .143, 0x376358)
   roll(-1.905, .02, .079, 0x739c87)
-  m.box(-1.82, -.005, z + .044, 1.2, .546, .29, 0xa95728)
+  // Tuck the body just inside the rim so only the lid draws the top face.
+  m.box(-1.82, -.005, z + .044, 1.2, .546, .21, 0xa95728)
   m.box(-1.836, -.018, z + .25, 1.232, .569, .084, 0xd8833d)
   for (const x of [-1.64, -.89]) {
     roll(x, .066, .249, leather)

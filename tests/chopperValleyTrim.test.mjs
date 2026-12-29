@@ -43,6 +43,15 @@ test('the SUV has two glazed rows, working doors and a spare on the wide cargo d
   assert.equal(gates[0].start, gates[1].end)
 })
 
+test('the SUV suitcase lid covers the body and sits below the leather straps', () => {
+  const { data } = fleetModels(Mesh).luggage
+  const [, body] = extent(data, 2, 0xa95728, () => true)
+  const [rim, lid] = extent(data, 2, 0xd8833d, () => true)
+  const [, straps] = extent(data, 2, 0x593623, (x, y) => y > .5)
+  assert.ok(body >= rim && body < lid)
+  assert.ok(lid < straps)
+})
+
 test('step trim ends inside the rubber tread on both skids', () => {
   const f = Object.assign(initialFlight(), { yaw: 0 })
   const stream = new LiveMesh()

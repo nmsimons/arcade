@@ -133,11 +133,14 @@ async function setup({ page, context, baseURL }, provider = 'google') {
     await login(page)
   } else {
     await context.route('https://files.1drv.com/**', handle)
+    // Start with a remembered player and an empty MSAL cache. Reloading
+    // while WebKit is still fetching the account UI can abort the next load.
+    const value = JSON.stringify({ identity, cloudEnabled: false })
+    await context.setStorageState({
+      cookies: [],
+      origins: [{ origin: baseURL, localStorage: [{ name: 'arcade.account.v1', value }] }],
+    })
     await page.goto('/')
-    // Restore the remembered player with an empty MSAL cache. Only the new
-    // server flow can reconnect it, and no identity fallback is allowed.
-    await page.evaluate(identity => localStorage.setItem('arcade.account.v1', JSON.stringify({ identity, cloudEnabled: false })), identity)
-    await page.reload()
     await button(page, identity.name).click()
   }
   expect(state.starts).toBe(0)

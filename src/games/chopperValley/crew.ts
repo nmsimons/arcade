@@ -119,6 +119,7 @@ export type BoardingPose = {
   elbowOut?: number
   looseArms?: number
   elbowPole?: (side: number) => Point | undefined
+  levelGrip?: number
   kneeOut?: number
   kneeBias?: number
   look?: number
@@ -320,7 +321,8 @@ function worker(
   const breath = balance * 0.005 * Math.sin(time * 2.28)
   // A rigid rib cage. Pitch and bank the spine, then turn the shoulders
   // around it. Both arm sockets and the pack use these same axes.
-  const { spine, lateralAxis, forward } = spineFrame(twist, bend, tilt)
+  const chestAxes = spineFrame(twist, bend, tilt)
+  const { spine, lateralAxis, forward } = chestAxes
   // Let the waist and neck absorb the small extra dip when a leg reaches
   // full extension. Keep both shoulders on the same frame as the vest.
   const give = action ? Math.min(0.019, (desired - hips) * 0.55) : 0
@@ -458,17 +460,22 @@ function worker(
       )
     m.stamp(mesh)
   }
-  // The sleeve is sewn into the side of the chest. Its first rings leave the
-  // armhole square to the ribs, then curve round to follow the upper arm.
-  function upperArm({ sleeve, armhole: r }: { sleeve: Mesh; armhole: number }, root: Point, end: Point, side: number) {
+  // The pilot's two panels articulate together, relative to their own
+  // shoulder and elbow. Other coats have a separate rigid forearm.
+  function dressArm(kit: ReturnType<typeof uniform>, root: Point, end: Point, wrist: Point, side: number) {
+    if ('poseSleeve' in kit) {
+      kit.poseSleeve(root, end, wrist, side, [hipX, sway, hips + lift], chestAxes, breath)
+      m.transform = ([a, b, h]) => place(root[0] + a, root[1] + b, root[2] + h)
+      m.stamp(kit.sleeve)
+      m.transform = ([a, b, h]) => place(end[0] + a, end[1] + b, end[2] + h)
+      m.stamp(kit.cuff)
+      return
+    }
+    const { sleeve, armhole: r } = kit
     const reach = Math.hypot(end[0] - root[0], end[1] - root[1], end[2] - root[2])
     const arm: Point = [(end[0] - root[0]) / reach, (end[1] - root[1]) / reach, (end[2] - root[2]) / reach]
     const out: Point = [side * lateralAxis[0], side * lateralAxis[1], side * lateralAxis[2]]
-    // The pilot's jacket has a high, full sleeve cap. Centre the seam on
-    // the jacket, behind the forward-set arm socket, even with one arm raised.
-    const from = fit
-      ? chestPoint(0.008, side * (span - 0.85 * r), -0.98 * r)
-      : chestPoint(-0.022, side * 0.125, -0.064)
+    const from = chestPoint(0.008, side * (span - 0.85 * r), -0.98 * r)
     // Slope on down from the collar. A bend at the joint itself puffs up.
     const bend = root.map((q, i) => q - spine[i] * 0.42 * r - out[i] * 0.1 * r)
     const flat = Math.hypot(arm[0], arm[2])
@@ -509,6 +516,7 @@ function worker(
     }
     m.transform = ([a, b, h]) => place(root[0] + a, root[1] + b, root[2] + h)
     m.stamp(bentSleeve)
+    bone(kit.cuff, end, wrist)
   }
   for (const leg of [left, right]) {
     const { side, fx, fy, ankle, hip, across, up, lift, slope } = leg
@@ -794,13 +802,26 @@ function worker(
       // Carry the bend plane from a forward reach to a low, outside
       // grip. A fixed pole can line up with a rail behind the shoulder
       // and reverse the elbow as the climber lets go.
-      const [ahead, , out] = reach.axis
+      const [ahead, up, out] = reach.axis
       const outside =
         ease((out * side) / 0.54) * ease((0.54 - ahead) / 0.54) * ease(weight / 0.72) * (1 - ease(recovery / 0.18))
       if (outside && !hint) {
         pole[0] += outside * (-0.66 - pole[0])
         pole[1] += outside * (-1 - pole[1])
         pole[2] += outside * (-0.025 * side - pole[2])
+      }
+      const levelGrip = sling || temple ? 0 : (pose.levelGrip ?? 0)
+      if (levelGrip) {
+        // Hang the elbow just outside the handle and let it follow
+        // a tenth of the shoulder's sway. The elbow moves on a
+        // circle perpendicular to the reach, in the solver's decimetres.
+        const target = 0.9 * reach.length * out + 0.19 * side
+        const span = Math.max(0.001, reach.radius * Math.hypot(ahead, up))
+        const lateral = Math.max(-0.9, Math.min(0.9, (target - reach.center[2]) / span))
+        const down = Math.sqrt(1 - lateral * lateral)
+        pole[0] += (up * down - pole[0]) * levelGrip
+        pole[1] += (-ahead * down - pole[1]) * levelGrip
+        pole[2] += (lateral - pole[2]) * levelGrip
       }
       if (wall && block) {
         const gap = wall.gap - wall.x * root[0] - wall.y * root[1]
@@ -832,8 +853,7 @@ function worker(
         hand[1] + (bent[1] - hand[1]) * wristGap,
         hand[2] + (bent[2] - hand[2]) * wristGap,
       ]
-      upperArm(kit, root, bent, side)
-      bone(kit.cuff, bent, cuff)
+      dressArm(kit, root, bent, cuff, side)
       if (pose.torch?.side === side) {
         m.transform = ([a, b, h]) => place(hand[0] + a, hand[1] + b, hand[2] + h)
         m.tube([0, 0, -.093], [0, 0, .125], .037, 0xd88434, 7)
@@ -847,7 +867,7 @@ function worker(
         }
       }
       if (sling) {
-        m.stamp(dressing('arm'))
+        bone(dressing('arm'), bent, cuff)
         m.transform = ([a, b, h]) => place(a, b, h)
         const start = chestPoint(0.045, -(fit ? span * 0.62 : 0.139) * side, 0.043)
         if (fit) {
@@ -877,8 +897,7 @@ function worker(
       hold(m, kit.hand, place, hand, bent, side, (pose.palm ?? 0) * weight, grip)
       continue
     }
-    upperArm(kit, root, elbow, side)
-    bone(kit.cuff, elbow, wrist)
+    dressArm(kit, root, elbow, wrist, side)
     if (!far) {
       const hand = extend(wrist, 0.062, glove, lower)
       const hinge: Point = loose ? [

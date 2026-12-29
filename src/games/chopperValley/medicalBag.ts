@@ -99,6 +99,22 @@ export function bagModel(MeshType: new () => Mesh, freight?: Parcel) {
 }
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
+const gripWidth = 0.3
+const gripHeight = 0.218
+const wristLift = 0.17
+
+// Once the case is level, support it with the elbows down, just outside
+// the handles. Let the hips keep their stride underneath the steadier load.
+function supportCase(pose: BoardingPose, weight: number) {
+  pose.levelGrip = weight
+  const { action, gait } = pose
+  if (!action || !gait || !weight) return
+  action.swing *= 1 - 0.55 * weight
+  action.bank *= 1 - 0.6 * weight
+  action.lean -= (0.04 + 0.1 * gait.run + 0.3 * action.lean) * weight
+  pose.twist = (pose.twist ?? 0) - 0.25 * gait.lead * weight
+  pose.roll = (pose.roll ?? 0) + (0.5 * action.hipRoll + 0.4 * gait.shift) * weight
+}
 
 type Transfer = NonNullable<Flight['kit']['transfer']>
 // The centre passage between the front seats stays clear of all six
@@ -163,8 +179,11 @@ function stow(
   if (!pose) return result
   // Reach for the outer latch on the way in. When the kit is down,
   // the other hand can draw the slider back by its leading edge.
-  const first = r(0, 0.154) * (1 - r(gate ? 0.446 : 0.263, gate ? 0.621 : 0.492))
-  const last = r(1.146, 1.367) * (1 - r(gate ? 1.71 : 1.529, gate ? 1.86 : 1.839))
+  const release = r(0, 0.154)
+  const first = release * (1 - r(gate ? 0.446 : 0.263, gate ? 0.621 : 0.492))
+  supportCase(pose, 1 - release)
+  const latchAt = 1.367
+  const last = r(1.146, latchAt) * (1 - r(gate ? 1.71 : 1.529, gate ? 1.86 : 1.839))
   const brace = first + last
   const low = Math.max(0, p.z - (gate ? f.truck.z - 2.114 * f.truck.slope : f.z)) * first
   const puller = gate || time < 0.93 ? side : -side
@@ -179,7 +198,7 @@ function stow(
     tuck * (gate ? 0.152 : 0.119) -
     (gate ? 0.087 : 0) * lift * (1 - r(0.68, 0.899))
   pose.elbowDown = 0.485 * (1 - r(0.39, 0.639)) + 0.463 * last
-  pose.elbowDown += (gate ? -0.94 : 1.132) * r(0.501, 0.936) * (1 - r(1.358, 1.595))
+  pose.elbowDown += (gate ? -0.94 : 1.132) * r(0.501, 0.936) * (1 - r(1.146, 1.478))
   pose.look = (pose.look ?? 0) - 0.114 * brace
   pose.glance = (pose.glance ?? 0) + puller * brace * 0.292
   const free = gate ? 0 : r(0.88, 0.98)
@@ -213,12 +232,14 @@ function stow(
         camber: (a.camber ?? 0) * (1 - plant),
       }
     }
-    // Turn the near shoulder into the cabin to finish the push, and
-    // unwind before that hand moves to the latch.
-    pose.twist = (pose.twist ?? 0) + side * free * (1 - r(stowedAt, 1.4))
+    // Shift the hips into the push and lean over the planted glove.
+    // Taking the whole reach as a twist folds that arm across the chest.
+    const push = free * (1 - r(stowedAt, 1.4))
+    pose.hipX += 0.12 * free * reach
+    pose.twist = (pose.twist ?? 0) + 0.45 * side * push
     pose.kneeOut = 1.59 * step
     pose.shift = (pose.shift ?? pose.gait?.shift ?? 0) + side * (0.286 * trailing + .015 * free * (1 - r(stowedAt, 1.3)))
-    pose.roll = -0.147 * side * trailing
+    pose.roll = (pose.roll ?? 0) - (0.147 + 0.066 * push) * side * trailing
   }
   pose.gripWeight = (d) =>
     d === puller && time > 1 ? 1 - r(gate ? 1.689 : 1.456, gate ? 1.86 : 1.813) : grip
@@ -231,7 +252,8 @@ function stow(
       // closes the slider from its leading edge, thumb the other way.
       return gate ? latchGrip(f, latch, amount) : handleGrip(side, p.yaw - f.yaw, 0, amount, d === side)
     }
-    return { axis: [1, 0, 0], amount: (1 - withdraw) * (d === side ? 1 - free : 1) * (d === puller ? 1 - ease(2 * brace) : 1) }
+    const amount = (1 - withdraw) * (d === side ? 1 - free : 1) * (d === puller ? 1 - ease(2 * brace) : 1)
+    return { axis: [1, 0, 0], wristLift, amount }
   }
   // Points on the airframe: along the cabin, out from its centre, up.
   const onCraft = (u: number, v: number, h: number): Point => {
@@ -246,20 +268,20 @@ function stow(
     const tilt = gate ? 0.245 * f.truck.grade * travel * d : 0
     const end: Point = [
       dx * c + dy * s - ((gate ? 0.052 : 0.081) + 0.028 * free) * reach,
-      dy * c - dx * s + (gate ? 0.269 : 0.278) * d,
-      z - p.z + 0.2 + tilt,
+      dy * c - dx * s + mix(gripWidth, gate ? 0.269 : 0.278, release) * d,
+      z - p.z + mix(gripHeight, 0.2, release) + tilt,
     ]
-    // The forward hand cannot follow the case past the post. Lean on
-    // the deck with it instead.
+    // Brace on the deck. Draw the hand back along it before clearing
+    // the door post so the elbow has room to follow the shoulder.
     if (free && d === side) {
-      const deck = onCraft(-0.5, side * 0.42, 1.0)
+      const deck = onCraft(-0.3 - 0.48 * r(stowedAt, 1.29), side * 0.46, 1.0)
       for (let i = 0; i < 3; i++) end[i] = mix(end[i], deck[i], free)
     }
     if (d !== puller || (time < 1 && !brace))
       return [
         mix(end[0], 0.304, withdraw),
-        mix(end[1], d * (gate ? 0.367 : 0.299), withdraw),
-        mix(end[2], 1.215, withdraw) + 0.228 * Math.sin(Math.PI * withdraw),
+        mix(end[1], d * (gate ? 0.367 : 0.26), withdraw),
+        mix(end[2], 1.215, withdraw) + (gate ? 0.228 : 0.17) * Math.sin(Math.PI * withdraw),
       ]
     let handle: Point
     if (gate) {
@@ -272,11 +294,14 @@ function stow(
         1.212,
       )
     }
-    const press = time < 1 ? first : r(1.084, 1.349)
+    // Sweep forward and out from the case. A straight return to the
+    // latch takes the wrist under the shoulder and flips the elbow.
+    const press = time < 1 ? first : r(stowedAt, latchAt)
+    const arc = Math.sin(press * Math.PI)
     return [
-      mix(end[0], handle[0], gate && time > 1 ? press * (1.86 - 0.86 * press) : press),
-      mix(end[1], handle[1], press) + d * (!gate && time > 1 ? -0.19 : 0.153) * Math.sin(press * Math.PI),
-      mix(end[2], handle[2], press) + (time > 1 ? 0.187 : 0.057) * Math.sin(press * Math.PI),
+      mix(end[0], handle[0], press) + (time > 1 ? 0.153 * arc : 0),
+      mix(end[1], handle[1], press) + d * 0.153 * arc,
+      mix(end[2], handle[2], press) + 0.057 * arc,
     ]
   }
   return result
@@ -313,13 +338,15 @@ export function bagPose(f: Flight, pose?: BoardingPose) {
     aim = 0
   let grip = 1,
     bend = 0,
-    sink = 0
+    sink = 0,
+    support = 1
   if (t?.time) {
     const time = motionTime(t)
     if (throughDoor(t) || tailgate(t)) {
       return stow(f, pose, t, time, z, tailgate(t) ? bed() : aboard)
     } else {
       const lift = ease((time - liftedAt) / (transferDuration(t) - liftedAt))
+      support = ease((lift - 0.38) / 0.62)
       const reach = ease(time / 0.48)
       // Bring the palms forward clear of the bent knees, then lower
       // them onto the ends. Turn only once both grips are loaded.
@@ -344,19 +371,20 @@ export function bagPose(f: Flight, pose?: BoardingPose) {
     pose.hipX = (pose.hipX ?? 0) - (0.231 - 0.109 * turn) * bend
     pose.kneeOut = mix(pose.kneeOut ?? 0, 0.487, ease(bend / 0.68))
     pose.elbowDown = -1.215 * bend
+    supportCase(pose, support)
     pose.twist = (pose.twist ?? 0) + 0.156 * endOn * bend
     if (pose.gait) pose.gait.height -= sink
     pose.gripWeight = () => grip
-    pose.grip = () => ({ axis: [Math.cos(angleTurn), endOn, 0], amount: grip * (1 - aim) })
+    pose.grip = () => ({ axis: [Math.cos(angleTurn), endOn, 0], wristLift: wristLift * support, amount: grip * (1 - aim) })
     pose.hand = (side): Point => {
-      const hold = 0.278,
+      const hold = mix(0.278, gripWidth, support),
         u = 0.075 * side * endOn
       const dx = x - p.x - side * hold * Math.sin(yaw) + u * Math.cos(yaw),
         dy = y - p.y + side * hold * Math.cos(yaw) + u * Math.sin(yaw)
       const target: Point = [
         dx * c + dy * s + 0.12 * aim * (1 - Math.max(0, -side * endOn)),
         dy * c - dx * s - 0.07 * side * aim,
-        z - p.z + 0.218 + (0.328 + 0.117 * turn) * aim + 0.043 * turn,
+        z - p.z + gripHeight + (0.328 + 0.117 * turn) * aim + 0.043 * turn,
       ]
       return target
     }

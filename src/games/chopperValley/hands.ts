@@ -72,7 +72,7 @@ export function hands(Part: new () => Mesh, skin: number, size: number, glove = 
   }
 }
 
-export type Grip = { axis: Point; amount: number; support?: boolean }
+export type Grip = { axis: Point; amount: number; support?: boolean; wristLift?: number }
 
 // Both nozzles lean towards the spout. Keep the thumb on the high end
 // while the person turns from the pump to the filler.
@@ -111,7 +111,10 @@ export function hold(
   grip?: Grip,
 ) {
   const close = grip?.amount ?? 0
-  const arm = unit([elbow[0] - hand[0], elbow[1] - hand[1], elbow[2] - hand[2]])
+  // When a forearm points along the handle, keep the knuckles over it.
+  // Fade that bias out with the grip as the hand leaves the case.
+  const lift = (grip?.wristLift ?? 0) * close
+  const arm = unit([elbow[0] - hand[0], elbow[1] - hand[1], elbow[2] - hand[2] + lift])
   const wrist = palm ? unit([arm[0] * (1 - palm) - palm, arm[1] * (1 - palm), arm[2] * (1 - palm)]) : arm
   // Rotate the thumb with the forearm from a relaxed diagonal reach.
   // Using the same plane through sideways and overhead reaches keeps

@@ -1,4 +1,4 @@
-import { composition, exposureTime, subjects, type Exposure } from './aerial.ts'
+import { composition, exposureTime, cameraSubjects as subjects, type Exposure } from './aerial.ts'
 import { cameraTarget, latestPrint, orderClock, type OrderBook } from './extraWork.ts'
 import { criticalLitres, reserveLitres } from './engine.ts'
 import type { Flight } from './flight.ts'
@@ -109,7 +109,7 @@ export function viewfinder(c: CanvasRenderingContext2D, v: View, f: Flight, book
   const focus = clicked ? 1 : Math.min(1, camera.steady / exposureTime)
   const row = 22 * scale
   const number = prints.length + (clicked ? 0 : 1)
-  const shot = book.practice ? 'PRACTICE' : number === 3 ? 'BONUS' : '0' + number + ' / 02'
+  const shot = id === 'approach' ? 'PIKE' : book.practice ? 'PRACTICE' : number === 3 ? 'BONUS' : '0' + number + ' / 02'
   const speed = Math.hypot(f.vx, f.vy)
   const topLine = v.h < 390 ? top + 17 : top - Math.max(13, row)
   if (book.alert) {

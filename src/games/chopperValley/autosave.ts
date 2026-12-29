@@ -2,6 +2,9 @@ import { getPlatform } from '../../platform/runtime.ts'
 import { valleyProgress } from './progress.ts'
 import dialogue from './gameDialogue.ts'
 import { breadAvailable } from './bread.ts'
+import { displayGift, followNeighbor } from './neighbors.ts'
+import type { Favor } from './community.ts'
+import type { Gift } from './reputation.ts'
 import { breadStops, meteorShower, winterTalk } from './summerStories.ts'
 import { endSkywatch } from './exchanges.ts'
 import { rememberMeeting } from './conversation.ts'
@@ -44,6 +47,7 @@ import { repeatDirections } from './landmarks.ts'
 import { closeBooking, followExtra, inCharge, limited, onHold, practise, retireOrder, startAtMill, startOrder, type Order, type Practice } from './extraWork.ts'
 import { seasonLength, settleSummer, summerDusk, type Settlement, type WinterAction } from './season.ts'
 import { summerPlan } from './summerSchedule.ts'
+import { offerTour, type TourRequest } from './guestFlights.ts'
 import { gateRepair, supperDay } from './summerCalendar.ts'
 import { watchStation } from './sawdust.ts'
 import { paidWork, validShift, validSummerPlan } from './summerSave.ts'
@@ -388,7 +392,7 @@ function refreshBriefs(morning: Morning, day?: Day) {
     if (match.terms.briefs) job.terms.briefs = match.terms.briefs
     else delete job.terms.briefs
     // validShift checked that the saved terms are identical, in this order.
-    if (day) day.jobs[i].terms = job.terms
+    if (day && !day.jobs[i].tour) day.jobs[i].terms = job.terms
   }
 }
 
@@ -654,6 +658,8 @@ function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper']
 }
 
 export type BoardAction = 'bread' | 'ruth' | 'open' | 'report' | 'sunset' | 'stars' | 'release' | 'follow-extra' | 'landmarks' | 'directions' | 'safe-stops' | number | HelpAction |
+  ({ index: number } & TourRequest) |
+  { favor: Favor | 'pause' } | { display: Gift } |
   { crane: 'practice' | 'paid'; acceptRisk: boolean } |
   { order: Order; acceptRisk: boolean } | { practice: Practice } | { decline: number }
 type Tick = { input: Controls; wind: number; repeat?: number } | { board: BoardAction }
@@ -670,12 +676,14 @@ function applyBoardAction(f: WorkingFlight, action: BoardAction) {
   else if (action === 'bread') {
     if (!breadAvailable(f)) return false
     const run = day.shift.bread ??= { stop: 0 }
+    delete day.shift.favor
     delete run.paused
     focusJob(day, -1)
     notify(day, time, 'Jo’s list · ' + breadStops[run.stop][1])
   } else if (action === 'ruth') {
     const step = ruthsFavour(day)
-    if (!step || activeCall(day) || inCharge(f)) return false
+    if (!step || activeCall(day) || inCharge(f) || day.shift.orders.active) return false
+    delete day.shift.favor
     if (day.shift.bread) day.shift.bread.paused = true
     if (step === 'available') day.shift.cabin = { stage: 'search' }
     focusJob(day, -1)
@@ -705,6 +713,16 @@ function applyBoardAction(f: WorkingFlight, action: BoardAction) {
     day.shift.skywatch = { start: time, next: time + 10.5 }
   } else if (action === 'release') return retireOrder(day)
   else if (action === 'follow-extra') return followExtra(f)
+  else if ('favor' in action) return followNeighbor(f, action.favor)
+  else if ('display' in action) return displayGift(f, action.display)
+  else if ('tour' in action) {
+    const job = day.jobs[action.index]
+    if (!job || limited(day) || onHold(f, job)) return false
+    const tour = offerTour(day, job, action)
+    if (!tour) return false
+    day.jobs[action.index] = tour
+    return selectJob(f, action.index)
+  }
   else if ('crane' in action) return startAtMill(f, action.crane === 'practice', action.acceptRisk)
   else if ('practice' in action) return practise(f, action.practice)
   else if ('order' in action) return startOrder(f, action.order, action.acceptRisk)
@@ -1430,6 +1448,8 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
       const mode = f.pilot.mode
       const part = f.day.shift?.service?.stage
       const bread = f.day.shift?.bread?.stop
+      const favors = f.day.shift?.favors
+      const rough = f.day.shift?.roughFlight
       const stack = f.day.shift?.orders.mill?.placed
       const resting = f.day.shift?.orders.mill?.rest
       const operating = f.day.shift?.orders.mill?.operating
@@ -1467,6 +1487,8 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
         mina !== f.day.shift?.mina ||
         fernView !== f.day.shift?.fernView ||
         bread !== f.day.shift?.bread?.stop ||
+        favors !== f.day.shift?.favors ||
+        rough !== f.day.shift?.roughFlight ||
         part !== f.day.shift?.service?.stage ||
         stack !== f.day.shift?.orders.mill?.placed ||
         resting !== f.day.shift?.orders.mill?.rest ||

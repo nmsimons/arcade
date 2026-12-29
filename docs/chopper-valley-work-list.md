@@ -15,6 +15,7 @@ The eight bug fixes are on main. The five smaller suggestions and the playable s
 
 | Work | Local implementation | What to check |
 | --- | --- | --- |
+| [Blackwood reputation](chopper-valley-reputation.md) | Guest reviews, gifts, referrals, quoted tours, three local businesses and prepaid winter flights. | Compare placing Martin’s order with saving for Bo. Check that a renter can reach First call. Try a night call with an open order and shop with Miho and Ken. |
 | [Season](chopper-valley-season.md) | 60 dates, five days off, two parts runs, fifteen rescues and the final ride down. Tuesday mail opens a quieter winter week. | Exact-cent payoff, early title, shortfall confirmation, save and resume on both sides of the last report. |
 | [Lost Timber](chopper-valley-season.md#across-the-pass-to-lost-timber) | The last mail train, Evie’s postcards, Ines’s two-day field trip and Vera’s visit to the ticket office. | Fly both ways through the pass. Try both ways of picking up Ines and resume a save during Vera’s visit. |
 | [The Old Workings](chopper-valley-blackwood.md#the-old-workings) | The chimney is the only way in and out. Follow the stream down the limestone slope, then take the old rail bed to the cavern. Wade across the shallows to find Sam. | On day 37, leave the chopper hovering and carry Sam back through the shallows. Test a stopped lift, a controlled descent and the rear-seat transfer. |

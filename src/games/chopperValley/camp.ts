@@ -19,9 +19,24 @@ function picnic(x:number,y:number) {
   return [table,...[-1,1].map(s=>({...table,y:y+s*.854,d:.182,h:.46}))]
 }
 const [table,...seats] = picnic(638.21,26.68)
+export const campRoof = {
+  x: table.x, front: table.y - 2.04, direction: 1, depth: 4.08, width: 4.64,
+  back: 3.64, lip: 3.08, clearance: 2.77, posts: [table.x - 1.79, table.x + 1.79],
+}
+export const campPosts = campRoof.posts.flatMap(x => [-1, 1].map(sign => ({
+  x, y: table.y + sign * 1.57, w: .094, d: .094, h: 3.24 - sign * .216, upgrade: 'shelter' as const,
+})))
 export const picnicSites=[...picnic(389,90.75), ...picnic(385.9,10.66)]
 const packs = [{x:635.1,y:23.12},{x:643.8,y:23.35}].map(p=>({...p,w:0.26,d:0.22,h:0.67,deck:true}))
 export const campSolids=[...tents,table,...seats,...packs,trailSign]
+export const bunkhouse = { x: 631.85, y: 37.66, w: 3.15, d: 2.46, h: 4.12 }
+export const lodgeDoor = (i: number) => ({ x: bunkhouse.x + 3.89, y: bunkhouse.y - .66 + i * 1.32, z: 0 })
+export const campUpgrades = [
+  ...campPosts,
+  { x: table.x, y: table.y, w: campRoof.width / 2, d: campRoof.depth / 2,
+    h: campRoof.back, driveThrough: true, canopy: true, upgrade: 'shelter' as const },
+  { ...bunkhouse, rise: 1.27, upgrade: 'lodge' as const },
+]
 export const campPaths = [
   [[636.6,37.4],[636.75,32.64],[636,29.12],[635.8,25.86],[633.4,24]],
   [[636,29.12],[639.4,29.1],[641.74,27.52],[642.74,21.6]],

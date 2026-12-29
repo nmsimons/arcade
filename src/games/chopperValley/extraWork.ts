@@ -1,7 +1,7 @@
 import dialogue from './gameDialogue.ts'
 import { activeCall, dayClear, dispatchCalls, focusJob, missionUpdate, money, notify, pending, quote, resumeJob, type Booking, type Day } from './daybook.ts'
 import { draw, seasonLength } from './summerCalendar.ts'
-import { aimLens, briefs, cameraReady, expose, practiceSubjects, subjects, timberBrief, type Camera, type Exposure, type Subject } from './aerial.ts'
+import { aimLens, briefs, cameraReady, expose, practiceSubjects, cameraSubjects as subjects, timberBrief, type Camera, type Exposure, type Subject } from './aerial.ts'
 import { openMill, parkCrane, rackScore, type Mill } from './lumber.ts'
 import { atControls, millClosed, operate } from './millStation.ts'
 import { client, order } from './jobs.ts'
@@ -22,6 +22,7 @@ export type OrderBook = {
   ticks: number
   active?: Order
   practice?: Practice
+  approach?: Exposure
   proof?: Exposure
   alert?: { message: string; until: number }
   started?: boolean
@@ -68,13 +69,13 @@ export function orderQuote(book: OrderBook, kind: Order) {
 export const rackNumber = (book: OrderBook) => book.racks + book.retired.filter(k => k === 'rack').length
 export const cameraTarget = (book: OrderBook) => book.practice && book.practice !== 'rack' ?
   book.practice : briefs[book.camera.brief].shots[book.prints.length]
-export const latestPrint = (book: OrderBook) => book.practice ? book.proof : book.prints.at(-1)
+export const latestPrint = (book: OrderBook) => book.practice === 'approach' ? book.approach : book.practice ? book.proof : book.prints.at(-1)
 export const currentPhoto = (book: OrderBook) =>
   book.active === 'photos' || book.active === 'angle' ? subjects[cameraTarget(book)] : undefined
 export const inCharge = (f: Flight) => !!(f.rider || f.carry || f.day?.invitation || f.cargo?.line || f.kit.transfer ||
   (f.kit.freight && !f.kit.delivered && (f.kit.place !== 'ground' || !f.kit.shelf)) ||
   f.day?.jobs.some(j => pending(j) && (j.aboard || j.transport)))
-export const flexible = (day: Day) => day.jobs.find(j => j.priority === 'outing' && j.offer !== 'standby' &&
+export const flexible = (day: Day) => day.jobs.find(j => !j.community && j.priority === 'outing' && j.offer !== 'standby' &&
   pending(j) && !j.aboard && !j.transport && !j.visits && j.id !== day.invitation?.id)
 export const essential = (day: Day) => day.jobs.find(j => j.priority === 'duty' && pending(j) && j.offer !== 'standby')
 export const serviceDue = (day?: Day) => day?.shift?.service && day.shift.service.stage !== 'ready'
@@ -199,6 +200,14 @@ export function practise(f: WorkingFlight, task: Practice) {
   return true
 }
 
+// Only the volunteer card starts these jobs. Ordinary practice, even at
+// the same crane, doesn't sign the pilot up or earn a favor.
+export function volunteer(f: WorkingFlight, task: 'approach' | 'rack') {
+  if (!canPractise(f) || (task === 'rack' ? millClosed(f) : limited(f.day))) return false
+  begin(f, task === 'rack' ? 'rack' : 'photos', task)
+  return true
+}
+
 // A choice made at the machinery is both a booking and a turn of the
 // switch. Remote bookings still require the walk to the levers.
 export function startAtMill(f: WorkingFlight, practice: boolean, acceptRisk: boolean) {
@@ -213,6 +222,7 @@ export function retireOrder(day: Day) {
   const book = day.shift?.orders
   if (!book?.active || activeCall(day)) return false
   if (!book.practice) book.retired.push(book.active)
+  if (day.shift?.favor === 'rack' || book.practice === 'approach') delete day.shift!.favor
   pauseOrder(book)
   delete book.camera.shutter
   delete book.mill
@@ -272,7 +282,7 @@ function advance(day: Day, book: OrderBook, now: number) {
   }
   if (tick === (patience - 30) * 60 && name) warn(name + ' is waiting · Discount in 30s')
   if (tick === patience * 60 && clientJob) {
-    clientJob.discount = Math.round(order(clientJob).fare / 1000) * 100
+    clientJob.discount = Math.round((order(clientJob).fare - (clientJob.premium ?? 0)) / 1000) * 100
     warn(name + ' asked for ' + money(clientJob.discount) + ' off')
   }
   if (tick === (closing - 30) * 60) {
@@ -318,6 +328,11 @@ export function stepOrder(f: WorkingFlight, input: Controls, dt: number) {
     if (mill.operating) book.started = true
     if (mill.stage === 'done') {
       if (book.practice) {
+        if (day.shift?.favor === 'rack') {
+          day.shift.favors = { ...day.shift.favors, sample: true }
+          delete day.shift.favor
+          notify(day, f.time, 'Leon · That’s the width. I’ll put a price on the lumber tonight.')
+        }
         delete book.active
         resumeJob(day)
       } else finishOrder(day, book, f.time)
@@ -342,6 +357,14 @@ export function stepOrder(f: WorkingFlight, input: Controls, dt: number) {
   const id = cameraTarget(book)
   const print = expose(f, camera, id, dt)
   if (!print) return
+  if (id === 'approach') {
+    book.approach = print
+    day.shift!.favors = { ...day.shift!.favors, map: 'proof' }
+    delete book.active
+    focusJob(day, -1)
+    notify(day, f.time, 'The approach is in frame. Take the print to the counter at Pike Hardware.')
+    return
+  }
   if (book.practice) {
     book.proof = print
     const earlier = book.prints.findIndex(p => p.id === id)

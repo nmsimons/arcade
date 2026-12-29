@@ -2,6 +2,7 @@ import { searchFootprint } from './searchlight.ts'
 import { searchArea, searchContact, searchRadius, sweeping } from './backcountry.ts'
 import { weddingPrompt } from './wedding.ts'
 import { breadPrompt } from './bread.ts'
+import { neighborPrompt } from './neighbors.ts'
 import { cabinPrompt } from './turnoff.ts'
 import { wreck } from './lostTimber.ts'
 import { onFinal, type SchoolMark } from './training.ts'
@@ -408,7 +409,7 @@ export function instruments(
     const transfer = winch && mine && motion === 'ground' && !f.region && rappelEdge(player)
     const interaction = rescue || mine
     const repair = controller && talking?.scene === 'rent' && reply ? undefined :
-      weddingPrompt(f) ?? breadPrompt(f) ?? cabinPrompt(f)
+      weddingPrompt(f) ?? neighborPrompt(f) ?? breadPrompt(f) ?? cabinPrompt(f)
     const message =
       danger ||
       (repair && action + '  ' + repair) ||

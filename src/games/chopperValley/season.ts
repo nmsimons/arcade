@@ -2,6 +2,7 @@ import { costsDue, earnedToday, fuelBill, regularWork, workPay, workShare, type 
 import { purchasePrice, tabLimit } from './savedSeason.ts'
 import { charterWindow, seasonLength, workingDaysAfter, type Charter, type OwnerJob } from './summerCalendar.ts'
 import { collectKeepsakes, type Keepsakes } from './summerStories.ts'
+import { projectOptions, projects, settleTown, type Favor, type Favors, type Project, type Shore, type Town } from './community.ts'
 export { seasonLength, regularWork, workShare, purchasePrice, tabLimit }
 export { validSeason } from './savedSeason.ts'
 export const operatingReserve = 42_000
@@ -36,6 +37,7 @@ export type Receipt = {
   workPay?: number
   payment: number
   extra?: Extra
+  project?: Project
   earned: number
   spent: number
   borrowed: number
@@ -52,6 +54,7 @@ export type WinterChoice = 'stay' | 'north'
 export type WinterAction = WinterChoice | 'reply' | 'drive' | 'morning'
 
 export type Summer = {
+  town?: Town
   hired?: true
   winterWeek?: true
   cabin?: import('./home.ts').Cabin
@@ -78,6 +81,9 @@ export type Summer = {
 }
 
 export type Shift = {
+  roughFlight?: true
+  favors?: Favors
+  favor?: Favor
   exercise?: true
   // Keep the original save key when carrying reply turns past the first five days.
   firstWeek?: import('./exchanges.ts').Exchanges
@@ -120,6 +126,8 @@ export type Shift = {
 }
 
 export type Settlement = {
+  project?: Project
+  shore?: Shore
   payment?: number
   extra?: Extra
   charter?: OwnerJob
@@ -182,7 +190,10 @@ export function statement(day: Day, choice: Settlement = {}) {
     !s.extras?.[id] && !invoices && !tab && spare >= extras[id].price
   const id = choice.extra
   const extra = id && Object.hasOwn(extras, id) && canBuy(id) ? id : undefined
-  const purchase = extra ? extras[extra].price : 0
+  const canFund = (key: Project) => !tab && !invoices && (number !== seasonLength || !owing) &&
+    Object.hasOwn(projects, key) && spare >= projects[key].price && projectOptions(day).includes(key)
+  const project = !extra && choice.project && canFund(choice.project) ? choice.project : undefined
+  const purchase = extra ? extras[extra].price : project ? projects[project].price : 0
   const daysLeft = Math.max(0, seasonLength - number)
   const shiftsLeft = workingDaysAfter(number)
   const pace = shiftsLeft ? Math.max(0, Math.ceil(owing / shiftsLeft) - workShare) : owing
@@ -190,8 +201,9 @@ export function statement(day: Day, choice: Settlement = {}) {
   const receipt: Receipt = {
     day: number, share, ...(cashShare && { workPay: cashShare }), payment, earned, spent, borrowed, repaid,
     cash: cash - payment - purchase, tab, invoices, owing, ...(extra && { extra }),
+    ...(project && { project }),
   }
-  return { receipt, canBuy, worked, short, room, pumpCredit, automatic, repaymentLimit, cash, maximum, suggested, net, daysLeft, shiftsLeft, pace, due }
+  return { receipt, canBuy, canFund, worked, short, room, pumpCredit, automatic, repaymentLimit, cash, maximum, suggested, net, daysLeft, shiftsLeft, pace, due }
 }
 
 export function settleSummer(day: Day, choice: Settlement): Summer {
@@ -213,7 +225,7 @@ export function settleSummer(day: Day, choice: Settlement): Summer {
   const delivered = orders.prints.length >= 2 ? orders.prints : []
   for (const print of delivered)
     if (print.image && (!postcard || print.score > postcard.score)) postcard = { ...print, day: day.morning.number }
-  return {
+  const result: Summer = {
     version: 1, seed: s.seed, receipt, owing, tab, invoices,
     ...(day.shift?.cabin && { cabin: { ...day.shift.cabin } }),
     keepsakes: collectKeepsakes(day),
@@ -231,4 +243,6 @@ export function settleSummer(day: Day, choice: Settlement): Summer {
     ...(postcard && { postcard }),
     racks: s.racks + orders.racks,
   }
+  result.town = settleTown(day, result, choice.shore)
+  return result
 }

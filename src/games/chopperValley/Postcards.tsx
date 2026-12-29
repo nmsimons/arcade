@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight, Images } from 'lucide-react'
 import { DialogPad } from './DialogPad'
-import { subjects, type Exposure, type Subject } from './aerial'
+import { cameraSubjects as subjects, type Exposure, type Subject } from './aerial'
 import type { Day } from './daybook'
 import './postcards.css'
 
 const captions: Record<Subject, string> = {
+  approach: 'Martin circled the approach in red. The steep bit starts just beyond the clearing.',
   lookout: 'Nate says the roof needs another coat of paint. I told him nobody else gets this view.',
   dam: 'I can hear the water just looking at it. Miho would like a copy for the control room.',
   timber: 'Leon thinks he can pick out his truck. He’s had the magnifying glass all afternoon.',

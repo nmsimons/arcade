@@ -1,4 +1,7 @@
 import { breadAvailable } from './bread'
+import { BlackwoodDesk, ReputationReport, TownNotice } from './BlackwoodDesk'
+import { GuestNote, TourChoices } from './TourChoices'
+import { OrderPreview } from './CommunityOrders'
 import dialogue from './gameDialogue.ts'
 import { breadDone, breadStops, meteorShower } from './summerStories'
 import { invitation } from './wedding'
@@ -59,7 +62,9 @@ function jobType(job: Booking) {
   return { name: 'Passenger', Icon: UserRound }
 }
 
-function Orders({ flight, jobs, track }: { flight: WorkingFlight; jobs: Booking[]; track: (index: number) => void }) {
+function Orders({ flight, jobs, track, send }: {
+  flight: WorkingFlight; jobs: Booking[]; track: (index: number) => void; send: (action: BoardAction) => void
+}) {
   const { day } = flight
   const initial = activeCall(day) ?? jobs.find(job => job.offer === 'radio') ?? day.jobs[day.selected] ?? jobs.find(pending)
   const routes = trackedJobs(flight)
@@ -76,9 +81,8 @@ function Orders({ flight, jobs, track }: { flight: WorkingFlight; jobs: Booking[
         const radio = job.offer === 'radio'
         const source = caller(job)
         return (
-          <button
+          <Fragment key={job.id}><button
             data-slot="button"
-            key={job.id}
             className="valley-order"
             data-menu-id={'job-' + job.id}
             data-initial-focus={job === initial || undefined}
@@ -91,8 +95,8 @@ function Orders({ flight, jobs, track }: { flight: WorkingFlight; jobs: Booking[
             <span className="valley-order-title">
               <span className="valley-kind" data-kind={name}>{radio ? <Radio size={23} /> : <Icon size={22} />}</span>
               <span>
-                <span className="valley-label">{radio ? (name === 'Rescue' ? 'Emergency' : 'Late request') : name}
-                  {(job.call || job.overnight) && pending(job) && <em>+{callPremium}% included</em>}
+                <span className="valley-label">{job.community === 'return' ? 'Return flight' : radio ? (name === 'Rescue' ? 'Emergency' : 'Late request') : name}
+                  {(job.call || job.overnight) && !job.community && pending(job) && <em>+{callPremium}% included</em>}
                   {job.closed && <em>{job.closed === 'declined' ? 'Declined' : 'Cancelled'}</em>}
                   {job.priority && !job.closed && job.priority !== 'rescue' && <em>{job.priority === 'outing' ? 'Flexible' : 'Essential'}</em>}
                   {route ? <em className="valley-job-slot" data-route={route.slot}>{route.slot} · {active ? 'In focus' : held ? 'Held' : 'Tracking'}</em>
@@ -101,12 +105,14 @@ function Orders({ flight, jobs, track }: { flight: WorkingFlight; jobs: Booking[
                 </span>
                 <b>{request.title}</b>
               </span>
-              <strong>{money(job.received ?? quote(job, request.fare))}</strong>
+              <strong>{job.community ? job.community === 'timber' ? 'Favor' : 'Prepaid' :
+                money(job.received ?? quote(job, request.fare) - (job.closed ? job.premium ?? 0 : 0))}</strong>
             </span>
             {jobs.length === 1 && pending(job) && <JobChart job={job} />}
             {!!job.holiday && !job.closed && <span className="valley-client">
-              Holiday charter · {money(job.holiday)} premium included{job.discount && ' · ' + money(job.discount) + ' waiting discount'}
+              Holiday fee · {money(job.holiday)} included{job.discount && ' · ' + money(job.discount) + ' waiting discount'}
             </span>}
+            {!!job.premium && !job.closed && <span className="bw-premium">Recommended pilot +{money(job.premium)}</span>}
             <span className="valley-order-route">
               {jobRoute(job).map((name, i) => (
                 <span key={i}>{i > 0 && <ArrowRight size={16} />}{name}</span>
@@ -121,6 +127,7 @@ function Orders({ flight, jobs, track }: { flight: WorkingFlight; jobs: Booking[
             </span>
             {source && <span className="valley-client">Called in by {source.name}</span>}
             <span className="valley-request">{bookingRequest(flight, job)}</span>
+            <GuestNote day={day} job={job} />
             {pending(job) && <span className="valley-order-task">
               {held ? route?.hint ?? 'Held until the rescue is complete' : locked ? 'Essential jobs only today' : radio ? <><Radio size={17} /> Respond to call</> :
                 job.offer ? <><Check size={16} /> Accept job</> :
@@ -128,6 +135,8 @@ function Orders({ flight, jobs, track }: { flight: WorkingFlight; jobs: Booking[
                 active ? <><Navigation size={16} /> {jobHint(flight, job)}</> : <><ArrowRight size={16} /> Follow this job</>}
             </span>}
           </button>
+          {day.shift && !locked && !held && !activeCall(day) && <TourChoices day={day} job={job} send={send} />}
+          </Fragment>
         )
       })}
       {day.finished === null && jobs.every(j => !pending(j)) && (
@@ -191,10 +200,10 @@ function WorkLog({ jobs }: { jobs: Booking[] }) {
             <span className="valley-kind" data-kind={name}><Icon size={21} /></span>
             <span>
               <b>{request.title}</b>
-              <span>{passengerNames(job)} · {request.to}{job.tip ? ' · Local knowledge +' + money(job.tip) : ''}{job.polish ? ' · Fresh paint +' + money(job.polish) : ''}{job.thanks ? ' · Tip +' + money(job.thanks) : ''}</span>
+              <span>{passengerNames(job)} · {request.to}{job.premium && job.paid ? ' · Recommended pilot +' + money(job.premium) : ''}{job.tip ? ' · Local knowledge +' + money(job.tip) : ''}{job.polish ? ' · Fresh paint +' + money(job.polish) : ''}{job.thanks ? ' · Tip +' + money(job.thanks) : ''}</span>
             </span>
             {job.paid
-              ? <strong><CircleCheck size={15} /> +{money(job.received ?? request.fare)}</strong>
+              ? <strong><CircleCheck size={15} /> {job.community ? job.community === 'timber' ? 'Delivered' : 'Prepaid' : '+' + money(job.received ?? request.fare)}</strong>
               : <em>{job.closed ?? (job.offer === 'radio' ? 'Unanswered' : job.offer ? 'Not taken' : 'Unfinished')}</em>}
           </div>
         )
@@ -284,7 +293,7 @@ function TuckedAway({ day }: { day: Day }) {
   )
 }
 
-function Accounts({ flight, recover, offer, report }: { flight: WorkingFlight; recover: boolean; offer: boolean; report: boolean }) {
+function Accounts({ flight, recover, offer, report }: { flight: WorkingFlight; recover: boolean; offer: boolean; report?: Settlement }) {
   const { day } = flight
   const { repairs } = day
   const afterBills = takeHome(day, recover)
@@ -341,6 +350,7 @@ function Accounts({ flight, recover, offer, report }: { flight: WorkingFlight; r
       </dl>
       {report && <TuckedAway day={day} />}
       <FlightLog flight={flight} />
+      {day.shift && report && <OrderPreview day={day} choice={report} />}
     </aside>
   )
 }
@@ -456,7 +466,8 @@ export function JobBoard({
       label="Decline trip?" focusKey="decline" onClose={keepBooking}>
       <section className="menu-surface">
         <div className="valley-menu-heading"><h2>Decline trip?</h2></div>
-        <p>Give up “{request.title}” and its {money(quote(decline, request.fare))} fare?
+        <p>{decline.community === 'timber' ? 'Leave the timber for the crew? They’ll deliver by road. Your pay stays the same.' :
+          'Give up “' + request.title + '” and its ' + money(quote(decline, request.fare)) + ' fare?'}
           {lost.length > 0 && <> You’ll also miss {lost.join(' and ')}.</>}
           {' '}You won’t be able to take this trip again today.</p>
         <div className="valley-menu-list">
@@ -494,8 +505,8 @@ export function JobBoard({
   function setChoice(next: Settlement, tow = recover) {
     // A larger payment or a tow can use up the workshop budget.
     // Restoring the balance shouldn't reorder a cancelled purchase.
-    saveChoice(next.extra && !statement(day, { ...next, recover: tow }).receipt.extra
-      ? { ...next, extra: undefined } : next)
+    const { extra, project } = statement(day, { ...next, recover: tow }).receipt
+    saveChoice({ ...next, extra, project })
   }
   const draft = { ...choice, recover }
   const report = day.shift && bedtime ? statement(day, draft) : undefined
@@ -568,7 +579,8 @@ export function JobBoard({
         <b>Fran & Nate · Day 42 · Canyon camp pier</b>
         <p>{invite}</p>
       </div></div>}
-      <Orders flight={flight} jobs={jobs} track={track} />
+      <Orders flight={flight} jobs={jobs} track={track} send={send} />
+      {day.shift && !call && <TownNotice day={day} show={() => setPage('Blackwood')} />}
       {day.shift && <Choices flight={flight} decline={setDecline} />}
       {day.shift && <OrderLog day={day} />}
       {eddie && !call && <div className="summer-note"><UserRound size={21} /><div>
@@ -618,7 +630,7 @@ export function JobBoard({
       {recovery && <p>Arrange helicopter recovery at bedtime in your cabin.</p>}
     </div>
   )
-  const accounts = <Accounts flight={flight} recover={recover} offer={offer} report={bedtime && !blocked} />
+  const accounts = <Accounts flight={flight} recover={recover} offer={offer} report={bedtime && !blocked ? draft : undefined} />
   return (
     <KeyboardDialog className="valley-book" globalMenu confirmation={!!review} label={rules || review ? title : desk}
       focusKey={focusKey} onClose={back}>
@@ -638,7 +650,7 @@ export function JobBoard({
           <div className="valley-book-grid">
             <div className="summer-pages">
               <div ref={tabRow} className="summer-tabs" role="group" aria-label="Job board pages" data-pad-tabs>
-                {['Jobs', 'Extra work', 'Dispatch help'].map(name => <button key={name} data-slot="button"
+                {['Jobs', 'Extra work', 'Dispatch help', 'Blackwood'].map(name => <button key={name} data-slot="button"
                   aria-pressed={page === name}
                   data-initial-focus={name === page && page !== 'Jobs' && !practice || undefined}
                   onClick={() => setPage(name)}>{name}</button>)}
@@ -646,7 +658,8 @@ export function JobBoard({
               <div key={focusKey} className="valley-book-scroll" role="region" aria-label={focusKey} data-controller-scroll>
                 {page === 'Extra work' ? <ExtraOrders flight={flight} send={send} showPrint={showPrint}
                   learning={learning} showPractice={showPractice} review={setReview} /> :
-                  page === 'Dispatch help' ? <DispatchHelp flight={flight} send={send} rehearsal={rehearsal} /> : listings}
+                  page === 'Dispatch help' ? <DispatchHelp flight={flight} send={send} rehearsal={rehearsal} /> :
+                  page === 'Blackwood' ? <BlackwoodDesk flight={flight} send={send} /> : listings}
               </div>
             </div>
             <div className="valley-book-scroll" data-controller-scroll>{accounts}</div>
@@ -658,7 +671,8 @@ export function JobBoard({
                 {desk === 'Job board' ? listings : (
                   <div className="valley-orders">
                     {bedtime && <DailyResult day={day} recover={recover} />}
-                    {day.shift && !blocked && <KitsAdvice flight={flight} send={send} say={say} />}
+                    {day.shift && !blocked && <KitsAdvice flight={flight} send={send} say={say} choice={draft} />}
+                    {day.shift && !blocked && <ReputationReport flight={flight} choice={draft} />}
                     {day.shift && !blocked && <EveningPayment day={day} choice={draft} change={setChoice} />}
                     <WorkLog jobs={jobs} />
                     {day.shift && <OrderLog day={day} />}

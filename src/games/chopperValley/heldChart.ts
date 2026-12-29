@@ -1,5 +1,6 @@
 import { searchContact, searchRadius, sweeping } from './backcountry.ts'
 import { cabinPad, turnoff } from './district.ts'
+import { opened } from './community.ts'
 import { flightPath, passBearing, timberBends } from './timberRoute.ts'
 import { springPickup } from './timberTrips.ts'
 import { springMeadow, station, stationMeadow } from './lostTimber.ts'
@@ -27,9 +28,41 @@ const ink = '#0b1a19', cream = '#fff2ce', mint = '#83f3d2', gold = '#ffc256'
 const landmarks = ['Riverside', 'Town green', 'Dam works', 'Lake shore', 'Freight depot', 'Tunnel']
 const secondary = ['Fire lookout', 'Logging camp', 'Box Canyon', station.name]
 
+// Fit Martin's insert below the route key. On a short screen keep the
+// whole survey and the pencil marks. The full print is also in Blackwood.
+let approach: HTMLImageElement | undefined
+function mapInsert(c: CanvasRenderingContext2D, width: number, height: number, uri?: string) {
+  c.save()
+  c.fillStyle = '#f5e7c7'
+  c.fillRect(0, 0, width, height)
+  let x = 12
+  if (uri && typeof Image !== 'undefined') {
+    if (approach?.src !== uri) {
+      approach = new Image()
+      approach.src = uri
+    }
+    if (approach.naturalWidth) {
+      const w = (height - 12) * 1.5
+      c.drawImage(approach, 6, 6, w, height - 12)
+      x += w
+    }
+  }
+  c.textAlign = 'left'
+  const room = width - x - 10
+  c.fillStyle = '#9e361a'
+  c.font = 'bold 12px system-ui, sans-serif'
+  c.fillText('PIKE HARDWARE  /  NORTH BANK', x, height / 2 - 17, room)
+  c.fillStyle = '#15362c'
+  c.font = '600 13px system-ui, sans-serif'
+  c.fillText('Steep climb beyond the bridge.', x, height / 2, room)
+  c.fillText('Wider landing at Box Canyon.', x, height / 2 + 17, room)
+  c.restore()
+}
+
 function detail(job: Booking, name: string, index: number, current: boolean) {
   const task = order(job)
-  if (task.kind === 'sling') return index ? 'Release over the circle' : job.terms?.lift === 'deck' ? 'Hook the decking' : 'Hook the generator'
+  if (task.kind === 'sling') return index ? 'Release over the circle' :
+    job.terms?.lift === 'timber' ? 'Hook the timber' : job.terms?.lift === 'deck' ? 'Hook the decking' : 'Hook the generator'
   if (task.kind === 'freight') {
     const addresses: Record<string, string> = index ? handoffs : collectionPoints
     return addresses[name]?.split(' · ')[1] ?? (index ? 'Deliver' : 'Collect')
@@ -155,7 +188,12 @@ export function drawHeldChart(c: CanvasRenderingContext2D, f: Flight, chart: Cha
   const small = width < 340 || chart.h < 168
   const rows = stops.length * 23 + 14
   const showKey = route && !routes && !small && chart.h >= width * .57 + rows
-  const height = Math.min(chart.h - (showKey ? rows : 0), width * (region ? 1 : .705))
+  const season = f.day?.morning.season
+  const maps = !region && opened(season, 'maps')
+  const space = chart.h - (showKey ? rows : 0)
+  const extra = maps && width >= 320 ? Math.min(108, Math.floor(space - Math.max(188, width * .595))) : 0
+  const insert = extra >= 68 ? extra : 0
+  const height = Math.min(space - insert, width * (region ? 1 : .705))
   const fullHeight = height + (showKey ? rows : 0)
   // When an alert leaves only a strip, reserve the edges for a numbered
   // key. The survey and pilot remain visible between the two rows.
@@ -214,12 +252,12 @@ export function drawHeldChart(c: CanvasRenderingContext2D, f: Flight, chart: Cha
   }
 
   c.save()
-  c.translate(chart.x, chart.y + Math.max(0, (chart.h - fullHeight - 48) / 2))
+  c.translate(chart.x, chart.y + Math.max(0, (chart.h - fullHeight - insert - 48) / 2))
   c.textAlign = 'center'
   c.textBaseline = 'middle'
   c.lineJoin = 'round'
   c.beginPath()
-  c.roundRect(0, 0, width, fullHeight, 6)
+  c.roundRect(0, 0, width, fullHeight + insert, 6)
   c.fillStyle = '#112a27'
   c.fill()
   c.clip()
@@ -256,6 +294,21 @@ export function drawHeldChart(c: CanvasRenderingContext2D, f: Flight, chart: Cha
     for (const x of [11, 11 + scale / 2, 11 + scale]) line({ x, y: height - 11 }, { x, y: height - 15 }, cream)
   }
 
+  if (maps) {
+    const bank = sites.find(p => p.name === 'North bank')
+    const canyon = sites.find(p => p.name === 'Box Canyon')
+    if (bank && canyon) {
+      const a = point(bank), b = point(canyon)
+      c.save()
+      c.strokeStyle = '#ff8360'
+      c.lineWidth = 2
+      c.beginPath()
+      c.arc(a.x, a.y, small ? 7 : 10, 0, Math.PI * 2)
+      c.stroke()
+      line(a, b, '#ff8360', 2)
+      c.restore()
+    }
+  }
   if (route?.job.terms?.line || routes?.some(r => r.job?.terms?.line)) {
     for (const { start, end } of highLine) {
       line(point(start), point(end), ink, 4)
@@ -325,7 +378,8 @@ export function drawHeldChart(c: CanvasRenderingContext2D, f: Flight, chart: Cha
     else if (!region && landmarks.includes(site.name)) landmarkPins.push({ x: p.x - 3, y: p.y - 3, w: 6, h: 6 })
   }
   const names = compactKey ? important : new Set([...important, ...(cabin ? ['Turnoff Cabin'] : []), ...(f.training ? ['GYM'] : []),
-    ...(region ? places.slice(0, small ? 6 : 9).map(p => p.name) : [...landmarks, ...(width > 450 ? secondary : [])])])
+    ...(region ? places.slice(0, small ? 6 : 9).map(p => p.name) :
+      [...landmarks, ...(maps ? ['North bank', 'Box Canyon'] : []), ...(width > 450 ? secondary : [])])])
   const labels = []
   for (const name of names) {
     const p = points.get(name)
@@ -413,7 +467,13 @@ export function drawHeldChart(c: CanvasRenderingContext2D, f: Flight, chart: Cha
       c.textAlign = 'center'
     })
   }
-  c.beginPath(); c.roundRect(0, 0, width, fullHeight, 6)
+  if (insert) {
+    c.save()
+    c.translate(0, fullHeight)
+    mapInsert(c, width, insert, season?.keepsakes?.approach?.image)
+    c.restore()
+  }
+  c.beginPath(); c.roundRect(0, 0, width, fullHeight + insert, 6)
   c.strokeStyle = '#c1dfc7a8'; c.lineWidth = 2; c.stroke()
   c.restore()
 }

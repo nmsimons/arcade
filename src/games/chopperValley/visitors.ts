@@ -40,6 +40,7 @@ export const visitors = {
 }
 export type VisitorId = keyof typeof visitors
 export const isVisitor = (id: string): id is VisitorId => Object.hasOwn(visitors, id)
+export const guestId = (id: string) => isVisitor(id) || id === 'sylvie' || id === 'robin' || id === 'lou' || id === 'doug'
 
 // Last day at each address, including the final day's jobs. Rooms 11
 // and 12 change together. Campers keep independent reservations.
@@ -54,6 +55,14 @@ const stays: Record<Lodging, [number, VisitorId | Lodging][]> = {
 export function occupant(id: string, day: number) {
   if (day < 1 || day > seasonLength || !Object.hasOwn(stays, id)) return id
   return stays[id as Lodging].find(([last]) => day <= last)![1]
+}
+
+// Give a returning party another chance to write after checking out.
+// In the rotating winter calendar the four familiar guests stay a week.
+export function checkout(id: string, day: number) {
+  if (day > seasonLength) return seasonLength + 7 * Math.ceil((day - seasonLength) / 7)
+  const room = isVisitor(id) ? visitors[id].lodging : id as Lodging
+  return stays[room]?.find(([last]) => day <= last)?.[0] ?? day
 }
 
 // Missions and appointments can only use guests while their room or

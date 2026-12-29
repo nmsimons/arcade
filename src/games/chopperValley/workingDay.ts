@@ -1,5 +1,9 @@
 import { stageWork } from './dailyLife.ts'
 import { breadStop, handleBread } from './bread.ts'
+import { handleNeighbor, neighborStop } from './neighbors.ts'
+import { opened } from './community.ts'
+import { campUpgrades } from './camp.ts'
+import { roadStops } from './roadStops.ts'
 import { clearWedding, gather, stepWedding, weddingAction } from './wedding.ts'
 import { atTurnoff, homeLot, movedIn, parkedForNight, returnCabinKey, yard } from './home.ts'
 import { cabinPrompt, handleCabinAction, morningFromKit, visitPorch } from './turnoff.ts'
@@ -40,7 +44,7 @@ import { controlLessons, lessonsDone } from './flightHints.ts'
 import { landingRange, offers, setUpJobs, checkJobs, routeWind } from './jobs.ts'
 import { stepPlatform, surveyControls } from './lineWork.ts'
 import { crossingState } from './footbridge.ts'
-import { ground } from './valley.ts'
+import { ground, pads } from './valley.ts'
 import { arrivalPlan } from './arrivalGuide.ts'
 import { arrive, rollingIn, stepArrival } from './arrival.ts'
 import { stepExchanges } from './exchanges.ts'
@@ -127,8 +131,10 @@ export function startDay(
     f.ground = (x, y, fromZ = Infinity) => ground(x, y, fromZ, true)
   }
   if (season) {
-    if (movedIn(day) && season.owned && season.extras) f.parking.upgrades = season.extras
-    if (season.cabin?.swing) f.parking.upgrades = { ...f.parking.upgrades, swing: true }
+    if (movedIn(day) && season.owned && season.extras) f.parking.upgrades = { ...season.extras }
+    if (season.cabin?.swing) f.parking.upgrades.swing = true
+    if (opened(season, 'shelter')) f.parking.upgrades.shelter = true
+    if (opened(season, 'lodge')) f.parking.upgrades.lodge = true
     const restart = season.keepsakes?.power ? 4 : 10
     f.parking.campRows = morning.number < restart ? 2 : morning.number < restart + 4 ? 3 : 4
   }
@@ -245,7 +251,9 @@ export function bedtimeBlocker(f: Flight) {
     if (activeCall(f.day)) return 'A rescue is still in progress.'
     if (serviceDue(f.day)) return 'Get the helicopter ready with Bo first.'
     if (!dayClear(f.day)) return 'Work remaining · Check the job board.'
-    if (f.day.shift.orders.active) return f.day.shift.orders.practice ? 'End practice in Extra work.' : 'Finish or release your order.'
+    if (f.day.shift.orders.active) return f.day.shift.orders.practice ?
+      f.day.shift.favor === 'rack' || f.day.shift.orders.practice === 'approach' ?
+        'Finish the favor or pause it in Blackwood.' : 'End practice in Extra work.' : 'Finish or release your order.'
     if (f.day.shift.recovery && f.day.shift.recovery.stops < 4) return 'Finish the SUV deliveries first.'
   }
   return ''
@@ -257,6 +265,30 @@ export function recoveryStatus(f: WorkingFlight) {
   if (!f.grounded || f.crash || f.engine.stage !== 'off' || f.engine.fuel > reserveLitres || inReach(f)) return
   if (f.rider || f.hose.place !== 'pump') return
   return insideTruck(f.truck, homePad.x, homePad.y, rotorRadius) ? 'blocked' : 'available'
+}
+
+// A pilot can walk home and leave either vehicle on tomorrow’s worksite.
+// The camp crew clears just that site. Keep the fuel and stay at camp.
+export function clearWorksite(f: WorkingFlight, result: Morning['season']) {
+  const today = f.day.morning.season
+  const site = campUpgrades.find(b => opened(result, b.upgrade) && !opened(today, b.upgrade) &&
+    (b.upgrade === 'lodge' || 'canopy' in b))
+  if (!site) return
+  const within = (p: { x: number; y: number }, margin: number) =>
+    Math.hypot(Math.max(0, Math.abs(p.x - site.x) - site.w), Math.max(0, Math.abs(p.y - site.y) - site.d)) < margin
+  const tail = { x: f.x - 7 * Math.cos(f.yaw), y: f.y - 7 * Math.sin(f.yaw) }
+  const aircraft = within(f, rotorRadius + .5) || within(tail, 1.4)
+  const truck = within(f.truck, 2.6)
+  if (!aircraft && !truck) return
+  const pad = pads.find(p => p.name === 'Canyon camp')!
+  const road = roadStops['Canyon camp']
+  const parked = !truck && insideTruck(f.truck, pad.x, pad.y, rotorRadius + 1)
+  const close = !aircraft && Math.hypot(f.x - road.x, f.y - road.y) < 10
+  return {
+    aircraft: aircraft && { x: pad.x + (parked ? f.truck.x <= pad.x ? 8 : -8 : 0), y: pad.y, z: pad.z, yaw: -Math.PI / 2 },
+    truck: truck && { x: road.x, y: road.y + (close ? f.y <= road.y ? 11 : -11 : 0),
+      z: road.z + .025, c: 1, s: 0, slope: 0, grade: 0 },
+  }
 }
 
 // Closing the books is the only operation that advances the date. The
@@ -273,14 +305,15 @@ export function tomorrow(f: WorkingFlight, requestRecovery = false, choice: Sett
   const season = next && { ...next, plan: summerPlan(next, number) }
   // Bo brings both vehicles to the workshop overnight for a booked
   // service. The helicopter comes back with exactly the fuel left in it.
-  const pad = recover || season?.plan.part ? homePad : { x: f.x, y: f.y, z: f.z, yaw: f.yaw }
+  const move = clearWorksite(f, season)
+  const pad = recover || season?.plan.part ? homePad : move?.aircraft || { x: f.x, y: f.y, z: f.z, yaw: f.yaw }
   return {
     number,
     balance: result?.receipt?.cash ?? takeHome(f.day, recover),
     ...(season && { season }),
     ...(f.memories && { memories: overnight(f.memories, f.day.morning.number) }),
     aircraft: { ...pad, fuel: Math.max(0, f.engine.fuel - (f.day.shift?.suppliedLeft ?? 0)) },
-    ...(!season?.plan.part && !f.day.shift?.winter?.arrived && { pickup: { x, y, z, c, s, slope, grade } }),
+    ...(!season?.plan.part && !f.day.shift?.winter?.arrived && { pickup: move?.truck || { x, y, z, c, s, slope, grade } }),
   }
 }
 
@@ -324,7 +357,7 @@ export function stepDay(f: WorkingFlight, input: Controls, ambient: number) {
       delete day.shift.sanding
   }
   const handled = !night && !handoff && !operating && (input.action || input.interact) &&
-    (weddingAction(f) || handleBread(f) || handleCabinAction(f))
+    (weddingAction(f) || handleNeighbor(f) || handleBread(f) || handleCabinAction(f))
   if (f.time < wakeTime || night || handoff || operating || handled || f.workout || typeof day.shift?.sanding === 'number')
     step(f, { lever: 0, forward: 0, right: 0, pedal: 0, ...rollingIn(f) }, wind)
   else {
@@ -399,7 +432,7 @@ export function stepDay(f: WorkingFlight, input: Controls, ambient: number) {
         ? parkedForNight(f)
         : (p.mode === 'driving' || (p.mode === 'walking' && p.travel.mode === 'ground')) &&
           (atRiverside(p, 'road') || atTurnoff(day, p))
-    if (arrived && day.shift && breadStop(f)) return
+    if (arrived && day.shift && (breadStop(f) || neighborStop(f))) return
     if (arrived && day.shift) {
       day.shift.homeAt ??= f.time
       if (!day.shift.orders.active && f.time >= Math.max(minimumDay + wakeTime, day.shift.homeAt + eveningBreak)) day.dusk = f.time

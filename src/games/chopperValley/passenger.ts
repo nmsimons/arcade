@@ -8,7 +8,7 @@ import { nearbyPerson, type createStaff } from './staff.ts'
 import { atSlider, atStep, cross, passengerCapacity, rearPosition as position, handleMark, rearReach, pickupVehicle, readyForPassenger, rearBench, rearSeat, releaseSeat, riderFor, slideAcross, slider, takeSeat, underAircraft } from './boarding.ts'
 import { bagAction } from './supplies.ts'
 import { pepperOffering } from './ball.ts'
-import { booked, atPassengerStop, order } from './jobs.ts'
+import { booked, atPassengerStop, order, shopping } from './jobs.ts'
 import { springPickup, stationStop, visitingOffice, walkToAircraft } from './timberTrips.ts'
 import { searching } from './lineSurvey.ts'
 import { balance, stand, stepToMark, stride, steer } from './footwork.ts'
@@ -61,6 +61,7 @@ function rideOffer(f: Flight) {
 
 function invitation(f: Flight, job?: Booking) {
   if (!job || job.offer || job.rescue || job.paid || searching(job) || onHold(f, job)) return
+  if (shopping(f, job)) return
   const task = order(job)
   if (task.kind !== 'passenger') return
   if (job.id === firstLook && !beside(f as WorkingFlight)) return

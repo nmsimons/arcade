@@ -14,7 +14,8 @@ type Ride = { scene: SummerScene; rider: ResidentId }
 function rideScene(f: WorkingFlight): Ride | undefined {
   const { day } = f
   const job = day.jobs[day.selected]
-  if (!job?.aboard || job.paid || job.closed || job.offer) return
+  // A custom itinerary replaces the landmarks the original scene refers to.
+  if (!job?.aboard || job.paid || job.closed || job.offer || job.tour) return
   const { id, visits, terms } = job
   const past = day.morning.season?.keepsakes
   const cabin = day.shift?.cabin

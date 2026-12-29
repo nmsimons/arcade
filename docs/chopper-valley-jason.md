@@ -6,6 +6,8 @@ On the way into Blackwood, between the hayfields north of South muster, Jason dr
 
 By the last evening, some of them will know exactly where to start braking.
 
+See [A good name in Blackwood](chopper-valley-reputation.md) for what moving in means to Kit, the things neighbors leave for Jason and what he can do for the valley once the business is earning money.
+
 Use American English for dialogue and player-facing text. Use everyday terms like “parking lot,” “apartment” and “flashlight.”
 
 ## Reading the season

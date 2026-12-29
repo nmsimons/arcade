@@ -3,6 +3,7 @@ import { atWedding, camera as weddingSpot } from './wedding.ts'
 import { pads } from './valley.ts'
 import { roadStops } from './roadStops.ts'
 import { breadPrompt, breadStop } from './bread.ts'
+import { neighborMark, neighborPrompt, neighborStop } from './neighbors.ts'
 import { breadStops } from './summerStories.ts'
 import { lastStop } from './lastRoad.ts'
 import { activeCall, fuelBudget, offDuty, wakeTime } from './daybook.ts'
@@ -126,6 +127,8 @@ export function shiftMark(f: WorkingFlight, extra = false): Guide | undefined {
     if (!extra && pilot.mode !== 'seated') return { x: f.x, y: f.y, z: f.z, pad: photo.site, label: 'Heli', vehicles: 'helicopter' }
     return { ...photo, label: photo.name, pad: photo.site, flyover: true, radius: 16 }
   }
+  const neighbor = !extra && neighborMark(f)
+  if (neighbor) return neighbor
   const bread = !extra && breadStop(f)
   if (bread) {
     if (pilot.mode === 'driving') return { ...bread, favour: true, radius: 6, vehicles: 'truck' }
@@ -207,7 +210,15 @@ export function shiftHint(f: WorkingFlight, pad: boolean, extra = false) {
     if (via) return passHint(via, f.z) + (orders.practice ? '' : ' · ' + orderClock(orders))
     return 'Photo · ' + target.name + ' · ' + target.height + ' m above' +
       (f.pilot.mode === 'seated' && !f.grounded ? ' · ' + (pad ? 'A / ×' : 'Space') + ' for camera' : '') +
-      (orders.practice ? ' · Practice' : ' · Orders ' + orderClock(orders))
+      (orders.practice === 'approach' ? ' · Martin' : orders.practice ? ' · Practice' : ' · Orders ' + orderClock(orders))
+  }
+  const stop = !extra && neighborStop(f)
+  if (stop) {
+    if (neighborPrompt(f)) return ''
+    if (!stop.parked || f.pilot.mode === 'driving' && !stop.atCurb) return 'Take the SUV to ' + stop.label + ' · ' + stop.pad
+    if (f.pilot.mode === 'seated') return 'Land at ' + stop.pad + ' · Walk to ' + stop.label
+    if (f.pilot.mode === 'driving') return 'Step out · ' + stop.label
+    return stop.label + ' · ' + stop.task
   }
   if (shift.bread && breadStops.some(stop => stop[3] === shift.firstWeek?.turn?.scene)) return ''
   const bread = !extra && breadStop(f)

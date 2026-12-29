@@ -1,4 +1,4 @@
-import { subjects } from './aerial.ts'
+import { cameraSubjects as subjects } from './aerial.ts'
 import { mainStreet } from './district.ts'
 import { Mesh, type LiveMesh } from './geometry.ts'
 import { at, worldPoint } from './buildings/axes.ts'

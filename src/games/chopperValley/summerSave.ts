@@ -1,11 +1,14 @@
 import { breadStops } from './summerStories.ts'
+import { matchesTour } from './guestFlights.ts'
+import { visitorOuting } from './reputation.ts'
+import { readTown, readFavors, fundedTrip } from './communitySave.ts'
 import { lastLine, type WeddingPhoto } from './wedding.ts'
 import { validEddie } from './eddie.ts'
 // The title only reads the opening balance. Validate the heavier parts of
 // a shift here, before live gameplay can dereference an incomplete save.
 import { validVisit } from './mina.ts'
 import { validCabin } from './home.ts'
-import { briefs, subjects, type Exposure } from './aerial.ts'
+import { briefs, cameraSubjects as subjects, type Exposure } from './aerial.ts'
 import { closing, orderPrice, orderQuote, rackNumber, rackPay } from './extraWork.ts'
 import { searchArea } from './backcountry.ts'
 import { consignments, kinds, landings, places } from './story/schema.ts'
@@ -51,6 +54,10 @@ function validPortrait(p: WeddingPhoto) {
 }
 
 export function validSummerPlan(s: Summer) {
+  if (s.town !== undefined) {
+    if (!s.town || typeof s.town !== 'object') delete s.town
+    else s.town = readTown(s.town)
+  }
   if (s.cabin && !validCabin(s.cabin)) delete s.cabin
   if (s.extras) {
     const { scarf, helicopter, truck, gym, helipad } = s.extras
@@ -79,6 +86,7 @@ export function validSummerPlan(s: Summer) {
       if ('tents' in memories && memories.tents === true) memories.fernView = true
       if (memories.portrait && (!validPortrait(memories.portrait) || !memories.portrait.image)) delete memories.portrait
       if (memories.birthday && (!print(memories.birthday) || memories.birthday.id !== 'dam' || !memories.birthday.image)) delete memories.birthday
+      if (memories.approach && (!print(memories.approach) || memories.approach.id !== 'approach')) delete memories.approach
       if (memories.eddie !== undefined && !validEddie(memories.eddie)) delete memories.eddie
       if (!validVisit(memories.mina)) delete memories.mina
       if (!count(memories.breakfasts ?? 0)) delete memories.breakfasts
@@ -98,7 +106,14 @@ export function validSummerPlan(s: Summer) {
   if (!count(plan.page) || typeof plan.title !== 'string' || typeof plan.note !== 'string' ||
       !Array.isArray(plan.jobs) || !plan.jobs.length !== !!plan.off) return false
   return plan.jobs.every(j => {
-    if (!j || typeof j === 'string' || !j.terms || (!j.agreed && j.id !== firstLook) || !count(j.agreed ?? -1)) return false
+    if (!j || typeof j === 'string' || !j.terms || !count(j.agreed ?? -1) ||
+        (j.terms.companions !== undefined && !Array.isArray(j.terms.companions)) ||
+        (j.terms.sights !== undefined && !Array.isArray(j.terms.sights)) ||
+        (j.community ? !fundedTrip(j, plan.jobs, s.town) : !j.agreed && j.id !== firstLook) ||
+        !count(j.premium ?? 0, j.agreed) || !count(j.holiday ?? 0, j.agreed) ||
+        (j.premium && (!j.referral || (j.holiday ?? 0) + j.premium > j.agreed!)) ||
+        (j.referral && !visitorOuting(j)) ||
+        (j.referral && j.referral !== 'card' && j.referral !== 'breakfast')) return false
     const t = j.terms
     const call = j.call
     return Object.hasOwn(kinds, t.type) && (t.type === 'sar'
@@ -108,7 +123,7 @@ export function validSummerPlan(s: Summer) {
         j.id === 'old-mill' && t.sights?.length === 1 && t.sights[0] === 'Mill yard')) &&
       (!t.line || (['patrol', 'marker', 'connection'].includes(t.line) && t.type === 'ride' && t.helicopter &&
         t.from === 'Dam works' && t.to === t.from && t.client === 'ken')) &&
-      (!t.lift || (t.type === 'sling' && ['deck', 'return'].includes(t.lift))) &&
+      (!t.lift || (t.type === 'sling' && (['deck', 'return'].includes(t.lift) || t.lift === 'timber' && j.community === 'timber'))) &&
       (!t.hitch || (t.type === 'ride' && call?.when === 'completed' && j.priority === 'outing')) &&
       (!t.eitherBank || (j.id === 'two-rolls' && t.to === 'North bank' && t.type === 'tour')) &&
       (!t.pass || (t.type === 'tour' && ['birthday', 'ridge', 'channel', 'crossing', 'smoke'].includes(t.pass))) &&
@@ -170,6 +185,9 @@ function restoreOpening(day: Day) {
 export function validShift(day: Day) {
   const { shift, morning } = day
   if (!shift || !morning.season) return !shift && !morning.season
+  if (shift.favors) shift.favors = readFavors(shift.favors, morning.season.town?.gifts)
+  if (!['proof', 'batch', 'rack', 'boxes', 'crate'].includes(shift.favor ?? '')) delete shift.favor
+  if (shift.roughFlight !== true) delete shift.roughFlight
   if ('tents' in shift && shift.tents === true) shift.fernView = true
   if (!validArrival(day)) return false
   restoreOpening(day)
@@ -209,6 +227,7 @@ export function validShift(day: Day) {
       !count(b.racks, 2) || rackNumber(b) > 2 || !count(shift.fuelAdvance ?? 0, tabLimit - morning.season.tab)) return false
   const ids = briefs[b.camera.brief].shots
   if (b.prints.some((p, i) => !print(p) || p.id !== ids[i]) || (b.proof && !print(b.proof)) ||
+      (b.approach && (!print(b.approach) || b.approach.id !== 'approach')) ||
       b.receipts.some(r => !Object.hasOwn(orderPrice, r.order) ||
         (r.accuracy !== undefined && !count(r.accuracy, 100)) ||
         (r.cents !== orderPrice[r.order] && r.cents !== (r.order === 'rack' ? rackPay(r.accuracy ?? 0) : orderQuote(b, r.order)))) ||
@@ -220,13 +239,14 @@ export function validShift(day: Day) {
       (b.active === 'rack' && !b.mill) || (b.mill && !validMill(b.mill)) ||
       (b.camera.open && b.camera.shutter === undefined && b.active !== 'angle' && b.active !== 'photos') ||
       (b.camera.shutter !== undefined && (!b.camera.at || !Object.hasOwn(subjects, b.camera.at) ||
-        !(b.practice ? b.proof : b.prints.length))) ||
+        !(b.practice === 'approach' ? b.approach : b.practice ? b.proof : b.prints.length))) ||
       (!b.practice && (b.active === 'photos' && b.prints.length >= 2 || b.active === 'angle' && b.prints.length !== 2))) return false
 
   const plan = morning.season.plan
   if (plan && (plan.page !== shift.page || plan.jobs.length !== day.jobs.length || !!plan.part !== !!service ||
       plan.jobs.some((row, i) => {
         const j = day.jobs[i]
+        if (!j || typeof row === 'string' || row.id !== j.id || row.priority !== j.priority) return true
         if (j.firstPier !== -1 && j.firstPier !== 1) delete j.firstPier
         if (j.terms?.pass !== 'smoke' || !j.visits || !Number.isFinite(j.smokeMarked) || j.smokeMarked! < 0)
           delete j.smokeMarked
@@ -234,7 +254,10 @@ export function validShift(day: Day) {
         const line = j.terms?.line
         if (line && (!count(j.visits, line === 'patrol' ? inspections.length : line === 'marker' ? 2 : 1) ||
             !Number.isFinite(j.dwell) || j.dwell < 0 || j.dwell > 6)) return true
-        return typeof row === 'string' || row.id !== j.id || row.agreed !== j.agreed || row.priority !== j.priority ||
+        if (row.community !== j.community || row.referral !== j.referral ||
+            !count(j.agreed ?? -1) || !count(j.premium ?? 0, j.agreed) || !count(j.holiday ?? 0, j.agreed)) return true
+        if (j.tour) return !matchesTour(morning.season!, row, j)
+        return row.agreed !== j.agreed || row.premium !== j.premium || (row.holiday ?? 0) !== (j.holiday ?? 0) ||
           JSON.stringify(row.terms) !== JSON.stringify(j.terms)
       }))) return false
   if (recovery && (!count(recovery.stops, 4) || !count(recovery.total, 21600))) return false

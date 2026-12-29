@@ -13,7 +13,7 @@ import { offerPaw } from './stanley.ts'
 import { fuelHandle } from './fillingStation.ts'
 
 type Actor = Flight['staff'][number]
-export type HandProp = 'map'|'clipboard'|'mug'|'sandwich'|'glasses'|'radio'|'ratchet'|'letter'|'coil'|'camera'|'basket'|'purse'
+export type HandProp = 'map'|'clipboard'|'mug'|'sandwich'|'glasses'|'radio'|'ratchet'|'letter'|'coil'|'camera'|'basket'|'purse'|'groceries'
 
 // The examiner's hand and the seated patient's gaze share one rhythm.
 const eyeTest = (t: number) => Math.sin(1.62*t)
@@ -61,11 +61,13 @@ function taskPose(a:Actor, clock:number): BoardingPose {
   }
   const pose:BoardingPose=pilotPose(a)
   const j=a.trip
-  if (j?.path.at(-1)?.basket) {
+  const load = j?.path.at(-1)
+  const bags = j && load?.groceries && !j.path.slice(j.next - 1, -1).some(p => p.action)
+  if (j && (load?.basket || bags)) {
     const offer = j.period !== 'arrival' && j.next === j.path.length ?
       ease(j.elapsed / .7) * ease((5 - j.elapsed) / 1.5) : 0
     const swing = Math.min(1, a.speed / 1.5) * Math.sin(clock * 5)
-    pose.prop = 'basket'
+    pose.prop = bags ? 'groceries' : 'basket'
     pose.hand = () => [.17 + .053 * swing + .28 * offer, -.39 + .18 * offer, .94 + .21 * offer]
     pose.gripWeight = side => side < 0 ? 1 : 0
     pose.elbowDown = .82
@@ -424,7 +426,7 @@ export const eyepiece = { x: .214, y: .1065, z: .112 }
 
 // Close just the fingers carrying the prop, leaving the other hand free.
 export function propGrip(prop: HandProp, amount: number, tilt: number): Grip | undefined {
-  if (prop === 'ratchet' || prop === 'basket') return { axis: [1, 0, 0], amount }
+  if (prop === 'ratchet' || prop === 'basket' || prop === 'groceries') return { axis: [1, 0, 0], amount }
   if (prop === 'camera') return { axis: [0, 0, 1], amount: .78 * amount }
   if (prop === 'purse') return { axis: [1, 0, 0], amount }
   if (prop === 'radio' || prop === 'mug') return { axis: [-Math.sin(tilt), 0, Math.cos(tilt)], amount }
@@ -443,6 +445,17 @@ export function drawProp(m:Mesh,prop:HandProp,at:Point,place:(x:number,y:number,
 function buildProp(prop:HandProp) {
   const m=new Mesh()
   switch(prop){
+    case 'groceries': {
+      m.box(-.17, -.097, -.446, .34, .194, .307, 0xd9a661)
+      m.box(-.177, -.106, -.195, .354, .212, .058, 0xf7c577)
+      m.box(-.171, -.098, -.37, .342, .196, .064, 0x306343)
+      for (const side of [-1, 1]) {
+        m.tube([side * .085, 0, -.15], [side * .065, 0, 0], .012, 0x603622, 6)
+        m.cone(side * .09, .035, -.15, .057, .032, .067, side < 0 ? 0x91ae40 : 0xbe4027, 7)
+      }
+      m.tube([-.065, 0, 0], [.065, 0, 0], .014, 0x603622, 6)
+      break
+    }
     case 'basket': {
       const wicker = 0xb16832
       m.box(-.19, -.114, -.32, .38, .228, .134, wicker)

@@ -20,7 +20,7 @@ export const dressed = (day: Pick<Day, 'morning'> | undefined) =>
 
 export function touristRate(f: Flight, job: Booking, { party }: Party) {
   const { day } = f
-  if (!day?.morning.season || job.rescue) return 0
+  if (!day?.morning.season || job.priority === 'rescue' || job.rescue) return 0
   const guests = party.map(id => f.staff.find(a => a.profile.id === id))
   if (!guests.every(a => a?.profile.visitor)) return 0
   if (party.some(id => f.memories?.[id]?.upset === day.morning.number)) return 0

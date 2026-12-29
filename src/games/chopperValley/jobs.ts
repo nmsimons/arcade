@@ -33,7 +33,9 @@ import { handleMark, passengerCapacity, pickupVehicle, riderFor, slider, underAi
 import { stand } from './footwork.ts'
 import { injuryLabel, type Injury } from './injury.ts'
 import { dt, type Flight } from './flight.ts'
-import { approaching, meetPilot, startPeople, takeWalk } from './dailyLife.ts'
+import { approaching, meetPilot, startPeople, takeWalk, walkBetween } from './dailyLife.ts'
+import { stationPoint } from './commute.ts'
+import { lodgeDoor } from './camp.ts'
 import { shiftMark, visitingFriends } from './shiftGuide.ts'
 import { highLine, lineBend, lineSite, markerIndex, outstanding, searching, station, westBend } from './lineSurvey.ts'
 import { lineHint, surveyHint, workLine } from './lineWork.ts'
@@ -156,6 +158,7 @@ export function caller(job: Booking) {
 }
 export function incomingMessage(job: Booking) {
   const task = order(job)
+  if (job.community === 'return') return 'Market day · Meet Miho and Ken back at Town green'
   if (job.terms?.hitch) return client(job).name.split(' ')[0] + ' · ' + dialogue.incidental.passengerHitch.replace('{destination}', task.to)
   if (task.kind === 'passenger' && task.call) return 'Rescue call for ' + client(job).name + ' · ' + task.from
   return 'Late request at ' + task.from + ' · ' + (caller(job) ?? client(job)).name
@@ -274,6 +277,7 @@ function prepare(f: WorkingFlight, job: Booking, opening = false) {
     if (opening || partner.trip?.period !== 'pickup') takeWalk(partner, [meetingPoint(f, task, i)], 'pickup', true)
   }
   if (opening || person.trip?.period !== 'pickup') takeWalk(person,[meeting],'pickup',true)
+  if (job.tour === 'breakfast') person.trip!.path.at(-1)!.basket = true
   person.injury = task.injury
   if (task.call) {
     job.rescue = { call: task.call, id: task.client, stage: 'search', trail: [] }
@@ -330,10 +334,14 @@ export function setUpJobs(f: WorkingFlight) {
       parcel = task.parcel
       counter = task.from
     } else if (!job.offer) prepare(f, job, true)
-    else if (task.kind === 'passenger') {
+    else if (task.kind === 'passenger' && job.community !== 'return') {
       task.party.forEach((id, i) => {
         const person = f.staff.find(a => a.profile.id === id)!
-        if (task.call === 'mine' || task.call === 'sar') {
+        if (job.id === 'crew-out') {
+          takeWalk(person, walkBetween([lodgeDoor(i), meetingPoint(f, task, i)]), 'pickup', true)
+        } else if (job.community === 'market' || job.id === 'crew-in') {
+          takeWalk(person, [meetingPoint(f, task, i)], 'pickup', true)
+        } else if (task.call === 'mine' || task.call === 'sar') {
           takeWalk(person, [meetingPoint(f, task)], 'pickup', true)
           if (task.call === 'mine') person.floor = mineFloor
         } else meetPilot(f.day, person, job, meetingPoint(f, task, i), !!task.call)
@@ -415,6 +423,27 @@ export function atPassengerStop(f: Flight, person: Person, position: Spot = pers
       task.party.includes(person.profile.id) &&
       (stationStop(job) ? byStation(position) : !task.sights?.[job.visits] && atDropoff(position, task))
   })
+}
+
+// Miho and Ken leave the aircraft, shop and return on foot. Accepting
+// the return early must never teleport a shopper or skip the counter.
+export function shopping(f: Flight, job: Booking) {
+  return job.community === 'return' && !job.aboard && order(job).party.some(id => {
+    const j = f.staff.find(a => a.profile.id === id)?.trip
+    return j?.period === 'pickup' && j.path.at(-1)?.groceries && j.next < j.path.length
+  })
+}
+
+function shop(f: WorkingFlight, person: Person, index: number) {
+  const backHome = f.day.jobs.find(b => b.community === 'return')
+  if (!backHome) return
+  const flight = order(backHome)
+  if (flight.kind !== 'passenger') return
+  const counter = stationPoint(index ? 'apples' : 'basket')
+  const stop = pause(counter, index ? 'Choosing apples' : 'Collecting the orders', 6, index ? 0 : Math.PI, 'list')
+  const back = { ...meetingPoint(f, flight, index), groceries: true, pace: 2.35 }
+  const start = trail(person.x, person.y, person.z)
+  takeWalk(person, walkBetween([start, stop, back]), 'pickup')
 }
 
 export function checkJobs(f: WorkingFlight) {
@@ -540,6 +569,16 @@ export function checkJobs(f: WorkingFlight) {
           job.breakfastBank = bank === 'Box Canyon' ? 'south' : 'north'
         }
         for (const person of arrived) {
+          if (job.community === 'market') {
+            shop(f, person, arrived.indexOf(person))
+            continue
+          }
+          if (job.id === 'crew-in') {
+            const i = arrived.indexOf(person)
+            const spot = pause(lodgeDoor(i), task.arrival, Infinity, Math.PI, 'talk')
+            takeWalk(person, walkBetween([trail(person.x, person.y, person.z), spot]), 'evening')
+            continue
+          }
           const motion = day.shift && job.terms ? afterFlight(day.morning.number, job.id, job.terms, person.profile.id) :
             task.arrivalPose ?? 'watch'
           waitHere(person, person, person.yaw, task.arrival, motion)
@@ -547,6 +586,10 @@ export function checkJobs(f: WorkingFlight) {
           trip.period = 'arrival'
           trip.elapsed = 0
           if (task.eitherBank && person.profile.id === 'june') trip.path[0].basket = true
+          if (job.community === 'return') {
+            trip.path[0].groceries = true
+            trip.period = 'evening'
+          }
           if (motion === 'talk' || job.terms?.pass === 'birthday') {
             const other = arrived.find(a => a !== person)
             if (other) trip.facing = Math.atan2(other.y - person.y, other.x - person.x)
@@ -796,6 +839,7 @@ export function jobHint(f: WorkingFlight, job: Booking, pad = false): string {
     ? 'Fly over the dam to South cove · ' + first + (task.injury ? ' · ' + injuryLabel(task.injury) : '')
     : 'Fly ' + first + ' over the dam to ' + task.to
   if (!rider) {
+    if (shopping(f, job)) return 'Miho and Ken are shopping · Meet them back at Town green'
     if (guest && stationStop(job) && visitingOffice(guest))
       return guest.trip?.inside ? 'Vera is checking the ledger in the ticket office' : 'Follow Vera to the ticket office'
     if (guest && springPickup(job) && byStation(f)) {

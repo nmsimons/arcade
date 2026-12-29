@@ -14,6 +14,8 @@ const tableSide: Partial<Record<StationId, 0 | 2>> = {
   bellTable: 0,
   toolsHome: 2,
   bakerHome: 2,
+  bakeryTable: 0,
+  bakerySeat: 2,
   rayBed: 0,
   coleDinner: 0,
   hartTable: 0,

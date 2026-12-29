@@ -42,7 +42,7 @@ export function drawGenerator(m: LiveMesh, f: Flight, q: Cargo) {
   const start = m.length
   m.transform = ([x, y, z]) => [q.x + x, q.y + y, q.z + z]
   m.box(-1.2, -0.8, 0.13, 2.4, 1.6, 0.19, iron)
-  if (q.lift === 'deck') decking(m)
+  if (q.lift === 'deck' || q.lift === 'timber') decking(m)
   else {
     m.box(-1.1, -0.7, 0.32, 2.2, 1.4, 1.1, old ? 0xb7772e : 0xffb722)
     m.box(-1.14, -0.74, 1.42, 2.28, 1.48, 0.1, old ? 0xca9247 : 0xffd15c)

@@ -9,7 +9,9 @@ import { firstMorning, wakeForCall } from '../../src/games/chopperValley/working
 import { checkBoard, acceptOffer, settle } from '../../src/games/chopperValley/daybook.ts'
 import { newSummer, workShare } from '../../src/games/chopperValley/season.ts'
 import { summerPlan } from '../../src/games/chopperValley/summerSchedule.ts'
-import { subjects, cameraDrop } from '../../src/games/chopperValley/aerial.ts'
+import { cameraSubjects as subjects, cameraDrop } from '../../src/games/chopperValley/aerial.ts'
+import { readTown } from '../../src/games/chopperValley/communitySave.ts'
+import { projects } from '../../src/games/chopperValley/community.ts'
 import { millDoor, operatorSpot } from '../../src/games/chopperValley/millStation.ts'
 import { sill } from '../../src/games/chopperValley/buildings/rooms.ts'
 import { stand } from '../../src/games/chopperValley/footwork.ts'
@@ -19,11 +21,11 @@ import { hoverLever, neutral } from '../../src/games/chopperValley/flight.ts'
 import { jobSites, order, selectJob } from '../../src/games/chopperValley/jobs.ts'
 import { smokeSource, surveyAreas } from '../../src/games/chopperValley/fieldSurvey.ts'
 
-function shift(number, setup, changes = {}) {
+function shift(number, setup, changes = {}, balance = firstMorning().balance) {
   const season = { ...newSummer(7), ...changes }
   season.plan = summerPlan(season, number)
   const store = {
-    data: JSON.stringify({ morning: { ...firstMorning(), number, season } }),
+    data: JSON.stringify({ morning: { ...firstMorning(), number, season, balance } }),
     getItem() { return this.data },
     setItem(key, value) { this.data = value },
   }
@@ -169,7 +171,7 @@ test('the guest register follows the couple back from their night at the cabin',
 })
 
 function boardLayout(page) {
-  return page.locator('.valley-book section, .valley-book-head, .summer-tabs button, .valley-ledger, .valley-book-buttons, .valley-pad')
+  return page.locator('.valley-book > section, .valley-book-head, .summer-tabs button, .valley-ledger, .valley-book-buttons, .valley-pad')
     .evaluateAll(elements => elements.map(element => element.getBoundingClientRect().toJSON()))
 }
 
@@ -182,7 +184,8 @@ test('the job board keeps its tabs, accounts and actions in place across views',
   const accounts = board.getByRole('complementary', { name: 'Daily accounts' })
   await expect(accounts).toBeInViewport({ ratio: 1 })
   const layout = await boardLayout(page)
-  for (const [tab, content] of [['Extra work', 'Accept photo job'], ['Dispatch help', 'SUV deliveries'], ['Jobs', 'A window seat']]) {
+  for (const [tab, content] of [['Extra work', 'Accept photo job'], ['Dispatch help', 'SUV deliveries'],
+    ['Blackwood', 'Blackwood reputation'], ['Jobs', 'A window seat']]) {
     await button(tab).click()
     await expect(button(tab)).toBeFocused()
     await expect(button(tab)).toHaveAttribute('aria-pressed', 'true')
@@ -1602,4 +1605,167 @@ test('a failed frame preserves the last save and offers a working reload', async
   const x = Number(await hud.getAttribute('data-pilot-x'))
   const y = Number(await hud.getAttribute('data-pilot-y'))
   expect(Math.hypot(x - saved.state.pilot.x, y - saved.state.pilot.y)).toBeGreaterThan(1)
+})
+
+test('Blackwood opens with the bumpers, explains the score and lets Jason put out Sal’s gift', async ({ page }) => {
+  await installFlightPad(page)
+  const town = readTown({ clean: 6, gifts: { mug: 11 } })
+  const { button, read } = await load(page, shift(15, undefined, { town, rescued: 1 }))
+  const press = key => tap(page, key)
+  await press(12)
+  await press(4)
+  await expect(button('Blackwood')).toBeFocused()
+  const tab = page.getByRole('region', { name: 'Blackwood' })
+  await expect(tab).toContainText('8 · Known')
+  await press(13)
+  await expect(button('How you earned it')).toBeFocused()
+  await press(0)
+  await expect(tab).toContainText('Clean flying+6')
+  await expect(tab).toContainText('Rescues+2')
+  await press(13)
+  await expect(button('Set out the mug')).toBeFocused()
+  await press(0)
+  await expect(tab).toContainText('At home')
+  await expect(button('Set out the mug')).toHaveCount(0)
+  expect((await read()).state.day.shift.favors.displayed).toEqual(['mug'])
+  for (const [width, height] of [[667, 375], [390, 730]]) {
+    await page.setViewportSize({ width, height })
+    await page.clock.runFor(100)
+    await expect(button('Blackwood')).toBeInViewport({ ratio: 1 })
+    expect(await tab.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThan(2)
+  }
+})
+
+test('Martin’s free print comes from the flight camera and leaves the paid contact sheet and clock alone', async ({ page }) => {
+  await installFlightPad(page)
+  const data = shift(25, (f, session) => {
+    session.board('open')
+    const t = subjects.approach
+    Object.assign(f, { x: t.x, y: t.y, z: t.z + cameraDrop + t.height, yaw: -Math.PI / 2,
+      autoHover: true, grounded: false, rpm: 1, lever: .54 })
+    Object.assign(f.engine, { stage: 'running', turbine: 1 })
+    Object.assign(f.pilot, { mode: 'seated', focus: 0, x: f.x, y: f.y, z: f.z })
+    f.rooms.resume(f, 0)
+  })
+  const { advance, button, read, hud } = await load(page, data)
+  const press = key => tap(page, key)
+  await press(0)
+  await advance(240)
+  await press(12)
+  await press(4)
+  await expect(button('Blackwood')).toBeFocused()
+  await button('Help Martin').click()
+  await advance(250)
+  await press(0)
+  await advance(130)
+  await expect(hud).toHaveAttribute('data-lens', 'open')
+  await page.evaluate(() => { window.testPad.axes[1] = 1 })
+  await advance(810)
+  await page.evaluate(() => { window.testPad.axes[1] = 0 })
+  await advanceSimulation(page, 1540)
+  const { orders, favors } = (await read()).state.day.shift
+  expect(favors.map).toBe('proof')
+  expect(orders).toMatchObject({ prints: [], receipts: [], ticks: 0, approach: { id: 'approach' } })
+  expect(orders.approach.image).toMatch(/^data:image\/jpeg;base64,/)
+  await advance(710)
+  await press(12)
+  await press(4)
+  await expect(page.getByRole('img', { name: /North bank/ })).toHaveAttribute('src', orders.approach.image)
+  await expect(page.getByRole('region', { name: 'Blackwood' })).toContainText('Give Martin the print')
+})
+
+test('the map advance is a preview until bedtime and pays the business only once', async ({ page }) => {
+  const town = readTown({ clean: 19 })
+  const data = shift(30, f => {
+    checkBoard(f.day, f.time)
+    f.day.shift.favors = { map: 'corrected', rolls: 'delivered' }
+  }, { owing: 500000, town }, 140000)
+  const { button, advance, read } = await load(page, data)
+  const report = async () => {
+    await page.keyboard.press('e')
+    await advance(160)
+  }
+  await report()
+  await expect(button(/Order Second oven/)).toBeDisabled()
+  await button(/Order Waterproof maps/).click()
+  await expect(button(/Cancel Waterproof maps/)).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.bw-trade').first()).toContainText('Kit’s payoff estimate')
+  await expect(page.locator('.bw-preview')).toBeInViewport({ ratio: 1 })
+  await expect(page.locator('.bw-preview')).toContainText('Waterproof maps')
+  // The maps leave $428, too little for a second order. Compare with
+  // the scarf without having to know to cancel the maps first.
+  await expect(page.locator('.summer-cash')).toContainText('$428.00')
+  await button(/Orange scarf/).click()
+  await expect(button(/Order Waterproof maps/)).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.locator('.bw-preview')).toContainText('Orange scarf')
+  await button(/Order Waterproof maps/).click()
+  await expect(button(/Orange scarf/)).toHaveAttribute('aria-pressed', 'false')
+  await page.keyboard.press('Escape')
+  await advance(160)
+  expect((await read()).morning.season.town.invested).toBe(0)
+  await report()
+  await expect(button(/Order Waterproof maps/)).toHaveAttribute('aria-pressed', 'false')
+  await button(/Order Waterproof maps/).click()
+  await button('Sleep until morning').click()
+  await advance(2750)
+  const { morning } = await read()
+  expect(morning.number).toBe(31)
+  expect(morning.season.receipt.project).toBe('maps')
+  expect(morning.season.town).toMatchObject({ invested: projects.maps.price, builds: { maps: { ordered: 30 } } })
+  await page.keyboard.press('j')
+  await advance(120)
+  await button('Blackwood').click()
+  await expect(button('Help Martin')).toBeEnabled()
+  await expect(page.getByRole('region', { name: 'Blackwood' })).toContainText('Two boxes of maps')
+  expect((await read()).morning.season.town.invested).toBe(projects.maps.price)
+})
+
+test('a hired winter pilot can change shores before prepaying four market days', async ({ page }) => {
+  const town = readTown({ clean: 90, trips: 1, invested: projects.maps.price + projects.trip.price,
+    builds: { maps: { ordered: 30, opened: 33 } }, work: { map: 'corrected' } })
+  const data = shift(81, evening, { hired: true, owing: 0, town }, 350000)
+  const { button, advance, read } = await load(page, data)
+  await page.keyboard.press('e')
+  await advance(160)
+  await button('South cove ↔ Town green').click()
+  await button(/Order South cove/).click()
+  await expect(button(/Cancel South cove/)).toHaveAttribute('aria-pressed', 'true')
+  await expect(button(/Order Market day/)).toHaveAttribute('aria-pressed', 'false')
+  await button('Sleep until morning').click()
+  await advance(2750)
+  const { morning } = await read()
+  expect(morning.number).toBe(82)
+  expect(morning.season.town.market).toMatchObject({ shore: 'South cove', remaining: 4 })
+  expect(morning.season.town.invested).toBe(town.invested + projects.month.price)
+  expect(morning.season.plan.jobs.slice(-2).map(j => [j.id, j.agreed])).toEqual([['market-day', 0], ['market-home', 0]])
+  await page.keyboard.press('j')
+  await advance(120)
+  await expect(button(/Market day.*Prepaid/)).toContainText('South cove')
+  await button('Blackwood').click()
+  await expect(page.getByRole('region', { name: 'Blackwood' })).toContainText('4 round trips prepaid')
+})
+
+test('the quoted private tour keeps two selected sights and the recommended pilot fee', async ({ page }) => {
+  const town = readTown({ clean: 78, builds: { maps: { ordered: 30, opened: 33 }, oven: { ordered: 34, opened: 36 } } })
+  const { button, advance, read } = await load(page, shift(59, undefined, { town }))
+  await page.keyboard.press('j')
+  await advance(120)
+  await expect(page.locator('.bw-premium').first()).toContainText('Recommended pilot +$')
+  await button(/Other routes & private tour/).click()
+  await expect(button(/Follow the red line/)).toBeEnabled()
+  await expect(button(/Breakfast above the lake/)).toBeEnabled()
+  await button('Fox ridge').click()
+  await expect(button(/Pilot’s choice/)).toHaveCount(0)
+  await button('Lake shore').click()
+  const book = button(/Pilot’s choice/)
+  const price = await book.locator('b').first().textContent()
+  await book.click()
+  await advance(280)
+  const { state, morning } = await read()
+  const job = state.day.jobs.find(j => j.tour)
+  expect(job.tour).toBe('private')
+  expect(job.terms.sights).toEqual(['Fox ridge', 'Lake shore'])
+  expect(job.premium).toBeGreaterThan(0)
+  expect(price).toContain('$' + job.agreed / 100)
+  expect(morning.season.plan.jobs.find(j => j.id === job.id).tour).toBeUndefined()
 })

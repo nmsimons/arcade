@@ -5,7 +5,9 @@ import { fireHose, firePose } from './fireWatch.ts'
 import { millWatch, watchTime } from './sawdust.ts'
 import { gateRepair } from './summerCalendar.ts'
 import { sistersAtCounter } from './summerStories.ts'
-import { setBreakfast } from './camp.ts'
+import { bunkhouse, campRoof, setBreakfast } from './camp.ts'
+import { lodge, porchLamp, shelterFrame, shelterTop } from './campBuildings.ts'
+import { isNight } from './daybook.ts'
 import { atBreakfast, picnic } from './mina.ts'
 import { homeFuel, outdoorGym, turnoffRoof } from './turnoffModel.ts'
 import { cabinClearing, cabinMast, cabinPad, pullUpBar, turnoff } from './district.ts'
@@ -1079,6 +1081,7 @@ export function activity(
     m.pixelsPerMetre = density
   }
   if (roomsOnly) return
+  if (f.day?.shift && !f.region) completedBuildings(m, f, view)
   if (gate) musterGate(m, f.time, fitted)
   if (watch) fireHose(m, f.day!, f.time, marked)
   if (f.day?.shift?.ceremony && !f.day.shift.alarm && !f.region && (!view || inFrame(view, 628, 6, 1, 9)))
@@ -1143,6 +1146,35 @@ export function activity(
 }
 
 let gymMesh: Mesh | undefined, homePadMesh: Mesh | undefined
+
+type Structure = (model: Mesh, lit: boolean) => void
+const structures = new Map<Structure, Mesh[]>()
+
+function completedBuildings(m: Mesh, f: Flight, view?: View) {
+  const { shelter, lodge: beds } = f.parking.upgrades
+  const day = f.day!
+  const home = day.shift?.favors?.displayed ?? day.morning.season?.town?.work.displayed
+  if (!shelter && !beds && !home?.includes('lamp')) return
+  function draw(build: Structure, key?: object, lit = false) {
+    let choices = structures.get(build)
+    if (!choices) structures.set(build, choices = [])
+    let model = choices[Number(lit)]
+    if (!model) {
+      model = choices[Number(lit)] = new Mesh()
+      build(model, lit)
+    }
+    const start = m instanceof LiveMesh ? m.length : 0
+    m.stamp(model)
+    if (key && m instanceof LiveMesh) m.part(start, key, m.length)
+  }
+  if (shelter && (!view || inFrame(view, campRoof.x, campRoof.front + 2, 2, 5))) {
+    draw(shelterFrame)
+    draw(shelterTop, campRoof)
+  }
+  if (beds && (!view || inFrame(view, bunkhouse.x, bunkhouse.y, 2, 6))) draw(lodge, bunkhouse, isNight(f))
+  if (home?.includes('lamp') && exposedLot(f.rooms, view) !== turnoff &&
+      (!view || inFrame(view, turnoff.x, turnoff.y, turnoff.z + 2, 7))) draw(porchLamp, turnoff, isNight(f))
+}
 
 // Leave the mouth on its yoke. The first band folds over the lower
 // edge of the hoop and the unsupported cloth collapses as it hangs.

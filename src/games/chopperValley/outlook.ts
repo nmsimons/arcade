@@ -1,6 +1,6 @@
 import { limited, orderBlock } from './extraWork.ts'
 import { money, pending, workShare, type Day } from './daybook.ts'
-import { operatingReserve, seasonLength, statement, type Summer } from './season.ts'
+import { operatingReserve, seasonLength, statement, type Settlement, type Summer } from './season.ts'
 import { restDates } from './summerCalendar.ts'
 import { summerPlan } from './summerSchedule.ts'
 import type { WorkingFlight } from './workingDay.ts'
@@ -29,12 +29,12 @@ export type Outlook = { tone: 'behind' | 'close' | 'ahead'; short: number; perDa
 
 // Carry today's pace through the fares still on the calendar. Extra work
 // already done counts toward that pace, as do fines and repairs.
-export function seasonOutlook(day: Day): Outlook | undefined {
+export function seasonOutlook(day: Day, choice: Settlement = {}): Outlook | undefined {
   const s = day.morning.season
   const today = day.morning.number
   if (!s || !s.owing || today >= seasonLength) return
   const fares = faresByDay(s)
-  const now = statement(day)
+  const now = statement(day, choice)
   const { cash, tab, invoices } = now.receipt
   const unfinished = day.jobs.reduce((sum, j) => sum + (pending(j) ? j.agreed ?? 0 : 0), 0)
   const offered = Math.max(0, fares.slice(1, today + 1).reduce((a, b) => a + b, 0) - unfinished)
@@ -43,7 +43,7 @@ export function seasonOutlook(day: Day): Outlook | undefined {
   let owing = now.receipt.owing
   let saved = cash - tab - invoices - operatingReserve + rate * unfinished
   // Tonight counts, for a pilot with enough set aside already.
-  let payoff = saved >= owing ? today : undefined
+  let payoff = !owing || saved >= owing ? today : undefined
   for (let date = today + 1; date <= seasonLength; date++) {
     saved += rate * fares[date]
     if (!restDates.includes(date)) owing = Math.max(0, owing - workShare)
@@ -58,9 +58,9 @@ export function seasonOutlook(day: Day): Outlook | undefined {
 
 const round = (cents: number) => money(Math.ceil(cents / 5000) * 5000)
 
-export function kitsAdvice(f: WorkingFlight) {
+export function kitsAdvice(f: WorkingFlight, choice?: Settlement) {
   const { day } = f
-  const view = seasonOutlook(day)
+  const view = seasonOutlook(day, choice)
   if (!view) return
   const { tone, short, perDay, payoff } = view
   if (tone === 'ahead') return { tone, title: 'No need for extra work',

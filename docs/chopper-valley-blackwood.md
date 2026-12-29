@@ -321,6 +321,33 @@ Tap again to lower. For a close fit, **hold** the button, move slowly just above
 
 Three bundles earn $72. A straight stack earns another $12. Only the final placements count. Press **Q** or **B / ○** to step away. The stock stays where you left it and the paid order clock keeps running. Return to the controls to resume.
 
+### A good name in Blackwood
+
+Open the job board and choose **Blackwood**. From **Jobs**, one press of **LB / L1** goes straight there. **How you earned it** shows where your score came from. Tonight’s report previews the change. The new rate starts with tomorrow’s bookings.
+
+One clean day of regular helicopter work earns a point. Finish at least one job by air and avoid fines, repairs and upsetting a passenger with rough flying. Every rescue earns two points, including on a rough day. Repairing and moving into Turnoff Cabin, the first three personal touches at home, workshop upgrades, Pepper’s scarf and helping neighbors all count. Each favor counts once. Spending money on a local order earns no points.
+
+Visitors can post a review after a good trip. The latest six are in **Blackwood**. Sal, Kit and Val may leave gifts there. Open the tab inside your cabin to put one up. If you move, your things come with you.
+
+| Score | What changes |
+| ---: | --- |
+| 8 · Known | Val recommends Jason at the Switchback. |
+| 25 · Recommended | Val takes guest breakfast orders for June. Recommended pilots get an extra 10% of the holiday fee. |
+| 50 · In demand | Offer another route on suitable outings. The extra rises to 20% of the holiday fee. |
+| 75 · First call | Pick two sights in order for a private tour. The extra rises to 30% of the holiday fee. |
+
+The extra applies to flexible holiday bookings made entirely by visitors. A $100 holiday fee at 50 points earns another $20. The board lists this separately. Your guests can always take their original route. If you offer another, check the stops and total fare before accepting it.
+
+**Around town** lists unpaid favors. Follow one for directions, pause it to take a paying job and return to it later. A rescue always comes first. The favor is complete even if you never buy anything.
+
+- **Martin at Pike Hardware** needs an aerial photograph from day 25. Take the print to his counter. A $900 advance gets waterproof maps into the helicopter, hotel and camp. Check the chart for the red circle. The full photograph stays in Blackwood.
+- **June at the bakery** needs a hand after the first referred breakfast order. Take rolls across Main Street to Val. Prepay $2,800 for breakfasts to put in a second oven and open breakfast tours.
+- **Leon at the mill** needs a trial rack at 50 points. Help him and Lucia put up a day shelter at Canyon camp for $2,400. Once it opens, $3,200 finishes the bunkhouse. Winter crews can stay overnight. Agreeing to fly them in means bringing them home the next day.
+
+Compare one local order with one item from Bo’s at bedtime. The report shows tomorrow’s cash and Kit’s payoff estimate. Clear bills and the tab first and keep $420 for flying after the helicopter payment. A night call holds the order as a draft. Choose again to cancel before settling. You can deliver the maps or oven by SUV and look for a timber lift on a compatible day. Otherwise the van or crew finishes the job after two more days.
+
+If you stay for winter and have a project open, try a **$600 market day** from Lake shore. Pick up Miho and Ken, fly them to Town green and let them shop. Meet them back at the landing with their groceries and fly them home the same day. You prepaid both flights. After the trial, $2,400 covers four round trips from Lake shore or South cove. Dispatch finds compatible days after the first winter week, at least seven days apart. Renew only when you choose.
+
 ### Evening and autosave
 
 The final fare warms the light. In a summer shift you normally have at least 12 active minutes of daylight and a two-minute break after getting back to Riverside. Dusk takes 90 seconds. If your work is clear you can turn in early or choose **Watch the sunset** at the cabin. The searchlight and truck headlights use **D-pad down** or **L**.

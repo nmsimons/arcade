@@ -5,6 +5,9 @@ import { summerStory } from './summerStories.ts'
 import { story } from './story/book.ts'
 import { dayMissions, isRescue, type Call, type Mission } from './story/schema.ts'
 import { price } from './story/rates.ts'
+import { recommend } from './guestFlights.ts'
+import { communitySchedule } from './communitySchedule.ts'
+import { reputation } from './reputation.ts'
 import { jobSites } from './jobs.ts'
 import { seasonLength, type Plan, type Summer } from './season.ts'
 import type { Booking } from './daybook.ts'
@@ -386,6 +389,14 @@ function quoteBooking(id: string, terms: Mission, call?: Call, overnight = false
 // Only replace authored fields. An edit to a title must leave weather,
 // follow-ups, alternate routes and accepted charters in the pilot’s hands.
 export function summerPlan(s: Summer, date: number, book = story.summer): Plan {
+  const plan = authoredPlan(s, date, book)
+  const score = reputation(s)
+  if (score >= 8) plan.jobs = plan.jobs.map(j => typeof j === 'string' ? j : recommend(j, score))
+  communitySchedule(s, date, plan, () => authoredPlan(s, date + 1, book))
+  return plan
+}
+
+function authoredPlan(s: Summer, date: number, book?: typeof story.summer): Plan {
   const plan = defaultPlan(s, date)
   const day = book?.days[date - 1]
   const edits = book?.edition

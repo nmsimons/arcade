@@ -28,8 +28,8 @@ export function generator(from: Spot, to: Spot, lift?: Mission['lift']) {
   }
 }
 export type Cargo = ReturnType<typeof generator> & { crewLine?: Cord }
-export const cargoName = (q: Cargo) => q.lift === 'deck' ? 'Decking' : 'Generator'
-const cargoDescription = (q: Cargo) => q.lift === 'deck' ? 'blue-banded timber' :
+export const cargoName = (q: Cargo) => q.lift === 'deck' ? 'Decking' : q.lift === 'timber' ? 'Timber' : 'Generator'
+const cargoDescription = (q: Cargo) => q.lift === 'deck' || q.lift === 'timber' ? 'blue-banded timber' :
   q.lift === 'return' ? 'red-tagged generator' : 'yellow generator'
 
 export function overCargo(q: Cargo, x: number, y: number, margin: number) {

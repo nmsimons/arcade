@@ -29,6 +29,12 @@ export type Booking = {
   call?: Call
   priority?: 'outing' | 'duty' | 'rescue'
   holiday?: number
+  // The visitor fee is posted with the fare, but other bonuses use the
+  // original quote. Locally funded trips never charge a passenger.
+  premium?: number
+  referral?: 'card' | 'breakfast'
+  community?: 'timber' | 'market' | 'return'
+  tour?: 'alternative' | 'private' | 'map' | 'breakfast'
   overnight?: boolean
   closed?: 'declined' | 'cancelled' | 'unneeded'
   discount?: number
@@ -148,7 +154,7 @@ export const firstDusk = 170
 export const lightLevel = 0.32
 export const wakeTime = 2.15
 
-export type Assignment = Booking['id'] | Pick<Booking,'id'|'terms'|'offer'|'call'|'agreed'|'priority'|'holiday'|'overnight'>
+export type Assignment = Booking['id'] | Pick<Booking,'id'|'terms'|'offer'|'call'|'agreed'|'priority'|'holiday'|'overnight'|'premium'|'referral'|'community'>
 
 export const standbyMessage = 'Kit · ' + dialogue.incidental.kitStandby
 export const pending = (job: Booking) => !job.paid && !job.closed
@@ -223,6 +229,9 @@ export function openDay(morning: Morning, bookings: Assignment[], dream = false)
     ...(typeof item !== 'string' && item.call && { call: item.call }),
     ...(typeof item !== 'string' && item.priority && { priority: item.priority }),
     ...(typeof item !== 'string' && item.holiday && { holiday: item.holiday }),
+    ...(typeof item !== 'string' && item.premium && { premium: item.premium }),
+    ...(typeof item !== 'string' && item.referral && { referral: item.referral }),
+    ...(typeof item !== 'string' && item.community && { community: item.community }),
     ...(typeof item !== 'string' && item.overnight && { overnight: true }),
     ...(typeof item !== 'string' && item.agreed !== undefined && { agreed: item.agreed }),
     paid: false, aboard: false, visits: 0, dwell: 0,
@@ -302,19 +311,20 @@ export const balance = (day: Day) => day.shift?.final?.receipt?.cash ?? day.morn
 export const fuelBudget = (day: Day) => Math.max(0, day.morning.balance - fuelBill(day))
 export const costsDue = (day: Day, recover = false) =>
   cabinRent(day) + food + maintenance(day) + fuelBill(day) + day.record.total + (day.shift?.towing ?? 0) + (recover ? recoveryFee : 0)
-const countsForBonus = (j: Booking) => j.paid || j.closed === 'unneeded' || j.overnight
+const countsForBonus = (j: Booking) => j.community || j.paid || j.closed === 'unneeded' || j.overnight
 export const bonus = (day: Day) => day.finished !== null && !day.record.total &&
-  (!day.shift || (day.jobs.some(j => j.paid) && day.jobs.every(countsForBonus))) ? cleanDayBonus : 0
+  (!day.shift || (regularWork(day) && day.jobs.every(countsForBonus))) ? cleanDayBonus : 0
 
 // Show only the money that passing on this booking would rule out.
 // A spare seat is a favour. Declining it leaves the clean day intact.
 export function declineCost(day: Day, job: Booking) {
-  const last = day.jobs.every(j => j === job || j.closed)
+  if (job.community) return { share: 0, bonus: 0 }
+  const last = day.jobs.every(j => j === job || j.closed || j.community)
   const clean = !job.terms?.hitch && !day.record.total && day.jobs.every(j => pending(j) || countsForBonus(j))
   return { share: last ? workShare : 0, bonus: clean ? cleanDayBonus : 0 }
 }
 
-export const regularWork = (day: Day) => day.jobs.some(j => j.paid)
+export const regularWork = (day: Day) => day.jobs.some(j => j.paid && !j.community)
 // Dispatch pays once per worked day. Only the portion that cannot go
 // toward the aircraft is cash, including on the last partial payment.
 export function workPay(day: Day) {
@@ -426,9 +436,10 @@ export const localTip = (job: Booking, cents: number) =>
 
 export function settle(day: Day, job: Booking, cents: number, now: number, title: string, tipRate = 0) {
   if (!pending(job) || job.offer) return
-  cents = quote(job, cents)
+  cents = job.community ? 0 : quote(job, cents)
   // Every extra works from the fare, so none compounds another.
-  const tip = localTip(job, cents), polish = liveryBonus(day, job, cents), thanks = Math.round(cents * tipRate / 100) * 100
+  const base = Math.max(0, cents - (job.premium ?? 0))
+  const tip = localTip(job, base), polish = liveryBonus(day, job, base), thanks = Math.round(base * tipRate / 100) * 100
   if (tip) job.tip = tip
   if (polish) job.polish = polish
   if (thanks) job.thanks = thanks

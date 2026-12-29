@@ -1,6 +1,9 @@
 import { weddingCameraPose } from './wedding.ts'
 import { sandingPose, workbench } from './tableLeaf.ts'
 import { carryingTrays } from './bread.ts'
+import { carryingRolls } from './neighbors.ts'
+import { cockpitMap } from './vehicleGoods.ts'
+import { opened } from './community.ts'
 import { greetPose } from './greeting.ts'
 import { platform } from './linePlatform.ts'
 import { drawHose } from './hoseModel.ts'
@@ -807,7 +810,7 @@ function workoutPose(f: Flight, { kind, start }: NonNullable<Flight['workout']>)
 }
 
 function drawBread(m: LiveMesh, f: Flight, pose: BoardingPose) {
-  const load = carryingTrays(f)
+  const load = carryingRolls(f) ? 'full' : carryingTrays(f)
   if (!load || pose.hand) return
   const place = m.transform, p = f.pilot
   const yaw = p.yaw + (pose.gait?.facing ?? 0), c = Math.cos(yaw), s = Math.sin(yaw)
@@ -885,7 +888,7 @@ export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, sc
     if (!roofBag && (!roomsOnly || carrying ||
       (f.kit.place === 'ground' && f.rooms?.contains(f.kit.x, f.kit.y, f.kit.z)))) drawBag(m, bag, f, pose)
     if (!carrying) m.pilotStart = m.length
-    if (f.day?.shift?.bread) drawBread(m, f, pose)
+    if (f.day?.shift?.bread || f.day?.shift?.favor === 'batch') drawBread(m, f, pose)
     if (p.travel.line && !f.mine.inside) {
       const line=p.travel.line
       climbingLine(m, line,p.travel.swing,p.travel.cords.find(r=>r.line===line))
@@ -941,6 +944,7 @@ export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, sc
   const start = m.length
   m.stamp(cabin.body)
   m.stamp(cabin.interior)
+  if (opened(f.day?.morning.season, 'maps')) cockpitMap(m)
   const station = p.mode === 'exiting' && dog?.side === p.side ? -p.side : p.side
   drawControls(m, cabin, station, inside ? 0 : crossing ? time : 1)
   if (dog?.stage === 'riding') dogOnSeat(m, f, dog)

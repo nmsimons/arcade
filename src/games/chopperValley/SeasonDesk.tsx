@@ -6,18 +6,21 @@ import { useControlHints } from '../hardVacuum/controlHints'
 import { actionButton } from './buttons'
 import {
   ArrowRight, Camera, Check, ChevronLeft, Clock3, Fuel, HandCoins, Helicopter, Images, Info,
-  Moon, Navigation, Package, Radio, Route, Sun, Truck, Wrench, ZoomIn,
+  MapPin, Moon, Navigation, Package, Radio, Route, Sun, Truck, Wrench, ZoomIn,
 } from 'lucide-react'
 import { KeyboardDialog } from '../hardVacuum/KeyboardDialog'
 import { DialogPad } from './DialogPad'
 import { AircraftTitle, DispatchScene } from './DispatchScene'
 import { BriefArt, RackArt } from './OrderArt'
-import { briefs, practiceSubjects, subjects, timberBrief, type Exposure } from './aerial'
+import { briefs, practiceSubjects, cameraSubjects as subjects, timberBrief, type Exposure } from './aerial'
 import { activeCall, fuelBudget, localRate, litrePrice, money, pending, rent, regularWork, workPay, workShare, type Booking, type Day } from './daybook'
 import { order, passengerNames } from './jobs'
 import { creditRoom, fuelCredit, helpBlock, roadManifest, type HelpAction } from './dispatchHelp'
 import { availableSeconds, canPractise, currentPhoto, inCharge, limited, orderBlock, orderClock, orderPrice, orderQuote, rackNumber, riskWarning, straightStackBonus, type Order } from './extraWork'
 import { chapter, extras, type Extra, operatingReserve, purchasePrice, seasonLength, statement, tabLimit, type Settlement, type WinterAction, type WinterChoice } from './season'
+import { ReputationLine, TownSummary } from './BlackwoodDesk'
+import { CommunityOrders } from './CommunityOrders'
+import { errands, favorTask } from './neighbors'
 import { atControls, millClosed } from './millStation'
 import { charterWindow, roster } from './summerCalendar'
 import { charterName } from './summerSchedule'
@@ -58,6 +61,7 @@ export function SummerStatus({ day }: { day: Day }) {
       {s.owing > 0 && <span>Due at the end of summer.</span>}
       {!day.shift?.off && <span>{shareStatus(day)}</span>}
       {s.receipt && s.receipt.payment > 0 && <span>Last payment {money(s.receipt.payment)}</span>}
+      <ReputationLine season={s} />
     </div>
   )
 }
@@ -76,6 +80,10 @@ export function DispatchNote({ day }: { day: Day }) {
         ? 'I’m by the helicopter. Bring the case round when you’re ready.'
         : 'That’s the right ' + service.part + '. Give me a moment.'}</p></div>
   </div>
+  if (shift.favor && (!orders.active || shift.favor === 'rack' || orders.practice === 'approach'))
+    return <div className="summer-note"><MapPin size={23} /><div>
+      <b>{errands[shift.favor].who} · {favorTask(day, shift.favor)}</b>
+      <p>Open Blackwood to follow or pause this favor.</p></div></div>
   if (orders.active) return <div className="summer-note"><Clock3 size={23} /><div>
     <b>{orders.practice ? 'Practice' : 'On order'} · {orders.active === 'rack' ? 'Cole Timber' : currentPhoto(orders)?.name}</b>
     <p>Open Extra work to follow the route or {orders.practice ? 'end practice' : 'release the order'}.</p></div></div>
@@ -97,9 +105,9 @@ export function DispatchNote({ day }: { day: Day }) {
 
 // Kit gives a straight answer at the end of the shift. The route tip is
 // for a new pilot's first week and goes away once they've tried it.
-export function KitsAdvice({ flight, send, say }: { flight: WorkingFlight; send: Dispatch; say?: (name: string, words: string) => void }) {
+export function KitsAdvice({ flight, send, say, choice }: { flight: WorkingFlight; send: Dispatch; say?: (name: string, words: string) => void; choice: Settlement }) {
   const { day } = flight
-  const advice = kitsAdvice(flight)
+  const advice = kitsAdvice(flight, choice)
   // Keep the offer in place once it's taken, so it can be undone here.
   const [learning] = useState(!day.shift?.landmarks && regularWork(day) && day.morning.number <= 7)
   const chosen = !!day.shift?.landmarks
@@ -193,7 +201,7 @@ export function EveningPayment({ day, choice, change }: { day: Day; choice: Sett
             onClick={() => change({ ...choice, charter: id })}>{id ? charterName(id) : 'Keep it clear'}</button>)}
       </div>
     </div>}
-    {(receipt.extra || receipt.cash >= operatingReserve + extras.scarf.price || s.extras) && <div className="summer-workshop">
+    {(cash - receipt.payment >= operatingReserve + extras.scarf.price || s.extras) && <div className="summer-workshop">
       <h3>From Bo’s workshop</h3>
       <p>Optional · Ready tomorrow. Clear your tab and keep {money(operatingReserve)} for flying. Choose one or tap again to cancel.</p>
       {!(s.extras?.helicopter && s.extras.truck) && <p>You can charge more if your gear looks shiny and new.</p>}
@@ -206,12 +214,13 @@ export function EveningPayment({ day, choice, change }: { day: Day; choice: Sett
         const item = extras[id]
         if (s.extras?.[id]) return <p key={id}>✓ {item.name}</p>
         return <button key={id} className="summer-choice" data-slot="button" disabled={!canBuy(id)}
-          aria-pressed={receipt.extra === id} onClick={() => change({ ...choice, extra: receipt.extra === id ? undefined : id })}>
+          aria-pressed={receipt.extra === id} onClick={() => change({ ...choice, project: undefined, extra: receipt.extra === id ? undefined : id })}>
           {receipt.extra === id && <Check size={16} />}{item.name} · {money(item.price)}
         </button>
       })}
       {receipt.extra && <dl><dt>Workshop order</dt><dd>−{money(extras[receipt.extra].price)}</dd></dl>}
     </div>}
+    <CommunityOrders day={day} choice={choice} change={change} />
     <div className="summer-cash" aria-live="polite"><span>Cash tomorrow</span><b>{money(receipt.cash, true)}</b></div>
   </div>
 }
@@ -281,6 +290,7 @@ export function ExtraOrders({ flight, send, showPrint, learning, showPractice, r
   const call = activeCall(day)
   const craneClosed = millClosed(flight)
   const practice = orders.practice
+  const favor = active && (practice === 'approach' || day.shift?.favor === 'rack')
   const rack = rackNumber(orders)
   const racks = orders.receipts.filter(r => r.order === 'rack')
   const photoTotal = orders.receipts.reduce((sum, r) => sum + (r.order === 'rack' ? 0 : r.cents), 0)
@@ -298,7 +308,7 @@ export function ExtraOrders({ flight, send, showPrint, learning, showPractice, r
     <div className="summer-intro"><Clock3 size={22} />
       <div><b>{call ? 'On hold for ' + passengerNames(call) : learning ?
         (craneClosed ? 'Practice · Pick a subject' : 'Practice · Pick a subject or try the crane') :
-        active && practice ? 'Practice' :
+        favor ? 'Blackwood · Unpaid favor' : active && practice ? 'Practice' :
         time && day.dusk === null ? 'Order clock · ' + orderClock(orders) + ' left' : 'No new orders'}</b>
         {call && <p>Pick up where you left off after the rescue.</p>}
         {advice && <p>Kit · {advice.title}.</p>}
@@ -310,7 +320,7 @@ export function ExtraOrders({ flight, send, showPrint, learning, showPractice, r
       {active && !call && <>
         {!inCharge(flight) && <button data-slot="button" data-pad-entry onClick={() => send('follow-extra')}>Follow route</button>}
         <button data-slot="button" onClick={() => practice ? send('release') : review('release')}>
-          {practice ? 'End practice' : 'Release order'}</button>
+          {favor ? 'Pause favor' : practice ? 'End practice' : 'Release order'}</button>
       </>}
     </div>
     {!learning && <div className="summer-orders">
@@ -334,7 +344,7 @@ export function ExtraOrders({ flight, send, showPrint, learning, showPractice, r
         </div>
         <p>Press <b>Space</b> or <b>A / ×</b> for the camera. In auto-hover, aim with <b>arrows</b> or <b>left stick</b>. Hold steady until the click.</p>
         {!active && prints.length < 3 && <small>You can take this job in flight.</small>}
-        {active === 'photos' || active === 'angle' ? <b>{practice ? 'Practice' : call ? 'Paused' : 'In progress'} · {currentPhoto(orders)?.name}</b> :
+        {active === 'photos' || active === 'angle' ? <b>{favor ? 'For Martin' : practice ? 'Practice' : call ? 'Paused' : 'In progress'} · {currentPhoto(orders)?.name}</b> :
           prints.length === 3 ? <b>All prints delivered</b> : take(photo, picture)}
       </article>
       <article data-pad-column>
@@ -354,7 +364,7 @@ export function ExtraOrders({ flight, send, showPrint, learning, showPractice, r
         </div>
         <p>Use <b>WASD</b> or the <b>left stick</b>. Tap <b>E</b> or <b>X / □</b> to lift or lower. Hold to make small adjustments. Match the bands to the rack. Lift a misplaced bundle again to correct it.</p>
         <small>Leon signals from the apron. A straight stack earns a {money(straightStackBonus)} bonus. The clock starts at the controls.</small>
-        {active === 'rack' ? <b>{practice ? 'Practice' : call ? 'Paused' : 'In progress'} · Mill yard</b> :
+        {active === 'rack' ? <b>{favor ? 'Trial rack' : practice ? 'Practice' : call ? 'Paused' : 'In progress'} · Mill yard</b> :
           rack === 2 ? <b>Racks closed for today</b> : take('rack', atControls(flight) ? 'Accept lumber job' : 'Go to the mill')}
       </article>
     </div>}
@@ -619,6 +629,7 @@ export function SeasonEnd({ flight, warning, keep, leave, startOver, clickPen }:
               <p>He picks up Pepper’s leash. “Hang on,” Kit says. “I’ve got one more thing.”</p>
             </>}
             <p>{final.worked} {final.worked === 1 ? 'day' : 'days'} on duty · {final.rescued} rescued · {final.prints} {final.prints === 1 ? 'photo' : 'photos'} · {final.racks} {final.racks === 1 ? 'rack' : 'racks'}</p>
+            <TownSummary final={final} />
             {final.postcard?.image && <figure className="summer-print">
               <img src={final.postcard.image} alt={subjects[final.postcard.id].name} />
               <figcaption><Images size={16} /> {subjects[final.postcard.id].name} · Day {final.postcard.day}</figcaption>
@@ -628,6 +639,7 @@ export function SeasonEnd({ flight, warning, keep, leave, startOver, clickPen }:
             <dl>
               <dt>Income</dt><dd>{money(final.income)}</dd>
               <dt>Running costs</dt><dd>{money(final.costs)}</dd>
+              {!!final.town?.invested && <><dt>Local orders</dt><dd>{money(final.town.invested)}</dd></>}
               {final.extras && <><dt>Workshop purchases</dt><dd>{money((Object.keys(extras) as Extra[])
                 .reduce((total, id) => total + (final.extras?.[id] ? extras[id].price : 0), 0))}</dd></>}
               <dt>Ownership earned</dt><dd>{money(purchasePrice - final.owing)}</dd>

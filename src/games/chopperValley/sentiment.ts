@@ -58,7 +58,13 @@ function observe(f: Flight, rider: Rider, dt: number) {
     const move = dt * (f.grounded ? 1.6 : hard ? 4 : known ? .35 : .16)
     rider.outlook = now + Math.max(-move, Math.min(move, aim - now))
   }
-  if (f.memories?.[id]?.upset === f.day?.morning.number) return
+  // An earlier low pass over a house and an uncomfortable flight are
+  // separate incidents, even when the same person was there for both.
+  if (f.memories?.[id]?.upset === f.day?.morning.number && (rider.truck || !f.day?.shift || f.day.shift.roughFlight)) return
+  function roughRide() {
+    if (!rider.truck && f.day?.shift) f.day.shift.roughFlight = true
+    upset(f, id)
+  }
   const truck = f.truck
   const road = !!rider.truck
   const speed = road ? truck.speed : f.vz
@@ -74,7 +80,7 @@ function observe(f: Flight, rider: Rider, dt: number) {
   // school's soft limits is fine. A bounce or a sideways skid is not.
   if (!road && f.touchdown === f.time &&
       (f.bouncing || f.landingRate > 1.5 || f.landingSpeed > 3 || f.landingTilt > .25)) {
-    upset(f, id)
+    roughRide()
     return
   }
   if (!road && f.grounded) {
@@ -87,7 +93,7 @@ function observe(f: Flight, rider: Rider, dt: number) {
     ? Math.abs(truck.spin * speed) > 6 || Math.abs(truck.slide) > 2.4 || change > dt * 8
     : Math.hypot(f.pitchRate, f.rollRate) > 1.05 || change > dt * 5
   sample.rough = Math.max(0, sample.rough + dt * (rough ? 1 : -.22))
-  if (change > 2 || sample.rough > .55) upset(f, id)
+  if (change > 2 || sample.rough > .55) roughRide()
 }
 
 export function checkRide(f: Flight, dt: number) {

@@ -3,6 +3,7 @@ import { watch } from './lookout.ts'
 import { cottages, dam } from './lake.ts'
 import { pitch } from './northWoods.ts'
 import { riverside } from './district.ts'
+import { northBank } from './summit.ts'
 import type { Controls, Flight } from './flight.ts'
 
 const ito = cottages.find(c => c.household === 'ito')!
@@ -22,7 +23,11 @@ export const subjects = {
   trestle: { ...trestle, site: trestle.name, name: 'Timber trestle', height: 52 },
   springs: { ...steamPools, site: steamPools.name, name: 'Hot springs', height: 35 },
 }
-export type Subject = keyof typeof subjects
+// Martin's proof uses the same lens, never Evie's paid contact sheet.
+export const cameraSubjects = { ...subjects,
+  approach: { ...northBank, site: northBank.name, name: 'North bank approach', height: 52 },
+}
+export type Subject = keyof typeof cameraSubjects
 export const briefs: { title: string; caption: string; shots: Subject[] }[] = [
   { title: 'Above Blackwood', caption: 'I’d like the lookout roof on one card and the curve of the spillway on the other.', shots: ['lookout', 'dam', 'timber'] },
   { title: 'Timber country', caption: 'The mill first, then those orange tents at Spruce hollow. You can’t miss them.', shots: ['timber', 'tents', 'lookout'] },
@@ -82,7 +87,7 @@ export function aimLens(f: Flight, camera: Camera, input: Controls, dt: number) 
 }
 
 export function composition(f: Flight, id: Subject, camera?: Camera) {
-  const subject = subjects[id]
+  const subject = cameraSubjects[id]
   const tilt = camera?.tilt ?? cameraTilt
   const sin = Math.sin(tilt), cos = Math.cos(tilt)
   const yaw = f.yaw + (camera?.pan ?? 0)

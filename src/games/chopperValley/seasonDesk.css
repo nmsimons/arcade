@@ -79,7 +79,7 @@
 .summer-pages .valley-orders { padding-top: var(--gap); }
 .valley-book .summer-tabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: .64fr 1fr 1.16fr 1.05fr;
   margin: var(--gap) var(--pad) 0;
   gap: 3px;
   padding: 4px;
@@ -323,7 +323,7 @@
   .valley-book .summer-footer button { min-height: 34px; padding-inline: 7px; }
 }
 @media (max-width: 380px) {
-  .valley-book .summer-tabs { grid-template-columns: .72fr 1fr 1.26fr; }
+  .valley-book .summer-tabs { grid-template-columns: .66fr .9fr 1.08fr 1.13fr; }
   .valley-book .summer-tabs button { font-size: 12px; }
 }
 

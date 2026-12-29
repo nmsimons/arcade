@@ -1,0 +1,198 @@
+/* The same cream stock and green ink as Dispatch. The cut-paper valley
+   stamp marks Jason's page, leaving the flight instruments alone. */
+.valley-book .bw-desk,
+.valley-book :is(.bw-desk > section, .bw-orders, .bw-orders article, .bw-board, .bw-standing, .bw-options) {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+}
+.valley-book .bw-desk {
+  padding: var(--gap) var(--pad) var(--pad);
+  gap: var(--gap);
+}
+.valley-book :is(.bw-desk, .bw-orders, .bw-board, .bw-options, .bw-report) {
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.42;
+}
+.valley-book :is(.bw-desk, .bw-report, .bw-orders, .bw-board) :is(p, h3, h4, figure, dl) {
+  margin: 0;
+}
+.valley-book :is(.bw-desk, .bw-report, .bw-board) h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #134b3b;
+  font: 750 18px/1.2 'Archivo', system-ui, sans-serif;
+  letter-spacing: -.025em;
+}
+.valley-book :is(.bw-orders, .bw-desk) h4 {
+  font: 750 17px/1.25 'Archivo', system-ui, sans-serif;
+  letter-spacing: -.02em;
+}
+.valley-book :is(.bw-desk, .bw-report, .bw-orders, .bw-board, .bw-options) small {
+  font: 550 13px/1.36 system-ui, sans-serif;
+  color: #536254;
+}
+.bw-score, .bw-proof figcaption, .bw-slip > span, .valley-book .bw-notice,
+.valley-book .bw-notice b, .valley-book .bw-expand, .bw-review div,
+.bw-itinerary > b, .bw-options .summer-presets button, .bw-request .summer-presets button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.summer-stake .bw-score {
+  color: #ffdf9f;
+  border-top: 1px solid #fffbda44;
+  padding-top: 7px;
+  margin-top: 3px;
+  font-weight: 650;
+}
+.bw-score svg, .bw-review svg, .bw-report h3 svg {
+  fill: currentColor;
+}
+.valley-book .bw-standing {
+  background: #faf5e5;
+  border: 1px solid var(--seam);
+  border-radius: 9px;
+  gap: 0;
+  overflow: hidden;
+}
+.bw-rank {
+  color: #fff8df;
+  background: #155146;
+  padding: 18px 20px;
+}
+.bw-rank .valley-label { color: #ffda93; }
+.bw-rank strong {
+  display: block;
+  padding: 4px 0;
+  font: 800 27px/1.1 'Archivo', system-ui, sans-serif;
+  letter-spacing: -.04em;
+}
+.bw-rank p, .bw-next p { font-size: 14px; }
+.bw-stamp {
+  float: right;
+  width: min(32%, 144px);
+  margin: 1px 0 2px 12px;
+  border-radius: 5px;
+}
+.bw-next, .bw-details { padding: 12px 18px 0; }
+.bw-next .summer-progress { margin-bottom: 5px; }
+.valley-book .bw-expand {
+  width: 100%;
+  padding: 11px 17px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--green);
+  border-radius: 8px;
+}
+.valley-book .bw-standing .bw-expand:focus { outline-offset: -4px; }
+.bw-expand svg:last-child { margin-left: auto; }
+.bw-expand[aria-expanded='true'] svg:last-child { transform: rotate(180deg); }
+.bw-details { display: grid; gap: 8px; padding-block: 0 15px; font-size: 14px; }
+.valley-book .bw-details dl { display: block; padding: 0; }
+.bw-details dl > div, .bw-trade span { display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.bw-details dd { color: var(--green); font-weight: 750; margin: 0; }
+.valley-book .bw-notice {
+  padding: 10px 13px;
+  background: #f6eccf;
+  font-weight: 650;
+  text-align: left;
+  line-height: 1.3;
+  border-radius: 7px;
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+.bw-notice b { margin-left: auto; color: var(--green); }
+.valley-book :is(.bw-request, .bw-slip, .bw-review, .bw-orders article, .bw-report) {
+  display: grid;
+  gap: 7px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--seam);
+  background: #fffdf6;
+}
+.valley-book :is(.bw-request[data-active='true'], .bw-orders article[data-selected='true']) {
+  border-color: #267052;
+  background: #e9f3df;
+}
+.valley-book .bw-slip { background: #f7edcf; border-left: 4px solid #d58032; }
+.bw-slip p, .bw-review p, .bw-guest-note {
+  font: italic 16px/1.35 Georgia, serif;
+}
+.bw-slip > span, .bw-review b, .bw-board b, .bw-trade b, .bw-premium { color: var(--green); }
+.bw-review div { justify-content: space-between; flex-wrap: wrap; }
+.bw-review svg { color: #bc6417; }
+.bw-review [role='img'] { display: flex; gap: 2px; }
+.bw-board > p { font-size: 14px; line-height: 1.45; }
+.bw-proof img { width: 100%; max-width: 360px; border: 5px solid white; border-radius: 3px; }
+.bw-proof figcaption { font-size: 13px; color: var(--green); }
+.valley-book .bw-report { background: #f6f0dc; font-size: 14px; }
+.valley-book .bw-report h3 { font-size: 16px; }
+.bw-report p svg { vertical-align: text-bottom; color: var(--green); }
+.valley-book .bw-report .bw-review { padding: 9px 13px; gap: 4px; }
+.bw-orders { border-top: 1px solid var(--seam); padding-top: 16px; }
+.bw-preview { display: none; }
+@media (min-width: 575px) and (min-height: 540px) {
+  .valley-book .bw-preview {
+    position: sticky;
+    top: 14px;
+    display: grid;
+    gap: 10px;
+    padding: 15px;
+    background: #fffaf0;
+    border-top: 4px solid #19715c;
+    box-shadow: 0 2px 4px #30261124;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+  .valley-book .bw-preview h3 { margin: 0; }
+  .bw-preview > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--seam);
+  }
+  .bw-preview strong { color: var(--green); font-size: 19px; }
+  .bw-preview small { font-size: 13px; line-height: 1.35; }
+}
+.valley-book :is(.bw-preview, .bw-trade) [data-risk='true'] b { color: #9b3b19; }
+.bw-trade { display: grid; gap: 3px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.valley-book .bw-orders .summer-choice:hover:not(:disabled):not([aria-pressed='true']) { background: #e2edd9; }
+.bw-premium { font-size: 14px; font-weight: 750; }
+.valley-book .bw-guest-note { color: #365545; font-size: 15px; }
+.bw-tour {
+  border-radius: 8px;
+  background: #e2eedc;
+  margin-top: calc(6px - var(--gap));
+}
+.valley-book .bw-options { padding: 0 12px 12px; gap: 9px; }
+.valley-book .bw-itinerary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  text-align: left;
+  font-size: 14px;
+  gap: 8px;
+  background: #fffdf4;
+  border: 1px solid #b7c8ac;
+  border-radius: 7px;
+  padding: 11px;
+}
+.bw-itinerary > span { display: grid; gap: 3px; }
+.bw-itinerary > b { color: var(--green); }
+.valley-book .bw-itinerary:hover, .valley-book :is(.bw-notice, .bw-expand):hover { background: #d5e7ce; }
+@media (max-width: 670px), (max-height: 560px) {
+  .valley-book .bw-desk { gap: 14px; }
+  .valley-book :is(.bw-desk, .bw-orders, .bw-board, .bw-options) { font-size: 14px; }
+  .valley-book :is(.bw-request, .bw-slip, .bw-review, .bw-orders article, .bw-report, .bw-rank) { padding: 11px 12px; }
+  .bw-rank strong { font-size: 23px; }
+  .bw-tour { margin-top: -4px; }
+  .valley-book .bw-notice { gap: 5px; }
+}

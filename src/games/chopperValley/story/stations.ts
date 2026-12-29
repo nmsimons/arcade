@@ -109,6 +109,8 @@ export const stations = {
   pastry:inside('townBakery','Customer counter',.9,1.4,east),
   bakeryAisle:inside('townBakery','Front of the shop',1.4,3.38,east),
   bakeryCase:inside('townBakery','End of the case',2.56,3.38,west),
+  bakeryTable:inside('townBakery','Table by the stairs',-.925,1.705,south),
+  bakerySeat:inside('townBakery','Table by the window',-.925,3.323,north),
   garage:inside('depot','Gearbox',-2.1,-3.15,north),
   parts:inside('depot','Parts',3.13,.48,east),
   roster:inside('station','Duty board',-2.13,-4.099,north),

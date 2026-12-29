@@ -276,6 +276,10 @@ export function meetPilot(day: Shift, a: Person, job: Booking, meeting: Point, r
 // Redirect from the resident's actual position. Finish a crossing, stair
 // or climb before taking a new bearing from solid ground.
 export function leaveForPickup(day: Shift, a: Person, j: Journey) {
+  if (j.path.at(-1)?.groceries) {
+    j.beforeRide = false
+    return
+  }
   const job = day.jobs.find(job => {
     const task = job.terms ?? story.missions[job.id]
     return (task?.client === a.profile.id || task?.companions?.includes(a.profile.id)) && passenger(task)
@@ -508,6 +512,8 @@ export function continueDay(f: Flight, a: Person, part: Period) {
     return
   }
   if (!j.period || j.period === part || !j.wait || a.speed > 0.01) return
+  if (j.period === 'evening' && (j.path.at(-1)?.groceries || day.jobs.some(b => b.id === 'crew-in' && b.paid &&
+      (a.profile.id === b.terms?.client || b.terms?.companions?.includes(a.profile.id))))) return
   const id = a.profile.id
   if (j.period === 'pickup') {
     if (!day.shift || j.next < j.path.length || !day.jobs.some(b => b.closed &&

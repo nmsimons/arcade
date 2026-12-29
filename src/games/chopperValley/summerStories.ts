@@ -38,6 +38,7 @@ export const meteorShower = (day: Day) => day.morning.number === 55 && !!day.shi
 // shift stays immutable even when a pilot restarts halfway through a job.
 export type Beach = { x: number; y: number; z: number; fetches: number }
 export type Keepsakes = {
+  approach?: Exposure
   portrait?: import('./wedding.ts').WeddingPhoto
   eddie?: import('./eddie.ts').EddieVisit
   mina?: import('./mina.ts').MinaVisit
@@ -75,6 +76,7 @@ export type Keepsakes = {
 
 export function collectKeepsakes(day: Day): Keepsakes {
   const keepsakes = { ...day.morning.season?.keepsakes }
+  if (day.shift?.orders.approach?.image) keepsakes.approach = day.shift.orders.approach
   const date = day.morning.number
   // Only a missed outward flight changes the pickup story. Clear the
   // arrangement after the return so a later climb starts afresh.
@@ -270,7 +272,8 @@ export function summerStory(s: Summer, date: number, id: string, t: Mission) {
   }
   if (id === 'new-map') {
     t.pass = 'crossing'
-    t.request = (past?.mapCorrection ? 'Owen has Doug’s red circle on one map and a whole extra bridge on the other. ' : 'Owen has two maps of the canyon. ') +
+    t.request = (s.town?.builds.maps?.opened ? 'Owen · “Your photo’s on the new map. How come the old one has an extra bridge?” ' :
+      past?.mapCorrection ? 'Owen has Doug’s red circle on one map and a whole extra bridge on the other. ' : 'Owen has two maps of the canyon. ') +
       'Follow the river from Box Canyon. Hover at North bank and find the two stone piers of the old crossing. Check South muster on the way back to town.'
   }
   if (date === 24 && id === 'ledge' && past?.glasses) {

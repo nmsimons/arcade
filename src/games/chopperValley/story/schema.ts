@@ -45,7 +45,7 @@ export type Mission = {
   pass?: 'birthday' | 'ridge' | 'crossing' | 'channel' | 'smoke'
   // A passenger who gets off for a visit before the sightseeing leg.
   stopover?: 'Lost Timber'
-  lift?: 'return' | 'deck'
+  lift?: 'return' | 'deck' | 'timber'
   // A ride offered at a handoff only while the pilot is still there.
   hitch?: true
   // Breakfast for the footbridge crew can arrive on either side.

@@ -4,7 +4,7 @@ import { movedIn } from './home.ts'
 import type { Day } from './daybook.ts'
 import { story } from './story/book.ts'
 import { itinerary } from './story/itinerary.ts'
-import type { Mission, Period } from './story/schema.ts'
+import { party, type Mission, type Period } from './story/schema.ts'
 import type { Activity } from './story/stations.ts'
 import { gateRepair, roster, seasonLength, supperTonight } from './summerCalendar.ts'
 import { watchStation } from './sawdust.ts'
@@ -165,11 +165,33 @@ export function runningPace(day: Day, id: string) {
 export const visitingJo: Activity = { at: 'waitingRoom', motion: 'letter', meet: 'jo', action: 'Reading Jo the delivery list' }
 export const kitHome: Activity = { at: 'kitCabin', motion: 'letter', action: 'Reading the mail back home' }
 
+// June can now finish both batches before the shop opens. Give her and
+// Jo a regular breakfast together, leaving either woman's story days alone.
+function breakfastTogether(day: Day) {
+  const date = day.morning.number
+  const open = day.morning.season?.town?.builds.oven?.opened
+  if (!open || date < open || (date - open) % 7 > 1 || [42, 43, 49, 58].includes(date)) return false
+  const busy = (id: string) => id === 'jo' || id === 'june'
+  const edition = story.summer?.edition
+  return !['june', 'jo'].some(id => edition?.stops[date]?.[id]?.includes('morning') ||
+    edition?.routines[id]?.includes('morning') || itinerary(story, day.shift?.page ?? 0, id, 'morning', true)) &&
+    !day.jobs.some(({ terms }) => terms && (party(terms).some(busy) || terms.contacts?.some(c => busy(c.person))))
+}
+
 // A passenger's onward plans belong to the journey, even when that
 // journey is drawn for a new date. Keep the authored opening intact.
 export function activitiesFor(day: Day, id: string, period: Period, authoredOnly = false): Activity[] | undefined {
   const { shift, morning } = day
   const book = story.summer
+  if (period === 'morning' && (id === 'jo' || id === 'june') && breakfastTogether(day)) {
+    return id === 'jo' ? [
+      { at: 'bakerySeat', motion: 'eat', action: 'Splitting the first roll with June', seconds: 105 },
+      { at: 'coffee', motion: 'serve', action: 'Serving coffee' },
+    ] : [
+      { at: 'bakeryTable', motion: 'eat', action: 'Sitting down to breakfast with Jo', seconds: 108 },
+      { at: 'bread', motion: 'serve', action: 'Serving breakfast' },
+    ]
+  }
   if (shift && book?.edition && !morning.arriving && morning.number <= seasonLength) {
     if (book.edition.stops[morning.number]?.[id]?.includes(period))
       return itinerary(book, morning.number, id, period, authoredOnly)

@@ -21,12 +21,12 @@ export function leaveBall({ x, y, z, spin, supported }: BallBody): LooseBall | B
   return { x, y, z, spin, supported, place: 'ground', vx: 0, vy: 0, vz: 0, bounces: 0 }
 }
 
-function canopy(x: number, y: number) {
-  return cottagePorch(x, y, Infinity) ?? coverHeight(x, y)
+function canopy(f: Flight, x: number, y: number) {
+  return cottagePorch(x, y, Infinity) ?? coverHeight(x, y, false, f.parking)
 }
 
 export function ballFloor(f: Flight, x: number, y: number, z: number) {
-  const awning = canopy(x, y)
+  const awning = canopy(f, x, y)
   // Feet step up onto a veranda from below the lip. A ball passes
   // underneath until it contacts the underside or clears the eave.
   const below = awning && z < awning + ballRadius
@@ -80,7 +80,7 @@ export function advanceBall(f: Flight, b: BallBody, dt: number, ripples?: Ripple
     let z = b.z + h * (b.vz - 4.905 * h)
     b.vz -= h * 9.81
     if (b.vz > 0 && z > 1.92) {
-      const roof = canopy(b.x, b.y)
+      const roof = canopy(f, b.x, b.y)
       if (roof && b.z + ballRadius <= roof - 0.11 && z + ballRadius > roof - 0.11) {
         rebound(b, 0, 0, -1, h)
         z = roof - 0.112 - ballRadius
@@ -127,9 +127,9 @@ export function advanceBall(f: Flight, b: BallBody, dt: number, ripples?: Ripple
       // A tin veranda is pitched toward the eave. Bounce off its
       // normal and let gravity roll a slow ball off the lower edge.
       let slope = 0
-      if (!wet && ground && canopy(b.x, b.y) === ground) {
-        const next = canopy(b.x, b.y + 0.08)
-        const fall = next ? ground - next : canopy(b.x, b.y - 0.08) - ground
+      if (!wet && ground && canopy(f, b.x, b.y) === ground) {
+        const next = canopy(f, b.x, b.y + 0.08)
+        const fall = next ? ground - next : canopy(f, b.x, b.y - 0.08) - ground
         if (Math.abs(fall) < 0.06) slope = fall / 0.08
       }
       const normal = (b.vz + slope * b.vy) / (1 + slope * slope)

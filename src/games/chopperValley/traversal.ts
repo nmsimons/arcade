@@ -410,7 +410,7 @@ export function recoverFooting(f: Flight, restoring = false) {
   // A pitched awning may extend under a low roof. Older vaults could
   // finish on that overlap where the next stride sees only the roof.
   const underEave = restoring && !f.region && inTown(p.x, p.y) && p.z > 0.27 &&
-    Math.abs(coverHeight(p.x, p.y) - p.z) <= 0.27 && walkingFloor(f, p.x, p.y, p.z) > p.z + 0.27
+    Math.abs(coverHeight(p.x, p.y, f.training, f.parking) - p.z) <= 0.27 && walkingFloor(f, p.x, p.y, p.z) > p.z + 0.27
   if ((!embedded && !occupied && !underEave) || f.rooms?.surface(p.x, p.y) !== undefined) return
   const z = walkingFloor(f, p.x, p.y, p.z)
   const logs = !f.region && p.z === 0 && timberFooting(p.x, p.y, f.parking)
@@ -968,7 +968,7 @@ function vault(f: Flight, dx: number, dy: number, dt: number, drive = 0, lookAhe
   const base = airborne ? t.start.z : p.z
   // From street level the awning is the first catch. A leap from
   // a high vehicle deck can already clear it on the way to the roof.
-  const overhead = (!f.region || f.training) && coverHeight(p.x, p.y,f.training)
+  const overhead = (!f.region || f.training) && coverHeight(p.x, p.y, f.training, f.parking)
   if (overhead && p.z < overhead - 0.5) return false
   const search = base < 1.32 && !f.region && !overhead ? Infinity : base
   const reach = airborne ? Math.max(1.57, lookAhead) : Math.min(2.25, 0.84 + 0.37 * approach)
@@ -1058,14 +1058,14 @@ function runAhead(f: Flight, dx: number, dy: number, speed: number) {
   const floor = pilotGround(f)
   const terrain = f.terrain
   const reach = Math.min(1.97, 0.47 + speed * 0.277)
-  const overhead = (!f.region || f.training) && coverHeight(p.x, p.y,f.training)
+  const overhead = (!f.region || f.training) && coverHeight(p.x, p.y, f.training, f.parking)
   if (overhead && p.z < overhead - 0.5) return
   const above = !f.region && (p.z > 2.6 || (p.z < 1.32 && !overhead))
   let previous = p.z
   for (let d = 0.18; d <= reach; d += 0.18) {
     const x = p.x + dx * d,
       y = p.y + dy * d
-    const groundZ = above ? coverHeight(x, y, f.training) || floor(x, y) : floor(x, y)
+    const groundZ = above ? coverHeight(x, y, f.training, f.parking) || floor(x, y) : floor(x, y)
     const deck = barrier(f, x, y, 0.065)
     const z = Math.max(groundZ, deck)
     if (z > p.z + 0.32 && z - previous > 0.27 && (deck > 0 || f.mine.inside || groundZ > terrain(x, y) + 0.2)) {
@@ -1328,7 +1328,7 @@ function turnFromEdge(
 function catchLip(f: Flight, dx: number, dy: number, dt: number, edge?: Release) {
   const p = f.pilot,
     t = p.travel
-  const overhead = (!f.region || f.training) && coverHeight(p.x, p.y,f.training)
+  const overhead = (!f.region || f.training) && coverHeight(p.x, p.y, f.training, f.parking)
   if (overhead && p.z < overhead - 0.5) return false
   const search = !f.region && !overhead ? Infinity : p.z
   let previous = walkingFloor(f, p.x, p.y, p.z)
@@ -1721,7 +1721,7 @@ function startAscent(f: Flight, a: Ascent, m: FootInput) {
 export function highFace(f: Flight, dx: number, dy: number, m: FootInput) {
   const p = f.pilot,
     t = p.travel
-  if ((!f.region || f.training) && coverHeight(p.x, p.y,f.training) > p.z + 0.5) return false
+  if ((!f.region || f.training) && coverHeight(p.x, p.y, f.training, f.parking) > p.z + 0.5) return false
   const distance = 0.766
   const x = p.x + dx * distance,
     y = p.y + dy * distance
@@ -1743,7 +1743,7 @@ export function highFace(f: Flight, dx: number, dy: number, m: FootInput) {
   t.grip = { x: gx, y: gy, z: surface(f, gx, gy, undefined, Infinity) ?? top }
   if (!alignGrip(f, dx, dy, 'climb')) return false
   const wall = wallBelow(f)
-  if (!wall || ((!f.region || f.training) && coverAt(t.grip.x, t.grip.y, f.training))) return false
+  if (!wall || ((!f.region || f.training) && coverAt(t.grip.x, t.grip.y, f.training, f.parking))) return false
   const d = hangBack - wall.inset
   const floor = surface(f, t.grip.x - d * dx, t.grip.y - d * dy)
   if (floor === undefined || floor > p.z + 0.29 || t.grip.z - floor < 2.25) return false
@@ -2210,7 +2210,7 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
       // Keep the ground-relative push on an incline. A jump on the
       // way down should not accelerate into a leap across the valley.
       t.vz += clamp(p.vx * p.gradeX + p.vy * p.gradeY, -1.8, 2.15)
-      const ceiling = ((!f.region || f.training) && coverAt(p.x, p.y, f.training)?.clearance) || lowEaves(f, p.x, p.y)
+      const ceiling = ((!f.region || f.training) && coverAt(p.x, p.y, f.training, f.parking)?.clearance) || lowEaves(f, p.x, p.y)
       if (ceiling && p.z < ceiling - 0.5)
         t.vz = Math.min(t.vz, Math.sqrt(36 * Math.max(0, ceiling - 1.77 - p.z)))
     } else if (m.drop && (len > 0.1 || release)) {
@@ -2389,7 +2389,7 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
       Math.max(p.z + 1.83, t.launchZ + 2.58)
   t.brace = clamp(t.brace + (upper ? 6.9 : -7.25) * dt, 0, 1)
   let next = p.z + (ballistic ? fall : t.vz * dt)
-  const overhead = (!f.region || f.training) && coverAt(p.x, p.y, f.training)
+  const overhead = (!f.region || f.training) && coverAt(p.x, p.y, f.training, f.parking)
   const inPassage = overhead && overhead.clearance > p.z + 0.6
   let wall = false,
     impact = 0

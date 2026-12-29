@@ -24,7 +24,7 @@ import { cargo, deliveries, timberY, lines, schoolLines, ladderSolids } from './
 import { boundary, bank, creek, terrainHeight as surveyHeight, lookout } from './relief.ts'
 import { ridgeHeight } from './practiceRidge.ts'
 import { east, landing, mouth, sink } from './canyon.ts'
-import { campSolids,flyHeight,picnicSites } from './camp.ts'
+import { campSolids, campRoof, campUpgrades, flyHeight, picnicSites } from './camp.ts'
 import { timberSolids, timberFloor, timberClearing, oldGrowth } from './lostTimber.ts'
 import { bridgeSurface } from './footbridge.ts'
 import { relicHeight } from './oldCrossings.ts'
@@ -133,7 +133,9 @@ function porchHeight(h: number, offset: number) {
 }
 // The rim, opening and posts serve both the reaching hands and
 // the camera looking under them. No position search scans the mesh.
-export function coverAt(x: number, y: number, training = false) {
+export function coverAt(x: number, y: number, training = false, parking?: Parking) {
+  if (parking?.upgrades.shelter && Math.abs(x - campRoof.x) <= campRoof.width / 2 &&
+      y >= campRoof.front && y <= campRoof.front + campRoof.depth) return campRoof
   if (training) return Math.abs(y - span.y) <= span.d + 1e-7 && Math.abs(x - span.x) <= span.w ? crossing : undefined
   for (const b of inTown(x, y) ? awnings : verandas) {
     if (Math.abs(x - b.x) > b.width / 2) continue
@@ -142,8 +144,8 @@ export function coverAt(x: number, y: number, training = false) {
   }
 }
 
-export function coverHeight(x: number, y: number, training = false) {
-  const b = coverAt(x, y, training)
+export function coverHeight(x: number, y: number, training = false, parking?: Parking) {
+  const b = coverAt(x, y, training, parking)
   return b ? b.back - ((b.back - b.lip) * Math.abs(y - b.front)) / b.depth : 0
 }
 
@@ -483,6 +485,7 @@ const obstacles = [
   ...lines.flatMap(ladderSolids),
   ...schoolLines.flatMap(ladderSolids).map(b => ({ ...b, training: true })),
   ...campSolids,
+  ...campUpgrades,
   ...powerFootings,
   ...picnicSites,
   ...practiceDecks.map(b=>({...b,training:true})),
@@ -928,6 +931,10 @@ export function walkingHeight(x: number, y: number, fromZ: number, parking?: Par
   // Coming from above, the higher surface still catches the pilot.
   const floor = ground(x, y, fromZ, parking?.washedOut) || pavementHeight(x, y, stride)
   const base = beach(x, y, deck ? Math.max(deck, floor) : floor)
+  if (parking?.upgrades.shelter && fromZ >= campRoof.lip - .28 && Math.abs(x - campRoof.x) <= campRoof.width / 2) {
+    const roof = coverHeight(x, y, false, parking)
+    if (roof && fromZ >= roof - .28) return Math.max(base, roof)
+  }
   if (fromZ < shopCover.lip - 0.28 || !inTown(x, y)) return base
   const top = coverHeight(x, y)
   return top > base && top <= fromZ + 0.28 ? top : base

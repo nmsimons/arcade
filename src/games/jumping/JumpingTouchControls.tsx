@@ -62,7 +62,30 @@ export function JumpingTouchControls({ canvasRef, reader, active, available, onT
     }
   }, [active, canvasRef, reader])
   return active && <>
-    {available && <button className="jumping-touch-pause" aria-label="Pause game" onClick={onPause}>Pause</button>}
+    {available && <div className="jumping-touch-view">
+      <button type="button" className="jumping-touch-zoom"
+        onPointerDown={event => {
+          if (event.button !== 0) return
+          event.preventDefault()
+          if (event.isTrusted) event.currentTarget.setPointerCapture(event.pointerId)
+          reader.startZoom(event.pointerId)
+          onTouch()
+          canvasRef.current?.focus({ preventScroll: true })
+        }}
+        onPointerUp={event => reader.stopZoom(event.pointerId)}
+        onPointerCancel={event => reader.stopZoom(event.pointerId)}
+        onLostPointerCapture={event => reader.stopZoom(event.pointerId)}
+        onContextMenu={event => event.preventDefault()}
+        onKeyDown={event => {
+          if (event.key === ' ' || event.key === 'Enter') {
+            event.preventDefault()
+            if (!event.repeat) reader.startZoom(-1)
+          }
+        }}
+        onKeyUp={event => { if (event.key === ' ' || event.key === 'Enter') reader.stopZoom(-1) }}
+        onBlur={() => reader.stopZoom(-1)}>Zoom out</button>
+      <button className="jumping-touch-pause" aria-label="Pause game" onClick={onPause}>Pause</button>
+    </div>}
     {available && <div className="jumping-gadget-buttons" aria-label="Action controls">
       {gadgets && <button onClick={() => reader.gadgetAction('interact')}>Pick up / Drop</button>}
       {gadgets && <button onClick={() => reader.gadgetAction('use')}>Fire</button>}

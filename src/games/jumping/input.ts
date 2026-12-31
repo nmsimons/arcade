@@ -1,4 +1,4 @@
-import { createControllerReader, stickAxis } from '../hardVacuum/controllerInput.ts'
+import { createControllerReader, stickAxis, triggerPressure } from '../hardVacuum/controllerInput.ts'
 import type { ControllerPad } from '../hardVacuum/controllerInput.ts'
 import { TUNING } from './model.ts'
 
@@ -55,9 +55,10 @@ export function createJumpController() {
       if (!playing || !device || device !== watched) carry = false
       else if (entering) { carry = true; level = false }
       entering = !playing; watched = device
-      const pad = carry ? pads.find(pad => pad?.connected && `${pad.index}:${pad.id}` === device) : undefined
+      const zooming = playing && held(6)
+      const pad = carry || zooming ? pads.find(pad => pad?.connected && `${pad.index}:${pad.id}` === device) : undefined
       let stick = sample.direction, aim = sample.stickDirection, side = Number(held(15)) - Number(held(14)), crouch = held(13)
-      if (pad) {
+      if (carry && pad) {
         const x = stickAxis(pad.axes[axes.menuX]), y = stickAxis(pad.axes[axes.menuY]), down = (button: number) => !!pad.buttons[button]?.pressed
         level ||= Math.abs(y) <= .5
         crouch ||= down(13) || y > .65; side = Number(down(15)) - Number(down(14))
@@ -65,6 +66,7 @@ export function createJumpController() {
         if (!aim.x && !aim.y) aim = { x: x && pad.axes[axes.menuX], y: level && y ? pad.axes[axes.menuY] : 0 }
       }
       return { ...sample, move: side || stick.x,
+        zoom: zooming ? triggerPressure(pad?.buttons[6]?.value) : 0,
         swimVertical: Number(held(13)) - Number(held(12)) || stick.y,
         // Y picks up or drops, the right trigger fires the held tool, X shoves.
         interact: held(3), use: held(7), shove: held(2),

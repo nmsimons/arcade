@@ -14,6 +14,7 @@ export interface TouchFeedback { id: number; x: number; y: number; label: string
 export function createJumpTouch() {
   const contacts = new Map<number, Contact>(), actions: Action[] = []
   let releaseJump = false
+  let zoomPointer: number | undefined
   const gadgetActions: ('use' | 'interact' | 'shove')[] = []
   let releaseGadget = false
   function update(now: number) {
@@ -32,7 +33,10 @@ export function createJumpTouch() {
   return {
     get active() { return contacts.size > 0 },
     has: (id: number) => contacts.has(id),
-    reset() { contacts.clear(); actions.length = 0; releaseJump = false; gadgetActions.length = 0; releaseGadget = false },
+    get zooming() { return zoomPointer !== undefined },
+    startZoom(id: number) { zoomPointer ??= id },
+    stopZoom(id: number) { if (id === zoomPointer) zoomPointer = undefined },
+    reset() { zoomPointer = undefined; contacts.clear(); actions.length = 0; releaseJump = false; gadgetActions.length = 0; releaseGadget = false },
     gadgetAction(action: 'use' | 'interact' | 'shove') { gadgetActions.push(action) },
     down(id: number, x: number, y: number, now: number, width: number) {
       if (contacts.has(id) || contacts.size >= 2) return false

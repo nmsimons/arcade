@@ -35,6 +35,7 @@ function ControlsReference({ connected, touchReference }: { connected: boolean; 
       ['Run', touch ? 'Swipe sideways and hold' : move],
       ...(touch ? [['Walk', 'Hold the left or right side'] as [string, ReactNode]] : connected ? [] : [['Walk', <>Hold <kbd>Shift</kbd> as you move</>] as [string, ReactNode]]),
       ['Crouch', touch ? 'Drag down and hold' : <>Hold {down}</>],
+      ['Zoom out', touch ? 'Hold Zoom out' : <>Hold {key('LT / L2', 'Z')}</>],
     ]],
     ['Jump', [
       ['Jump', touch ? 'Tap' : jump],

@@ -41,8 +41,20 @@ export function playCameraZoom(width: number, height: number, level: Pick<JumpLe
   return Math.max(.6, Math.min(1.3, height / 850, width / Math.min(1800, level.width + 80)) * cameraZoomPreview())
 }
 
+function normalZoom(width: number, height: number, level: JumpLevel, challenge: boolean) {
+  return challenge ? playCameraZoom(width, height, level) : Math.max(.45, Math.min(1.6, height / 760))
+}
+
+// Fit the room with the same margins as the follow camera. For large levels
+// limit the pullback to 2x and keep the standing robot at least 25 CSS px tall.
+function surveyZoom(width: number, height: number, level: JumpLevel, normal: number) {
+  const fit = Math.min(width / (level.width + 80), (height - 2 * LEVEL_BOTTOM_PADDING) / levelHeight(level))
+  return Math.min(normal, Math.max(.41, normal / 2, fit))
+}
+
 /** Shared by the original and lit renderers so lighting never changes framing. */
-export function gameCamera(width: number, height: number, p: Player, level: JumpLevel, challenge: boolean, lookAhead = 0, verticalLook = 0) {
+export function gameCamera(width: number, height: number, p: Player, level: JumpLevel, challenge: boolean, lookAhead = 0, verticalLook = 0,
+  zoom = normalZoom(width, height, level, challenge)) {
   const y = p.y + ((p.waterCamera?.y ?? p.y) - p.y) * (p.waterCamera?.amount ?? 0)
   const angle = playerTurnAngle(p), radius = TUNING.height / 2 * (p.inverted ? -1 : 1)
   // Follow occupied body space through a turn. The foot-root changes meaning
@@ -57,7 +69,6 @@ export function gameCamera(width: number, height: number, p: Player, level: Jump
     return Math.max(low, Math.min(high, base + verticalLook))
   }
   if (!challenge) {
-    const zoom = Math.max(.45, Math.min(1.6, height / 760))
     return { zoom, x: centerX - width / zoom / 2,
       y: vertical(zoom) }
   }
@@ -65,7 +76,6 @@ export function gameCamera(width: number, height: number, p: Player, level: Jump
   // keeps its hands/feet legible on phones while retaining more approach view
   // than .65; normal desktop scales remain governed by the room and viewport.
   // CAMERA_ZOOM brings a desktop view closer; a phone held at the .6 floor keeps all the route it can show.
-  const zoom = playCameraZoom(width, height, level)
   const half = width / zoom / 2
   const leadLimit = Math.max(0, half - 72)
   const ahead = Math.max(-leadLimit, Math.min(leadLimit, lookAhead))
@@ -96,16 +106,23 @@ export class GameCamera {
   private level?: JumpLevel
   private lookAhead = 0
   private verticalLook = 0
+  private survey = 0
+  // Retain WebGL geometry at the ordinary view scale throughout a pull.
+  restZoom = 1
   /** A hard landing nudges the view along the fall for a moment, in screen pixels, then eases back. */
   private settle = { pixels: 0, age: LANDING_SETTLE_SECONDS, airborne: false, fall: 0 }
 
-  view(width: number, height: number, p: Player, level: JumpLevel, challenge: boolean, dt = 0) {
+  view(width: number, height: number, p: Player, level: JumpLevel, challenge: boolean, dt = 0, pressure = 0, touchControls = false) {
     if (p !== this.player || level !== this.level) {
-      this.player = p; this.level = level; this.lookAhead = 0; this.verticalLook = 0
+      this.player = p; this.level = level; this.lookAhead = 0; this.verticalLook = 0; this.survey = 0
       this.settle = { pixels: 0, age: LANDING_SETTLE_SECONDS, airborne: !p.grounded, fall: 0 }
     }
+    if (dt > 0 && this.survey !== pressure) {
+      this.survey += (pressure - this.survey) * (1 - Math.exp(-dt / .055))
+      if (Math.abs(pressure - this.survey) < .001) this.survey = pressure
+    }
     const offset = this.landingSettle(p, Math.max(0, dt))
-    const view = this.follow(width, height, p, level, challenge, dt)
+    const view = this.follow(width, height, p, level, challenge, dt, touchControls)
     // A short room is framed whole and holds still; only a view that follows the robot settles.
     const fixed = levelHeight(level) + LEVEL_BOTTOM_PADDING * 2 / view.zoom <= height / view.zoom
     return offset && !fixed ? { ...view, y: view.y + offset / view.zoom } : view
@@ -128,11 +145,17 @@ export class GameCamera {
     return s.pixels * (1 - s.age / LANDING_SETTLE_SECONDS) ** 2
   }
 
-  private follow(width: number, height: number, p: Player, level: JumpLevel, challenge: boolean, dt: number) {
+  private follow(width: number, height: number, p: Player, level: JumpLevel, challenge: boolean, dt: number, touchControls: boolean) {
     // The original desktop view already covers a full running jump. Add lead
     // only when the visible half-span falls short of that commitment.
-    const base = gameCamera(width, height, p, level, challenge)
-    const lead = challenge ? Math.min(200, Math.max(0, 480 - width / base.zoom / 2)) : 0
+    this.restZoom = normalZoom(width, height, level, challenge)
+    // At full pull, leave 64 CSS px for Pause and 116 for the action row.
+    // Ease the extra clearance in with the zoom, keeping the HUD stationary.
+    const top = touchControls ? 64 - LEVEL_BOTTOM_PADDING : 0
+    const bottom = touchControls ? 116 - LEVEL_BOTTOM_PADDING : 0
+    const wide = this.survey ? surveyZoom(width, height - top - bottom, level, this.restZoom) : this.restZoom
+    const zoom = this.restZoom + (wide - this.restZoom) * this.survey
+    const lead = challenge ? Math.min(200, Math.max(0, 480 - width / zoom / 2)) : 0
     const speed = Math.max(0, Math.min(1, (Math.abs(p.vx) - TUNING.walkSpeed) / (TUNING.runSpeed - TUNING.walkSpeed)))
     const target = Math.sign(p.vx) * speed * speed * (3 - 2 * speed) * lead
     // Use actual outgoing velocity through turns, then blend the view itself;
@@ -140,8 +163,10 @@ export class GameCamera {
     const elapsed = Math.max(0, dt), change = (target - this.lookAhead) * (1 - Math.exp(-elapsed / .12))
     this.lookAhead += Math.max(-800 * elapsed, Math.min(800 * elapsed, change))
     const verticalTarget = (p.crouch - p.anim.look) * (p.inverted ? -1 : 1) * Math.cos(playerTurnAngle(p))
-      * Math.min(80, height / base.zoom * .08)
+      * Math.min(80, height / zoom * .08)
     this.verticalLook += (verticalTarget - this.verticalLook) * (1 - Math.exp(-elapsed / .16))
-    return gameCamera(width, height, p, level, challenge, this.lookAhead, this.verticalLook)
+    const view = gameCamera(width, height - (top + bottom) * this.survey, p, level, challenge, this.lookAhead, this.verticalLook, zoom)
+    view.y -= top * this.survey / zoom
+    return view
   }
 }

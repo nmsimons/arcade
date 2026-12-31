@@ -104,7 +104,7 @@ const PREPARE_AHEAD_RANGE = 300
 const PREPARED_PLACES = 8
 /** While playing, a place that keeps its state saves it this often; pausing, leaving and hiding the page save it too. */
 const AREA_AUTOSAVE_MS = 5000
-const PLAY_KEYS = new Set(['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight', 'KeyW', 'ArrowUp', 'KeyS', 'ArrowDown', 'KeyX', 'KeyE', 'KeyF', 'KeyQ', 'Space', 'ShiftLeft', 'ShiftRight', 'Escape'])
+const PLAY_KEYS = new Set(['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight', 'KeyW', 'ArrowUp', 'KeyS', 'ArrowDown', 'KeyX', 'KeyE', 'KeyF', 'KeyQ', 'KeyZ', 'Space', 'ShiftLeft', 'ShiftRight', 'Escape'])
 
 type CampaignLoad = { file: CampaignFile; error?: never } | { error: string; file?: never }
 
@@ -1040,7 +1040,11 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
     touch.reset()
     if (screenRef.current === 'playing' || screenRef.current === 'ending') changeScreen('paused', 'Paused after the screen orientation changed.')
   })
+  // Read once per display frame, outside the recorded simulation inputs.
+  const surveyPressure = useRef(0)
+  const surveyTouch = useRef(false)
   const frameInput = useEffectEvent((now: number) => {
+    surveyPressure.current = 0
     // A held frame stands still as a pause does, without covering the scene.
     if (frozen) return null
     let pads: (Gamepad | null)[] = []
@@ -1089,6 +1093,8 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
     }
     if (pad.pause) { changeScreen('paused'); return null }
     const k = keys, keyboard = k.movement
+    surveyPressure.current = k.has('KeyZ') || touch.zooming ? 1 : pad.zoom
+    surveyTouch.current = touchAvailable && !controller.device
     return { move: keyboard || pad.move, jump: pad.jump,
       interact: k.has('KeyE') || pad.interact, use: k.has('KeyF') || pad.use, shove: k.has('KeyQ') || pad.shove,
       aimX: Math.sign(keyboard) || pad.aimX,
@@ -1173,13 +1179,13 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
       const world = run.current ?? playgroundLightingWorld(level, player.current, playgroundEntrance.current), key = run.current ?? player.current
       // The camera and every renderer read the blended state; the exact current state is back before anything else runs.
       const draw = () => {
-        const camera = gameCamera.view(width, height, player.current, level, !!run.current, dt)
+        const camera = gameCamera.view(width, height, player.current, level, !!run.current, dt, surveyPressure.current, surveyTouch.current)
         lastCamera.current = camera
         if (renderPauses) { skippedDt += dt; return }
         const view = onPixelGrid(camera, ratio)
         blend?.alignCamera(world, view.x - camera.x, view.y - camera.y)
         lightingStats = withScreens(() => worldRenderer.render(ctx, world, lightingForLevel(level),
-          { ...view, width: canvas.width, height: canvas.height, zoom: camera.zoom * ratio, restZoom: camera.zoom * ratio }, dt + skippedDt))
+          { ...view, width: canvas.width, height: canvas.height, zoom: camera.zoom * ratio, restZoom: gameCamera.restZoom * ratio }, dt + skippedDt))
         skippedDt = 0
       }
       if (blend) blend.draw(key, world, clock.steps, clock.shown, draw)

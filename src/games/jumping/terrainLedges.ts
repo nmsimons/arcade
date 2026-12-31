@@ -8,7 +8,7 @@ import { terrainNodes } from './terrainCurves.ts'
 export interface TerrainLedge { edgeX: number; edgeY: number; side: number; slope?: number; outwardSlope?: number }
 const ledges = new WeakMap<Platform, readonly TerrainLedge[]>()
 const ledgeOutlines = new WeakMap<Platform, readonly (readonly [number, number])[]>()
-const disabled = new WeakSet<Platform>()
+const disabled: readonly TerrainLedge[] = []
 const OUTWARD_FACE_SLOPE = Math.tan(Math.PI / 18) // Ten degrees from vertical.
 const DOWNHILL_TOP_SLOPE = Math.tan(Math.PI / 3) // Sixty degrees below horizontal.
 
@@ -17,13 +17,13 @@ const DOWNHILL_TOP_SLOPE = Math.tan(Math.PI / 3) // Sixty degrees below horizont
 export const canGrabLedge = (slope: number) => slope >= 0 && slope <= DOWNHILL_TOP_SLOPE + 1e-7 || canGrip(Math.atan(slope))
 
 /** Moving bodies can explicitly opt out of grips while unsupported or unstable. */
-export function disablePlatformLedges(platform: Platform) { disabled.add(platform); ledges.set(platform, []) }
-export const platformLedgesDisabled = (platform: Platform) => disabled.has(platform)
+export function disablePlatformLedges(platform: Platform) { ledges.set(platform, disabled) }
+export const platformLedgesDisabled = (platform: Platform) => ledges.get(platform) === disabled
 
 /** Find exposed top corners throughout an outline, including inset towers and shelves. */
 export function platformLedges(platform: Platform): readonly TerrainLedge[] {
   const cached = ledges.get(platform)
-  if (cached && disabled.has(platform)) return cached
+  if (cached === disabled) return cached
   const outline = platformOutline(platform)
   if (cached && ledgeOutlines.get(platform) === outline) return cached
   ledgeOutlines.set(platform, outline)

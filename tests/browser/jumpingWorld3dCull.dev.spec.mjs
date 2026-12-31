@@ -122,3 +122,38 @@ test('the kept scenes\' textures stay uploaded while the passes that read them a
   test.skip(Object.values(result).every(r => r.unavailable), 'WebGL 2 unavailable')
   expect(textures, JSON.stringify(result)).toBeGreaterThan(0)
 })
+
+test('Orientation scrolls the regional light texture in place and resizes it with the view', async ({ page }) => {
+  await page.goto('/tests/fixtures/jumping/lighting-prototype.json')
+  const result = await page.evaluate(async () => {
+    const [{ World3DFrame }, { parseLevel }, { createRun }] = await Promise.all([
+      import('/src/games/jumping/world3d/frame3d.ts'), import('/src/games/jumping/level.ts'), import('/src/games/jumping/challenge.ts'),
+    ])
+    const level = parseLevel(await (await fetch('/levels/jumping/Orientation.jump-level.json')).json())
+    const run = createRun(level), canvas = document.createElement('canvas'), frame = new World3DFrame(canvas, true)
+    if (!frame.available) return null
+    const gl = canvas.getContext('webgl2'), uploads = []
+    for (const name of ['texImage2D', 'texSubImage2D']) {
+      const original = gl[name].bind(gl)
+      gl[name] = (...args) => {
+        if (args.at(-1) === frame.environment.boundedAmbient?.canvas) uploads.push(name)
+        return original(...args)
+      }
+    }
+    try {
+      const draw = (x, width) => {
+        const view = { x, y: 440, zoom: .6, width, height: 393 }
+        if (!frame.render(run, view, level.lighting, [], [], 1 / 60)) throw Error(frame.declined)
+      }
+      draw(0, 852)
+      draw(1, 852) // Still inside the margin.
+      draw(1500, 852)
+      draw(3000, 852)
+      draw(3000, 1300) // Grow beyond the retained margin.
+      return { uploads, error: gl.getError() }
+    } finally { frame.dispose() }
+  })
+  test.skip(!result, 'WebGL 2 unavailable')
+  expect(result.error).toBe(0)
+  expect(result.uploads).toEqual(['texImage2D', 'texSubImage2D', 'texSubImage2D', 'texImage2D'])
+})

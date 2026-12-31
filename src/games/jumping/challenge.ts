@@ -27,7 +27,7 @@ import type { Grade } from './grading.ts'
 export { gradeFor } from './grading.ts'
 import type { PickupState } from './pickups.ts'
 import { clearPropStrikes, planMechanismMotion, prepareProps, propBlocksMechanism, reactToPushOffs, stepPropPhysics } from './propPhysics.ts'
-import { ballShape, boxShape, propLoadsPlate } from './propGeometry.ts'
+import { ballShape, boxShape, propLoadsPlate, propShape } from './propGeometry.ts'
 import { followPropGrip, playerContacts, translatePlayer } from './playerContacts.ts'
 import { advanceFootwork } from './footwork.ts'
 import type { ContactWorld, PlayerCollider, PlayerContacts } from './playerContacts.ts'
@@ -199,7 +199,7 @@ export function solidColliders(run: Run): PlayerCollider[] {
     // A parked bus is solid: the robot boards it at its side, and can stand on its roof.
     ...run.level.goal?.kind === 'bus' ? [{ id: 'bus', platform: busBody(run.level.goal) }] : [],
     ...['box', 'ball'].flatMap(kind => run.props.flatMap((prop, i) => prop.kind === kind && !prop.gadget
-      ? [{ id: `prop:${i}`, prop, platform: prop.kind === 'box' ? boxShape(prop) : ballShape(prop) }] : []))]
+      ? [{ id: `prop:${i}`, prop, platform: propShape(prop) }] : []))]
 }
 /** The world without some colliders; the rope still wraps what it wrapped. */
 function withoutColliders(world: ContactWorld, drop: (c: ContactWorld['colliders'][number]) => boolean): ContactWorld {
@@ -207,12 +207,25 @@ function withoutColliders(world: ContactWorld, drop: (c: ContactWorld['colliders
   return { ...world, colliders, platforms: colliders.map(c => c.platform) }
 }
 
+// Grip eligibility can change without a pose change (a support moves, for
+// example). Keep the disabled copy separate from the reusable solid.
+const withoutGrip = new WeakMap<Platform, Platform>()
 function syncPlatforms(run: Run): ContactWorld {
   const colliders = solidColliders(run)
   run.platforms = colliders.map(c => c.platform)
   const objectFields = forceFieldPlatforms(run.forceFields, 'objects')
   const supports = objectFields.length ? [...run.platforms, ...objectFields] : run.platforms
-  for (const collider of colliders) if (collider.prop && !canHangFromBox(collider.prop, supports, collider.platform)) disablePlatformLedges(collider.platform)
+  for (let i = 0; i < colliders.length; i++) {
+    const collider = colliders[i], { prop, platform } = collider
+    if (!prop || canHangFromBox(prop, supports, platform)) continue
+    let disabled = withoutGrip.get(platform)
+    if (!disabled) {
+      disabled = { ...platform }
+      disablePlatformLedges(disabled)
+      withoutGrip.set(platform, disabled)
+    }
+    run.platforms[i] = collider.platform = disabled
+  }
   // Keep the bots out of their own navigation geometry and prop solver. The
   // player receives their full hulls with stable identities and drive velocity.
   for (const [i, robot] of run.robots.entries()) for (const [piece, platform] of robotPlatforms(robot).entries()) {

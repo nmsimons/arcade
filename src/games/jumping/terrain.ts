@@ -70,6 +70,15 @@ export function groundUnder(platforms: readonly Platform[], x: number, y: number
   let found: GroundSurface | null = null
   for (const platform of platforms) {
     if (x < platform.x || x > platform.x + platform.w) continue
+    // A flat or profiled floor has one solid span. Feet query it for every
+    // point of the sole, so avoid building arrays of surfaces and spans.
+    if (!platform.polygon) {
+      const surface = platformSurface(platform, x)
+      if (Math.abs(surface.y - from) > reach || accepts && !accepts(surface) || found && surface.y >= found.y) continue
+      if (surface.y < y - 1e-6 && y > platform.y + platform.h) continue
+      found = surface
+      continue
+    }
     let spans: number[][] | undefined
     for (const surface of platformSurfaces(platform, x)) {
       if (Math.abs(surface.y - from) > reach || accepts && !accepts(surface) || found && surface.y >= found.y) continue
@@ -87,8 +96,16 @@ export function groundUnder(platforms: readonly Platform[], x: number, y: number
  */
 export function solidTopAt(platforms: readonly Platform[], x: number, y: number, from = y, reach = 26): number | null {
   let top: number | null = null
-  for (const platform of platforms) for (const [start, end] of solidSpans(platform, x))
-    if (y >= start - 1e-6 && y <= end && start >= from - reach && (top === null || start < top)) top = start
+  for (const platform of platforms) {
+    if (x < platform.x || x > platform.x + platform.w) continue
+    if (!platform.polygon) {
+      const start = platform.profile ? platformSurface(platform, x).y : platform.y
+      if (y >= start - 1e-6 && y <= platform.y + platform.h && start >= from - reach && (top === null || start < top)) top = start
+      continue
+    }
+    for (const [start, end] of solidSpans(platform, x))
+      if (y >= start - 1e-6 && y <= end && start >= from - reach && (top === null || start < top)) top = start
+  }
   return top
 }
 

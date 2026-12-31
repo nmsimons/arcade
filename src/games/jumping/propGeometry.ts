@@ -29,6 +29,19 @@ export function boxShape(b: Pick<Prop, 'x' | 'y' | 'size' | 'angle' | 'gadget'>)
     polygon: [[x0 - x, y0 - y], [x1 - x, y1 - y], [x2 - x, y2 - y], [x3 - x, y3 - y]] }
 }
 
+// A physics step synchronizes the same props several times. Keep only the latest
+// read-only shape per prop. Never move a snapshot still held by an earlier contact.
+const boxShapes = new WeakMap<Prop, { x: number; y: number; size: number; angle: number; gadget: Prop['gadget']; shape: Platform }>()
+export function propShape(prop: Prop): Platform {
+  if (prop.kind === 'ball') return ballShape(prop)
+  const previous = boxShapes.get(prop)
+  const { x, y, size, angle, gadget } = prop
+  if (previous && previous.x === x && previous.y === y && previous.size === size && previous.angle === angle && previous.gadget === gadget) return previous.shape
+  const shape = boxShape(prop)
+  boxShapes.set(prop, { x, y, size, angle, gadget, shape })
+  return shape
+}
+
 const circleHulls = new Map<number, Vec[]>()
 /** Small balls halve the collision sides; corners stay within .15 units of the circle. */
 export function ballHull(size: number, inWater = false): readonly Vec[] {

@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import Matter from 'matter-js'
-import { createRun, stepRun } from './helpers/jumping-active-run.mjs'
+import { platformLedges } from '../src/games/jumping/terrainLedges.ts'
+import { createRun, stepRun, settleRun } from './helpers/jumping-active-run.mjs'
 import { bodyIntersects, polygonIntersects } from '../src/games/jumping/geometry.ts'
 import { blankTrial } from '../src/games/jumping/level.ts'
 import { NEUTRAL_INPUT, STEP } from '../src/games/jumping/model.ts'
@@ -124,4 +125,35 @@ test('water contact resolution switches without retaining a stale dry or wet hul
   assert.equal(released.polygon.length, 64)
   assert.deepEqual(released.polygon, dry.polygon)
   assert.deepEqual([released.x, released.y], [wet.x, wet.y], 'changing detail does not change position')
+})
+
+test('settled crates reuse contact geometry without keeping a stale grip or moving an old hull', () => {
+  const level = blankTrial()
+  level.props = [{ kind: 'box', x: 700, y: level.floor, size: 160 }]
+  const run = createRun(level), crate = run.props[0]
+  const platform = () => run.platforms.find(p => p.looseProp)
+  for (let i = 0; i < 90; i++) stepRun(run, NEUTRAL_INPUT)
+  const resting = platform()
+  assert.ok(platformLedges(resting).length)
+  stepRun(run, NEUTRAL_INPUT)
+  assert.equal(platform(), resting)
+
+  // A new contact world can lose support without any change to the pose.
+  crate.grounded = false
+  settleRun(run)
+  const unsupported = platform()
+  assert.equal(platformLedges(unsupported).length, 0)
+  assert.ok(platformLedges(resting).length)
+  crate.grounded = true
+  settleRun(run)
+  assert.equal(platform(), resting)
+  assert.equal(platformLedges(unsupported).length, 0)
+
+  crate.x += 200
+  settleRun(run)
+  assert.equal(platform().x, resting.x + 200)
+  crate.angle = .2
+  settleRun(run)
+  assert.ok(platform().polygon)
+  assert.equal(resting.polygon, undefined)
 })

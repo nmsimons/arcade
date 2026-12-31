@@ -28,6 +28,23 @@ for (const hz of [30, 60, 120, 144]) test(`the clock preserves simulation time a
   assert.equal(clock.takeStep(), false)
 })
 
+test('a slow update yields before further catch-up and preserves the fractional step', () => {
+  const clock = new GameClock()
+  clock.frame(0, true)
+  clock.frame(4, true) // Less than one tick carried over.
+  clock.frame(104, true) // 50 ms capped, six ticks due.
+  assert.ok(clock.takeStep())
+  assert.ok(clock.takeStep(10))
+  assert.equal(clock.takeStep(34), false)
+  assert.equal(clock.steps, 2)
+  assert.ok(Math.abs(clock.discardedMs - (50 + 4000 / 120)) < 1e-9)
+  assert.ok(Math.abs(clock.shown - 1.48) < 1e-9)
+  clock.frame(109, true)
+  assert.ok(clock.takeStep())
+  assert.equal(clock.takeStep(), false)
+  assert.equal(clock.discardedMs, 0)
+})
+
 test('the performance window reports discarded time and ages it out', () => {
   const monitor = new PerformanceMonitor()
   monitor.record(0, 0, 0, 0)

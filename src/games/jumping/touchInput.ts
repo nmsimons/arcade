@@ -24,7 +24,9 @@ export function createJumpTouch() {
           c.anchorX = c.x; c.anchorY = c.y
         }
       } else if (!c.settled && now - c.started >= TOUCH_TIMING.hold) {
-        c.tap = false; c.settled = true
+        // Sampling can run ahead of a queued pointerup. Only motion cancels
+        // tap eligibility here; its duration is checked at the actual release.
+        c.settled = true
         if (c.movement) c.direction = c.side
       }
     }
@@ -73,7 +75,7 @@ export function createJumpTouch() {
       const c = contacts.get(id)!
       update(now)
       if (c.stroke) actions.push(c.stroke.direction > 0 ? { kind: 'jump', strength: 1 } : { kind: 'detach' })
-      else if (c.tap && !c.settled && now - c.started < TOUCH_TIMING.hold) actions.push({ kind: 'jump', strength: 0 })
+      else if (c.tap && now - c.started < TOUCH_TIMING.hold) actions.push({ kind: 'jump', strength: 0 })
       contacts.delete(id)
     },
     /** Consume one pulse per simulation step, with a released step between jumps. */

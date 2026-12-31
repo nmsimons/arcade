@@ -174,3 +174,17 @@ test('a robot keeps its pre-motion crate contact separate from the player collis
   stepRun(run, NEUTRAL_INPUT)
   assert.equal(support(), robotBox)
 })
+
+test('a moving ball keeps its round contact identity without offering a ledge', () => {
+  const level = blankTrial()
+  level.props = [{ kind: 'ball', x: 700, y: level.floor, size: 80 }]
+  const run = createRun(level), ball = run.props[0]
+  ball.vx = 120
+  for (let i = 0; i < 5; i++) {
+    stepRun(run, NEUTRAL_INPUT)
+    const shape = ballShape(ball)
+    assert.ok(run.player.terrain.includes(shape))
+    assert.deepEqual(platformLedges(shape), [])
+  }
+  assert.notEqual(ball.x, 700)
+})

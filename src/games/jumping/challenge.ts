@@ -221,6 +221,9 @@ function syncPlatforms(run: Run, shape = propShape): ContactWorld {
   for (let i = 0; i < colliders.length; i++) {
     const collider = colliders[i], { prop, platform } = collider
     if (!prop || canHangFromBox(prop, supports, platform)) continue
+    // Balls never offer a grip. Keep the canonical shape so contacts can
+    // distinguish a round surface from its polygonal collision hull.
+    if (prop.kind === 'ball') { disablePlatformLedges(platform); continue }
     let disabled = withoutGrip.get(platform)
     if (!disabled) {
       disabled = { ...platform }

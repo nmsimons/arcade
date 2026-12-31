@@ -394,15 +394,16 @@ export function ropePoint(rope: RopeState, distance: number, previous = false): 
   const position = ropeCoordinate(rope, distance)
   const index = Math.min(rope.nodes.length - 2, Math.floor(position)), t = position - index
   const a = rope.nodes[index], b = rope.nodes[index + 1]
-  const start: Point = previous ? [a.oldX, a.oldY] : [a.x, a.y], end: Point = previous ? [b.oldX, b.oldY] : [b.x, b.y]
+  const ax = previous ? a.oldX : a.x, ay = previous ? a.oldY : a.y
+  const bx = previous ? b.oldX : b.x, by = previous ? b.oldY : b.y
   const bend = rope.bends[index]
   if (bend) {
-    const first = Math.hypot(bend[0] - start[0], bend[1] - start[1]), second = Math.hypot(end[0] - bend[0], end[1] - bend[1]), travel = t * (first + second)
-    if (travel < first) return [start[0] + (bend[0] - start[0]) * travel / first, start[1] + (bend[1] - start[1]) * travel / first]
+    const first = Math.hypot(bend[0] - ax, bend[1] - ay), second = Math.hypot(bx - bend[0], by - bend[1]), travel = t * (first + second)
+    if (travel < first) return [ax + (bend[0] - ax) * travel / first, ay + (bend[1] - ay) * travel / first]
     const u = (travel - first) / (second || 1)
-    return [bend[0] + (end[0] - bend[0]) * u, bend[1] + (end[1] - bend[1]) * u]
+    return [bend[0] + (bx - bend[0]) * u, bend[1] + (by - bend[1]) * u]
   }
-  return [start[0] + (end[0] - start[0]) * t, start[1] + (end[1] - start[1]) * t]
+  return [ax + (bx - ax) * t, ay + (by - ay) * t]
 }
 
 /** Terrain bends are extra drawing/contact points, not extra material segments. */
@@ -461,14 +462,16 @@ export function ladderStance(feet: number) {
   return { feet, hands: feet - REST_REACH, hip: feet - REST_LEG, shoulder, waist: shoulder + REST_TORSO * .6, head: shoulder - 7.3 }
 }
 
+interface GripPose { root: number; offset?: Point }
+
 /** Keep the player/camera under the loaded grip, rather than following the rope's loose tail. */
-export function climbRoot(climb: Climbing, facing: number): Point {
+export function climbRoot(climb: Climbing, facing: number, gripPose?: GripPose): Point {
   if (climb.turn) {
     const grip = ropePoint(climb.rope!, climb.turn.grip), angle = climb.turn.angle
-    const [x, y] = ropeHangOffset(climb, facing)
+    const [x, y] = gripPose?.offset ?? ropeHangOffset(climb, facing)
     return [grip[0] + x * Math.cos(angle) - y * Math.sin(angle), grip[1] + x * Math.sin(angle) + y * Math.cos(angle)]
   }
-  const root = freeClimbRoot(climb, facing), weight = rappelWeight(climb)
+  const root = freeClimbRoot(climb, facing, gripPose), weight = rappelWeight(climb)
   if (!weight) return root
   const pose = rappelFrame(climb)
   return [root[0] + (pose.hip[0] - root[0]) * weight, root[1] + (pose.hip[1] + 32 - root[1]) * weight]
@@ -534,12 +537,12 @@ export function ropeSlopeSupport(climb: Climbing, terrain: readonly Platform[]) 
   }) ? tilt : 0
 }
 
-function freeClimbRoot(climb: Climbing, facing: number): Point {
-  const gait = climbGait(climb.distance, climb.rope?.definition.length, climb.ladder ? climb.ladder.bottom - climb.ladder.top : undefined)
-  const root = climbBody(climb, gait.root, 0, facing), hanging = ease(climb.hangBlend)
+function freeClimbRoot(climb: Climbing, facing: number, gripPose?: GripPose): Point {
+  const gait = gripPose ?? climbGait(climb.distance, climb.rope?.definition.length, climb.ladder ? climb.ladder.bottom - climb.ladder.top : undefined)
+  const root = climbPoint(climb, gait.root), hanging = ease(climb.hangBlend)
   if (!climb.rope || !hanging) return root
   // The body hangs from its grip.
-  const grip = climbPoint(climb, climb.distance), offset = ropeHangOffset(climb, facing)
+  const grip = climbPoint(climb, climb.distance), offset = gripPose?.offset ?? ropeHangOffset(climb, facing)
   const x = grip[0] + offset[0]
   const y = grip[1] + offset[1]
   return [root[0] + (x - root[0]) * hanging, root[1] + (y - root[1]) * hanging]
@@ -839,6 +842,13 @@ function solveRope(rope: RopeState, dt: number, platforms: readonly Platform[], 
   const wallSupported = load?.wall && (load.wall.x - load.wall.side * wallGap - nodes[loaded].x) * load.wall.side < 0
   const tensionStrength = load?.body ? 1 - Math.max(rappelWeight(load.body.climb), load.body.climb.surfaceSupport ?? 0) : Number(!wallSupported)
   const passes = Math.max(32, Math.ceil(nodes.length / 8) * 8)
+  // The grip and rider pose are fixed during this solve. Only their positions
+  // along the moving rope need resampling on each pass. Scaled riders solve in
+  // their own coordinate frame below, so keep this local to unscaled riders.
+  const gripPose = load?.body && nearby.length && (!load.body.rider || bodySize(load.body.rider) === 1) ? {
+    root: climbGait(load.body.climb.distance, definition.length).root,
+    offset: load.body.climb.turn || load.body.climb.hangBlend ? ropeHangOffset(load.body.climb, load.body.facing) : undefined,
+  } : undefined
   let scaledBodyTerrain: Platform[] | undefined, scaledNearby: Platform[] | undefined
   for (let pass = 0; pass < passes; pass++) {
     nodes[0].x = definition.x; nodes[0].y = definition.y
@@ -919,7 +929,7 @@ function solveRope(rope: RopeState, dt: number, platforms: readonly Platform[], 
       // enters the frame with it: this runs on every pass, and scaling every rope in the level each time cost
       // about 13 ms a step on Scaffold I's eight ropes. The others are restored exactly, so nothing else changes.
       const rider = load.body.rider, size = rider ? bodySize(rider) : 1
-      if (size === 1 || !rider?.climbing) constrainRopeBody(load.body.climb, load.body.from, load.body.facing, bodyTerrain, nearby)
+      if (size === 1 || !rider?.climbing) constrainRopeBody(load.body.climb, load.body.from, load.body.facing, bodyTerrain, nearby, gripPose)
       else {
         scaledBodyTerrain ??= bodyTerrain.map(b => scaledPlatform(b, size)); scaledNearby ??= nearby.map(b => scaledPlatform(b, size))
         const frame = enterSizeFrame(rider, size, false, undefined, true); rider.size = 1
@@ -947,9 +957,9 @@ function solveRope(rope: RopeState, dt: number, platforms: readonly Platform[], 
 }
 
 /** Resolve the rope points that determine the body position, leaving its tail free. */
-export function constrainRopeBody(climb: Climbing, from: Point, facing: number, terrain: readonly Platform[], ropeTerrain: readonly Platform[] = terrain) {
+export function constrainRopeBody(climb: Climbing, from: Point, facing: number, terrain: readonly Platform[], ropeTerrain: readonly Platform[] = terrain, gripPose?: GripPose) {
   const rope = climb.rope!
-  const root = climbRoot(climb, facing), blend = ease(climb.time / .16)
+  const root = climbRoot(climb, facing, gripPose), blend = ease(climb.time / .16)
   const target: Point = [climb.caught.x + (root[0] - climb.caught.x) * blend, climb.caught.y + (root[1] - climb.caught.y) * blend]
   const safe = moveBody(from, target, terrain, 62, 1, climb.turn?.angle), dx = safe.x - target[0], dy = safe.y - target[1]
   if (Math.hypot(dx, dy) < 1e-6 || blend < .01) return safe
@@ -957,7 +967,7 @@ export function constrainRopeBody(climb: Climbing, from: Point, facing: number, 
     const side = -Math.sign(normal[0]), face = nearestBoundary(platform, safe.x + side * 12, safe.y - 35)
     if (Math.abs(face.ny) < .12) climb.wallContact = { x: face.x, side, time: .12 }
   }
-  const gait = climbGait(climb.distance, rope.definition.length)
+  const gait = gripPose ?? climbGait(climb.distance, rope.definition.length)
   const hanging = ease(climb.hangBlend), bracing = rappelWeight(climb), pull = ease(climb.rappelPull ?? 0)
   const weights = rope.nodes.map(() => [0, 0])
   const support = (distance: number, x: number, y = x) => {

@@ -157,3 +157,20 @@ test('settled crates reuse contact geometry without keeping a stale grip or movi
   assert.ok(platform().polygon)
   assert.equal(resting.polygon, undefined)
 })
+
+test('a robot keeps its pre-motion crate contact separate from the player collision world', () => {
+  const level = blankTrial()
+  level.props = [{ kind: 'box', x: 700, y: level.floor, size: 160 }]
+  level.robots = [{ kind: 'repulsor', x: 700, y: level.floor - 160, left: 100, right: 1400, chargingBay: true }]
+  const run = createRun(level)
+  const support = () => run.robots[0].actor.contacts.support.platform
+  for (let i = 0; i < 90; i++) stepRun(run, NEUTRAL_INPUT)
+  const playerBox = run.platforms.find(p => p.looseProp)
+  stepRun(run, NEUTRAL_INPUT)
+  const robotBox = support()
+  assert.ok(robotBox.looseProp)
+  assert.deepEqual(robotBox, playerBox)
+  assert.notEqual(robotBox, playerBox)
+  stepRun(run, NEUTRAL_INPUT)
+  assert.equal(support(), robotBox)
+})

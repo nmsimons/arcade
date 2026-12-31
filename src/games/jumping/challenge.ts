@@ -27,7 +27,7 @@ import type { Grade } from './grading.ts'
 export { gradeFor } from './grading.ts'
 import type { PickupState } from './pickups.ts'
 import { clearPropStrikes, planMechanismMotion, prepareProps, propBlocksMechanism, reactToPushOffs, stepPropPhysics } from './propPhysics.ts'
-import { ballShape, boxShape, propLoadsPlate, propShape } from './propGeometry.ts'
+import { ballShape, boxShape, createPropShapeCache, propLoadsPlate, propShape } from './propGeometry.ts'
 import { followPropGrip, playerContacts, translatePlayer } from './playerContacts.ts'
 import { advanceFootwork } from './footwork.ts'
 import type { ContactWorld, PlayerCollider, PlayerContacts } from './playerContacts.ts'
@@ -193,13 +193,13 @@ function createInitialWorld(level: RunLevel, preview = false): Run {
 }
 /** The solids a body can stand on, before robots and force fields: terrain, machinery, a parked bus and props.
  * Boxes start at firstPropCollider(run); keep the two in step when changing this order. */
-export function solidColliders(run: Run): PlayerCollider[] {
+export function solidColliders(run: Run, shape = propShape): PlayerCollider[] {
   return [...run.terrain.map((platform, i) => ({ id: `terrain:${i}`, platform })),
     ...run.mechanisms.map((m, i) => ({ id: `mechanism:${i}`, platform: mechanismShape(m) })),
     // A parked bus is solid: the robot boards it at its side, and can stand on its roof.
     ...run.level.goal?.kind === 'bus' ? [{ id: 'bus', platform: busBody(run.level.goal) }] : [],
     ...['box', 'ball'].flatMap(kind => run.props.flatMap((prop, i) => prop.kind === kind && !prop.gadget
-      ? [{ id: `prop:${i}`, prop, platform: propShape(prop) }] : []))]
+      ? [{ id: `prop:${i}`, prop, platform: shape(prop) }] : []))]
 }
 /** The world without some colliders; the rope still wraps what it wrapped. */
 function withoutColliders(world: ContactWorld, drop: (c: ContactWorld['colliders'][number]) => boolean): ContactWorld {
@@ -210,8 +210,11 @@ function withoutColliders(world: ContactWorld, drop: (c: ContactWorld['colliders
 // Grip eligibility can change without a pose change (a support moves, for
 // example). Keep the disabled copy separate from the reusable solid.
 const withoutGrip = new WeakMap<Platform, Platform>()
-function syncPlatforms(run: Run): ContactWorld {
-  const colliders = solidColliders(run)
+// Robots retain contacts from before prop motion. The player retains contacts
+// from after it. Keep their box snapshots independent even at identical poses.
+const robotPropShape = createPropShapeCache()
+function syncPlatforms(run: Run, shape = propShape): ContactWorld {
+  const colliders = solidColliders(run, shape)
   run.platforms = colliders.map(c => c.platform)
   const objectFields = forceFieldPlatforms(run.forceFields, 'objects')
   const supports = objectFields.length ? [...run.platforms, ...objectFields] : run.platforms
@@ -646,7 +649,7 @@ export function stepRun(run: Run, input: JumpInput, dt = STEP) {
   run.player.swimAcceleration = swimmingAcceleration(run.player, input, swimStrength, playerFieldCoverage(run.gravityField, run.player), playerSwimDepth(run.gravityField, run.player))
   setPlayerGravity(run.player, run.player.gravity, run.player.gravity + run.player.swimAcceleration)
   if (powered) stepMechanisms(run, poweredDt, playerContacts(run.player, input, world, dt))
-  world = syncPlatforms(run)
+  world = syncPlatforms(run, run.robots.length ? robotPropShape : propShape)
   const beforeContacts = playerContacts(run.player, input, world, dt), rider = beforeContacts.support
   if (powered && run.robots.length) faceContactedRobots(run, beforeContacts)
   const robotStarts = run.robots.map(r => r.x)

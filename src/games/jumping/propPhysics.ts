@@ -8,8 +8,8 @@ import type { Platform } from './model.ts'
 import type { PlayerContacts } from './playerContacts.ts'
 import { TUNING } from './model.ts'
 import { SLICK, slideOn, surfaceFriction } from './friction.ts'
-import { bodyPolygon, convexParts, lineBlocked, moveBody, polygonIntersects, polygonPoints } from './geometry.ts'
-import { BOX_RESTING_ANGLE_TOLERANCE, ballHull, ballShape, boxShape, propHeight, propWidth, propLoadsPlate } from './propGeometry.ts'
+import { bodyPolygon, convexParts, lineBlocked, moveBody, polygonIntersects, platformOutline } from './geometry.ts'
+import { BOX_RESTING_ANGLE_TOLERANCE, ballHull, ballShape, boxShape, propShape, propHeight, propWidth, propLoadsPlate } from './propGeometry.ts'
 import { pressurePlatePosition } from './pressurePlateMount.ts'
 import { playerTurnAngle } from './ropeGravity.ts'
 import { ballPushPace, playerContactBody, rotateFeet, translatePlayer } from './playerContacts.ts'
@@ -88,14 +88,29 @@ function lazyRobotHulls(robot: Run['robots'][number]) {
   return { robot, hulls: () => hulls ??= robotHulls(robot).map(controlledHull) }
 }
 
-/** Query near-touching faces without moving a body. */
+// Both callers consume their hits synchronously. Reuse the probe and its
+// vertices, but always recompute them from the current body and padding.
+// Entering or leaving water can replace a ball's entire vertex list.
+const probes = new WeakMap<Matter.Body, { source: Matter.Vector[]; probe: Matter.Body }>()
 function contactProbe(body: Matter.Body, padding = .001): Matter.Body {
-  const center = body.position
-  const scale = 1 + padding / Math.max(1, Math.min(body.bounds.max.x - body.bounds.min.x, body.bounds.max.y - body.bounds.min.y) / 2)
-  const probe = { ...body,
-    bounds: { min: { x: body.bounds.min.x - padding, y: body.bounds.min.y - padding }, max: { x: body.bounds.max.x + padding, y: body.bounds.max.y + padding } },
-    vertices: body.vertices.map(v => ({ ...v, x: center.x + (v.x - center.x) * scale, y: center.y + (v.y - center.y) * scale })) }
-  registerRoundProbe(body, probe)
+  const center = body.position, { min, max } = body.bounds
+  const scale = 1 + padding / Math.max(1, Math.min(max.x - min.x, max.y - min.y) / 2)
+  let cached = probes.get(body)
+  if (!cached || cached.source !== body.vertices) {
+    const probe = { ...body, bounds: { min: { ...min }, max: { ...max } }, vertices: body.vertices.map(v => ({ ...v })) }
+    registerRoundProbe(body, probe)
+    cached = { source: body.vertices, probe }
+    probes.set(body, cached)
+  }
+  const { probe } = cached
+  probe.bounds.min.x = min.x - padding; probe.bounds.min.y = min.y - padding
+  probe.bounds.max.x = max.x + padding; probe.bounds.max.y = max.y + padding
+  probe.angle = body.angle
+  for (let i = 0; i < body.vertices.length; i++) {
+    const v = body.vertices[i], point = probe.vertices[i]
+    point.x = center.x + (v.x - center.x) * scale
+    point.y = center.y + (v.y - center.y) * scale
+  }
   return probe
 }
 
@@ -845,26 +860,24 @@ export function stepPropPhysics(run: Run, playerContact: PlayerContacts, dt: num
   // A solver's sub-pixel resting tilt must not turn a flat box top into a slope.
   // Square only settled faces with two flat supports, without disturbing tilted
   // boxes, motion, or neighboring bodies. Keep Matter and player geometry equal.
-  const restingShapes = new Map<Prop, Platform>()
-  const restingShape = (prop: Prop) => {
-    let shape = restingShapes.get(prop)
-    if (!shape) { shape = prop.kind === 'box' ? boxShape(prop) : ballShape(prop); restingShapes.set(prop, shape) }
-    return shape
-  }
+  let resting: Platform[] | undefined
+  const firstProp = barriers.length + objectFields.length
   for (const [b, body] of world.bodies) {
     if (b.kind !== 'box' || b.gadget || !b.grounded || Math.hypot(b.vx, b.vy) > .5 || Math.abs(b.angularVelocity) > .005) continue
     const angle = Math.round(b.angle / (Math.PI / 2)) * (Math.PI / 2)
     if (Math.abs(b.angle - angle) > BOX_RESTING_ANGLE_TOLERANCE) continue
-    const solids = [...barriers, ...objectFields, ...run.props.filter(other => other !== b).map(restingShape)]
-    const y = flatBoxSupport(b, solids)
-    if (y === null) continue
+    resting ??= [...barriers, ...objectFields, ...run.props.map(propShape)]
+    const index = firstProp + run.props.indexOf(b), own = resting[index]
+    const y = flatBoxSupport(b, resting, false, own)
+    if (y === null || (body.isSleeping && angle === b.angle && y === b.y && y - propHeight(b) / 2 === body.position.y)) continue
     const shape = boxShape({ ...b, angle, y })
-    const outline = polygonPoints(shape)
-    if (solids.some(s => polygonIntersects(outline, s, .0001))) continue
+    const outline = platformOutline(shape)
+    if (resting.some(s => s !== own && shape.x + shape.w > s.x && shape.x < s.x + s.w
+      && shape.y + shape.h > s.y && shape.y < s.y + s.h && polygonIntersects(outline, s, .0001))) continue
     b.angle = angle; b.y = y
     Body.setAngle(body, angle); Body.setPosition(body, { x: b.x, y: y - propHeight(b) / 2 })
     // Later crates must see this newly squared support, never its old hull.
-    restingShapes.delete(b)
+    resting[index] = propShape(b)
   }
 }
 

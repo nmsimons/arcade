@@ -23,8 +23,17 @@ export class GameClock {
     else { this.held ??= this.remainder / STEP; this.remainder = 0 }
     return { dt, resumed }
   }
-  takeStep() {
+  takeStep(updateMs = 0) {
     if (this.remainder < STEP) return false
+    // Once physics has spent a full 30 Hz frame, let the browser paint and
+    // deliver input before doing more work. Keep the interpolation fraction
+    // and count excess whole ticks like the elapsed-time cap above.
+    if (updateMs >= 1000 / 30) {
+      const excess = Math.floor(this.remainder / STEP) * STEP
+      this.remainder -= excess
+      this.discardedMs += excess * 1000
+      return false
+    }
     this.remainder -= STEP
     this.steps++
     return true

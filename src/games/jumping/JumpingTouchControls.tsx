@@ -21,6 +21,13 @@ export function JumpingTouchControls({ canvasRef, reader, active, available, onT
       frame = reader.active ? requestAnimationFrame(paint) : 0
     }
     const refresh = () => { if (!frame) paint() }
+    // A busy frame can delay delivery of a release past the hold threshold.
+    // Native pointer timestamps share the animation clock. Synthetic inputs
+    // (including replays with a controlled clock) use their dispatch time.
+    const inputTime = (event: PointerEvent) => {
+      const now = performance.now()
+      return event.isTrusted && event.timeStamp > 0 && event.timeStamp <= now ? event.timeStamp : now
+    }
     const point = (event: PointerEvent) => {
       const bounds = canvas.getBoundingClientRect()
       return { x: event.clientX - bounds.left, y: event.clientY - bounds.top, width: bounds.width }
@@ -29,7 +36,7 @@ export function JumpingTouchControls({ canvasRef, reader, active, available, onT
       if (event.pointerType !== 'touch') return
       event.preventDefault()
       const p = point(event)
-      if (!reader.down(event.pointerId, p.x, p.y, performance.now(), p.width)) return
+      if (!reader.down(event.pointerId, p.x, p.y, inputTime(event), p.width)) return
       reportTouch(); canvas.focus({ preventScroll: true })
       // Synthetic regression events do not have an active browser pointer to capture.
       if (event.isTrusted) { canvas.setPointerCapture(event.pointerId); captured.add(event.pointerId) }
@@ -38,12 +45,12 @@ export function JumpingTouchControls({ canvasRef, reader, active, available, onT
     const move = (event: PointerEvent) => {
       if (!reader.has(event.pointerId)) return
       event.preventDefault(); const p = point(event)
-      reader.move(event.pointerId, p.x, p.y, performance.now()); refresh()
+      reader.move(event.pointerId, p.x, p.y, inputTime(event)); refresh()
     }
     const up = (event: PointerEvent) => {
       if (!reader.has(event.pointerId)) return
       event.preventDefault(); const p = point(event)
-      reader.up(event.pointerId, p.x, p.y, performance.now()); captured.delete(event.pointerId); refresh()
+      reader.up(event.pointerId, p.x, p.y, inputTime(event)); captured.delete(event.pointerId); refresh()
     }
     const cancel = (event: PointerEvent) => {
       if (!reader.has(event.pointerId)) return

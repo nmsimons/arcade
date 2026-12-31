@@ -136,3 +136,17 @@ test('two quick taps are separated by a released step, and reset clears queued a
   touch.reset()
   assert.equal(touch.active, false); assert.equal(touch.sample(300).jump, false); assert.equal(touch.sample(300).move, 0)
 })
+
+test('a delayed short tap while running survives a frame that sampled past the hold threshold', () => {
+  const touch = createJumpTouch()
+  press(touch); touch.move(1, 780, 240, 20)
+  press(touch, 2, 300, 240, 100)
+  touch.feedback(280)
+  assert.equal(touch.sample(280).jump, false)
+  // A release at 180 ms is delivered after the slow frame.
+  touch.up(2, 300, 240, 180)
+  const next = touch.sample(290)
+  assert.equal(next.move, 1)
+  assert.equal(next.jump, true)
+  assert.equal(touch.sample(300).jump, false)
+})

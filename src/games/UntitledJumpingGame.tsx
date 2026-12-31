@@ -1273,14 +1273,14 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
     }
     const tick = (now: number) => {
       const measuring = import.meta.env.DEV && performanceEnabled.current && !devOpenRef.current && screenRef.current === 'playing' && !document.hidden
-      const started = measuring ? performance.now() : 0
+      const started = performance.now()
       let steps = 0
       const input = frameInput(now)
       const { dt, resumed } = clock.frame(now, !!input)
       if (input) {
         if (resumed) blend?.collapse()
         updateRobotAnimation()
-        while (clock.takeStep()) {
+        while (clock.takeStep(steps ? performance.now() - started : 0)) {
           steps++
           // Preserve even a complete keyboard tap between two rendered frames.
           if (jumpQueue.current.length) {

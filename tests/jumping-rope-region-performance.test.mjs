@@ -104,3 +104,21 @@ test('rope sweeps validate a cave outline once and observe in-place edits on the
   stepRope(control, STEP, [structuredClone(shape)], { distance: 220, move: -1 })
   assert.deepEqual(rope, control, 'the next solve must use the edited outline, including its contact normals')
 })
+
+test('a loaded rope samples the rider pose once per solve while the rope moves on every pass', () => {
+  const rope = createRope({ x: 500, y: 100, length: 600, segments: 75 })
+  const free = createRope(rope.definition)
+  // Close enough to require body checks, clear of the swing.
+  const terrain = [{ x: 570, y: 200, w: 20, h: 400 }]
+  let reads = 0, lean = .2
+  const climb = { kind: 'rope', rope, distance: 310, time: 1, hangBlend: 1, direction: 0,
+    get lean() { reads++; return lean }, swingVelocity: 0, caught: { x: 500, y: 475 } }
+  const load = { distance: climb.distance, move: 1, body: { climb, from: [500, 475], facing: 1 } }
+  for (const next of [.2, -.4]) {
+    lean = next; reads = 0
+    stepRope(rope, STEP, terrain, load)
+    assert.ok(reads > 0 && reads < 20, `expected one pose calculation, saw ${reads} lean reads`)
+    stepRope(free, STEP, [], { ...load, body: { ...load.body, climb: { ...climb, rope: free } } })
+    assert.deepEqual(rope.nodes, free.nodes)
+  }
+})

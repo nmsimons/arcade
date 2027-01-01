@@ -1077,9 +1077,15 @@ export class World3DFrame {
     // Lamps reaching the view, with their structure shadows over the side view the planes show.
     const cut = planeBounds(view, CUT_Z), wall = planeBounds(view, WALL_Z), pad = 8
     const x0 = Math.min(cut.x, wall.x) - pad, y0 = Math.min(cut.y, wall.y) - pad
-    const x1 = Math.max(cut.x + cut.w, wall.x + wall.w) + pad, y1 = Math.max(cut.y + cut.h, wall.y + wall.h) + pad
+    // During a trigger pull the projected margin and the separation of the two
+    // planes shrink by a few pixels. Keep the resting pixel extent and let the
+    // spare pixels cover more world instead of reallocating the shadow targets.
+    const sizing = { x: 0, y: 0, width: view.width, height: view.height, zoom: Math.max(view.zoom, restZoom) }
+    const front = planeBounds(sizing, CUT_Z), back = planeBounds(sizing, WALL_Z)
     const scale = view.lightScale ?? lightFieldScale(view.width, view.height), maskZoom = view.zoom * scale
-    const mask = { x: x0, y: y0, w: x1 - x0, h: y1 - y0, width: Math.max(1, Math.ceil((x1 - x0) * maskZoom)), height: Math.max(1, Math.ceil((y1 - y0) * maskZoom)), zoom: maskZoom }
+    const w = (Math.max(front.x + front.w, back.x + back.w) - Math.min(front.x, back.x) + 2 * pad) * sizing.zoom * scale
+    const h = (Math.max(front.y + front.h, back.y + back.h) - Math.min(front.y, back.y) + 2 * pad) * sizing.zoom * scale
+    const mask = { x: x0, y: y0, w: w / maskZoom, h: h / maskZoom, width: Math.ceil(w), height: Math.ceil(h), zoom: maskZoom }
     // What stands proud of the wall: pipes, loose panels, and a facility area's boards and placards.
     const fittings = [...this.wallFittings(level), ...plates.map(plate => rectFitting(plate, PLATE_DEPTH))]
     // Loose things shadow only the structure under them (section 6.2): their bodies, as strips, for the things that
@@ -1124,8 +1130,7 @@ export class World3DFrame {
     } else this.sunField = undefined
     // Lighting regions: today's air field (Night and Day regions, and daylight through openings with the rock's shadows),
     // drawn over the mask's rectangle so every plane reads it by its side-view position.
-    // It is kept over the view and a margin, like a lamp's shadows, so the camera's moves neither paint nor upload it;
-    // its resolution is the mask's, as when it covered the view alone.
+    // Prefer a static field at resting scale. Changing or oversized rooms keep a margin around the current view.
     let region: Frame3DPlan['region']
     if (regionLit && !run.mechanisms.length) region = this.roomLight(run, restZoom * scale, gl.maxTextureSize)
     if (regionLit && !region) {

@@ -178,8 +178,9 @@ test('Orientation keeps static light across travel and survey zoom at tablet res
         if (!frame.render(run, view, level.lighting, [], [], 1 / 60)) throw Error(frame.declined)
       }
       draw(0)
-      const first = uploads
-      draw(450); draw(2400); draw(6200, restZoom / 2); draw(7300); draw(0)
+      const first = uploads, masks = frame.gl.maskTarget
+      draw(450); draw(2400, restZoom * .82); draw(6200, restZoom / 2); draw(7300); draw(0)
+      const sameMasks = !!masks && frame.gl.maskTarget === masks
       // Compare the actual texture, including tile joins, against an independent single canvas.
       const { width, height, rect } = frame.staticRegion
       const view = { x: rect[0], y: rect[1], zoom: restZoom, width, height }
@@ -195,12 +196,13 @@ test('Orientation keeps static light across travel and survey zoom at tablet res
         if (d > 3) large++
         max = Math.max(max, d)
       }
-      return { error: gl.getError(), first, uploads, large, max }
+      return { error: gl.getError(), first, uploads, sameMasks, large, max }
     } finally { light.release(); frame.dispose() }
   })
   test.skip(!result, 'WebGL 2 unavailable')
   expect(result.error).toBe(0)
   expect(result.first).toBeGreaterThan(0)
   expect(result.uploads).toBe(result.first)
+  expect(result.sameMasks).toBe(true)
   expect(result.large, JSON.stringify(result)).toBe(0)
 })

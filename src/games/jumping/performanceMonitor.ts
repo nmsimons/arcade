@@ -76,3 +76,50 @@ export class PerformanceMonitor {
     }
   }
 }
+
+/** ?hitches=1. Keep just the worst gap in this stretch of play, in memory.
+ * Charge time to the callback that preceded the gap, never its catch-up frame.
+ * "Between" includes presentation, other browser tasks and normal vsync waits. */
+export class HitchMonitor {
+  private start = -1
+  private frames = 0
+  private slow = 0
+  private worst = 0
+  private summary = ''
+  private input = 0
+  private simulation = 0
+  private audio = 0
+  private background = 0
+  private draw = 0
+  private x = 0
+  private renderer = ''
+
+  reset() {
+    this.start = -1
+    this.frames = this.slow = this.worst = 0
+    this.summary = ''
+  }
+
+  begin(now: number) {
+    if (this.start >= 0) {
+      const gap = now - this.start
+      this.frames++
+      if (gap >= 50) this.slow++
+      if (gap > this.worst) {
+        this.worst = gap
+        const ms = Math.round
+        this.summary = `${this.renderer} at x=${ms(this.x)}. Worst ${ms(gap)} ms. Input ${ms(this.input - this.start)}, physics ${ms(this.simulation - this.input)}, audio ${ms(this.audio - this.simulation)}, saves/prep ${ms(this.background - this.audio)}, draw ${ms(this.draw - this.background)}, between frames ${ms(now - this.draw)} ms.`
+      }
+    }
+    this.start = now
+  }
+
+  end(input: number, simulation: number, audio: number, background: number, draw: number, x: number, renderer: string) {
+    this.input = input; this.simulation = simulation; this.audio = audio
+    this.background = background; this.draw = draw; this.x = x; this.renderer = renderer
+  }
+
+  report() {
+    return this.frames ? `${this.slow}/${this.frames} frames ≥50 ms. ${this.summary}` : 'No frame intervals recorded yet.'
+  }
+}

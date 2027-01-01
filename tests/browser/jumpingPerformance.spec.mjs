@@ -143,3 +143,22 @@ for (const { savedPreference, nightMode } of [
     expect(await canvas.evaluate(c => c.width * c.height)).toBe(fullPixels)
   })
 }
+
+test('a controller pause shows the opt-in local frame report after playing Orientation', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.testPad = { index: 0, id: 'Movement pad', connected: true, mapping: 'standard', axes: [0, 0, 0, 0],
+      buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }
+    Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [window.testPad] })
+  })
+  await page.goto('/lab?hitches=1')
+  const start = page.getByRole('dialog', { name: 'Game start', exact: true })
+  await start.getByRole('button', { name: /^Start/ }).click()
+  await expect(page.getByRole('img', { name: 'Orientation' })).toBeFocused()
+  await page.evaluate(async () => {
+    window.testPad.axes[0] = 1
+    for (let i = 0; i < 8; i++) await new Promise(requestAnimationFrame)
+    window.testPad.buttons[9] = { pressed: true, value: 1 }
+  })
+  const paused = page.getByRole('dialog', { name: 'Game paused' })
+  await expect(paused).toContainText(/frames ≥50 ms.*Worst \d+ ms.*draw \d+, between frames \d+ ms/)
+})

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { GameClock, GameSession, PlaytestHistory } from '../src/games/jumping/gameSession.ts'
-import { PerformanceMonitor } from '../src/games/jumping/performanceMonitor.ts'
+import { HitchMonitor, PerformanceMonitor } from '../src/games/jumping/performanceMonitor.ts'
 
 for (const hz of [30, 60, 120, 144]) test(`the clock preserves simulation time at ${hz} Hz, caps stalls and holds while paused`, () => {
   const clock = new GameClock()
@@ -107,4 +107,19 @@ test('Studio keeps recent independent drafts and never aliases an expired histor
   assert.equal(ids.filter(id => history.get(id)).length, 12)
   assert.equal(history.get(ids[0]), undefined)
   assert.equal(history.get(ids[98]).level.props[0].x, 98)
+})
+
+test('hitch report attributes stalls to the preceding callback and excludes paused time', () => {
+  const monitor = new HitchMonitor()
+  monitor.begin(0)
+  monitor.end(1, 3, 4, 5, 92, 712, '3d')
+  monitor.begin(120)
+  monitor.end(121, 127, 128, 129, 134, 830, '3d')
+  monitor.begin(137)
+  assert.equal(monitor.report(), '1/2 frames ≥50 ms. 3d at x=712. Worst 120 ms. Input 1, physics 2, audio 1, saves/prep 1, draw 87, between frames 28 ms.')
+  monitor.reset()
+  monitor.begin(5000)
+  monitor.end(5000, 5002, 5002, 5002, 5004, 10, 'canvas')
+  monitor.begin(5050)
+  assert.match(monitor.report(), /^1\/1 frames ≥50 ms. canvas at x=10. Worst 50 ms.*between frames 46 ms/)
 })

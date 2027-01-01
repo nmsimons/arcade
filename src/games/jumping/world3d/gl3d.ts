@@ -151,6 +151,13 @@ export interface MeshPlan { buffer: 'structure' | 'loose'; range: MeshRange; dep
   /** A loose thing, so takes the others' shadows (on trial). */
   thing?: boolean
   android?: AndroidLighting }
+export interface StaticRegion {
+  revision: symbol
+  width: number; height: number
+  rect: readonly [number, number, number, number]
+  tiles: (upload: (x: number, y: number, source: HTMLCanvasElement) => void) => void
+}
+
 export interface Frame3DPlan {
   passes: readonly Pass[]; textures: readonly TexturePaint[]; vertices: Uint8Array
   planes: readonly PlanePlan[]
@@ -170,10 +177,10 @@ export interface Frame3DPlan {
   mask: { x: number; y: number; w: number; h: number; width: number; height: number; zoom: number }
   ambient: number; day: boolean; beam: number; lampAmbient: number
   /**
-   * A level's lighting regions at night: today's air field, when it last changed, and the side-view rectangle it covers
-   * (world units): the view and a margin round it, kept while the view stays inside (frame3d.ts).
+   * A room's static light or the moving crop for large or changing levels.
+   * Both give the shader a rectangle in world units.
    */
-  region?: { source: HTMLCanvasElement; changed?: { x: number; y: number; w: number; h: number }; revision: number; rect: readonly [number, number, number, number] }
+  region?: StaticRegion | { source: HTMLCanvasElement; changed?: { x: number; y: number; w: number; h: number }; revision: number; rect: readonly [number, number, number, number] }
   room: readonly [number, number, number, number]
   /** The vanishing point (world), and each plane's rounding at the cut, the play plane and the wall (canvas pixels). */
   vanishing: { x: number; y: number }; rounding: { cut: readonly number[]; play: readonly number[]; wall: readonly number[] }
@@ -675,6 +682,7 @@ export class Gl3D {
   private fieldBuffers = new Map<Float32Array, { buffer: WebGLBuffer; vao: WebGLVertexArrayObject; used: number }>()
   private textures = new Map<object, { texture: WebGLTexture; used: number; repeat: boolean; smooth: boolean }>()
   private frame = 0
+  readonly maxTextureSize: number
   private samples: number
   private current = { program: null as WebGLProgram | null, paint: -1, texture: null as WebGLTexture | null, placement: null as TexturePaint | null, light: '', plane: -2 }
   private plan!: Frame3DPlan
@@ -694,6 +702,7 @@ export class Gl3D {
     if (!gl || gl.isContextLost()) throw new Error('WebGL 2 is unavailable.')
     if (!allowSoftware && softwareRenderer(gl)) throw new Error('WebGL 2 runs in software.')
     this.gl = gl; this.st = new GlState(gl)
+    this.maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number
     this.samples = layerSkipped('3d-msaa') ? 0 : Math.min(4, gl.getParameter(gl.MAX_SAMPLES) as number)
     const ordinary = this.lampPrograms(MAX_LAMPS)
     this.programSets.set(MAX_LAMPS, ordinary)
@@ -1000,7 +1009,12 @@ export class Gl3D {
     this.st.blendEquation(gl.FUNC_ADD); this.st.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, masks.array)
     gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D_ARRAY, masks.contacts)
-    gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, plan.region ? this.regionTexture(plan.region) : null)
+    gl.activeTexture(gl.TEXTURE4)
+    if (plan.region) this.regionTexture(plan.region)
+    else {
+      if (this.region) { gl.deleteTexture(this.region.texture); this.region = undefined }
+      gl.bindTexture(gl.TEXTURE_2D, null)
+    }
     gl.activeTexture(gl.TEXTURE0)
     this.current = { program: null, paint: -1, texture: null, placement: null, light: '', plane: -2 }
     gl.bindVertexArray(this.stream.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.stream.buffer)
@@ -1092,14 +1106,24 @@ export class Gl3D {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindVertexArray(null)
   }
 
-  private region?: { texture: WebGLTexture; revision: number; width: number; height: number }
+  private region?: { texture: WebGLTexture; revision: number | symbol; width: number; height: number }
   /** The lighting regions' field, uploaded when it changes. */
   private regionTexture(field: NonNullable<Frame3DPlan['region']>) {
     const gl = this.gl
     const region = this.region ??= { texture: gl.createTexture()!, revision: -1, width: 0, height: 0 }
     gl.bindTexture(gl.TEXTURE_2D, region.texture)
-    if (region.revision !== field.revision) {
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+    if (region.revision === field.revision) return region.texture
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+    if ('tiles' in field) {
+      // The shader reads only red. A single byte per pixel keeps the whole static
+      // field within the texture budget, without keeping a room-sized canvas.
+      region.revision = -1
+      region.width = region.height = 0
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, field.width, field.height, 0, gl.RED, gl.UNSIGNED_BYTE, null)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+      field.tiles((x, y, source) => gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, gl.RED, gl.UNSIGNED_BYTE, source))
+    } else {
       // A scroll changes the entire crop, but its storage stays the same size.
       // Only apply a partial update to the exact preceding revision.
       const { width, height } = field.source
@@ -1117,8 +1141,8 @@ export class Gl3D {
       } else {
         gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, field.source)
       }
-      region.revision = field.revision
     }
+    region.revision = field.revision
     return region.texture
   }
 

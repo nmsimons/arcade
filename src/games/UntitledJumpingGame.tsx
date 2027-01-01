@@ -66,7 +66,7 @@ import { DeleteLevelButton, MissingLevelNotice } from './jumping/LevelFileAction
 import { JUMPING_BUILDER, JUMPING_BUILTIN_BUILDER, JUMPING_FACILITY, JUMPING_LIBRARY, JUMPING_START, jumpingRoute, levelPath, playtestPath } from './jumping/routes'
 import { JumpingAudioState } from './jumping/audioState'
 import { JumpingMotionDiagnostics } from './jumping/motionDiagnostics'
-import { PerformanceMonitor } from './jumping/performanceMonitor'
+import { HitchMonitor, PerformanceMonitor } from './jumping/performanceMonitor'
 import type { PerformanceSnapshot } from './jumping/performanceMonitor'
 import { PerformancePanel } from './jumping/PerformancePanel'
 import { JumpingDevelopmentPanel } from './jumping/JumpingDevelopmentPanel'
@@ -195,6 +195,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
   const [webglSetting] = useState(worldRendererSetting)
   // Canvas draws only what WebGL does not (the studio, a bus ending scene, a browser without WebGL), so it needs no WebGL layers of its own.
   const [lightingRenderer] = useState(() => new LightingRenderer({ backend: 'auto' }))
+  const [hitches] = useState(() => new URLSearchParams(window.location.search).get('hitches') === '1' ? new HitchMonitor() : null)
   const [performanceMonitor] = useState(() => import.meta.env.DEV ? new PerformanceMonitor() : null)
   const [devOpen, setDevOpen] = useState(false)
   const devOpenRef = useRef(false), devReturnFocus = useRef<HTMLElement | null>(null)
@@ -579,8 +580,9 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
       if (session.place) keepPlace(session.place)
     }
     if (next === 'building' || next === 'menu') lightingRenderer.release()
-    if (next === 'paused') setPauseReason(reason ?? '')
+    if (next === 'paused') setPauseReason([reason, !quiet && hitches?.report()].filter(Boolean).join(' '))
     else setStartScreen(null)
+    if (next === 'playing') hitches?.reset()
   }
   function changeDevOpen(open: boolean) {
     if (!import.meta.env.DEV) return
@@ -1274,8 +1276,11 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
     const tick = (now: number) => {
       const measuring = import.meta.env.DEV && performanceEnabled.current && !devOpenRef.current && screenRef.current === 'playing' && !document.hidden
       const started = performance.now()
+      if (hitches && screenRef.current === 'playing') hitches.begin(started)
       let steps = 0
       const input = frameInput(now)
+      const sampled = hitches ? performance.now() : 0
+      let simulated = sampled
       const { dt, resumed } = clock.frame(now, !!input)
       if (input) {
         if (resumed) blend?.collapse()
@@ -1313,6 +1318,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
           audioState.step(player.current, run.current, STEP)
           if (run.current?.finished) { finishRun(); clock.finish(); blend?.collapse(); break }
         }
+        if (hitches) simulated = performance.now()
         sound.update(audioState.drain())
       } else motion?.reset()
       // The level on screen chooses the song, from its first frame, before any input unlocks audio; a change of level
@@ -1320,6 +1326,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
       sound.setLevelMusic((run.current?.level ?? activeLevel.current).music)
       advanceEnding(dt)
       if (screenRef.current === 'ending' && endingScene.current) sound.update(audioState.ending(endingScene.current, run.current))
+      const sounded = hitches ? performance.now() : 0
       autosaveArea(now)
       prepareNearby(now)
       if (adaptiveLighting && adaptiveEnabled.current && input && !document.hidden) {
@@ -1329,10 +1336,14 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
           if (run.current) setWaterEffectsEnabled(run.current, !after)
         }
       } else adaptiveLighting?.suspend()
-      const updated = measuring ? performance.now() : 0
+      const updated = measuring || hitches ? performance.now() : 0
       if (!paint(input ? dt : 0, true)) {
         frame = requestAnimationFrame(tick)
         return
+      }
+      if (hitches && input && screenRef.current === 'playing') {
+        const renderer = lightingStats && 'renderer' in lightingStats ? String(lightingStats.renderer) : lightingStats?.backend ?? 'off'
+        hitches.end(sampled, simulated, sounded, updated, performance.now(), player.current.x, renderer)
       }
       const warning = run.current && screenRef.current === 'playing' ? powerDownWarning(run.current) : null
       if (measuring && input && screenRef.current === 'playing') {
@@ -1371,7 +1382,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
       window.removeEventListener('orientationchange', reorient); window.removeEventListener('pagehide', hide)
       autosaveArea(performance.now(), true)
     }
-  }, [audioState, playback, lightingRenderer, performanceMonitor, adaptiveLighting, touch, webglSetting, keys])
+  }, [audioState, playback, lightingRenderer, performanceMonitor, adaptiveLighting, touch, webglSetting, keys, hitches])
 
   return <MenuDevice device={device}><div className={`jumping-game${screen === 'playing' && !devOpen ? ' jumping-playing' : ''}`} ref={rootRef} aria-busy={busy || undefined} onPointerDownCapture={() => audio.current?.unlock()} onKeyDownCapture={() => audio.current?.unlock()}>
     <svg className="jumping-screen-glass" aria-hidden="true" ref={glassRef} preserveAspectRatio="none" />

@@ -123,7 +123,7 @@ test('the kept scenes\' textures stay uploaded while the passes that read them a
   expect(textures, JSON.stringify(result)).toBeGreaterThan(0)
 })
 
-test('Orientation scrolls the regional light texture in place and resizes it with the view', async ({ page }) => {
+test('Orientation at high resolution scrolls the regional light texture in place and resizes it with the view', async ({ page }) => {
   await page.goto('/tests/fixtures/jumping/lighting-prototype.json')
   const result = await page.evaluate(async () => {
     const [{ World3DFrame }, { parseLevel }, { createRun }] = await Promise.all([
@@ -142,7 +142,7 @@ test('Orientation scrolls the regional light texture in place and resizes it wit
     }
     try {
       const draw = (x, width) => {
-        const view = { x, y: 440, zoom: .6, width, height: 393 }
+        const view = { x, y: 440, zoom: 1, width, height: 393 }
         if (!frame.render(run, view, level.lighting, [], [], 1 / 60)) throw Error(frame.declined)
       }
       draw(0, 852)
@@ -156,4 +156,51 @@ test('Orientation scrolls the regional light texture in place and resizes it wit
   test.skip(!result, 'WebGL 2 unavailable')
   expect(result.error).toBe(0)
   expect(result.uploads).toEqual(['texImage2D', 'texSubImage2D', 'texSubImage2D', 'texImage2D'])
+})
+
+test('Orientation keeps static light across travel and survey zoom at tablet resolution', async ({ page }) => {
+  await page.goto('/tests/fixtures/jumping/lighting-prototype.json')
+  const result = await page.evaluate(async () => {
+    const [{ World3DFrame }, { parseLevel }, { createRun }, { EnvironmentLighting }] = await Promise.all([
+      import('/src/games/jumping/world3d/frame3d.ts'), import('/src/games/jumping/level.ts'),
+      import('/src/games/jumping/challenge.ts'), import('/src/games/jumping/environmentLighting.ts'),
+    ])
+    const level = parseLevel(await (await fetch('/levels/jumping/Orientation.jump-level.json')).json())
+    const run = createRun(level), frame = new World3DFrame(document.createElement('canvas'), true)
+    if (!frame.available) return null
+    const gl = frame.gl.gl, upload = gl.texSubImage2D.bind(gl), light = new EnvironmentLighting()
+    let uploads = 0
+    gl.texSubImage2D = (...args) => { uploads++; return upload(...args) }
+    try {
+      const restZoom = 1180 / 1800 * 1.25 * 2 / 3
+      const draw = (x, zoom = restZoom) => {
+        const view = { x, y: 100, zoom, restZoom, width: 787, height: 547 }
+        if (!frame.render(run, view, level.lighting, [], [], 1 / 60)) throw Error(frame.declined)
+      }
+      draw(0)
+      const first = uploads
+      draw(450); draw(2400); draw(6200, restZoom / 2); draw(7300); draw(0)
+      // Compare the actual texture, including tile joins, against an independent single canvas.
+      const { width, height, rect } = frame.staticRegion
+      const view = { x: rect[0], y: rect[1], zoom: restZoom, width, height }
+      const reference = light.render(run, view, false, width * height, true).ambient.ctx.getImageData(0, 0, width, height).data
+      const pixels = new Uint8Array(width * height * 4), fbo = gl.createFramebuffer()
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo)
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, frame.gl.region.texture, 0)
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+      gl.deleteFramebuffer(fbo)
+      let large = 0, max = 0
+      for (let i = 0; i < reference.length; i += 4) {
+        const d = Math.abs(pixels[i] - reference[i])
+        if (d > 3) large++
+        max = Math.max(max, d)
+      }
+      return { error: gl.getError(), first, uploads, large, max }
+    } finally { light.release(); frame.dispose() }
+  })
+  test.skip(!result, 'WebGL 2 unavailable')
+  expect(result.error).toBe(0)
+  expect(result.first).toBeGreaterThan(0)
+  expect(result.uploads).toBe(result.first)
+  expect(result.large, JSON.stringify(result)).toBe(0)
 })

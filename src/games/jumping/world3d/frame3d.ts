@@ -99,7 +99,7 @@ import { BAY_FRONT_Z, bayHousing } from './bays3d.ts'
 import { drawChargingCradle } from '../goal.ts'
 import { drawLoosePanels, hangingPanels } from '../wallLoosePanels.ts'
 import { Gl3D, MAX_LAMPS } from './gl3d.ts'
-import type { FieldPlan, Frame3DPlan, LampCone, LampPlan3D, MeshPlan, PlanePlan } from './gl3d.ts'
+import type { FieldPlan, Frame3DPlan, LampCone, LampPlan3D, MeshPlan, PlanePlan, StaticRegion } from './gl3d.ts'
 import { levelLightCount } from '../lightingDefinition.ts'
 import { daylightField, fittingShadows, rectFitting } from './fields3d.ts'
 import { LONGEST_LAMP_SHADOW, looseBodies, stripShadows, thingShadows } from './strips3d.ts'
@@ -417,6 +417,7 @@ export class World3DFrame {
   private lampFields = new Map<string, { key: string; rect: { x: number; y: number; w: number; h: number }; field: FieldPlan; blockers: Float64Array }>()
   /** Where the lighting regions' air field is kept: the view and a margin, at the mask's zoom, moved when the view leaves it. */
   private regionRect?: { x: number; y: number; w: number; h: number; zoom: number }
+  private staticRegion?: StaticRegion & { zoom: number }
   /** The sun's structure shadows, kept like a lamp's: over the view and a margin, built again when the view leaves it. */
   private sunField?: { key: string; rect: { x: number; y: number; w: number; h: number }; field: Omit<FieldPlan, 'strips'> }
   /** Both androids ease between the play plane and the ladder independently. */
@@ -1126,7 +1127,8 @@ export class World3DFrame {
     // It is kept over the view and a margin, like a lamp's shadows, so the camera's moves neither paint nor upload it;
     // its resolution is the mask's, as when it covered the view alone.
     let region: Frame3DPlan['region']
-    if (regionLit) {
+    if (regionLit && !run.mechanisms.length) region = this.roomLight(run, restZoom * scale, gl.maxTextureSize)
+    if (regionLit && !region) {
       let r = this.regionRect
       if (!r || r.zoom !== mask.zoom || mask.x < r.x || mask.y < r.y || mask.x + mask.w > r.x + r.w || mask.y + mask.h > r.y + r.h) {
         const margin = Math.max(mask.w, mask.h) * FIELD_MARGIN
@@ -1293,7 +1295,38 @@ export class World3DFrame {
     return id
   }
 
+  /** Scrolling a static room used to repaint and upload a viewport plus margins
+   * every quarter screen. Keep its light at resting resolution through camera
+   * movement and survey zoom. Larger rooms still use the moving window. */
+  private roomLight(run: Run, zoom: number, limit: number) {
+    if (this.staticRegion?.zoom === zoom) return this.staticRegion
+    const border = 2
+    const width = Math.ceil(run.level.width * zoom) + 2 * border
+    const height = Math.ceil(levelHeight(run.level) * zoom) + 2 * border
+    if (width > limit || height > limit || width * height > 6 * 1024 * 1024) return
+    const field: StaticRegion & { zoom: number } = {
+      revision: Symbol(), zoom, width, height, rect: [-border / zoom, -border / zoom, width / zoom, height / zoom],
+      tiles(upload) {
+        // Tile origins lie on the same texel grid. The existing field painter
+        // includes its own gutter for daylight, shadows and filtering.
+        const light = new EnvironmentLighting()
+        const tile = 1024
+        try {
+          for (let y = 0; y < height; y += tile) for (let x = 0; x < width; x += tile) {
+            const view = { x: (x - border) / zoom, y: (y - border) / zoom, zoom,
+              width: Math.min(width - x, tile), height: Math.min(height - y, tile) }
+            upload(x, y, light.render(run, view, false, undefined, true).ambient.canvas)
+          }
+        } finally { light.release() }
+      },
+    }
+    return this.staticRegion = field
+  }
+
   private build(level: JumpLevel, run: Run, zoom: number) {
+    this.staticRegion = undefined
+    this.regionRect = undefined
+    this.environment.release()
     if (this.retained) for (const scene of this.retained.scenes.values()) this.gl?.forget(scene)
     const { scenes, unsupported } = retainedScenes(level, run, zoom)
     for (const reason of unsupported) this.leftOut(reason)
@@ -1305,6 +1338,8 @@ export class World3DFrame {
 
   dispose() {
     this.listening.abort()
+    this.staticRegion = undefined
+    this.environment.release()
     this.gl?.dispose(); this.gl = null; this.retained = undefined; this.builder.cache?.clear(); this.builder.sprites?.clear()
   }
 }

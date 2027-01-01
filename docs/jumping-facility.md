@@ -330,8 +330,8 @@ is complete. The evaluation board shows a sealed wing as SEALED.
 ### Course equipment stays in courses
 
 Coins, coin switches, wall clocks and time pickups (stopwatch, fast stopwatch,
-time bonus and penalty) exist only in timed courses. Facility areas and the
-escape route use physical mechanisms only: plates and switches, gates, lifts
+time bonus and penalty) exist only in timed courses. Facility areas may use level switches to read progress. The
+escape route uses physical mechanisms only, including plates and switches, gates, lifts
 and platforms, water and float switches, gravity plates, force fields, wiring
 and cargo. Tools and EMP charges may appear in either, as in Orientation's cave.
 
@@ -364,6 +364,12 @@ campaign file:
 - Every level door is also a switch (`targets`): on once the level behind it is
   passed, at D or better, or completed if untimed. An F or a level not yet
   finished leaves it off.
+- A **level switch** reads the total number of distinct courses passed through
+  ordinary exit doors across all wings, including optional wings. It turns on
+  at **Levels required**. Hubs, dispatch, hatches and onward escape levels do
+  not count. Ascent's normal exit counts. Its hatch still earns a grade, but
+  the counter needs a recorded normal exit. Older saves did not distinguish
+  the two routes. Ascent II, Exit I and Exit II never count.
 - A **grade average** (`gradeGates`) is a studio-only node in a facility area.
   It averages the best grades of the level doors it lists (A 4, B 3, C 2, D 1,
   and 0 for an F or no finish) and is on while the average reaches its grade,
@@ -379,7 +385,7 @@ Doors, direct links, the level library and the start screen's progress all
 read the same wiring, from the courses' best grades and the area's switches as
 the robot last left them. While the robot is in the area, a switched door opens
 and shuts with its wiring, and its placard is dark while it is shut. A studio
-playtest opens every door, but door switches and grade averages still read the
+playtest opens every door, but door switches, level switches and grade averages still read the
 player's records. Wing access is wired the same way, by the concourse's
 bulkheads (see [Access and clearance](#access-and-clearance)).
 

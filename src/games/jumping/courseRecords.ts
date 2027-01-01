@@ -1,5 +1,5 @@
 import { BEST_TIME_KEY, saveBest } from './challenge.ts'
-import { COMPLETION_KEY, saveCompleted } from './completion.ts'
+import { COMPLETION_KEY, doorPassKey, saveCompleted } from './completion.ts'
 import { isTrialRecord, TRIALS_KEY } from './trials.ts'
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>
@@ -66,10 +66,11 @@ export function createCourseRecords(storage: Store, subscribeStorage: (listener:
     const stop = subscribeStorage(() => { if (!writing) listener() })
     return () => { listeners.delete(listener); stop() }
   }
-  function finish(id: string, passed: boolean, time: number | null) {
+  function finish(id: string, passed: boolean, time: number | null, usedExitDoor = false) {
     // Retry unsaved progress on the next finish. Never replay a trial or mutate an older snapshot.
     const passes = new Set(pendingPasses), times = new Map(pendingTimes)
     if (passed) passes.add(id)
+    if (passed && usedExitDoor) passes.add(doorPassKey(id))
     if (time !== null) times.set(id, Math.min(time, snapshot().best(id) ?? Infinity))
     writing = true
     try {
@@ -85,7 +86,7 @@ export function createCourseRecords(storage: Store, subscribeStorage: (listener:
       writing = false
       publish()
     }
-    return !passes.has(id) && !times.has(id)
+    return !passes.has(id) && !times.has(id) && (!usedExitDoor || !passes.has(doorPassKey(id)))
   }
   function reset() {
     pendingTimes = new Map(); pendingPasses = new Set()

@@ -44,7 +44,7 @@ export const coursePassed = (grade: Grade | null) => gradePoints(grade) > 0
 /** A course's best grade, or null before its first finish. A completed untimed level counts as an A. */
 export type CourseGrade = (course: string) => Grade | null
 /** What a facility area's switches read from the save: courses' best grades, and which areas are complete. */
-export interface FacilityRecords { grade: CourseGrade; complete: (area: string) => boolean }
+export interface FacilityRecords { levelsCompleted: number; grade: CourseGrade; complete: (area: string) => boolean }
 /** Allow one unfinished course per area. A lone course must still be passed. */
 export const areaPassTarget = (total: number) => total > 1 ? total - 1 : total
 

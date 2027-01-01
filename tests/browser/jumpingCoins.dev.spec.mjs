@@ -136,3 +136,62 @@ test('Coin is visible in the toolbox; coins and switches place, edit, undo, save
   await expect(threshold).toHaveValue('4'); await expect(connection).toBeChecked()
   await expect(orientation).toHaveAttribute('data-value', 'vertical'); await expect(height).toHaveValue('160')
 })
+
+test('Studio offers a global level count in courses and defaults to it in hubs', async ({ page }) => {
+  await open(page, true)
+  await selectBuilderObject(page, 'trigger:0')
+  await selectBuilderOption(page, 'Switch counts', 'levels')
+  const threshold = page.getByRole('spinbutton', { name: 'Levels required', exact: true })
+  await threshold.fill('12'); await threshold.press('Enter')
+  const saved = await saveTestLevel(page)
+  expect(saved.level.triggers[0]).toMatchObject({ count: 'levels', threshold: 12, targets: ['gate'] })
+  await reopenTestLevel(page, saved); await selectBuilderObject(page, 'trigger:0')
+  await expect(threshold).toHaveValue('12')
+  await selectBuilderOption(page, 'Switch counts', 'coins')
+  await expect(page.getByRole('spinbutton', { name: 'Coins required', exact: true })).toHaveValue('12')
+  await page.getByRole('tab', { name: 'Level', exact: true }).click()
+  await selectBuilderOption(page, 'Level type', 'hub')
+  await expect(page.getByRole('button', { name: 'Coin switch', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Level switch', exact: true }).click()
+  await page.getByRole('application', { name: 'Level canvas' }).click({ position: { x: 320, y: 130 } })
+  await page.clock.runFor(32)
+  await expect(threshold).toHaveValue('3')
+  await expect(page.getByRole('combobox', { name: 'Selected object' })).toHaveText('Level switch 2')
+})
+
+test('a saved pass in another wing opens a hub door but an escape level does not', async ({ page }) => {
+  test.setTimeout(90000)
+  const target = { ...blankTrial(), id: 'target', name: 'Unlocked course' }
+  const escape = { ...blankTrial(), id: 'escape', name: 'Escape', timing: 'untimed' }
+  const other = { ...blankTrial(), id: 'other', name: 'Other course' }
+  other.goal.leadsTo = { level: escape.id }
+  const start = { ...blankTrial(), id: 'start', name: 'Start wing', kind: 'hub', goal: undefined, times: undefined,
+    timing: 'untimed', entrance: { x: 600, y: 920 }, evaluationBoards: [],
+    courseDoors: [{ id: 'locked', x: 600, y: 920, course: target.id, power: 'switched' }],
+    bulkheads: [{ id: 'out', x: 1200, y: 920, to: 'wing' }],
+    triggers: [{ mode: 'coins', count: 'levels', threshold: 1, display: 'digital', x: 540, y: 600, w: 120, targets: ['locked'] }] }
+  const wing = { ...start, id: 'wing', name: 'Other wing', triggers: [],
+    courseDoors: [{ id: 'other-door', x: 600, y: 920, course: other.id }], bulkheads: [{ id: 'back', x: 1200, y: 920, to: start.id }] }
+  await useLevelFixtures(page, [start, wing, target, escape, other])
+  await page.route('**/levels/jumping-campaign.json', route => route.fulfill({ json: { version: 3, start: start.id } }))
+  await page.addInitScript(() => localStorage.setItem('arcade.jumping.completed.v1', JSON.stringify({ escape: true })))
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
+  await page.goto('/lab/facility?renderControl=1')
+  const hub = page.getByRole('img', { name: start.name, exact: true })
+  await expect(hub).toBeFocused({ timeout: 30000 })
+  await page.clock.pauseAt(new Date('2026-01-01T01:00:00Z'))
+  await finishJumpingEntrance(page)
+  const enter = async () => {
+    await page.keyboard.down('ArrowUp'); await page.clock.runFor(150); await page.keyboard.up('ArrowUp'); await page.clock.runFor(1500)
+  }
+  await enter()
+  await expect(hub).toBeFocused()
+  await page.evaluate(() => {
+    const key = 'arcade.jumping.times.v1', newValue = JSON.stringify({ other: 10 })
+    localStorage.setItem(key, newValue)
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue, storageArea: localStorage }))
+  })
+  await page.clock.runFor(100)
+  await enter()
+  await expect(page.getByRole('img', { name: /Unlocked course/ })).toBeFocused({ timeout: 15000 })
+})

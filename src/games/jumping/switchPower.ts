@@ -46,7 +46,7 @@ export function parseSwitchSettings(value: { switchLogic?: unknown; switchRevers
     ...(targets === undefined ? {} : { targets: [...targets as string[]] }) }
 }
 
-const NO_RECORDS: FacilityRecords = { grade: () => null, complete: () => false }
+const NO_RECORDS: FacilityRecords = { levelsCompleted: 0, grade: () => null, complete: () => false }
 export const switchTargets = (source: { targets?: readonly string[]; target?: string }): readonly string[] => source.targets ?? (source.target ? [source.target] : [])
 
 /** Count each connected signal once; members of a toggle group share one input. */

@@ -334,11 +334,15 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
       {devEditing && hub && <button className="jumping-level-edit" data-menu-primary aria-label={`Edit ${hub.level.name}`} disabled={builtIn.refreshing} onClick={() => editFile(hub)}>Edit</button>}
     </div>
   }
-  function presentHub(target: Run | null, playtest: boolean) {
-    if (!target?.hub || !isHubLevel(target.level)) return
-    // Door and bulkhead switches and grade averages read the player's records, in playtests too.
+  function applyCourseRecords(target: Run | null, playtest: boolean) {
+    if (!target || !target.hub && !target.level.triggers.some(t => t.mode === 'coins' && t.count === 'levels')) return
+    // Progress switches read the player's records, in playtests too.
     const { best: bestNow, completed: completedNow, trials: trialsNow } = courseRecords.snapshot()
-    const records = facilityRecords(levelsById, bestNow, completedNow)
+    const records = facilityRecords(levelsById, bestNow, completedNow, campaign)
+    if (!target.hub || !isHubLevel(target.level)) {
+      settleRun(target, records.levelsCompleted)
+      return
+    }
     target.hub.grades = hubGrades(target.level, records.grade); target.hub.complete = hubCompleteAreas(target.level, records)
     const place = session.place
     // A studio playtest opens every door; its placards and boards read as they do in the facility.
@@ -351,16 +355,16 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
       target.hub.open = open; target.hub.placards = placards; target.hub.signs = signs; target.hub.switched = switched
     }
     // Switches, and the doors and mechanisms they drive, start from the grades.
-    settleRun(target)
+    settleRun(target, records.levelsCompleted)
   }
   // A record change (including another tab's save) updates the live wiring without replaying the entrance.
-  const refreshHub = useEffectEvent(() => {
-    if (session.place?.kind === 'hub' && run.current?.level.id === session.place.level && !run.current.finished) {
-      presentHub(run.current, false)
+  const refreshCourseRecords = useEffectEvent(() => {
+    if (run.current && !run.current.finished && (testing || !session.place || session.place.level === run.current.level.id)) {
+      applyCourseRecords(run.current, testing)
       if (screenRef.current === 'paused') paintFrame.current()
     }
   })
-  useLayoutEffect(() => { refreshHub() }, [records])
+  useLayoutEffect(() => { refreshCourseRecords() }, [records])
   // A place that could not be saved, as when storage is blocked, is kept for this visit, so the facility still resumes there.
   const unsavedPlace = useRef<SavedPlace | null>(null)
   function keepPlace(place: FacilityPlace) {
@@ -634,7 +638,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
       // A place that keeps its state restarts as authored, and forgets what was saved.
       const stateful = statefulLevel()
       if (stateful && world.run) { trackAreaProps(world.run); clearArea(stateful.id) }
-      presentHub(world.run, testing)
+      applyCourseRecords(world.run, testing)
       lightingRenderer.state.reset()
       if (world.lighting) lightingRenderer.prepare(world.run?.level ?? world.level, world.lighting)
     }
@@ -679,7 +683,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
       lastAreaSave.current = ''
       run.current = world.run; player.current = world.player!
       tryKey.current = { key, playtest: fromBuilder }; beginTry(world.run)
-      presentHub(world.run, fromBuilder)
+      applyCourseRecords(world.run, fromBuilder)
       lightingRenderer.state.reset()
       if (world.lighting) lightingRenderer.prepare(world.run?.level ?? world.level, world.lighting)
       activePlayKey.current = location.key
@@ -936,7 +940,9 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
     const timed = run.current.level.timing !== 'untimed', newBest = timed && (previousBest === null || run.current.elapsed < previousBest)
     const trials = endTry(true, { newBest })
     setResult({ elapsed: run.current.elapsed, grade: run.current.grade ?? 'A' })
-    const saved = testing || courseRecords.finish(recordKey, !run.current.failed, timed ? run.current.elapsed : null)
+    // A hatch still earns its regular grade. Only the normal exit earns a level-switch pass.
+    const usedExitDoor = !run.current.exit?.hatch && run.current.level.climbables.ladders.some(ladder => !!ladder.hatch)
+    const saved = testing || courseRecords.finish(recordKey, !run.current.failed, timed ? run.current.elapsed : null, usedExitDoor)
     setSaveError(!saved)
     // Finishing an untimed course, such as the escape route's last level, starts it afresh next time.
     const stateful = !testing && statefulLevel()

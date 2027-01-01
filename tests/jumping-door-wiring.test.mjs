@@ -1,9 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { captureAreaState, restoreAreaState } from '../src/games/jumping/areaState.ts'
+import { createCourseRecords } from '../src/games/jumping/courseRecords.ts'
 import { createRun, settleRun } from '../src/games/jumping/challenge.ts'
 import { facilityProgress, parseCampaign } from '../src/games/jumping/campaign.ts'
-import { campaignWiring, campaignWiringProblems, courseGrades, resolveCampaign, wiredDoorsOpen } from '../src/games/jumping/facility.ts'
+import { campaignWiring, campaignWiringProblems, courseGrades, facilityRecords, linkOpen, savedProgress, resolveCampaign, wiredDoorsOpen } from '../src/games/jumping/facility.ts'
 import { areaComplete, gradeGateActive, gradePoints } from '../src/games/jumping/hub.ts'
 import { blankTrial, levelProblems, parseLevel } from '../src/games/jumping/level.ts'
 import { addItem, deleteItem, editGradeGate, setObjectPower, setSwitchTargets } from '../src/games/jumping/editor.ts'
@@ -209,4 +211,74 @@ test('the studio switches door power, wires doors and averages, and cleans up af
   const gone = deleteItem(level, { kind: 'course-door', index: 1 })
   assert.deepEqual([gone.courseDoors[0].targets, gone.gradeGates[0].targets], [undefined, []])
   assert.throws(() => addItem(blankTrial(), 'grade-gate', { x: 1, y: 1 }, { x: 1, y: 1 }), /belong in facility areas/)
+})
+
+test('level switches use distinct passes across the game, including optional wings but excluding onward levels', () => {
+  const start = area({ id: 'start', courseDoors: [{ id: 'locked', x: 700, y: 920, course: 'last', power: 'switched' }],
+    bulkheads: [{ id: 'side', x: 1200, y: 920, to: 'bonus' }] })
+  const point = { x: 680, y: 600 }
+  const added = addItem(start, 'coin-switch', point, point)
+  const hub = parseLevel(setSwitchTargets(added.level, added.selection, ['locked']))
+  hub.triggers[0].threshold = 2
+  assert.equal(hub.triggers[0].count, 'levels')
+  assert.deepEqual(levelProblems(hub), [])
+  const bonus = area({ id: 'bonus', optional: true, courseDoors: [
+    { id: 'first', x: 300, y: 920, course: 'c1' }, { id: 'second', x: 700, y: 920, course: 'c2' },
+  ] })
+  const first = { ...blankTrial(), id: 'c1' }
+  first.goal.leadsTo = { level: 'extra' }
+  const levels = new Map([hub, bonus, first, { ...blankTrial(), id: 'c2' }, { ...blankTrial(), id: 'extra', timing: 'untimed' },
+    { ...blankTrial(), id: 'last' }].map(level => [level.id, level]))
+  const campaign = resolveCampaign(parseCampaign({ version: 3, start: 'start' }), levels)
+  assert.deepEqual(campaignWiringProblems(campaign, levels), [], 'two optional courses supply two passes')
+  const best = id => ({ c1: 60, c2: 61, start: 1, removed: 5 })[id] ?? null
+  const completed = id => ['c2', 'extra', 'start'].includes(id)
+  const before = facilityRecords(levels, best, completed, campaign)
+  assert.equal(before.levelsCompleted, 1, 'only D counts, excluding an F with an old flag, a hub, a removed course and an onward exit')
+  const improved = id => id === 'c2' ? 10 : best(id)
+  const after = facilityRecords(levels, improved, completed, campaign)
+  assert.equal(after.levelsCompleted, 2)
+  assert.equal(facilityRecords(levels, id => id === 'c1' ? 1 : improved(id), completed, campaign).levelsCompleted, 2, 'a better replay adds no pass')
+  for (const times of [best, improved]) {
+    const progress = savedProgress(campaign, levels, times, completed, { getItem: () => null })
+    assert.equal(progress.passed, 0, 'optional passes are outside the required evaluation')
+    assert.equal(linkOpen(campaign, progress, levels, 'last'), times === improved)
+  }
+  const run = createRun(hub)
+  run.hub.switched.add('locked')
+  const off = captureAreaState(run, 'original')
+  settleRun(run, after.levelsCompleted)
+  assert.equal(run.hub.open.has('locked'), true)
+  const on = captureAreaState(run, 'original')
+  assert.equal(restoreAreaState(run, off), true)
+  assert.equal(run.hub.open.has('locked'), true, 'restoring a stale switch cannot override a pass')
+  settleRun(run, 0)
+  assert.equal(run.hub.open.has('locked'), false)
+  assert.equal(wiredDoorsOpen(hub, before, on).has('locked'), false)
+  assert.equal(wiredDoorsOpen(hub, after, off).has('locked'), true)
+  hub.triggers[0].threshold = 3
+  assert.match(campaignWiringProblems(campaign, levels).join(' '), /can never open/, 'neither an onward level nor the course behind the locked door can supply the third pass')
+})
+
+test('the built-in escape route never advances a level switch, including a hatch pass in Ascent', () => {
+  const slots = new Map(), storage = { getItem: key => slots.get(key) ?? null, setItem: (key, value) => slots.set(key, value) }
+  const save = () => createCourseRecords(storage, () => () => {})
+  const records = save()
+  const read = () => {
+    const { best, completed } = save().snapshot()
+    return facilityRecords(builtIns, best, completed, builtInCampaign)
+  }
+  const ascent = [...builtIns.values()].find(level => level.name === 'Ascent')
+  records.finish(ascent.id, true, ascent.times.a)
+  for (const id of Object.keys(builtInCampaign.chained)) records.finish(id, true, null)
+  assert.equal(read().grade(ascent.id), 'A', 'the hatch still earns its ordinary grade')
+  assert.equal(read().levelsCompleted, 0, 'neither the hatch nor any escape stage counts')
+  records.finish(ascent.id, false, ascent.times.d + 1, true)
+  assert.equal(read().levelsCompleted, 0, 'an overtime door exit does not convert a passing hatch time')
+  records.finish(ascent.id, true, ascent.times.b, true)
+  assert.equal(read().levelsCompleted, 1, 'a slower pass through the door counts')
+  records.finish(ascent.id, true, 50)
+  assert.equal(read().levelsCompleted, 1, 'taking the hatch afterward keeps that pass')
+  for (const wing of builtInCampaign.wings) for (const id of wing.courses) records.finish(id, true, 1)
+  assert.equal(read().levelsCompleted, new Set(builtInCampaign.wings.flatMap(wing => wing.courses)).size)
 })

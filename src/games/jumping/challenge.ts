@@ -97,7 +97,7 @@ export interface Run {
   toggleGroupStates: Map<string, boolean>
   waterSurface?: WaterSurfaceState
   water: WaterLevels; waterSpaces: Map<GravityPlate, ReturnType<typeof waterSpace>>; waterEffectsEnabled: boolean
-  pickups: PickupState[]; pickupTime: number; coinsCollected: number; activeTime: number; timeStopRemaining: number; timeFastRemaining: number; empRemaining: number
+  pickups: PickupState[]; pickupTime: number; coinsCollected: number; levelsCompleted: number; activeTime: number; timeStopRemaining: number; timeFastRemaining: number; empRemaining: number
   elapsed: number; started: boolean; entrance: EntranceAnimation | null; goalLit: boolean; goalElapsed: number; exit: GoalExit | null
   finished: boolean; grade: Grade | null; failed: boolean
   busDeparture?: BusEnding
@@ -148,7 +148,7 @@ function createInitialWorld(level: RunLevel, preview = false): Run {
     triggers: level.triggers.map(t => ({ held: 0, pressed: false, active: triggerStartsOn(level, t), depression: 0 })),
     toggleGroupStates: new Map((level.toggleGroups ?? []).map(g => [g.id, !!g.startsOn])),
     robots: level.robots.map(createRobotState),
-    pickups: (level.pickups ?? []).map(definition => ({ definition, collectedAge: null })), pickupTime: 0, coinsCollected: 0, activeTime: 0, timeStopRemaining: 0, timeFastRemaining: 0, empRemaining: 0,
+    pickups: (level.pickups ?? []).map(definition => ({ definition, collectedAge: null })), pickupTime: 0, coinsCollected: 0, levelsCompleted: 0, activeTime: 0, timeStopRemaining: 0, timeFastRemaining: 0, empRemaining: 0,
     water: createWaterLevels(level.gravityPlates ?? []), waterSpaces: new Map(), waterEffectsEnabled: true,
     forceFields: (level.forceFields ?? []).map(createForceField), switchStates: new Map(), gravityField: createGravityField(), elapsed: 0, started: false, entrance: null, goalLit: false, goalElapsed: 0, exit: null, finished: false, grade: null, failed: false }
   if (isHubLevel(level)) run.hub = createHubState()
@@ -405,6 +405,7 @@ function stepTriggers(run: Run, dt: number, powered = !powerOut(run)) {
   run.level.triggers.forEach((plate, index) => {
     const sensor = run.triggers[index]
     if (plate.mode === 'coins') {
+      if (plate.count === 'levels') return // Updated from records by settleRun, never by pickups.
       // Coins still fill the meter without power. Once switched, it is latched
       // independently of the supply, including when another EMP is collected.
       sensor.active ||= powered && run.coinsCollected >= plate.threshold
@@ -475,7 +476,7 @@ function updateSwitchTargets(run: Run) {
   if (hasGateShutContacts(run.level)) run.gateShut = run.mechanisms.map(m => ({ active: powered && !run.gadgets.disabled.has(m) && gateSeated(m) }))
   // In a facility area, door and bulkhead switches and grade averages read the facility's records.
   const hub = run.hub
-  const states = resolveSwitchStates(run.level, run.triggers, run.floatSwitches, hub ? { grade: course => hub.grades.get(course) ?? null, complete: area => hub.complete.has(area) } : undefined, run.levelGauges, run.gateShut)
+  const states = resolveSwitchStates(run.level, run.triggers, run.floatSwitches, hub ? { levelsCompleted: run.levelsCompleted, grade: course => hub.grades.get(course) ?? null, complete: area => hub.complete.has(area) } : undefined, run.levelGauges, run.gateShut)
   run.switchStates = states
   // A switched door the facility lets open is open while its wiring is on.
   if (run.hub) for (const id of run.hub.switched) { if (states.get(id)) run.hub.open.add(id); else run.hub.open.delete(id) }
@@ -502,7 +503,11 @@ function updateSwitchTargets(run: Run) {
  * gravity, platforms and the goal light. Call it after a saved place's state is written into the
  * run (`areaState.ts`), or once the facility supplies a facility area's course grades.
  */
-export function settleRun(run: Run) {
+export function settleRun(run: Run, levelsCompleted = run.levelsCompleted) {
+  run.levelsCompleted = levelsCompleted
+  for (const [i, trigger] of run.level.triggers.entries()) {
+    if (trigger.mode === 'coins' && trigger.count === 'levels') run.triggers[i].active = levelsCompleted >= trigger.threshold
+  }
   updateSwitchTargets(run); syncPlatforms(run)
   run.goalElapsed = run.goalLit ? GOAL_OPEN_SECONDS : 0
 }

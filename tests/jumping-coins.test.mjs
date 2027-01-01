@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { settleRun } from '../src/games/jumping/challenge.ts'
 import { createRun, stepRun } from './helpers/jumping-active-run.mjs'
 import { blankTrial, levelProblems, parseLevel, triggerTargets } from '../src/games/jumping/level.ts'
-import { addItem, allSelections, deleteItem, duplicateItem, hitItem, itemBounds, moveItem, resizeItem, resizeLevelHeight, setCoinThreshold, setCoinSwitchOrientation, setCoinSwitchDisplay, setTriggerTargets } from '../src/games/jumping/editor.ts'
+import { addItem, allSelections, deleteItem, duplicateItem, hitItem, itemBounds, moveItem, resizeItem, resizeLevelHeight, setCoinThreshold, setCoinSwitchCount, setCoinSwitchOrientation, setCoinSwitchDisplay, setTriggerTargets } from '../src/games/jumping/editor.ts'
 import { canPlaceOnSurface, placeOnSurface } from '../src/games/jumping/editorPlacement.ts'
 import { NEUTRAL_INPUT, STEP } from '../src/games/jumping/model.ts'
 import { PICKUP_ANIMATION_SECONDS } from '../src/games/jumping/pickups.ts'
@@ -228,5 +229,39 @@ test('numeric switch files validate their fixed footprint and exclude legacy ori
   for (const change of [{ display: 'numbers' }, { display: null }, { w: 200 }, { h: 40 },
     { orientation: 'vertical' }, { x: 1681 }, { y: 881 }]) {
     assert.throws(() => parseLevel({ ...numeric, triggers: [{ ...numeric.triggers[0], ...change }] }), JSON.stringify(change))
+  }
+})
+
+test('level and coin counters on the same wall use separate totals', () => {
+  const level = puzzle()
+  level.triggers.push(switch_(1, []))
+  const changed = setCoinSwitchCount(level, 0, 'levels')
+  assert.deepEqual(setCoinSwitchCount(changed, 0, 'coins'), level)
+  const run = createRun(changed)
+  settleRun(run, 1)
+  step(run)
+  run.player.x = 320; step(run)
+  assert.equal(run.coinsCollected, 2)
+  assert.deepEqual(run.triggers.map(t => t.active), [false, true])
+  settleRun(run, 2)
+  assert.equal(run.mechanisms[0].active, true)
+  settleRun(run, 0)
+  assert.deepEqual(run.triggers.map(t => t.active), [false, true])
+  assert.equal(run.mechanisms[0].active, false)
+})
+
+test('editing and saving both meter styles keeps the level count source and wiring', () => {
+  const original = setCoinSwitchCount({ ...puzzle(), pickups: [] }, 0, 'levels')
+  original.triggers[0].showWires = true
+  const vertical = setCoinSwitchOrientation(original, 0, 'vertical')
+  const numeric = setCoinSwitchDisplay(vertical, 0, 'digital')
+  const bar = setCoinSwitchDisplay(numeric, 0, 'bar')
+  for (const level of [original, vertical, numeric, bar]) {
+    const restored = parseLevel(JSON.parse(JSON.stringify(level)))
+    assert.deepEqual(levelProblems(restored), [])
+    assert.deepEqual(restored.triggers[0], level.triggers[0])
+  }
+  for (const patch of [{ count: 'attempts' }, { mode: 'weight' }]) {
+    assert.throws(() => parseLevel({ ...original, triggers: [{ ...original.triggers[0], ...patch }] }))
   }
 })

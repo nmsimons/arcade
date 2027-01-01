@@ -65,7 +65,7 @@ export type TriggerConnection = { targets: string[]; target?: never } | { target
 export type Trigger = NamedObject & WallWiringSettings & { x: number; y: number; w: number } & TriggerConnection
   & ({ mode: 'weight' | 'touch'; behavior?: PlateBehavior; startsOn?: boolean; toggleGroup?: string; mount?: PressurePlateMount; ceiling?: boolean
     /** A plate on a vertical face, pointing this way (wallPlates.ts): `x` is the face, `y` its top and `w` its length down the face. */
-    facing?: 'left' | 'right' } | { mode: 'coins'; threshold: number } & CoinSwitchOrientation)
+    facing?: 'left' | 'right' } | { mode: 'coins'; threshold: number; count?: 'levels' } & CoinSwitchOrientation)
 /** Legacy single connections remain readable without rewriting existing files. */
 export const triggerTargets = (trigger: Trigger): readonly string[] => trigger.targets ?? (trigger.target ? [trigger.target] : [])
 export interface Pusher extends NamedObject { x: number; y: number; left: number; right: number; headlight?: boolean; kind?: 'repulsor'; mode?: 'emp'; chargingBay?: boolean }
@@ -275,7 +275,7 @@ export function levelProblems(level: JumpLevel): string[] {
     const coins = level.pickups?.filter(p => p.kind === 'coin').length ?? 0
     for (const [i, t] of level.triggers.entries()) {
       if (t.mode !== 'coins') continue
-      if (t.threshold > coins) issues.push(`Add enough coins for ${objectReference(level, 'trigger', i)} to reach its threshold (${coins} available, ${t.threshold} required).`)
+      if (t.count !== 'levels' && t.threshold > coins) issues.push(`Add enough coins for ${objectReference(level, 'trigger', i)} to reach its threshold (${coins} available, ${t.threshold} required).`)
       const b = coinSwitchBounds(t)
       if (b.x < 0 || b.y < 0 || b.x + b.w > level.width || b.y + b.h > levelHeight(level)) issues.push(`Keep ${objectReference(level, 'trigger', i)} inside the level rectangle.`)
     }
@@ -322,7 +322,7 @@ function hubProblems(level: HubLevel, terrain: Platform[]): string[] {
   }
   const equipment = [
     level.pickups?.some(p => p.kind === 'coin') && 'coins',
-    level.triggers.some(t => t.mode === 'coins') && 'coin switches',
+    level.triggers.some(t => t.mode === 'coins' && t.count !== 'levels') && 'coin switches',
     level.timers?.length && 'wall clocks',
     level.pickups?.some(p => p.kind !== 'coin' && p.kind !== 'emp') && 'time pickups',
   ].filter(Boolean)

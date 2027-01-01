@@ -10,7 +10,7 @@ import { drawLevelCenterGuides, levelCenterSnap } from './builderSnap'
 import { decodeEditorClipboard, encodeEditorClipboard, readEditorClipboard, rememberEditorClipboard } from './editorClipboard'
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import type { ClipboardEvent as ReactClipboardEvent, PointerEvent as ReactPointerEvent } from 'react'
-import { anchorRope, moveRopeAnchor, setRopeBreakaway, setRopeRelease, setRopeTied, renameItem, addItem, allSelections, clamp, hitItems, itemBounds, itemOutline, itemHandle, moveItem, resizeItem, resizeLevelHeight, setElevatorTravel, editFloatSwitch, editLevelGauge, setCoinThreshold, setCoinSwitchOrientation, setCoinSwitchDisplay, reorderTerrain } from './editor'
+import { anchorRope, moveRopeAnchor, setRopeBreakaway, setRopeRelease, setRopeTied, renameItem, addItem, allSelections, clamp, hitItems, itemBounds, itemOutline, itemHandle, moveItem, resizeItem, resizeLevelHeight, setElevatorTravel, editFloatSwitch, editLevelGauge, setCoinThreshold, setCoinSwitchCount, setCoinSwitchOrientation, setCoinSwitchDisplay, reorderTerrain } from './editor'
 import type { ResizeHandle, Selection, Tool, TerrainTransform } from './editor'
 import { isTwoMarkGauge, levelGaugeAnchor } from './levelGauge'
 import { setLoosePanel, setPipe, setWallStripes } from './editor'
@@ -165,7 +165,7 @@ const TOOLS: { id: Tool; group: string; label: string; help: string }[] = [
   { id: 'water', group: 'Mechanisms', label: 'Water', help: 'Drag a semi-transparent blue rectangle, or click to fill down to the floor. Water is always present. Fixed buoyancy lets bodies settle partly submerged. Up and Down swim; Jump at the surface helps you get out.' },
   { id: 'plate', group: 'Mechanisms', label: 'Pressure plate', help: 'Click to place a pressure plate at the cursor. Snap catches nearby surfaces. Choose Pressure, Switch, or Toggle mode and the items it activates. The player, boxes, and balls can press it.' },
   { id: 'vertical-plate', group: 'Mechanisms', label: 'Vertical pressure plate', help: 'Click beside a wall to put a plate on its face. Contact presses it: a body leaning or braced on it, palms pushing it, or a box or ball held against it. Moving it snaps to the nearest face; Flip horizontally moves it to the other side of its wall.' },
-  { id: 'coin-switch', group: 'Mechanisms', label: 'Coin switch', help: 'Mount a numeric coin switch on the back wall. It shows collected coins / coins required. The inspector also supports horizontal or vertical progress bars; reaching Coins required activates its connected mechanisms and spotlights until restart.' },
+  { id: 'coin-switch', group: 'Mechanisms', label: 'Coin switch', help: 'Count coins in this level or levels completed across the game. Connect the switch to a door or mechanism and set the required total. Facility areas always count completed levels.' },
   { id: 'float-switch', group: 'Mechanisms', label: 'Float switch', help: 'A buoyant ball on a hinged arm. Water or a gravity lift raises it. Choose Raised or Lowered activation and connect its outputs.' },
   { id: 'level-gauge', group: 'Mechanisms', label: 'Level gauge', help: 'Click inside a pool to mount a depth board with its mark at the cursor. It switches exactly when the waterline reaches the mark. Choose At or above, or At or below, and connect its outputs.' },
   { id: 'logic-relay', group: 'Mechanisms', label: 'Logic relay', help: 'Place a studio-only logic node. Combine switches with OR, AND or XOR, optionally reverse the result, then connect its Activates outputs. Invisible during play, with no physical behavior.' },
@@ -197,7 +197,7 @@ const chromeButton = 'text-chrome-foreground hover:bg-secondary hover:text-secon
 const toolbarPressed = 'aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary/90 aria-pressed:hover:text-primary-foreground'
 /** Level doors and bulkheads go by what the facility shows on them, so the studio reads `doorName`. */
 const selectionLabel = (s: Selection, level: JumpLevel, doorName?: DoorName) => objectLabel(level, s, doorName)
-const COURSE_EQUIPMENT: readonly Tool[] = ['coin', 'coin-switch', 'timer', 'stopwatch', 'fast-stopwatch', 'time-bonus', 'time-penalty']
+const COURSE_EQUIPMENT: readonly Tool[] = ['coin', 'timer', 'stopwatch', 'fast-stopwatch', 'time-bonus', 'time-penalty']
 
 export function LevelBuilder({ active, onPlay, onClose, levels, initialFile, onFileChange }: {
   active: boolean; onPlay: (level: JumpLevel) => void; onClose: () => void
@@ -334,6 +334,8 @@ export function LevelBuilder({ active, onPlay, onClose, levels, initialFile, onF
   const travelHandleAt = (p: Point) => travelHandle && Math.hypot(p.x - travelHandle.x, p.y - travelHandle.y) < 10 / view.zoom
   const adjustingTravel = drag?.mode === 'travel' || pointer && travelHandleAt(pointer)
   const trigger = selection?.kind === 'trigger' ? level.triggers?.[selection.index] : null
+  const countsLevels = trigger?.mode === 'coins' && trigger.count === 'levels'
+  const thresholdLabel = countsLevels ? 'Levels required' : 'Coins required'
   const digitalCoinSwitch = trigger?.mode === 'coins' && trigger.display === 'digital'
   const verticalCoinSwitch = trigger?.mode === 'coins' && trigger.orientation === 'vertical'
   // A wall plate's length runs down its face: it is sized by height, like a vertical coin switch.
@@ -1136,7 +1138,7 @@ export function LevelBuilder({ active, onPlay, onClose, levels, initialFile, onF
         return items.length ? <div className="builder-tool-group px-3 pt-3 pb-1" key={group}><h2 className="m-0 mb-1.5 text-xs font-semibold text-muted-foreground">{group}</h2>
           <div className="builder-tool-grid grid grid-cols-3 gap-1">{items.map(item => <Button key={item.id} variant="outline" aria-pressed={tool === item.id} title={item.help}
             className={cn('builder-tool h-auto min-h-14 min-w-0 flex-col gap-1 px-0.5 py-1.5 text-[11px] leading-tight font-medium whitespace-normal', toolbarPressed)}
-            onClick={() => { setTool(tool === item.id ? 'select' : item.id); setMessage('') }}><BuilderIcon kind={item.id} className="size-5" /><span className="max-w-full hyphens-auto [overflow-wrap:anywhere]">{item.label}</span></Button>)}</div>
+            onClick={() => { setTool(tool === item.id ? 'select' : item.id); setMessage('') }}><BuilderIcon kind={item.id} className="size-5" /><span className="max-w-full hyphens-auto [overflow-wrap:anywhere]">{isHub && item.id === 'coin-switch' ? 'Level switch' : item.label}</span></Button>)}</div>
         </div> : null
       })}
     </aside>
@@ -1370,13 +1372,16 @@ export function LevelBuilder({ active, onPlay, onClose, levels, initialFile, onF
               onChange={value => commit(setPlateBehavior(history.present, selection.index, 'switch', value === 'on'))} />}
           </>}
           {trigger?.mode === 'coins' && <>
-            <BuilderSelect label="Display" accessibleLabel="Coin switch display" value={trigger.display ?? 'bar'}
+            {(!isHub || !countsLevels) && <BuilderSelect label="Counts" accessibleLabel="Switch counts" value={trigger.count ?? 'coins'}
+              options={[{ value: 'coins', label: 'Coins in this level' }, { value: 'levels', label: 'Levels completed' }]}
+              onChange={value => commit(setCoinSwitchCount(history.present, selection.index, value === 'levels' ? 'levels' : 'coins'))} />}
+            <BuilderSelect label="Display" accessibleLabel={countsLevels ? 'Level switch display' : 'Coin switch display'} value={trigger.display ?? 'bar'}
               options={[{ value: 'digital', label: 'Numeric' }, { value: 'bar', label: 'Progress bar' }]}
               onChange={value => commit(setCoinSwitchDisplay(history.present, selection.index, value === 'digital' ? 'digital' : 'bar'))} />
-            {!digitalCoinSwitch && <BuilderSelect label="Orientation" accessibleLabel="Coin switch orientation" value={trigger.orientation ?? 'horizontal'}
+            {!digitalCoinSwitch && <BuilderSelect label="Orientation" accessibleLabel={countsLevels ? 'Level switch orientation' : 'Coin switch orientation'} value={trigger.orientation ?? 'horizontal'}
               options={[{ value: 'horizontal', label: 'Horizontal' }, { value: 'vertical', label: 'Vertical' }]}
               onChange={value => commit(setCoinSwitchOrientation(history.present, selection.index, value === 'vertical' ? 'vertical' : 'horizontal'))} />}
-            <Field>Coins required<NumberField label="Coins required" min={1} max={80} step={1} value={trigger.threshold} {...numberEdit((base, value) => setCoinThreshold(base, selection.index, value))} /></Field>
+            <Field>{thresholdLabel}<NumberField label={thresholdLabel} min={1} max={80} step={1} value={trigger.threshold} {...numberEdit((base, value) => setCoinThreshold(base, selection.index, value))} /></Field>
           </>}
           {floatSwitch && <>
             <div className="builder-dimensions">
@@ -1780,7 +1785,7 @@ export function LevelBuilder({ active, onPlay, onClose, levels, initialFile, onF
             {wallText.style === 'lab-stamp' && <p className="builder-hint">Resize the stamp with Width and Height. The logo keeps its proportions and has no collision.</p>}
           </>}
           {trigger?.mode === 'coins' && <>
-            <p className="builder-hint">All coins in the level count toward this switch. Once full, it stays active until restart.</p>
+            <p className="builder-hint">{countsLevels ? 'Each course passed through its exit door counts once across all wings. Hatches and the escape route are excluded.' : 'All coins in the level count toward this switch. Once full, it stays active until restart.'}</p>
           </>}
           {trigger && trigger.mode !== 'coins' && <>
             <p className="builder-hint">{trigger.behavior === 'switch' ? `The first press switches ${trigger.startsOn ? 'off' : 'on'} until restart.`

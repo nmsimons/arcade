@@ -127,11 +127,11 @@ export function playerObjectives(run: Run, robot: RobotState): Objective[] {
     const d = pickup.definition
     if (sees(run, robot, d, solids) || heard?.kind === 'pickup' && Math.hypot(heard.x - d.x, heard.y - d.y) < 160) memo.known.add(index)
   }
-  const coinPlates = run.level.triggers.some(plate => plate.mode === 'coins')
+  const coinPlates = run.level.triggers.some(plate => plate.mode === 'coins' && plate.count !== 'levels')
   // A level's own arithmetic, known to anyone who has read it: an exit switch asking for every coin on the level makes
   // each one a place the player must come to.
   const goalId = run.level.goal?.id, coins = run.pickups.filter(pickup => pickup.definition.kind === 'coin').length
-  const everyCoin = !!goalId && coins > 0 && run.level.triggers.some(plate => plate.mode === 'coins' && !!plate.targets?.includes(goalId) && (plate.threshold ?? 0) >= coins)
+  const everyCoin = !!goalId && coins > 0 && run.level.triggers.some(plate => plate.mode === 'coins' && plate.count !== 'levels' && !!plate.targets?.includes(goalId) && (plate.threshold ?? 0) >= coins)
   const objectives: Objective[] = []
   for (const [index, pickup] of run.pickups.entries()) {
     if (memo.known.has(index) || pickup.lostAge !== undefined) continue

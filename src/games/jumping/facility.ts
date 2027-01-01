@@ -1,7 +1,7 @@
 import type { Campaign, CampaignFile, CampaignWing, FacilityProgress } from './campaign.ts'
 import { courseAvailable, courseWaysOn, exitDestination, hatchDestination, wingName } from './campaign.ts'
 import { BEST_TIME_KEY, formatTime } from './challenge.ts'
-import { COMPLETION_KEY } from './completion.ts'
+import { COMPLETION_KEY, doorPassKey } from './completion.ts'
 import { TRIALS_KEY, trialCount } from './trials.ts'
 import type { TrialRecord } from './trials.ts'
 import { gradeFor, gradeTimes } from './grading.ts'
@@ -229,7 +229,7 @@ export function facilityDoorName(levels: Levels) {
 export function studioPresentation(level: HubLevel, levels: Levels, campaign: Campaign | null, progress?: FacilityProgress, best: (course: string) => number | null = () => null, completed: (course: string) => boolean = () => false, trials: Trials = noTrials) {
   const fits = !!campaign && levels.has(campaign.start)
   // A new save: nothing passed, with the wiring as authored, so a sealed wing reads SEALED.
-  const fresh = () => facilityProgress(campaign!, () => false, campaignWiring(campaign!, levels, facilityRecords(levels, () => null, () => false)))
+  const fresh = () => facilityProgress(campaign!, () => false, campaignWiring(campaign!, levels, facilityRecords(levels, () => null, () => false, campaign)))
   const shown = fits ? hubPresentation(campaign!, progress ?? fresh(), level, levels, best, completed, trials) : null
   const name = facilityDoorName(levels), placards = new Map<string, string[]>(), signs = new Map<string, string>()
   for (const door of level.courseDoors) {
@@ -256,10 +256,23 @@ export function courseGrades(levels: Levels, best: (course: string) => number | 
 export function hubGrades(level: HubLevel, grade: CourseGrade) {
   return new Map(level.courseDoors.flatMap(door => { const value = grade(door.course); return value ? [[door.course, value] as const] : [] }))
 }
-/** What switches read from the save: best grades from course records, and which areas are complete. */
-export function facilityRecords(levels: Levels, best: (course: string) => number | null, completed: (course: string) => boolean): FacilityRecords {
+/** The counter follows ordinary course doors. Dispatch and the onward escape route are outside the wings. */
+function hasCourseExit(level: JumpLevel | undefined): level is PuzzleLevel {
+  return !!level && isPuzzleLevel(level) && !level.goal.kind && !level.goal.ending
+}
+/** What switches read from the save, including passes in optional wings. */
+export function facilityRecords(levels: Levels, best: (course: string) => number | null, completed: (course: string) => boolean, campaign?: Campaign | null): FacilityRecords {
   const grade = courseGrades(levels, best, completed)
-  return { grade, complete: area => { const level = hubLevel(levels, area); return !!level && areaComplete(level, grade) } }
+  // Standalone collections have no campaign or facility doors.
+  const courses = campaign ? new Set(campaign.wings.flatMap(wing => wing.courses)) : levels.keys()
+  let levelsCompleted = 0
+  for (const id of courses) {
+    const level = levels.get(id)
+    if (!hasCourseExit(level) || !coursePassed(grade(id))) continue
+    if (level.climbables.ladders.some(ladder => ladder.hatch) && !completed(doorPassKey(id))) continue
+    levelsCompleted++
+  }
+  return { grade, levelsCompleted, complete: area => { const level = hubLevel(levels, area); return !!level && areaComplete(level, grade) } }
 }
 /** The areas beyond an area's bulkheads that are complete, for their switches. */
 export const hubCompleteAreas = (level: HubLevel, records: FacilityRecords) => new Set(level.bulkheads.flatMap(bulkhead => bulkhead.to && records.complete(bulkhead.to) ? [bulkhead.to] : []))
@@ -270,7 +283,9 @@ export const hubCompleteAreas = (level: HubLevel, records: FacilityRecords) => n
  * the robot last left them, or as authored.
  */
 export function wiredDoorsOpen(level: HubLevel, records: FacilityRecords, saved?: Pick<AreaState, 'triggers' | 'floats'> & Partial<Pick<AreaState, 'water'>> | null): Set<string> {
-  const triggers = level.triggers.map((trigger, i) => ({ active: saved?.triggers[i]?.active ?? triggerStartsOn(level, trigger) }))
+  // A progress switch always reads the current records, even when the area saved a different state.
+  const triggers = level.triggers.map((trigger, i) => ({ active: trigger.mode === 'coins' && trigger.count === 'levels'
+    ? records.levelsCompleted >= trigger.threshold : saved?.triggers[i]?.active ?? triggerStartsOn(level, trigger) }))
   const floats = (level.floatSwitches ?? []).map((float, i) => {
     const raised = saved?.floats[i] ?? !!float.startsRaised
     return { active: float.activeWhen === 'lowered' ? !raised : raised }
@@ -318,11 +333,11 @@ const allSwitchesOn = (level: HubLevel): Pick<AreaState, 'triggers' | 'floats'> 
  * plate opens counts. A door that never opens has no round.
  */
 function wiringRounds(campaign: Pick<Campaign, 'start'>, levels: Levels): Rounds {
-  const rounds: Rounds = new Map(), passed = new Set<string>()
+  const rounds: Rounds = new Map(), passed = new Set<string>(), counted = new Set<string>()
   for (let round = 0, changed = true; changed; round++) {
     changed = false
     const done = new Set(passed), grade: CourseGrade = course => done.has(course) ? 'A' : null
-    const records: FacilityRecords = { grade, complete: area => { const level = hubLevel(levels, area); return !!level && areaComplete(level, grade) } }
+    const records: FacilityRecords = { grade, levelsCompleted: counted.size, complete: area => { const level = hubLevel(levels, area); return !!level && areaComplete(level, grade) } }
     const queue = [campaign.start], reached = new Set(queue)
     for (const id of queue) {
       const area = hubLevel(levels, id)
@@ -333,8 +348,10 @@ function wiringRounds(campaign: Pick<Campaign, 'start'>, levels: Levels): Rounds
       for (const door of [...area.courseDoors, ...area.bulkheads]) {
         if (!open.has(door.id)) continue
         if (!known.has(door.id)) { known.set(door.id, round); changed = true }
-        if ('course' in door) { if (door.course) passed.add(door.course) }
-        else if (door.to && !reached.has(door.to)) { reached.add(door.to); queue.push(door.to) }
+        if ('course' in door) {
+          if (door.course) passed.add(door.course)
+          if (!door.dispatch && hasCourseExit(levels.get(door.course))) counted.add(door.course)
+        } else if (door.to && !reached.has(door.to)) { reached.add(door.to); queue.push(door.to) }
       }
     }
   }
@@ -435,7 +452,7 @@ export function campaignWiringProblems(campaign: Campaign, levels: Levels): stri
  */
 export function savedProgress(campaign: Campaign, levels: Levels, best: (course: string) => number | null, completed: (course: string) => boolean, areas: Pick<Storage, 'getItem'>) {
   const passed = (id: string) => { const level = levels.get(id); return !!level && passedLevel(level, best(id), completed(id)) }
-  return facilityProgress(campaign, passed, campaignWiring(campaign, levels, facilityRecords(levels, best, completed), hub => readAreaState(areas, hub)))
+  return facilityProgress(campaign, passed, campaignWiring(campaign, levels, facilityRecords(levels, best, completed, campaign), hub => readAreaState(areas, hub)))
 }
 
 /**

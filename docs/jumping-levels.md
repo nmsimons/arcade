@@ -655,6 +655,18 @@ mechanisms active until restart. An ordinary plate or another full coin switch
 can also power the same mechanism. The editor flags thresholds above the number
 of coins placed in the level.
 
+For a game-wide counter, choose **Counts → Levels completed** in the inspector.
+In a facility area, **Mechanisms → Level switch** places this mode directly.
+Set **Levels required** (1–80, default 3), set the door or bulkhead to
+**Switched** and select it in **Activates**. Each course passed through its
+ordinary exit door counts once across all wings, including optional wings.
+Hatches and the escape route do not count. The numeric display uses a check mark
+and shows passes / required. Both bar orientations work too.
+
+Level switches add `"count": "levels"` to the same trigger. Omit `count` to
+count coins. Level switches need no coins and read the current save each time
+an area opens, including after a restart.
+
 Coin switches share the 40-switch limit with pressure plates. Their file shape is
 `{ "mode": "coins", "x": 400, "y": 1200, "w": 200, "threshold": 3, "targets": ["gate-id"] }`.
 This older file shape remains supported unchanged and retains its bar style.
@@ -898,7 +910,7 @@ courses: the opening, the concourse or a wing (see [the facility](jumping-facili
 It is untimed (`"timing": "untimed"`), has no `goal` or `times`, and the robot
 leaves only through its doors, by pressing Up in an open doorway. It may hold
 everything a course does except timing equipment: coins, coin switches, wall
-clocks and time pickups stay in courses. Tools and EMP charges are allowed.
+clocks and time pickups stay in courses. Level switches, tools and EMP charges are allowed.
 
 - `courseDoors: [{ id, x, y, course, returnsTo?, dispatch? }]`: level doors.
   `course` is the ID of the level behind the door. Coming back from that level,

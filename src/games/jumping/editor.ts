@@ -721,6 +721,15 @@ export function editFloatSwitch(level: JumpLevel, index: number, patch: Partial<
   f.y += clamp(b.y, 0, levelHeight(next) - b.h) - b.y
   return carryWallTerminals(level, next)
 }
+export function setCoinSwitchCount(level: JumpLevel, index: number, count: 'coins' | 'levels'): JumpLevel {
+  const before = level.triggers?.[index]
+  if (before?.mode !== 'coins' || (before.count ?? 'coins') === count || isHubLevel(level) && count === 'coins') return level
+  const next = copyLevel(level), trigger = next.triggers![index]
+  if (trigger.mode !== 'coins') return level
+  if (count === 'levels') trigger.count = count
+  else delete trigger.count
+  return next
+}
 export function setCoinThreshold(level: JumpLevel, index: number, threshold: number): JumpLevel {
   if (level.triggers?.[index]?.mode !== 'coins' || !Number.isFinite(threshold)) return level
   const next = copyLevel(level), trigger = next.triggers![index]
@@ -735,9 +744,10 @@ export function setCoinSwitchDisplay(level: JumpLevel, index: number, display: '
   const w = DIGITAL_DISPLAY_WIDTH, h = display === 'digital' ? DIGITAL_DISPLAY_HEIGHT : COIN_SWITCH_THICKNESS
   const x = clamp(bounds.x + (bounds.w - w) / 2, 0, level.width - w)
   const y = clamp(bounds.y + (bounds.h - h) / 2, 0, levelHeight(level) - h)
-  const connection = before.targets ? { targets: [...before.targets] } : { target: before.target }
-  next.triggers![index] = { x, y, w, ...connection, mode: 'coins', threshold: before.threshold,
-    ...(before.name ? { name: before.name } : {}), ...(display === 'digital' ? { display: 'digital' as const } : {}) }
+  const trigger = next.triggers![index]
+  if (trigger.mode !== 'coins') return level
+  delete trigger.orientation; delete trigger.h; delete trigger.display
+  Object.assign(trigger, { x, y, w }, display === 'digital' ? { display } : {})
   return next
 }
 export function setCoinSwitchOrientation(level: JumpLevel, index: number, orientation: 'horizontal' | 'vertical'): JumpLevel {
@@ -750,8 +760,8 @@ export function setCoinSwitchOrientation(level: JumpLevel, index: number, orient
   const h = dimensions.h ?? COIN_SWITCH_THICKNESS
   const x = clamp(bounds.x + (bounds.w - dimensions.w) / 2, 0, level.width - dimensions.w)
   const y = clamp(bounds.y + (bounds.h - h) / 2, 0, levelHeight(level) - h)
-  const connection = trigger.targets ? { targets: trigger.targets } : { target: trigger.target }
-  next.triggers![index] = { x, y, ...dimensions, ...connection, mode: 'coins', threshold: trigger.threshold, ...(trigger.name ? { name: trigger.name } : {}) }
+  delete trigger.orientation; delete trigger.h
+  Object.assign(trigger, { x, y }, dimensions)
   return next
 }
 export function hitItem(level: JumpLevel, x: number, y: number, tolerance: number): Selection | null {
@@ -1473,7 +1483,7 @@ export function addItem(level: JumpLevel, tool: Tool, start: { x: number; y: num
     if (trial.triggers.length >= 40) throw new Error('This level already has 40 switches.')
     const nearest = trial.mechanisms.filter(m => m.power !== 'always').sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0]
     trial.triggers.push({ x: clamp(start.x, 0, trial.width - DIGITAL_DISPLAY_WIDTH), y: clamp(start.y, 0, levelHeight(trial) - DIGITAL_DISPLAY_HEIGHT),
-      w: DIGITAL_DISPLAY_WIDTH, display: 'digital', mode: 'coins', threshold: 3, targets: nearest ? [nearest.id] : [] })
+      w: DIGITAL_DISPLAY_WIDTH, display: 'digital', mode: 'coins', threshold: 3, ...(isHubLevel(trial) ? { count: 'levels' as const } : {}), targets: nearest ? [nearest.id] : [] })
     return { level: trial, selection: { kind: 'trigger', index: trial.triggers.length - 1 } }
   }
   if (['goal', 'box', 'branded-box', 'ball', 'carried-emp', 'repulsor', 'tractor', 'pusher', 'repulsorbot', 'plate', 'vertical-plate', 'lift', 'moving-platform', 'gate', 'horizontal-gate'].includes(tool)) {

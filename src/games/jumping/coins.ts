@@ -36,9 +36,9 @@ export function drawCoin(ctx: CanvasRenderingContext2D, time = 0, phase = 0) {
 }
 
 /** A powered-down level dims its meters like a failed wall clock: no glow, dark lit cells. */
-export function drawCoinSwitch(ctx: CanvasRenderingContext2D, switch_: { x: number; y: number; w: number; threshold: number } & CoinSwitchOrientation, collected: number, active = collected >= switch_.threshold, paint: WorldPaint = paintNormally, dimmed = false) {
+export function drawCoinSwitch(ctx: CanvasRenderingContext2D, switch_: { x: number; y: number; w: number; threshold: number; count?: 'levels' } & CoinSwitchOrientation, collected: number, active = collected >= switch_.threshold, paint: WorldPaint = paintNormally, dimmed = false) {
   if (switch_.display === 'digital') {
-    drawDigitalDisplay(ctx, switch_.x, switch_.y, formatCoinCount(collected, switch_.threshold), active ? DIGITAL_GREEN : COIN_COLOR, 'coin', paint, { dimmed })
+    drawDigitalDisplay(ctx, switch_.x, switch_.y, formatCoinCount(collected, switch_.threshold), active ? DIGITAL_GREEN : COIN_COLOR, switch_.count === 'levels' ? 'finished' : 'coin', paint, { dimmed })
     return
   }
   const { x, y, w, h } = coinSwitchBounds(switch_), vertical = switch_.orientation === 'vertical'

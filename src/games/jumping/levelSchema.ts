@@ -305,6 +305,7 @@ export function parseLevel(value: unknown): JumpLevel {
     level.triggers = list(v.triggers, 40).map(item => {
       const t = object(item); if (t.mode !== 'touch' && t.mode !== 'weight' && t.mode !== 'coins') fail()
       const wiring = parseWallWiring(t, fail)
+      if (t.count !== undefined && (t.mode !== 'coins' || t.count !== 'levels')) fail()
       if (t.mode === 'coins' && t.mount !== undefined) fail()
       if (t.ceiling !== undefined && (t.mode === 'coins' || typeof t.ceiling !== 'boolean')) fail()
       if (t.facing !== undefined && (t.mode === 'coins' || t.facing !== 'left' && t.facing !== 'right' || t.ceiling !== undefined || t.mount !== undefined)) fail()
@@ -322,6 +323,7 @@ export function parseLevel(value: unknown): JumpLevel {
         connection = { target: t.target as string }
       }
       if (t.mode === 'coins') {
+        const counter = t.count === 'levels' ? { count: 'levels' as const } : {}
         const threshold = num(t.threshold, 1, 80)
         if (!Number.isInteger(threshold)) fail()
         if (t.display !== undefined && t.display !== 'digital') fail()
@@ -329,7 +331,7 @@ export function parseLevel(value: unknown): JumpLevel {
           if (t.orientation !== undefined || t.h !== undefined || t.w !== DIGITAL_DISPLAY_WIDTH) fail()
           return { ...objectName(t), ...wiring, x: num(t.x, 0, width - DIGITAL_DISPLAY_WIDTH),
             y: num(t.y, 0, level.floor! - DIGITAL_DISPLAY_HEIGHT), w: DIGITAL_DISPLAY_WIDTH,
-            ...connection, mode: 'coins', threshold, display: 'digital' }
+            ...connection, ...counter, mode: 'coins', threshold, display: 'digital' }
         }
         if (t.orientation !== undefined && t.orientation !== 'vertical') fail()
         if (t.orientation === undefined && t.h !== undefined) fail()
@@ -340,7 +342,7 @@ export function parseLevel(value: unknown): JumpLevel {
           : { w: num(t.w, COIN_SWITCH_MIN_LENGTH, 240) }
         const h = dimensions.h ?? COIN_SWITCH_THICKNESS
         const x = num(t.x, 0, width - (t.w as number)) + (t.orientation === 'vertical' ? ((t.w as number) - dimensions.w) / 2 : 0)
-        return { ...objectName(t), ...wiring, x, y: num(t.y, 0, level.floor! - h), ...dimensions, ...connection, mode: 'coins', threshold }
+        return { ...objectName(t), ...wiring, x, y: num(t.y, 0, level.floor! - h), ...dimensions, ...connection, ...counter, mode: 'coins', threshold }
       }
       const w = num(t.w, 40, 240)
       if (t.facing !== undefined) {

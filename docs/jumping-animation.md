@@ -108,6 +108,11 @@ these pose queries, which Phase 4 replaces:
 - `repulsorBotRig.ts`: the robot rig's presented, awakening and collapsed poses (`collapsedPose`). Without power, `repulsorCollapse.ts` advances the hip drop and loose joint springs in the motor step. The artwork, headlamp and push contacts read the same pose.
 - `model.ts`: `athletePose`, `dryLedgeReach`, `dryLedgeReachPose` and `swimmingLedgeReach` for ledge reach.
 - `playerContacts.ts` and `propPhysics.ts`: the swimming outline and swimming push hands; `dryPreparationFacesForward` and `retainInterruptedStepPose` for push anticipation.
+- `propPhysics.ts` calls `swingFromImpact` in `characterAnimation.ts` when a ball
+  hits a hanging player without breaking the grip. The solver supplies the
+  fraction of the release speed and the signed lever arm about the lip.
+  Animation owns the pendulum and leg motion. Neither feeds back into the
+  contact hull, release velocity or grip threshold.
 - `actorImpulse.ts`: `startImpactRagdoll` when a shove or impulse knocks a body down.
 - `shove.ts`: `gameplayPose`, so a shove's palms land on the trunk of the body's physics rig
   rather than on its collision hull ([melee](jumping-melee.md)).

@@ -1,4 +1,5 @@
 import Matter from 'matter-js'
+import { swingFromImpact } from './characterAnimation.ts'
 import { repulsePlayer, REPULSOR_BOT_IMPULSE } from './actorImpulse.ts'
 import { wallFrameAngle } from './wallFrame.ts'
 import { CollisionQueries } from './collisionQueries.ts'
@@ -45,8 +46,6 @@ const material = { friction: .55, frictionStatic: 1.4, frictionAir: 0, restituti
 const PLAYER_MASS = 2.5
 /** Minimum speed a ball would impart to the hanging body (units/s) to break its grip. */
 const HANG_BREAK_SPEED = 30
-/** Limit angular speed even when several balls arrive together (radians/s). */
-const MAX_HANG_SWING = 4.5
 /** Each prop's sideways field pull, kept beside the PropWorld's vertical one; absent means none. */
 const sideGravity = new WeakMap<Matter.Body, number>()
 /** Terrain bodies with no contact friction, and the props they currently support. */
@@ -89,11 +88,9 @@ function knockFromLedge(p: Run['player'], body: Matter.Body, nx: number, ny: num
     // the ball centre, so its moment about the grip also catches a ball
     // rolling off the lip onto the head, even with a vertical normal.
     const approaching = (prop.vx - p.vx) * nx + (prop.vy - p.vy) * ny
-    if (h && approaching > 0 && speed > 5 && p.anim.cadence !== 'off') {
+    if (h && approaching > 0 && speed > 5) {
       const arm = ((body.position.y - h.edgeY) * nx - (body.position.x - h.edgeX) * ny) * h.side * (p.inverted ? -1 : 1)
-      const kick = MAX_HANG_SWING * speed / HANG_BREAK_SPEED * Math.max(-1, Math.min(1, arm / 32))
-      const swing = p.anim.hangSwing ??= { angle: 0, speed: 0, legs: 0 }
-      swing.speed = Math.max(-MAX_HANG_SWING, Math.min(MAX_HANG_SWING, swing.speed + kick))
+      swingFromImpact(p, speed / HANG_BREAK_SPEED, arm)
     }
     return false
   }

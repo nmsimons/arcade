@@ -219,6 +219,15 @@ function animateStepIn(p: Player, { input, dt, world, from, contacts, verticalUs
   if (p.anim.hangSwing) advanceHangSwing(p, dt)
 }
 
+/** Start or reinforce a swing. A hit halfway down the body has full leverage.
+ * Limit angular speed even when several balls arrive together (radians/s). */
+export function swingFromImpact(p: Player, strength: number, arm: number) {
+  if (!animates(p)) return
+  const limit = 4.5, kick = limit * strength * Math.max(-1, Math.min(1, arm / 32))
+  const swing = p.anim.hangSwing ??= { angle: 0, speed: 0, legs: 0 }
+  swing.speed = Math.max(-limit, Math.min(limit, swing.speed + kick))
+}
+
 /** Damped pendulum around the hands. A second strike changes angular speed
  * without restarting the swing. The feet trail the hips. */
 function advanceHangSwing(p: Player, dt: number) {

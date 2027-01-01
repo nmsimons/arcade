@@ -41,7 +41,10 @@ const ALLOWED = {
     // The swimming hull and hands, solved from the physics rig.
     'poses/waterPose.ts': ['swimmingBodyOutline', 'swimmingPushHands', 'swimmingTerrainOutline'],
   },
-  'propPhysics.ts': { 'poses/waterPose.ts': ['swimmingTerrainOutline'] },
+  'propPhysics.ts': {
+    'characterAnimation.ts': ['swingFromImpact'],
+    'poses/waterPose.ts': ['swimmingTerrainOutline'],
+  },
   // The gameplay sleeve uses the physics rig; the displayed arm easing uses the animated pose.
   'gadgets.ts': { 'athletePose.ts': ['athletePose'], 'characterAnimation.ts': ['cadence'], 'gameplayPose.ts': ['gameplayPose'] },
   // The robot's palm and firing line use the physics rig.

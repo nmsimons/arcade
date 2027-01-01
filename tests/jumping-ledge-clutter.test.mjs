@@ -92,6 +92,16 @@ for (const [kind, speed] of [['box', 160], ['ball', 40], ['ball', 160]]) for (co
     assert.ok(!bodyIntersects(p.x, p.y, ballShape(withProp.props[0])))
     return
   }
+  if (kind === 'ball') {
+    const p = withProp.player, rest = athletePose(p)
+    advance(withProp, .2)
+    const moved = athletePose(p)
+    assert.ok(p.hang?.braced)
+    assert.ok(moved.hip[0] > rest.hip[0] + .3, 'a light side hit flexes the braced body toward the wall')
+    for (const leg of ['frontLeg', 'backLeg']) {
+      assert.ok(Math.abs(moved[leg].end[0] - rest[leg].end[0]) < .05, 'the wall still supports the feet')
+    }
+  }
   advance(withProp, 1)
   assert.ok(withProp.player.hang)
   advance(withProp, 1.5, { climb: true })
@@ -123,4 +133,24 @@ test('Ramping Up: a ball rolling off the upper return ramp knocks the player dow
   const y = p.y
   for (let i = 0; i < 24; i++) stepRun(run, NEUTRAL_INPUT)
   assert.ok(!p.hang && p.y > y + 20, 'the player falls clear of the grip')
+})
+
+test('Ramping Up: a small ball swings the hanging player and settles back to idle', () => {
+  const level = parseLevel(readBuiltinLevel('f647e38f-d47e-4628-b322-b89e98882202'))
+  const run = createRun(level), p = run.player, ball = run.props.find(b => b.size === 30)
+  Object.assign(p, { x: 482, y: 500 + TUNING.hangReach, grounded: false, facing: 1, vy: 20 })
+  Object.assign(ball, { x: 1000, y: 425 })
+  let forward = 0, back = 0
+  for (let i = 0; i < 720; i++) {
+    stepRun(run, NEUTRAL_INPUT)
+    assert.equal(p.hang?.edgeX, 500)
+    if (!p.anim.hangSwing) continue
+    const pose = athletePose(p), idle = athletePose({ ...p, anim: { ...p.anim, hangSwing: undefined } })
+    for (const arm of ['frontArm', 'backArm']) assert.deepEqual(pose[arm].hand, idle[arm].hand)
+    const travel = pose.frontLeg.end[0] - idle.frontLeg.end[0]
+    forward = Math.max(forward, travel)
+    if (forward > 5) back = Math.min(back, travel)
+  }
+  assert.ok(forward > 5 && back < -1, 'the feet swing past their resting position and return')
+  assert.equal(p.anim.hangSwing, undefined, 'the impact settles without a lasting bias')
 })

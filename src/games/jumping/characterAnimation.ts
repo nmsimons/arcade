@@ -216,6 +216,25 @@ function animateStepIn(p: Player, { input, dt, world, from, contacts, verticalUs
   advanceSwimAnimation(p, input, dt)
   advanceFloatAnimation(p, dt, frameDirection)
   advanceLadderRest(p, dt)
+  if (p.anim.hangSwing) advanceHangSwing(p, dt)
+}
+
+/** Damped pendulum around the hands. A second strike changes angular speed
+ * without restarting the swing. The feet trail the hips. */
+function advanceHangSwing(p: Player, dt: number) {
+  const swing = p.anim.hangSwing!
+  if (!p.hang && (!p.mantle?.sway || p.mantle.time >= .25)) {
+    delete p.anim.hangSwing
+    return
+  }
+  const damping = 2.6, frequency = 7
+  const decay = Math.exp(-damping * dt), c = Math.cos(frequency * dt), s = Math.sin(frequency * dt) / frequency
+  const { angle, speed, legs } = swing
+  const next = decay * (angle * c + (speed + damping * angle) * s)
+  const rate = decay * (speed * c - (damping * speed + (frequency ** 2 + damping ** 2) * angle) * s)
+  const trailing = legs + (1.25 * next - legs) * (1 - Math.exp(-dt / .09))
+  if (Math.abs(next) + Math.abs(rate) / frequency + Math.abs(trailing) < .0005) delete p.anim.hangSwing
+  else p.anim.hangSwing = { angle: next, speed: rate, legs: trailing }
 }
 
 export function animateSettle(p: Player, dt: number, previousFacing: number) {

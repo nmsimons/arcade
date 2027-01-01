@@ -308,7 +308,9 @@ export function ledgePose(p: Player): AthletePose {
   const wristInset = Math.max(0, Math.sqrt(Math.max(0, 1.1 ** 2 - wristLift ** 2)) - Math.abs(wrist[0] - cornerX))
   const frontWrist = add(wrist, [-wristInset, -wristLift])
   const sway = freeHangSway(p)
-  if (sway) {
+  const impact = p.anim.hangSwing
+  const weight = !p.mantle ? 1 : p.mantle.sway ? 1 - smooth(p.mantle.time / .25) : 0
+  if (sway || impact && weight) {
     // Hanging free, the body swings from its shoulders under arms locked to the grip (see hangSway), so the arms,
     // wrists and head stay exactly as the resting hang places them.
     const turn = (point: Point, pivot: Point, angle: number): Point => {
@@ -318,16 +320,21 @@ export function ledgePose(p: Player): AthletePose {
     const pivot = shoulder, swung = (angle: number) => [hip, waist].map(point => turn(point, pivot, angle))
     // Swinging toward the wall, the trunk stops short of any face below the lip rather than entering it.
     const blocked = ([h, w]: Point[]) => [[h, w], [w, shoulder]].some(([a, b]) => [0, .25, .5, .75].some(f => !!bodyIntrusion(p, mix(a, b, f), 2.8)))
-    let angle = sway.body
-    if (angle > 0 && p.terrain && blocked(swung(angle))) {
+    // With feet against a wall the knees flex, but the toes stay planted.
+    const recoil = (impact?.angle ?? 0) * weight
+    let angle = edge.braced ? Math.max(-.012, recoil * .4) : (sway?.body ?? 0) + recoil
+    if ((angle > 0 || impact) && p.terrain && blocked(swung(angle))) {
       let low = 0, high = angle
       for (let i = 0; i < 10; i++) { const mid = (low + high) / 2; if (blocked(swung(mid))) high = mid; else low = mid }
       angle = low
     }
     ;[hip, waist] = swung(angle)
-    frontFoot = turn(turn(frontFoot, pivot, angle), hip, sway.legs - sway.body); backFoot = turn(turn(backFoot, pivot, angle), hip, sway.legs - sway.body)
-    // A foot drawn up bends its knee forward a little, as dangling legs do.
-    frontFoot = add(frontFoot, [sway.lifts[0] * .6, -sway.lifts[0]]); backFoot = add(backFoot, [sway.lifts[1] * .6, -sway.lifts[1]])
+    if (sway) {
+      const lag = sway.legs - sway.body + (impact ? (impact.legs - impact.angle) * weight : 0)
+      frontFoot = turn(turn(frontFoot, pivot, angle), hip, lag); backFoot = turn(turn(backFoot, pivot, angle), hip, lag)
+      // A foot drawn up bends its knee forward a little, as dangling legs do.
+      frontFoot = add(frontFoot, [sway.lifts[0] * .6, -sway.lifts[0]]); backFoot = add(backFoot, [sway.lifts[1] * .6, -sway.lifts[1]])
+    }
   }
   const frontArm = grippingArm(root, frontWrist, grip(FRONT_GRIP), frontFree, catchWeight * (1 - frame.frontRelease), .9)
   const backArm = grippingArm(root, grip(BACK_WRIST), grip(BACK_GRIP), backFree, catchWeight * (1 - frame.backRelease), .9)

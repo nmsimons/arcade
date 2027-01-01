@@ -1056,15 +1056,21 @@ way it was going, toward the wall or away, settling over a second or so; after
 that it sways slightly, the legs trailing the body and each foot drawn up a little
 in turn. Swinging toward the wall, the trunk stops short of any face below the
 lip and the feet keep clear of it; the palms, wrists and head never move. A braced
-hang stays still. Climbing on from a swing, the swing settles over a quarter of a
+hang has no idle sway. Climbing on from a swing, the swing settles over a quarter of a
 second. It is presentation only.
 
 A loose ball can knock the player off a ledge. During a hang, the ball and
 player share the closing speed perpendicular to the contact by mass. If that
 would give the player at least 30 units/second, the grip breaks and the player
 takes the impact with the normal re-grab delay. Otherwise the hands stay put
-and the ball resolves against the held body. Glancing contact, boxes, and a
-blocked pull-up cannot drag a grip away from its edge. See
+and the ball resolves against the held body. Above 5 units/second, a hit the
+hands hold sets the body swinging. The moment of the impact about the grip
+sets the direction and strength, including for a ball coming down on the
+head just outside the lip. The legs trail the hips, or the knees flex with
+the toes still planted against a wall. Further hits add to the swing as it
+settles. This response is visual only and adds no speed to a jump or drop.
+Glancing contact, boxes, and a blocked pull-up cannot drag a grip away from
+its edge. See
 `tests/jumping-ledge-clutter.test.mjs` for both directions and Ramping Up.
 
 The usual pull-up lands 20 units inside the lip. If a resisted pull stays below

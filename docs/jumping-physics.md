@@ -1059,6 +1059,14 @@ lip and the feet keep clear of it; the palms, wrists and head never move. A brac
 hang stays still. Climbing on from a swing, the swing settles over a quarter of a
 second. It is presentation only.
 
+A loose ball can knock the player off a ledge. During a hang, the ball and
+player share the closing speed perpendicular to the contact by mass. If that
+would give the player at least 30 units/second, the grip breaks and the player
+takes the impact with the normal re-grab delay. Otherwise the hands stay put
+and the ball resolves against the held body. Glancing contact, boxes, and a
+blocked pull-up cannot drag a grip away from its edge. See
+`tests/jumping-ledge-clutter.test.mjs` for both directions and Ramping Up.
+
 The usual pull-up lands 20 units inside the lip. If a resisted pull stays below
 half its normal pace for 0.15 seconds, look again for a clear near-edge stance.
 This includes space opened by a still-moving prop, without waiting for it to

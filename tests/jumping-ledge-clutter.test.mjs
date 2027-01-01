@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { blankTrial, levelProblems } from '../src/games/jumping/level.ts'
+import { blankTrial, levelProblems, parseLevel } from '../src/games/jumping/level.ts'
 import { createRun, stepRun } from './helpers/jumping-active-run.mjs'
-import { NEUTRAL_INPUT, STEP } from '../src/games/jumping/model.ts'
+import { NEUTRAL_INPUT, STEP, TUNING } from '../src/games/jumping/model.ts'
+import { readBuiltinLevel } from './helpers/jumping-builtin-levels.mjs'
 import { athletePose } from '../src/games/jumping/athlete.ts'
 import { bodyIntersects, polygonIntersects, polygonPoints } from '../src/games/jumping/geometry.ts'
 import { playerContactBody } from '../src/games/jumping/playerContacts.ts'
@@ -73,13 +74,24 @@ for (const side of [-1, 1]) test(`jumping past a small box can catch and climb t
   assert.equal(run.player.y, 520)
 })
 
-for (const kind of ['box', 'ball']) for (const side of [-1, 1]) test(`an incoming ${kind} cannot displace a fixed grip: ${side}`, () => {
+for (const [kind, speed] of [['box', 160], ['ball', 40], ['ball', 160]]) for (const side of [-1, 1]) test(`ledge grip against an incoming ${kind} at ${speed}: ${side}`, () => {
   const run = fixture(side, false)
   run.level.props = [{ kind, x: 700 - side * 140, y: 620, size: 60 }]
   const withProp = createRun(run.level)
   advance(withProp, 8, { move: -side, crouch: true, descend: true, drop: true })
   assert.ok(withProp.player.hang)
-  Object.assign(withProp.props[0], { x: 700 - side * 50, y: 620, vx: side * 160, vy: 0 })
+  Object.assign(withProp.props[0], { x: 700 - side * 50, y: 620, vx: side * speed, vy: 0 })
+  if (kind === 'ball' && speed === 160) {
+    const p = withProp.player, startX = p.x
+    for (let i = 0; i < 30 && p.hang; i++) stepRun(withProp, NEUTRAL_INPUT)
+    assert.equal(p.hang, null, 'a hard hit breaks the hold')
+    assert.ok(p.grabCooldown > 0, 'the same lip cannot immediately catch the player again')
+    assert.ok((p.x - startX) * side > 0 && (700 - p.x) * side >= 12, 'the wall limits sideways travel')
+    assert.ok(p.vy < 0, 'the ball drives the feet up')
+    assert.ok(withProp.props[0].vx * side < speed, 'the ball gives up speed')
+    assert.ok(!bodyIntersects(p.x, p.y, ballShape(withProp.props[0])))
+    return
+  }
   advance(withProp, 1)
   assert.ok(withProp.player.hang)
   advance(withProp, 1.5, { climb: true })
@@ -93,4 +105,22 @@ for (const kind of ['box', 'ball']) for (const side of [-1, 1]) test(`an incomin
     assert.equal(withProp.player.hang, null)
     assert.ok(withProp.player.vy < 0, 'jumping away remains available')
   }
+})
+
+test('Ramping Up: a ball rolling off the upper return ramp knocks the player down', () => {
+  const level = parseLevel(readBuiltinLevel('f647e38f-d47e-4628-b322-b89e98882202'))
+  const run = createRun(level), p = run.player, ball = run.props[0]
+  // Isolate one delivery on the real slope. The motor makes the catch and
+  // gravity alone rolls the ball from rest over the lip.
+  Object.assign(p, { x: 482, y: 500 + TUNING.hangReach, grounded: false, facing: 1, vy: 20 })
+  Object.assign(ball, { x: 1000, y: 425 })
+  stepRun(run, NEUTRAL_INPUT)
+  assert.equal(p.hang?.edgeX, 500)
+  for (let i = 0; i < 360 && p.hang; i++) stepRun(run, NEUTRAL_INPUT)
+  assert.equal(p.hang, null)
+  assert.ok(Math.abs(ball.x - p.x) < ball.size / 2 && ball.vx < -300, 'the ball continues over the edge')
+  assert.ok(p.vy > 30 && ball.vy > 0 && ball.vy < p.vy, 'both bodies carry downward momentum')
+  const y = p.y
+  for (let i = 0; i < 24; i++) stepRun(run, NEUTRAL_INPUT)
+  assert.ok(!p.hang && p.y > y + 20, 'the player falls clear of the grip')
 })

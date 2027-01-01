@@ -1,4 +1,5 @@
 import Matter from 'matter-js'
+import { repulsePlayer, REPULSOR_BOT_IMPULSE } from './actorImpulse.ts'
 import { wallFrameAngle } from './wallFrame.ts'
 import { CollisionQueries } from './collisionQueries.ts'
 import { flatBounds, registerRoundBody, registerRoundProbe, roundQuery, roundQueryNear } from './roundCollision.ts'
@@ -42,6 +43,8 @@ const worlds = new WeakMap<Run, PropWorld>()
 const approach = (from: number, to: number, delta: number) => from + Math.max(-delta, Math.min(delta, to - from))
 const material = { friction: .55, frictionStatic: 1.4, frictionAir: 0, restitution: 0, slop: .0001 }
 const PLAYER_MASS = 2.5
+/** Minimum speed a ball would impart to the hanging body (units/s) to break its grip. */
+const HANG_BREAK_SPEED = 30
 /** Each prop's sideways field pull, kept beside the PropWorld's vertical one; absent means none. */
 const sideGravity = new WeakMap<Matter.Body, number>()
 /** Terrain bodies with no contact friction, and the props they currently support. */
@@ -67,6 +70,27 @@ function whollyWeightless(run: Run, b: Prop, water: number) {
   const r = propHeight(b) / 2 * .9, cx = b.x, cy = b.y - propHeight(b) / 2
   return [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].every(([dx, dy]) => isWeightless(Math.hypot(
     gravityAtPoint(run.gravityField, cx + dx, cy + dy), sideGravityAtPoint(run.gravityField, cx + dx, cy + dy))))
+}
+
+function knockFromLedge(p: Run['player'], body: Matter.Body, nx: number, ny: number) {
+  const prop = propOf.get(body)
+  if (prop?.kind !== 'ball' || prop.floatSwitch) return false
+  // Share only the closing speed across the contact. Rolling along the body
+  // and the tiny corrections of a resting ball cannot strip the grip.
+  const v = Body.getVelocity(body)
+  const closing = (v.x * 60 - p.vx) * nx + (v.y * 60 - p.vy) * ny
+  const impulse = closing / (1 / PLAYER_MASS + body.inverseMass)
+  const speed = impulse / PLAYER_MASS
+  if (speed < HANG_BREAK_SPEED) return false
+  const loss = impulse * body.inverseMass / 60
+  Body.setVelocity(body, { x: v.x - nx * loss, y: v.y - ny * loss })
+  repulsePlayer(p, [nx * speed / REPULSOR_BOT_IMPULSE, ny * speed / REPULSOR_BOT_IMPULSE])
+  return true
+}
+
+function playerPropHull(p: Run['player']) {
+  const contact = playerContactBody(p, true)
+  return controlledHull(bodyPolygon(contact.x, contact.y, contact.height, p.inverted ? -1 : 1, playerTurnAngle(p), contact.outline))
 }
 
 function controlledHull(points: readonly Vec[]) {
@@ -617,7 +641,7 @@ export function stepPropPhysics(run: Run, playerContact: PlayerContacts, dt: num
     const grip = actor.hang ?? (actor.mantle?.step ? null : actor.mantle)
     return grip ? boxes[grip.platform! - firstPropCollider(run)] : undefined
   }
-  const heldBox = heldBy(p)
+  let heldBox = heldBy(p)
   const robotGrips = new Map(robots.map(({ robot }) => [robot, robot.actor && heldBy(robot.actor)]))
   const shapeCache = new Map<Matter.Body, { x: number; y: number; angle: number; shape: Platform }>()
   const shapeFor = (prop: Prop, body: Matter.Body) => {
@@ -667,8 +691,7 @@ export function stepPropPhysics(run: Run, playerContact: PlayerContacts, dt: num
     if (angle) rotateFeet(actor, angle)
     robot.x = actor.x; robot.y = actor.y
   }
-  const contactBody = playerContactBody(p, true)
-  const playerHull = controlledHull(bodyPolygon(contactBody.x, contactBody.y, contactBody.height, p.inverted ? -1 : 1, playerTurnAngle(p), contactBody.outline))
+  let playerHull = playerPropHull(p)
   // Props may displace the controlled player only along a clear sweep. Any
   // blocked part of that displacement is resolved back into the prop, in the
   // same iterations as prop/terrain and prop/prop contacts.
@@ -680,6 +703,13 @@ export function stepPropPhysics(run: Run, playerContact: PlayerContacts, dt: num
     if (!hit || hit.depth < 1e-7) return false
     const sign = hit.bodyA === hull ? 1 : -1
     const nx = hit.normal.x * sign, ny = hit.normal.y * sign, depth = hit.depth + .00001
+    if (actor === p && p.hang && knockFromLedge(p, body, nx, ny)) {
+      // The free body has a different outline and root. Recheck contacts on
+      // the next solver pass instead of pushing against the old hanging pose.
+      heldBox = undefined
+      playerHull = playerPropHull(p)
+      return true
+    }
     const startX = actor.x, startY = actor.y
     let blocked = depth, dx = nx * depth, dy = ny * depth
     for (let pass = 0; pass < 8; pass++) {

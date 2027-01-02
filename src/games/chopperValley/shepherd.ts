@@ -1,6 +1,5 @@
 import { Mesh } from './geometry.ts'
 import { form, type Section } from './forms.ts'
-import type { Point } from './flight.ts'
 
 // Blue merle, with copper points, one dark mask and a narrow blaze.
 // Keep colour breaks in the silhouette mesh, including the uneven
@@ -68,7 +67,7 @@ function face() {
   // Taper the blaze as it runs back between the ears.
   m.transform = ([x, y, z]) => {
     const crown = z > 0.095 && Math.abs(y) < 0.087
-    return [x, crown ? y * (x < 0.05 ? 0.38 : 0.57) + 0.008 : y, z]
+    return [x, crown ? y * (x < 0.05 ? 0.25 : 0.33) + 0.005 : y, z]
   }
   form(
     m,
@@ -77,7 +76,7 @@ function face() {
       [-0.085, 0, -0.004, 0.143, 0.142],
       [0.01, 0, 0.002, 0.168, 0.155],
       [0.082, 0, 0.003, 0.154, 0.142],
-      [0.132, 0, -0.005, 0.117, 0.108],
+      [0.151, 0, 0.003, 0.128, 0.12],
       [0.165, 0, -0.033, 0.085, 0.069],
       [0.228, 0, -0.038, 0.078, 0.054],
       [0.263, 0, -0.031, 0.055, 0.043],
@@ -85,9 +84,8 @@ function face() {
     (i, j) => {
       if (i >= 5 || j === 8 || j === 9 || (i > 0 && (j === 2 || j === 3))) return snow
       if (j === 7 || j === 10 || (i >= 2 && (j === 6 || j === 11))) return j === 7 || j === 10 ? gold : copper
-      if (i === 4 && (j === 1 || j === 4)) return snow
       if (j <= 1 || j === 11 || (i === 0 && j <= 3)) return i === 1 && j === 1 ? slate : ink
-      if (j === 4 && (i === 2 || i === 3)) return fog
+      if (j === 4 && i >= 2) return fog
       return i === 1 || (i === 3 && j === 5) ? slate : silver
     },
     12,
@@ -112,9 +110,9 @@ function face() {
     form(
       m,
       [
-        [0.064, 0.122 * side, 0.071, 0.016, 0.014],
-        [0.121, 0.087 * side, 0.083, 0.034, 0.023],
-        [0.14, 0.065 * side, 0.071, 0.011, 0.014],
+        [0.096, 0.109 * side, 0.082, 0.014, 0.013],
+        [0.142, 0.074 * side, 0.092, 0.028, 0.017],
+        [0.155, 0.059 * side, 0.096, 0.012, 0.012],
       ],
       [copper, gold],
       6,
@@ -158,26 +156,28 @@ function face() {
   return m
 }
 
-function eyes() {
+function eyes(detail: boolean) {
   const m = part()
-  for (const s of [-1, 1]) {
-    const layer = (dist: number, z: number, width: number, height: number, colour: number) => {
-      const a: Point = [0.128 + 0.79 * dist, (0.103 + 0.61 * dist) * s, z]
-      for (let i = 0; i < 8; i++) {
-        const point = (angle: number): Point => {
-          const side = width * Math.cos(angle)
-          return [a[0] - 0.61 * side, a[1] + 0.79 * s * side, z + height * Math.sin(angle) + 0.14 * side]
-        }
-        m.vertex([a[0] + 0.004, a[1] + 0.003 * s, a[2]], colour)
-        m.vertex(point((Math.PI * i) / 4), colour)
-        m.vertex(point((Math.PI * (i + 1)) / 4), colour)
-      }
+  // Seat each eye in the stop alongside the blaze. The rim, iris,
+  // pupil and glint share edges so they read as one curve in profile.
+  for (const side of [-1, 1]) {
+    const iris = side > 0 ? 0xaf7039 : 0x72b9e1
+    m.transform = ([x, y, z]) => [x - 0.24 * y - 0.15 * z, side * (0.073 + y), z + 0.09 * y]
+    const rows: Section[] = [
+      [0.129, 0, 0, 0.031, 0.029],
+      [0.157, 0, 0, 0.031, 0.029],
+    ]
+    if (detail) {
+      rows.push(
+        [0.161, 0, -0.001, 0.023, 0.023],
+        [0.163, 0, 0.001, 0.017, 0.018],
+        [0.165, -0.004 * side, 0.01, 0.006, 0.006],
+        [0.166, -0.004 * side, 0.01, 0.005, 0.005],
+      )
     }
-    layer(0.008, 0.033, 0.036, 0.029, black)
-    layer(0.012, 0.031, 0.021, 0.021, s > 0 ? 0xaf7039 : 0x72b9e1)
-    layer(0.016, 0.034, 0.014, 0.016, 0x0e1720)
-    layer(0.021, 0.045, 0.0075, 0.0075, snow)
+    form(m, rows, [black, black, iris, 0x0e1720, snow], detail ? 8 : 6, true)
   }
+  m.transform = (p) => p
   return m
 }
 
@@ -289,7 +289,8 @@ export function shepherd() {
   return {
     body: saddle(),
     head: face(),
-    eyes: eyes(),
+    eyes: eyes(true),
+    smallEyes: eyes(false),
     ear: ear(),
     bib: bib(),
     scarf: scarf(),

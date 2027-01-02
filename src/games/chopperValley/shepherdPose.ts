@@ -302,8 +302,9 @@ export function drawShepherd(m: Mesh, f: Flight, d: DogPose) {
     }
     const blink = ease((Math.cos(2.24 * time + 0.4) - 0.982) / 0.018)
     const open = 1 - 0.93 * Math.max(blink, nap * (1 - waking), rub * 0.85, brace)
-    m.transform = ([x, y, z]) => head(x, y, 0.033 + (z - 0.033) * open)
-    m.stamp(kit.eyes)
+    m.transform = ([x, y, z]) => head(x, y, 0.048 + z * open)
+    // Keep the dark outline alone at a distance or when the lids meet.
+    m.stamp(near && open > 0.15 ? kit.eyes : kit.smallEyes)
     if (near) {
       const pant =
         ease((d.interest - 0.59) * 1.93 + 0.57 * walk) *

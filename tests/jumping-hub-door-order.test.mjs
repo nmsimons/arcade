@@ -3,8 +3,10 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { isHubLevel } from '../src/games/jumping/level.ts'
 import { facilityProgress, parseCampaign } from '../src/games/jumping/campaign.ts'
-import { campaignWiring, evaluationLines, linkOpen, resolveCampaign, wiredDoorsOpen } from '../src/games/jumping/facility.ts'
-import { areaComplete } from '../src/games/jumping/hub.ts'
+import { arrivalLevel, campaignWiring, evaluationLines, facilityRecords, hubPresentation, linkOpen, resolveCampaign, wiredDoorsOpen } from '../src/games/jumping/facility.ts'
+import { createRun, settleRun, stepRun } from './helpers/jumping-active-run.mjs'
+import { NEUTRAL_INPUT } from '../src/games/jumping/model.ts'
+import { gradeTimes } from '../src/games/jumping/grading.ts'
 import { decodeLevelFile, decodeLevelManifest } from '../src/games/jumping/levelAssets.ts'
 
 const root = new URL('../public/levels/jumping/', import.meta.url)
@@ -14,10 +16,8 @@ const byId = new Map(levels.map(level => [level.id, level]))
 const campaign = resolveCampaign(parseCampaign(JSON.parse(readFileSync(new URL('../public/levels/jumping-campaign.json', import.meta.url), 'utf8'))), byId)
 const hubs = levels.filter(isHubLevel)
 const name = id => byId.get(id)?.name ?? id
-const recordsFor = passed => {
-  const grade = course => passed.has(course) ? 'D' : null
-  return { grade, complete: area => { const level = byId.get(area); return !!level && isHubLevel(level) && areaComplete(level, grade) } }
-}
+const bestFor = passed => id => passed.has(id) ? gradeTimes(byId.get(id)).d : null
+const recordsFor = passed => facilityRecords(byId, bestFor(passed), id => passed.has(id), campaign)
 const progressFor = passed => facilityProgress(campaign, id => passed.has(id), campaignWiring(campaign, byId, recordsFor(passed)))
 
 const ascent = '5d45678a-5104-43be-9647-2a2bbd6ff932'
@@ -83,24 +83,18 @@ test('the concourse numbers its bulkheads 0 to 7 in the order its wiring opens t
   assert.deepEqual(numbered, [name(campaign.start), ...required].map((area, i) => [i, area]))
 })
 
-test('Assessment requires five Security and any five Puzzles passes, including on older saves', () => {
-  const [security, puzzles, assessment] = campaign.wings.slice(-3)
-  const prior = campaign.wings.slice(0, -3).flatMap(wing => wing.courses)
-  const fiveSecurity = security.courses.slice(1)
-  // Puzzles used to be available before Security. Keep the passes without bypassing Security.
-  const legacy = progressFor(new Set([...prior, ...fiveSecurity.slice(1), ...puzzles.courses]))
-  assert.deepEqual(evaluationLines(campaign, legacy, byId).slice(-2), ['PUZZLES SEALED', 'ASSESSMENT SEALED'])
-  for (const skipped of puzzles.courses) {
-    const five = puzzles.courses.filter(id => id !== skipped)
-    const passed = new Set([...prior, ...fiveSecurity, ...five])
-    const ready = progressFor(passed)
-    assert.deepEqual(evaluationLines(campaign, ready, byId).slice(-2), ['PUZZLES 5/6', 'ASSESSMENT 0/5'])
-    assert.equal(linkOpen(campaign, ready, byId, assessment.courses[0]), true)
-    assert.equal(linkOpen(campaign, ready, byId, ascent), false)
-    passed.delete(five[0])
-    const short = progressFor(passed)
-    assert.deepEqual(evaluationLines(campaign, short, byId).slice(-2), ['PUZZLES 4/6', 'ASSESSMENT SEALED'])
-    assert.equal(linkOpen(campaign, short, byId, assessment.courses[0]), false)
+test('extra passes in early wings can replace every Puzzles pass on the way to Assessment', () => {
+  const assessment = campaign.wings.at(-1)
+  const passed = new Set(campaign.wings.slice(0, 5).flatMap(wing => wing.courses))
+  assert.equal(passed.size, 36)
+  const ready = progressFor(passed)
+  assert.deepEqual(evaluationLines(campaign, ready, byId).slice(-2), ['PUZZLES 0/6', 'ASSESSMENT 0/5'])
+  assert.equal(linkOpen(campaign, ready, byId, assessment.courses[0]), true)
+  assert.equal(linkOpen(campaign, ready, byId, ascent), false, 'the gallery still has its own wiring')
+  for (const skipped of passed) {
+    const short = new Set(passed)
+    short.delete(skipped)
+    assert.equal(linkOpen(campaign, progressFor(short), byId, assessment.courses[0]), false, name(skipped))
   }
 })
 
@@ -114,24 +108,44 @@ test('previous Assessment passes cannot complete the evaluation with two puzzles
   const short = progressFor(passed)
   assert.equal(short.complete, false)
   assert.equal(short.released, false)
-  assert.equal(linkOpen(campaign, short, byId, ascent), false)
+  assert.equal(linkOpen(campaign, short, byId, ascent), true, 'incomplete evaluation does not reseal Assessment')
 })
 
-test('any six Construction passes open Gravity, while five keep it sealed', () => {
-  const construction = campaign.wings.find(wing => wing.level === 'facility-construction')
-  const others = campaign.wings.filter(wing => wing !== construction && !wing.optional).flatMap(wing => wing.courses)
-  const gravity = campaign.wings.find(wing => name(wing.level) === 'Gravity')
-  assert.equal(construction.courses.length, 7)
-  for (const skipped of construction.courses) {
-    const six = construction.courses.filter(id => id !== skipped)
-    const passed = new Set([...others, ...six])
-    const progress = progressFor(passed)
-    assert.equal(progress.complete, true)
-    assert.equal(linkOpen(campaign, progress, byId, skipped), true)
-    assert.equal(linkOpen(campaign, progress, byId, gravity.courses[0]), true)
-    passed.delete(six[0])
-    const short = progressFor(passed)
-    assert.equal(short.complete, false)
-    assert.equal(linkOpen(campaign, short, byId, gravity.courses[0]), false)
+test('clearing Boot Camp lets the player skip two Freight courses and enter Construction', () => {
+  const [boot, freight, construction] = campaign.wings
+  const passed = new Set([...boot.courses, ...freight.courses.slice(0, 4)])
+  assert.equal(linkOpen(campaign, progressFor(passed), byId, construction.courses[0]), true)
+  passed.delete(boot.courses[0])
+  assert.equal(linkOpen(campaign, progressFor(passed), byId, construction.courses[0]), false)
+})
+
+test('Concourse meters control the doors, links and Security fields at the same totals', () => {
+  const hall = hubs.find(h => h.name === 'Concourse')
+  const courses = campaign.wings.flatMap(wing => wing.courses)
+  const thresholds = new Map([['Orientation', 0], ['Boot Camp', 0], ['Freight', 9], ['Practice Rooms', 9],
+    ['Construction', 14], ['Gravity', 20], ['Security', 26], ['Puzzles', 31], ['Assessment', 36]])
+  assert.equal(hall.bulkheads.length, thresholds.size)
+  for (const door of hall.bulkheads) {
+    const label = name(door.to), needed = thresholds.get(label)
+    const meters = hall.triggers.filter(t => t.mode === 'coins' && t.count === 'levels' && t.targets.includes(door.id))
+    assert.deepEqual(meters.map(t => t.threshold), [needed], label)
+    assert.equal(meters[0].x + meters[0].w / 2, door.x, label)
+    assert.ok(meters[0].y + 40 < door.y - 117 && meters[0].y > door.y - 200, label)
+    assert.equal(door.targets, undefined, 'no wing completion can bypass the counter')
+    for (const count of needed ? [needed - 1, needed] : [0]) {
+      const passed = new Set(courses.slice(0, count)), progress = progressFor(passed)
+      const records = recordsFor(passed), open = count >= needed
+      assert.equal(wiredDoorsOpen(hall, records).has(door.id), open, label)
+      const wing = campaign.wings.find(w => w.level === door.to)
+      if (wing) assert.equal(linkOpen(campaign, progress, byId, wing.courses[0]), open, label)
+      const run = createRun(arrivalLevel(hall, { kind: 'door', id: door.id }))
+      Object.assign(run.hub, hubPresentation(campaign, progress, hall, byId, bestFor(passed)))
+      settleRun(run, records.levelsCompleted)
+      assert.equal(run.hub.open.has(door.id), open, label)
+      assert.deepEqual(run.forceFields.map(field => field.active), [count < 26, count < 26])
+      for (let tick = 0; tick < 10; tick++) stepRun(run, NEUTRAL_INPUT)
+      stepRun(run, { ...NEUTRAL_INPUT, climb: true })
+      assert.equal(run.hub.departure?.door.id, open ? door.id : undefined, label)
+    }
   }
 })

@@ -49,8 +49,8 @@ that an effect is affordable during play.
 L.A.B. trained autonomous robots for useful work. Society collapsed, the staff
 disappeared, and the facility's automatic systems continued. A power-recovery
 cycle wakes one robot left in a charging bay. With no operator responding, it
-forms its own goal: leave. The surviving route passes through every required
-training area, ending in an escape into the outside world.
+forms its own goal: leave. The surviving route leads through the training areas to an escape into
+the outside world.
 
 The [campaign canon and progression rules](jumping-campaign.md) are authoritative
 for story levels. Each wing offers its courses in any order, except
@@ -709,9 +709,11 @@ door must work on a first visit, including any ropes, fields or basins.
 A pass can light a clearance lamp or open a shortcut. Keep the ordinary
 route usable with no passes, even on the way back from a direct link.
 
-Wire the concourse bulkheads to control progression between wings. A wing
-with multiple courses allows one unfinished course. Check a fresh save,
-a missing course in the middle and an out-of-order return to the wing.
+Place a numeric level switch above each Concourse bulkhead. Wire its door
+and any barriers around that door to the same switch. Count distinct course
+passes across the facility so extra passes in early wings let players skip
+more courses later. Check the doors from a fresh save, one pass short and
+at the threshold, including a route that skips a later wing entirely.
 See [the facility spec](jumping-facility.md) and
 `tests/jumping-hub-door-order.test.mjs`.
 

@@ -334,10 +334,20 @@ const allSwitchesOn = (level: HubLevel): Pick<AreaState, 'triggers' | 'floats'> 
  */
 function wiringRounds(campaign: Pick<Campaign, 'start'>, levels: Levels): Rounds {
   const rounds: Rounds = new Map(), passed = new Set<string>(), counted = new Set<string>()
+  // Finishing a whole wing at once can cross several thresholds. Check them in
+  // order so the library lists the earlier unlock first, even across relays.
+  const thresholds = new Set<number>()
+  for (const level of levels.values()) if (isHubLevel(level)) {
+    for (const trigger of level.triggers) if (trigger.mode === 'coins' && trigger.count === 'levels') thresholds.add(trigger.threshold)
+  }
+  let levelsCompleted = 0
   for (let round = 0, changed = true; changed; round++) {
     changed = false
     const done = new Set(passed), grade: CourseGrade = course => done.has(course) ? 'A' : null
-    const records: FacilityRecords = { grade, levelsCompleted: counted.size, complete: area => { const level = hubLevel(levels, area); return !!level && areaComplete(level, grade) } }
+    let next = counted.size
+    for (const threshold of thresholds) if (threshold > levelsCompleted && threshold < next) next = threshold
+    levelsCompleted = next
+    const records: FacilityRecords = { grade, levelsCompleted, complete: area => { const level = hubLevel(levels, area); return !!level && areaComplete(level, grade) } }
     const queue = [campaign.start], reached = new Set(queue)
     for (const id of queue) {
       const area = hubLevel(levels, id)
@@ -354,6 +364,7 @@ function wiringRounds(campaign: Pick<Campaign, 'start'>, levels: Levels): Rounds
         } else if (door.to && !reached.has(door.to)) { reached.add(door.to); queue.push(door.to) }
       }
     }
+    changed ||= levelsCompleted < counted.size
   }
   return rounds
 }

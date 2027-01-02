@@ -727,13 +727,13 @@ export function setCoinSwitchCount(level: JumpLevel, index: number, count: 'coin
   const next = copyLevel(level), trigger = next.triggers![index]
   if (trigger.mode !== 'coins') return level
   if (count === 'levels') trigger.count = count
-  else delete trigger.count
+  else { delete trigger.count; trigger.threshold = Math.max(1, trigger.threshold) }
   return next
 }
 export function setCoinThreshold(level: JumpLevel, index: number, threshold: number): JumpLevel {
   if (level.triggers?.[index]?.mode !== 'coins' || !Number.isFinite(threshold)) return level
   const next = copyLevel(level), trigger = next.triggers![index]
-  if (trigger.mode === 'coins') trigger.threshold = clamp(Math.round(threshold), 1, 80)
+  if (trigger.mode === 'coins') trigger.threshold = clamp(Math.round(threshold), trigger.count === 'levels' ? 0 : 1, 80)
   return next
 }
 /** Converting an old bar keeps its center where room bounds allow it. Undo restores the original. */

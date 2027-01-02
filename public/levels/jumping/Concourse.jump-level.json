@@ -1064,6 +1064,125 @@
       ],
       "mode": "touch",
       "facing": "left"
+    },
+    {
+      "name": "Orientation clearance",
+      "x": 285,
+      "y": 1575,
+      "w": 120,
+      "targets": [
+        "concourse-to-opening"
+      ],
+      "mode": "coins",
+      "count": "levels",
+      "threshold": 0,
+      "display": "digital"
+    },
+    {
+      "name": "Boot Camp clearance",
+      "x": 940,
+      "y": 1575,
+      "w": 120,
+      "targets": [
+        "concourse-to-movement"
+      ],
+      "mode": "coins",
+      "count": "levels",
+      "threshold": 0,
+      "display": "digital"
+    },
+    {
+      "name": "Freight clearance",
+      "x": 1610,
+      "y": 1575,
+      "w": 120,
+      "targets": [
+        "concourse-to-freight"
+      ],
+      "mode": "coins",
+      "count": "levels",
+      "threshold": 9,
+      "display": "digital"
+    },
+    {
+      "name": "Practice Rooms clearance",
+      "x": 940,
+      "y": 1235,
+      "w": 120,
+      "targets": [
+        "226cf0d8-f56c-4d53-ab52-4c67748a4a22"
+      ],
+      "mode": "coins",
+      "count": "levels",
+      "threshold": 9,
+      "display": "digital"
+    },
+    {
+      "name": "Construction clearance",
+      "x": 1605,
+      "y": 1235,
+      "w": 120,
+      "targets": [
+        "concourse-to-construction"
+      ],
+      "mode": "coins",
+      "count": "levels",
+      "threshold": 14,
+      "display": "digital"
+    },
+    {
+      "name": "Gravity clearance",
+      "x": 285,
+      "y": 1235,
+      "w": 120,
+      "targets": [
+        "concourse-to-targets"
+      ],
+      "mode": "coins",
+      "count": "levels",
+      "threshold": 20,
+      "display": "digital"
+    },
+    {
+      "name": "Security clearance",
+      "x": 285,
+      "y": 915,
+      "w": 120,
+      "targets": [
+        "concourse-to-security",
+        "317aeef4-55cd-4c73-a19c-882ca546264b",
+        "5490e676-4f77-4937-97b5-3eb0a82df5cd"
+      ],
+      "mode": "coins",
+      "count": "levels",
+      "threshold": 26,
+      "display": "digital"
+    },
+    {
+      "name": "Puzzles clearance",
+      "x": 1605,
+      "y": 915,
+      "w": 120,
+      "targets": [
+        "concourse-to-water"
+      ],
+      "mode": "coins",
+      "count": "levels",
+      "threshold": 31,
+      "display": "digital"
+    },
+    {
+      "name": "Assessment clearance",
+      "x": 940,
+      "y": 595,
+      "w": 120,
+      "targets": [
+        "concourse-to-assessment"
+      ],
+      "mode": "coins",
+      "count": "levels",
+      "threshold": 36,
+      "display": "digital"
     }
   ],
   "robots": [],
@@ -1073,80 +1192,57 @@
       "id": "concourse-to-opening",
       "x": 345,
       "y": 1740,
-      "to": "lab-orientation"
+      "to": "lab-orientation",
+      "power": "switched"
     },
     {
       "id": "concourse-to-movement",
       "x": 1000,
       "y": 1740,
       "to": "facility-movement",
-      "targets": [
-        "concourse-to-freight",
-        "226cf0d8-f56c-4d53-ab52-4c67748a4a22"
-      ]
+      "power": "switched"
     },
     {
       "id": "concourse-to-freight",
       "x": 1670,
       "y": 1740,
       "to": "facility-freight",
-      "power": "switched",
-      "targets": [
-        "concourse-to-construction"
-      ]
+      "power": "switched"
     },
     {
       "id": "concourse-to-construction",
       "x": 1665,
       "y": 1400,
       "to": "facility-construction",
-      "power": "switched",
-      "targets": [
-        "concourse-to-targets"
-      ]
+      "power": "switched"
     },
     {
       "id": "concourse-to-targets",
       "x": 345,
       "y": 1400,
       "to": "facility-targets",
-      "power": "switched",
-      "targets": [
-        "concourse-to-security",
-        "317aeef4-55cd-4c73-a19c-882ca546264b",
-        "5490e676-4f77-4937-97b5-3eb0a82df5cd"
-      ]
+      "power": "switched"
     },
     {
       "id": "concourse-to-water",
       "x": 1665,
       "y": 1080,
       "to": "facility-water",
-      "power": "switched",
-      "switchLogic": "and",
-      "targets": [
-        "concourse-to-assessment"
-      ]
+      "power": "switched"
     },
     {
       "id": "concourse-to-security",
       "x": 345,
       "y": 1080,
       "to": "facility-security",
-      "power": "switched",
-      "switchLogic": "or",
-      "targets": [
-        "concourse-to-water",
-        "concourse-to-assessment"
-      ]
+      "power": "switched"
     },
     {
       "id": "concourse-to-assessment",
       "x": 1000,
       "y": 760,
       "to": "facility-assessment",
-      "power": "switched",
-      "switchLogic": "and"
+      "power": "switched"
     },
     {
       "id": "226cf0d8-f56c-4d53-ab52-4c67748a4a22",
@@ -1179,75 +1275,75 @@
       "rotation": 0
     },
     {
-      "x": 130,
+      "x": 285,
       "y": 1475,
-      "w": 425,
-      "h": 105,
+      "w": 120,
+      "h": 90,
       "text": "0",
-      "fontSize": 96,
+      "fontSize": 80,
       "align": "center"
     },
     {
-      "x": 1450,
+      "x": 1610,
       "y": 1475,
-      "w": 425,
-      "h": 105,
+      "w": 120,
+      "h": 90,
       "text": "2",
-      "fontSize": 96,
+      "fontSize": 80,
       "align": "center"
     },
     {
-      "x": 125,
+      "x": 285,
       "y": 1135,
-      "w": 425,
-      "h": 105,
+      "w": 120,
+      "h": 90,
       "text": "4",
-      "fontSize": 96,
+      "fontSize": 80,
       "align": "center"
     },
     {
-      "x": 130,
+      "x": 285,
       "y": 815,
-      "w": 425,
-      "h": 105,
+      "w": 120,
+      "h": 90,
       "text": "5",
-      "fontSize": 96,
+      "fontSize": 80,
       "align": "center"
     },
     {
-      "x": 1450,
+      "x": 1605,
       "y": 1135,
-      "w": 425,
-      "h": 105,
+      "w": 120,
+      "h": 90,
       "text": "3",
-      "fontSize": 96,
+      "fontSize": 80,
       "align": "center"
     },
     {
-      "x": 780,
+      "x": 940,
       "y": 1475,
-      "w": 425,
-      "h": 105,
+      "w": 120,
+      "h": 90,
       "text": "1",
-      "fontSize": 96,
+      "fontSize": 80,
       "align": "center"
     },
     {
-      "x": 1450,
+      "x": 1605,
       "y": 815,
-      "w": 425,
-      "h": 105,
+      "w": 120,
+      "h": 90,
       "text": "6",
-      "fontSize": 96,
+      "fontSize": 80,
       "align": "center"
     },
     {
-      "x": 787.5,
+      "x": 940,
       "y": 495,
-      "w": 425,
-      "h": 105,
+      "w": 120,
+      "h": 90,
       "text": "7",
-      "fontSize": 96,
+      "fontSize": 80,
       "align": "center"
     }
   ],

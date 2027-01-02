@@ -657,10 +657,11 @@ of coins placed in the level.
 
 For a game-wide counter, choose **Counts → Levels completed** in the inspector.
 In a facility area, **Mechanisms → Level switch** places this mode directly.
-Set **Levels required** (1–80, default 3), set the door or bulkhead to
+Set **Levels required** (0–80, default 3), set the door or bulkhead to
 **Switched** and select it in **Activates**. Each course passed through its
 ordinary exit door counts once across all wings, including optional wings.
-Hatches and the escape route do not count. The numeric display uses a check mark
+Hatches and the escape route do not count. Zero keeps a starting door open
+even on a new save. The numeric display uses a check mark
 and shows passes / required. Both bar orientations work too.
 
 Level switches add `"count": "levels"` to the same trigger. Omit `count` to

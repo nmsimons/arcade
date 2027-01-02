@@ -324,7 +324,7 @@ export function parseLevel(value: unknown): JumpLevel {
       }
       if (t.mode === 'coins') {
         const counter = t.count === 'levels' ? { count: 'levels' as const } : {}
-        const threshold = num(t.threshold, 1, 80)
+        const threshold = num(t.threshold, t.count === 'levels' ? 0 : 1, 80)
         if (!Number.isInteger(threshold)) fail()
         if (t.display !== undefined && t.display !== 'digital') fail()
         if (t.display === 'digital') {

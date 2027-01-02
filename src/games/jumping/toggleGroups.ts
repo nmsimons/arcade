@@ -20,7 +20,8 @@ export function parseToggleGroups(value: unknown, fail: () => never): ToggleGrou
 
 export const triggerToggleGroup = (trigger: Trigger) => trigger.mode !== 'coins' && trigger.behavior === 'toggle' ? trigger.toggleGroup : undefined
 export function triggerStartsOn(level: JumpLevel, trigger: Trigger): boolean {
-  if (trigger.mode === 'coins' || trigger.behavior !== 'switch' && trigger.behavior !== 'toggle') return false
+  if (trigger.mode === 'coins') return trigger.count === 'levels' && trigger.threshold === 0
+  if (trigger.behavior !== 'switch' && trigger.behavior !== 'toggle') return false
   const group = triggerToggleGroup(trigger)
   return group ? !!level.toggleGroups?.find(g => g.id === group)?.startsOn : !!trigger.startsOn
 }

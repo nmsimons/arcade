@@ -57,16 +57,15 @@ in development builds only. What exists:
   Silicon, like the other facility areas.
 - The seven required wings contain 47 courses. Boot Camp has 10, Freight 6,
   Construction 7, Gravity 7, Security 6, Puzzles 6 and Assessment 5.
-  The numbered concourse bulkheads open in that order. Each wing opens
-  the next with at most one unfinished course. Inside each open wing,
+  The numbered Concourse bulkheads open in that order as the total
+  number of courses passed increases. Inside each open wing,
   all course doors and their spotlights are on from the start except
   Ascent. The library and direct links follow the same rule.
   Boot Camp's doors snake along three floors, with a return bulkhead at
   the top. Slow is Smooth still switches off the two force fields.
   Gravity's wall numbers suggest a route from Drain to EVA.
-- Five Security passes open Puzzles. The Assessment bulkhead checks both
-  Security and Puzzles for five passes apiece. Earlier puzzle passes count
-  even if they were earned before Security opened. All six puzzles count
+- At 31 total passes Puzzles opens. At 36 Assessment opens, even if no
+  puzzles have been played. All six puzzles still count
   toward the evaluation and the release certificate.
   The courses have no enemies and generous C and D deadlines. They are Waterline I,
   Buoyancy, Waterline II, Locks, Loopholes and [Return Address](jumping-expeditions.md#return-address).
@@ -318,14 +317,24 @@ course or area that provides them. An area save leaves a carried tool at
 the robot's feet. If that space is blocked, it checks up the body for room,
 then uses the held position. A door fixes this placement on entry so the
 departure animation cannot change the saved position.
-A sealed wing opens by the concourse's wiring: its bulkhead is Switched, and
-the bulkheads of the wings it needs switch it on (Logic AND), each once its wing
-is complete. The evaluation board shows a sealed wing as SEALED.
+Each Concourse bulkhead has a numeric level switch showing the player's
+total passes and the number needed. Each ordinary exit pass counts once,
+wherever it was earned. The Security switch also drops both blue fields
+around the door. The evaluation board shows a sealed wing as SEALED.
 
-- Orientation's bulkhead leads onto the concourse, which is always open.
-- Boot Camp opens with the concourse. The other wings open as the wings they
-  need are complete (see the status above).
-- Security carries much of the deterioration and the response-unit story.
+| Concourse destination | Total passes required |
+| --- | ---: |
+| Orientation and Boot Camp | 0 |
+| Freight and Practice Rooms | 9 |
+| Construction | 14 |
+| Gravity | 20 |
+| Security | 26 |
+| Puzzles | 31 |
+| Assessment | 36 |
+
+Clearing all 36 courses from Boot Camp through Security lets a player go
+straight to Assessment. The evaluation still tracks each wing's own target.
+Inside Assessment, the gallery still requires three other Assessment passes.
 
 ### Course equipment stays in courses
 

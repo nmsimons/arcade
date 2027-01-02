@@ -43,8 +43,9 @@ export function drawCoinSwitch(ctx: CanvasRenderingContext2D, switch_: { x: numb
   }
   const { x, y, w, h } = coinSwitchBounds(switch_), vertical = switch_.orientation === 'vertical'
   const inset = 6, length = (vertical ? h : w) - inset * 2, thickness = (vertical ? w : h) - inset * 2
-  const pitch = length / switch_.threshold, gap = Math.min(3, pitch * .25), segmentLength = pitch - gap
-  const filled = Math.min(switch_.threshold, Math.max(0, Math.floor(collected)))
+  const cells = Math.max(1, switch_.threshold)
+  const pitch = length / cells, gap = Math.min(3, pitch * .25), segmentLength = pitch - gap
+  const filled = switch_.threshold === 0 ? cells : Math.min(cells, Math.max(0, Math.floor(collected)))
   const drawSegments = (from: number, to: number, target = ctx) => {
     target.beginPath()
     for (let i = from; i < to; i++) {
@@ -58,7 +59,7 @@ export function drawCoinSwitch(ctx: CanvasRenderingContext2D, switch_: { x: numb
   ctx.save(); ctx.translate(x, y)
   paint(ctx, 0, () => {
     drawDigitalHousing(ctx, w, h)
-    ctx.fillStyle = DIGITAL_INACTIVE; drawSegments(filled, switch_.threshold)
+    ctx.fillStyle = DIGITAL_INACTIVE; drawSegments(filled, cells)
   })
   // Separate LED cells share the numeric face's glow and activation green.
   // Empty cells, dark gaps, and the housing still receive ordinary room light.

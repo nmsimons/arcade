@@ -353,10 +353,8 @@ test('a place not yet prepared holds the last frame, and says it is preparing on
   expect(await saved(page)).toEqual(atOrientationBulkhead)
 })
 
-for (const count of [4, 5]) test(`the Assessment bulkhead with ${count} of six puzzles passed`, async ({ page }, info) => {
-  const puzzles = campaign.wings.find(wing => wing.level === 'facility-water')
-  const earlier = campaign.wings.slice(0, campaign.wings.indexOf(puzzles)).flatMap(wing => wing.courses)
-  const passed = [...earlier, ...puzzles.courses.slice(1, count + 1)]
+for (const count of [35, 36]) test(`the Assessment bulkhead with ${count} total passes and no Puzzles passes`, async ({ page }, info) => {
+  const passed = campaign.wings.slice(0, 5).flatMap(wing => wing.courses).slice(0, count)
   const completed = Object.fromEntries(passed.map(id => [id, true]))
   const times = Object.fromEntries(passed.map(id => [id, gradeTimes(byId.get(id)).d]))
   const place = { kind: 'hub', level: concourse.id, arrival: { kind: 'door', id: 'concourse-to-assessment' } }
@@ -367,7 +365,7 @@ for (const count of [4, 5]) test(`the Assessment bulkhead with ${count} of six p
   await page.screenshot({ path: info.outputPath('assessment-door.png') })
   await pressUp(page)
   await advanceJumpingSimulation(page, 1200)
-  await expect(page.getByRole('img', { name: count === 5 ? 'Assessment' : 'Concourse', exact: true })).toBeVisible()
+  await expect(page.getByRole('img', { name: count === 36 ? 'Assessment' : 'Concourse', exact: true })).toBeVisible()
 })
 
 test('Assessment shows Ascent after a third pass even when Full Tilt is unfinished', async ({ page }) => {

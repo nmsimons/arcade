@@ -176,10 +176,10 @@ so every course needs a name that works as facility signage.
 
 Access is gated, not ability. The robot's movement never changes, because every
 course is tuned for its full repertoire; carried gadgets stay inside the
-courses that provide them. A sealed wing's bulkhead opens once the wings it
-needs are complete. A wing with multiple courses allows one unfinished course.
-For example, 6/7 opens the next wing and leaves the unfinished course available
-for replay. A single-course wing still requires a pass. Until the bulkhead
+courses that provide them. Each Concourse bulkhead displays the total passes it
+requires. Extra passes in earlier wings reduce the work needed in later ones.
+For example, Construction opens with nine passes in Boot Camp and five in
+Freight, or ten in Boot Camp and four in Freight. Until the bulkhead
 opens, the evaluation board shows the wing as SEALED.
 
 | Phase | Place | Player experience | Environmental development |
@@ -228,8 +228,8 @@ editing or playtesting.
    Assessment to 4/5 and starts the escape. Escaping completes the campaign,
    and no grade above D is required for the ending.
 
-Puzzles is the sixth required wing. Pass any five Security courses to enter
-it and any five of its six puzzles to reach Assessment. All six count toward
+Puzzles is the sixth wing. It opens at 31 total passes. Assessment opens
+at 36, even if a player skips Puzzles entirely. All six puzzles count toward
 the 47-course evaluation. Puzzle courses have no enemies and generous C and
 D deadlines so that a player who solves a puzzle slowly can still pass.
 

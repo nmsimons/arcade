@@ -265,3 +265,14 @@ test('editing and saving both meter styles keeps the level count source and wiri
     assert.throws(() => parseLevel({ ...original, triggers: [{ ...original.triggers[0], ...patch }] }))
   }
 })
+
+test('a zero-pass level switch starts on and switching back to coins requires at least one', () => {
+  const level = setCoinThreshold(setCoinSwitchCount(puzzle(), 0, 'levels'), 0, 0)
+  assert.equal(level.triggers[0].threshold, 0)
+  const run = createRun(parseLevel(level))
+  assert.equal(run.triggers[0].active, true)
+  assert.equal(run.mechanisms[0].active, true)
+  const coins = setCoinSwitchCount(level, 0, 'coins')
+  assert.equal(coins.triggers[0].threshold, 1)
+  assert.equal(createRun(coins).triggers[0].active, false)
+})

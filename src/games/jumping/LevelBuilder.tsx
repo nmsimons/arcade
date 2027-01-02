@@ -1381,7 +1381,7 @@ export function LevelBuilder({ active, onPlay, onClose, levels, initialFile, onF
             {!digitalCoinSwitch && <BuilderSelect label="Orientation" accessibleLabel={countsLevels ? 'Level switch orientation' : 'Coin switch orientation'} value={trigger.orientation ?? 'horizontal'}
               options={[{ value: 'horizontal', label: 'Horizontal' }, { value: 'vertical', label: 'Vertical' }]}
               onChange={value => commit(setCoinSwitchOrientation(history.present, selection.index, value === 'vertical' ? 'vertical' : 'horizontal'))} />}
-            <Field>{thresholdLabel}<NumberField label={thresholdLabel} min={1} max={80} step={1} value={trigger.threshold} {...numberEdit((base, value) => setCoinThreshold(base, selection.index, value))} /></Field>
+            <Field>{thresholdLabel}<NumberField label={thresholdLabel} min={countsLevels ? 0 : 1} max={80} step={1} value={trigger.threshold} {...numberEdit((base, value) => setCoinThreshold(base, selection.index, value))} /></Field>
           </>}
           {floatSwitch && <>
             <div className="builder-dimensions">

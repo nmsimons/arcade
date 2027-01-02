@@ -110,9 +110,9 @@ function face() {
     form(
       m,
       [
-        [0.096, 0.109 * side, 0.082, 0.014, 0.013],
-        [0.142, 0.074 * side, 0.092, 0.028, 0.017],
-        [0.155, 0.059 * side, 0.096, 0.012, 0.012],
+        [0.096, 0.106 * side, 0.077, 0.013, 0.011],
+        [0.145, 0.074 * side, 0.082, 0.024, 0.015],
+        [0.154, 0.063 * side, 0.086, 0.011, 0.011],
       ],
       [copper, gold],
       6,
@@ -161,18 +161,23 @@ function eyes(detail: boolean) {
   // Seat each eye in the stop alongside the blaze. The rim, iris,
   // pupil and glint share edges so they read as one curve in profile.
   for (const side of [-1, 1]) {
-    const iris = side > 0 ? 0xaf7039 : 0x72b9e1
-    m.transform = ([x, y, z]) => [x - 0.24 * y - 0.15 * z, side * (0.073 + y), z + 0.09 * y]
+    const iris = side > 0 ? 0xa36a37 : 0x649fbe
+    // Lower the upper lid and let the outer corner fall slightly.
+    m.transform = ([x, y, z]) => [
+      x - 0.24 * y - 0.15 * z,
+      side * (0.073 + y),
+      (z > 0 ? 0.7 * z : z) - 0.1 * y,
+    ]
     const rows: Section[] = [
-      [0.129, 0, 0, 0.031, 0.029],
-      [0.157, 0, 0, 0.031, 0.029],
+      [0.129, 0, 0, 0.031, 0.027],
+      [0.157, 0, 0, 0.031, 0.027],
     ]
     if (detail) {
       rows.push(
-        [0.161, 0, -0.001, 0.023, 0.023],
-        [0.163, 0, 0.001, 0.017, 0.018],
-        [0.165, -0.004 * side, 0.01, 0.006, 0.006],
-        [0.166, -0.004 * side, 0.01, 0.005, 0.005],
+        [0.161, 0, -0.001, 0.024, 0.023],
+        [0.163, 0, 0.003, 0.02, 0.018],
+        [0.165, -0.006 * side, 0.01, 0.0065, 0.008],
+        [0.166, -0.006 * side, 0.01, 0.0055, 0.007],
       )
     }
     form(m, rows, [black, black, iris, 0x0e1720, snow], detail ? 8 : 6, true)

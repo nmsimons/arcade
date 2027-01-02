@@ -229,8 +229,8 @@ export function drawShepherd(m: Mesh, f: Flight, d: DogPose) {
     0.052 * brace
   // Finish the last few centimetres with the neck, including the
   // current turn, instead of snapping the rolling ball to the jaw.
-  const bite = 0.292,
-    lip = -0.107
+  const bite = 0.284,
+    lip = -0.132
   if (ball && scoop) {
     const x = (ball.x - d.x) / size,
       y = (ball.y - d.y) / size
@@ -241,33 +241,30 @@ export function drawShepherd(m: Mesh, f: Flight, d: DogPose) {
     hz += biteWeight * limited((ball.z - d.z) / size - (hz + bite * sp + lip * ct * cp), 0.17)
   }
   if (!far) {
+    // The ruff follows the chin at the top and trails over the shoulders.
     const neckX = (hx - frontX - 0.057) * 2.5
-    m.transform = ([x, y, z]) =>
+    const flutter = 0.045 * walk * pulse + 0.12 * shoulderRoll
+    const neck = ([x, y, z]: Point) =>
       place(
         frontX + 0.016 + x + z * neckX,
-        frontY + y * cr - z * sr + 0.042 * sg,
+        frontY + y * cr - z * sr + (0.022 + 0.26 * z) * sg + (0.16 - z) * flutter,
         shoulder +
           0.047 +
           y * sr +
-          z * cr * (1 - 0.46 * nap - 0.13 * walk - 0.29 * stretch) -
+          z * cr * (1 - 0.46 * nap - 0.13 * walk - 0.29 * stretch - 0.28 * scoop) -
           0.082 * nap -
           0.039 * stretch,
       )
+    const scarf = dressed(f.day)
+    m.transform = neck
     m.stamp(kit.bib)
-    m.transform = ([x, y, z]) =>
-      place(
-        frontX + 0.023 + x + 0.019 * walk,
-        frontY + y * cr - z * sr + 0.044 * sg,
-        shoulder +
-          0.099 +
-          y * sr +
-          z * cr * (1 - 0.47 * nap - 0.27 * stretch) -
-          0.117 * nap -
-          0.047 * walk -
-          0.16 * x * walk -
-          0.084 * stretch,
-      )
-    m.stamp(dressed(f.day) ? kit.scarf : kit.collar)
+    if (near) {
+      // The scarf gathers the long hair underneath the fabric.
+      if (scarf) m.transform = ([x, y, z]) => neck([0.84 * x, 0.86 * y, z])
+      m.stamp(kit.ruff)
+    }
+    m.transform = ([x, y, z]) => neck([x, y, z + 0.051])
+    m.stamp(scarf ? kit.scarf : kit.collar)
     if (f.day?.shift?.ceremony && !f.day.shift.alarm && f.day.jobs.some(j => j.id === 'flowers' && j.paid))
       m.stamp(kit.dandelion)
   }
@@ -295,15 +292,16 @@ export function drawShepherd(m: Mesh, f: Flight, d: DogPose) {
       m.transform = ([x, y, z]) =>
         head(
           -0.039 + x + tip * z,
-          side * (0.143 + y * Math.cos(flap) + 0.024 * walk + 0.027 * nap) - z * Math.sin(flap),
-          0.168 + z * Math.cos(flap) + side * y * Math.sin(flap) + flick * x - 0.029 * nap,
+          side * (0.12 + y * Math.cos(flap) + 0.024 * walk + 0.027 * nap) - z * Math.sin(flap),
+          0.155 + z * Math.cos(flap) + side * y * Math.sin(flap) + flick * x - 0.029 * nap,
         )
       m.stamp(kit.ear)
     }
     const blink = ease((Math.cos(2.24 * time + 0.4) - 0.982) / 0.018)
     const open = 1 - 0.93 * Math.max(blink, nap * (1 - waking), rub * 0.85, brace)
-    m.transform = ([x, y, z]) => head(x, y, 0.033 + (z - 0.033) * open)
-    m.stamp(kit.eyes)
+    m.transform = ([x, y, z]) => head(x, y, 0.067 + z * open)
+    // Keep the dark outline alone at a distance or when the lids meet.
+    m.stamp(near && open > 0.15 ? kit.eyes : kit.smallEyes)
     if (near) {
       const pant =
         ease((d.interest - 0.59) * 1.93 + 0.57 * walk) *
@@ -315,7 +313,9 @@ export function drawShepherd(m: Mesh, f: Flight, d: DogPose) {
       m.transform = ([x, y, z]) => head(0.115 + x, y, -0.069 + z - jaw * x * 8)
       m.stamp(kit.jaw)
       if (!mouth && !scoop && pant > 0.12) {
-        m.transform = ([x, y, z]) => head(0.12 + x * (0.57 + 0.43 * pant), y, -0.077 + z - jaw * x * 4.9)
+        // Keep the bend past the chin even when only the tip is showing.
+        m.transform = ([x, y, z]) =>
+          head(mix(0.212, x, 0.48 + 0.52 * pant), y * (0.58 + 0.42 * pant), -0.083 - 0.44 * jaw + z * pant)
         m.stamp(kit.tongue)
       }
     }

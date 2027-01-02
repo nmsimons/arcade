@@ -55,6 +55,7 @@ const tickRun = () => tick ??= runTraces({ kinds: golden ? KINDS : ['physics'] }
 test('golden traces reproduce their physics, state and pose hashes', { skip: skipped ?? (!golden && missingGolden()) }, async t => {
   for (const [key, result] of await tickRun()) {
     await t.test(key, () => {
+      if (key.startsWith('facility-concourse|')) console.log('ConcourseReplay', JSON.stringify({ key, ...result }))
       const problem = compareTrace(golden.traces[key], result)
       assert.equal(problem, null, `${key}: ${problem}. Run node scripts/jumping-golden.mjs --only '${key}' to reproduce.`)
     })

@@ -898,7 +898,7 @@ export class World3DFrame {
         const warning = powerDownFlash(powerDownWarning(run))
         const shown = !clock ? 0 : run.failed ? gradeTimes({ times: level.times! }).d : run.elapsed
         for (const timer of level.timers ?? []) drawWallTimer(ctx, timer, shown, clockStatus, paint, clock?.grade, warning)
-        for (const [i, trigger] of level.triggers.entries()) if (trigger.mode === 'coins') drawCoinSwitch(ctx, trigger, trigger.count === 'levels' ? run.levelsCompleted : run.coinsCollected, run.triggers[i].active, paint, run.failed)
+        for (const [i, trigger] of level.triggers.entries()) if (trigger.mode === 'coins') drawCoinSwitch(ctx, trigger, trigger.count === 'levels' ? run.levelsCompleted ?? 0 : run.coinsCollected, run.triggers[i].active, paint, run.failed)
       })
       // The lamps' haze in the air, over everything on the wall (its cables, lettering, plates and displays), as
       // today's light reaches them: drawn before them, a cable and a coin meter stayed dark in a lit cone.

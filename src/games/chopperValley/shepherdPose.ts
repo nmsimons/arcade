@@ -241,33 +241,30 @@ export function drawShepherd(m: Mesh, f: Flight, d: DogPose) {
     hz += biteWeight * limited((ball.z - d.z) / size - (hz + bite * sp + lip * ct * cp), 0.17)
   }
   if (!far) {
+    // The ruff follows the chin at the top and trails over the shoulders.
     const neckX = (hx - frontX - 0.057) * 2.5
-    m.transform = ([x, y, z]) =>
+    const flutter = 0.045 * walk * pulse + 0.12 * shoulderRoll
+    const neck = ([x, y, z]: Point) =>
       place(
         frontX + 0.016 + x + z * neckX,
-        frontY + y * cr - z * sr + 0.042 * sg,
+        frontY + y * cr - z * sr + (0.022 + 0.26 * z) * sg + (0.16 - z) * flutter,
         shoulder +
           0.047 +
           y * sr +
-          z * cr * (1 - 0.46 * nap - 0.13 * walk - 0.29 * stretch) -
+          z * cr * (1 - 0.46 * nap - 0.13 * walk - 0.29 * stretch - 0.28 * scoop) -
           0.082 * nap -
           0.039 * stretch,
       )
+    const scarf = dressed(f.day)
+    m.transform = neck
     m.stamp(kit.bib)
-    m.transform = ([x, y, z]) =>
-      place(
-        frontX + 0.023 + x + 0.019 * walk,
-        frontY + y * cr - z * sr + 0.044 * sg,
-        shoulder +
-          0.099 +
-          y * sr +
-          z * cr * (1 - 0.47 * nap - 0.27 * stretch) -
-          0.117 * nap -
-          0.047 * walk -
-          0.16 * x * walk -
-          0.084 * stretch,
-      )
-    m.stamp(dressed(f.day) ? kit.scarf : kit.collar)
+    if (near) {
+      // The scarf gathers the long hair underneath the fabric.
+      if (scarf) m.transform = ([x, y, z]) => neck([0.84 * x, 0.86 * y, z])
+      m.stamp(kit.ruff)
+    }
+    m.transform = ([x, y, z]) => neck([x, y, z + 0.051])
+    m.stamp(scarf ? kit.scarf : kit.collar)
     if (f.day?.shift?.ceremony && !f.day.shift.alarm && f.day.jobs.some(j => j.id === 'flowers' && j.paid))
       m.stamp(kit.dandelion)
   }

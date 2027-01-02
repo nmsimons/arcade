@@ -1,5 +1,6 @@
 import { Mesh } from './geometry.ts'
-import { form, type Section } from './forms.ts'
+import { form, shell, type Section } from './forms.ts'
+import type { Point } from './flight.ts'
 
 // Blue merle, with copper points, one dark mask and a narrow blaze.
 // Keep colour breaks in the silhouette mesh, including the uneven
@@ -101,7 +102,7 @@ function face() {
     form(
       m,
       [
-        [-0.131, 0.146 * side, -0.097, 0.017, 0.024],
+        [-0.131, 0.146 * side, -0.112, 0.021, 0.028],
         [-0.032, 0.108 * side, -0.042, 0.065, 0.087],
         [0.066, 0.108 * side, -0.033, 0.047, 0.072],
         [0.116, 0.093 * side, -0.024, 0.014, 0.043],
@@ -144,19 +145,44 @@ function face() {
     7,
     true,
   )
-  form(
-    m,
-    [
-      [0.226, 0, -0.023, 0.037, 0.025],
-      [0.261, 0, -0.029, 0.046, 0.038],
-      [0.28, 0, -0.034, 0.038, 0.031],
-      [0.285, 0, -0.035, 0.029, 0.023],
-    ],
-    [black],
-    8,
-    true,
-  )
+  nose(m)
   return m
+}
+
+// The nose leather rolls over the muzzle, broad at the wings and
+// narrowing under the nostrils. Keep the short lower edge rounded.
+function nose(m: Mesh) {
+  const outline = [
+    [0, 0.036], [0.028, 0.034], [0.044, 0.021], [0.046, 0.006],
+    [0.038, -0.016], [0.021, -0.035], [0, -0.039], [-0.021, -0.035],
+    [-0.038, -0.016], [-0.046, 0.006], [-0.044, 0.021], [-0.028, 0.034],
+  ]
+  const ring = (x: number, z: number, scale: number) =>
+    outline.map(([y, h]): Point => [x + 0.08 * h * scale, y * scale, z + h * scale])
+  shell(
+    m,
+    [ring(0.237, -0.023, 0.72), ring(0.262, -0.029, 1), ring(0.283, -0.032, 0.82)],
+    (i, j) => (j === 1 || j === 10 ? (i ? 0x343942 : 0x424650) : black),
+  )
+  for (const side of [-1, 1]) {
+    const rim: Point[] = [
+      [0.283, 0.01 * side, -0.04],
+      [0.285, 0.014 * side, -0.03],
+      [0.285, 0.022 * side, -0.026],
+      [0.285, 0.031 * side, -0.027],
+      [0.278, 0.039 * side, -0.035],
+      [0.277, 0.038 * side, -0.04],
+      [0.284, 0.026 * side, -0.039],
+      [0.284, 0.016 * side, -0.043],
+    ]
+    for (let i = 0; i < rim.length; i++) {
+      m.vertex([0.285, side * 0.022, -0.034], 0x06080f)
+      m.vertex(rim[i], 0x06080f)
+      m.vertex(rim[(i + 1) % rim.length], 0x06080f)
+    }
+  }
+  m.quad([0.284, -0.0018, -0.035], [0.284, 0.0018, -0.035],
+    [0.281, 0.001, -0.062], [0.281, -0.001, -0.062], 0x10131b)
 }
 
 function eyes(detail: boolean) {
@@ -214,35 +240,52 @@ function bib() {
   form(
     m,
     [
-      [0.051, 0, -0.244, 0.045, 0.063],
-      [0.068, 0, -0.149, 0.119, 0.134],
-      [0.032, 0, -0.061, 0.165, 0.179],
-      [-0.008, 0, 0.047, 0.196, 0.19],
-      [0.006, 0, 0.147, 0.193, 0.187],
-      [0.048, 0, 0.24, 0.136, 0.126],
+      [0.09, 0, -0.249, 0.034, 0.05],
+      [0.066, 0, -0.149, 0.124, 0.125],
+      [0.03, 0, -0.061, 0.162, 0.159],
+      [-0.008, 0, 0.047, 0.186, 0.171],
+      [0.01, 0, 0.147, 0.135, 0.14],
+      [0.035, 0, 0.205, 0.094, 0.107],
     ],
     (i, j) => (i < 2 && j > 2 && j < 6 ? pearl : snow),
     10,
   )
-  for (const side of [-1, 1]) {
-    form(
-      m,
-      [
-        [-0.108, 0.185 * side, -0.121, 0.019, 0.014],
-        [-0.041, 0.142 * side, 0.015, 0.096, 0.056],
-        [0.001, 0.128 * side, 0.12, 0.099, 0.043],
-      ],
-      [snow],
-      5,
-    )
-  }
   return m
 }
+
+// A folded lock tapers to a point. The long edges overlap the
+// undercoat so the ruff keeps its shape through turns and head tilts.
+function ruff() {
+  const m = part()
+  const lock = (root: Section, middle: Section, tip: Point, colour: number, shade: number) => {
+    form(m, [[...tip, 0.012, 0.009], middle, root], (_, j) => (j === 2 ? shade : colour), 5)
+  }
+  for (const s of [-1, 1]) {
+    const dark = s > 0 ? ink : slate
+    const mask = s > 0 ? ink : fog
+    lock([-0.034, s * 0.103, 0.21, 0.092, 0.047],
+      [-0.06, s * 0.154, 0.079, 0.119, 0.055], [-0.17, s * 0.191, -0.035], dark, ink)
+    lock([0.024, s * 0.125, 0.191, 0.101, 0.048],
+      [0.027, s * 0.156, 0.064, 0.104, 0.051], [-0.098, s * 0.204, -0.073], mask, dark)
+    lock([0.071, s * 0.108, 0.192, 0.069, 0.044],
+      [0.111, s * 0.137, 0.044, 0.076, 0.057], [0.049, s * 0.171, -0.098], dark, ink)
+    lock([0.087, s * 0.079, 0.155, 0.064, 0.035],
+      [0.142, s * 0.111, 0.072, 0.051, 0.038], [0.151, s * 0.123, -0.056], mask, dark)
+    lock([0.083, s * 0.08, 0.137, 0.056, 0.046],
+      [0.13, s * 0.103, -0.052, 0.058, 0.053], [0.081, s * 0.142, -0.157], snow, pearl)
+    lock([0.123, s * 0.051, 0.127, 0.043, 0.044],
+      [0.16, s * 0.058, -0.068, 0.048, 0.059], [0.144, s * 0.084, -0.21], snow, pearl)
+  }
+  lock([0.118, 0, 0.153, 0.042, 0.052],
+    [0.161, 0, -0.089, 0.057, 0.079], [0.134, 0.013, -0.253], snow, pearl)
+  return m
+}
+
 // A plain leather collar, until someone buys her a scarf.
 function collar() {
   const m = part()
-  m.transform = ([x, y, z]) => [x, y, z - 0.169 * x + 0.095 * y]
-  form(m, [[0, 0, -0.032, 0.21, 0.209], [0, 0, 0.002, 0.212, 0.21]], [0x6d4226], 10)
+  m.transform = ([x, y, z]) => [x, y, z - 0.169 * x + 0.042 * y]
+  form(m, [[0, 0, -0.02, 0.213, 0.183], [0, 0, 0.003, 0.214, 0.184]], [0x6d4226], 16)
   return m
 }
 
@@ -275,9 +318,9 @@ function scarf(colour = orange, fold = 0xe44b18) {
   form(
     m,
     [
-      [0.176, -0.023, -0.159, 0.017, 0.014],
-      [0.2, -0.011, -0.045, 0.032, 0.112],
-      [0.19, -0.007, 0.006, 0.023, 0.103],
+      [0.213, -0.023, -0.159, 0.017, 0.014],
+      [0.207, -0.011, -0.045, 0.032, 0.112],
+      [0.193, -0.007, 0.006, 0.023, 0.103],
     ],
     [fold, colour],
     6,
@@ -301,6 +344,7 @@ export function shepherd() {
     smallEyes: eyes(false),
     ear: ear(),
     bib: bib(),
+    ruff: ruff(),
     scarf: scarf(),
     collar: collar(),
     dandelion: dandelion(),

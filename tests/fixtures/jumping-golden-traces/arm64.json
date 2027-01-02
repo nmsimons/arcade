@@ -168,6 +168,11 @@
    "revision": "6b4c3d84cdeca7fea62e5360495f448819fe69f2",
    "dirty": true,
    "note": "Record the revised Security hub with blue containment fields, two concourse exits, pass spotlights and a pressure-operated lift."
+  },
+  {
+   "revision": "3cc9c8da5ddf2c77470675d9495ba9e6d2ae3952",
+   "dirty": false,
+   "note": "Concourse adds nine level switches. Physics includes the new trigger slots and state includes their wiring. Player motion and pose are unchanged."
   }
  ],
  "traces": {
@@ -5970,35 +5975,35 @@
   },
   "facility-concourse|climber": {
    "inputs": {
-    "level": "4007f472b9fc4f4a7311a99843db2e2af99c4ac353284a5be8bf02e02e471e72",
+    "level": "29e6a8eeb559d3b581ae5c502a89683565da1be417518f69c521e2da9167578e",
     "input": "9d9514f3295cc2b508200fcdccc6929c637eb9170c45368bfb94e9791c022e0b"
    },
    "sources": {
-    "physics": 13,
-    "state": 13,
+    "physics": 33,
+    "state": 33,
     "pose": 13
    },
    "ticks": 960,
    "finished": false,
    "physics": [
-    "7ce2eef7a80fd63f",
-    "57c7feb09bd092fd",
-    "2c509a6a553e920b",
-    "b1f9c98b2c4f949b",
-    "d00d4256f1e2c98d",
-    "97b27ae30ba4d562",
-    "4dca40660ac632b3",
-    "feff00c434d9d7ef"
+    "8108ce7aa7218563",
+    "98d94f75b649c62b",
+    "05cb8fc65dda67a9",
+    "f9d60194e0df8131",
+    "6c10775d8d4e969e",
+    "7cf3d7aac5b70f26",
+    "3c772796994311f5",
+    "51fe61b52d7daadc"
    ],
    "state": [
-    "6971ab5fe382cfc2",
-    "e02a1d320074cb56",
-    "75a79ba511f2de85",
-    "9f526c0bf8198cb8",
-    "ab474767773ca0d8",
-    "cae45efe8beccefa",
-    "c3dbb8c96dc8894c",
-    "6b93b2cd31707239"
+    "31e27ece20d29a75",
+    "2a95ed9a940cafce",
+    "14f25a2949a0e40b",
+    "7dd6cb634a4b579f",
+    "fb52a945dd1dcbf9",
+    "dfb8ac56eb0d1744",
+    "81ec20cad40b1f38",
+    "fc7104ff3724dbbd"
    ],
    "pose": [
     "c2d78eb7cd6df010",
@@ -6013,35 +6018,35 @@
   },
   "facility-concourse|runner": {
    "inputs": {
-    "level": "4007f472b9fc4f4a7311a99843db2e2af99c4ac353284a5be8bf02e02e471e72",
+    "level": "29e6a8eeb559d3b581ae5c502a89683565da1be417518f69c521e2da9167578e",
     "input": "d58536e109f49224a44977c58c6a501bf71c0df41a77d5777eeb08c94f17cf8c"
    },
    "sources": {
-    "physics": 13,
-    "state": 13,
+    "physics": 33,
+    "state": 33,
     "pose": 13
    },
    "ticks": 960,
    "finished": false,
    "physics": [
-    "b9a8c71fd5a45979",
-    "09c5759dc9cc0a2f",
-    "82c4aa20287eacc5",
-    "5a0edd1a254baeaa",
-    "a4cebc5a135c1c54",
-    "68a6b8aba2b63bee",
-    "f8c41df7180d50d3",
-    "7c53b2251d5feb97"
+    "3329734a8e9e1bf4",
+    "1a316d295bec562e",
+    "de51297aa9a9514a",
+    "2b2bcfebdb726b6a",
+    "31f59a29b8a74152",
+    "7dea982f7e1a4231",
+    "7a17cf3a186ed442",
+    "9fbdda7ff084bd91"
    ],
    "state": [
-    "4949aeed7f6cb279",
-    "f7d4325328af9d19",
-    "ccc6e4f12468cdde",
-    "dcadf596489ca2f3",
-    "f7f6a4288d0fdb78",
-    "d5fbb0dcce561a5f",
-    "02f6e4e4539a6bae",
-    "ed346b7eb8ebd297"
+    "7d2592c35def29c1",
+    "b8bf03cf5dd6f8b9",
+    "e908b9f3bf1b3f87",
+    "dc35117361e909fa",
+    "cbe1257fcc23b502",
+    "6f57c6368d1a1a7a",
+    "84081d23a018232c",
+    "e253bb155db4c1d4"
    ],
    "pose": [
     "bed99ce05dc73408",

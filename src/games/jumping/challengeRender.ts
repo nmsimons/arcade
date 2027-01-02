@@ -307,7 +307,7 @@ export function drawPuzzleWorld(ctx: CanvasRenderingContext2D, run: Run, editor 
     // At F the clocks stop at the D deadline, showing the limit that was passed.
     const shown = !clock ? 0 : run.failed ? gradeTimes({ times: level.times! }).d : run.elapsed
     if (!layerSkipped('displays')) for (const timer of level.timers ?? []) drawWallTimer(ctx, timer, shown, clockStatus, paint, clock?.grade, warning)
-    if (!layerSkipped('displays')) for (const [i, trigger] of level.triggers.entries()) if (trigger.mode === 'coins') drawCoinSwitch(ctx, trigger, trigger.count === 'levels' ? run.levelsCompleted : run.coinsCollected, run.triggers[i].active, paint, run.failed)
+    if (!layerSkipped('displays')) for (const [i, trigger] of level.triggers.entries()) if (trigger.mode === 'coins') drawCoinSwitch(ctx, trigger, trigger.count === 'levels' ? run.levelsCompleted ?? 0 : run.coinsCollected, run.triggers[i].active, paint, run.failed)
     // Collectibles receive the light field without casting shadows. Keep their
     // artwork and collection effects behind terrain and movable objects.
     if (!layerSkipped('pickups')) paint(ctx, 0, () => { for (const pickup of run.pickups) drawPickup(ctx, pickup, run.pickupTime) })

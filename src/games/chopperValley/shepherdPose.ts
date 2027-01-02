@@ -229,8 +229,8 @@ export function drawShepherd(m: Mesh, f: Flight, d: DogPose) {
     0.052 * brace
   // Finish the last few centimetres with the neck, including the
   // current turn, instead of snapping the rolling ball to the jaw.
-  const bite = 0.292,
-    lip = -0.107
+  const bite = 0.284,
+    lip = -0.132
   if (ball && scoop) {
     const x = (ball.x - d.x) / size,
       y = (ball.y - d.y) / size
@@ -295,14 +295,14 @@ export function drawShepherd(m: Mesh, f: Flight, d: DogPose) {
       m.transform = ([x, y, z]) =>
         head(
           -0.039 + x + tip * z,
-          side * (0.143 + y * Math.cos(flap) + 0.024 * walk + 0.027 * nap) - z * Math.sin(flap),
-          0.168 + z * Math.cos(flap) + side * y * Math.sin(flap) + flick * x - 0.029 * nap,
+          side * (0.12 + y * Math.cos(flap) + 0.024 * walk + 0.027 * nap) - z * Math.sin(flap),
+          0.155 + z * Math.cos(flap) + side * y * Math.sin(flap) + flick * x - 0.029 * nap,
         )
       m.stamp(kit.ear)
     }
     const blink = ease((Math.cos(2.24 * time + 0.4) - 0.982) / 0.018)
     const open = 1 - 0.93 * Math.max(blink, nap * (1 - waking), rub * 0.85, brace)
-    m.transform = ([x, y, z]) => head(x, y, 0.048 + z * open)
+    m.transform = ([x, y, z]) => head(x, y, 0.067 + z * open)
     // Keep the dark outline alone at a distance or when the lids meet.
     m.stamp(near && open > 0.15 ? kit.eyes : kit.smallEyes)
     if (near) {

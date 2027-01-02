@@ -313,7 +313,9 @@ export function drawShepherd(m: Mesh, f: Flight, d: DogPose) {
       m.transform = ([x, y, z]) => head(0.115 + x, y, -0.069 + z - jaw * x * 8)
       m.stamp(kit.jaw)
       if (!mouth && !scoop && pant > 0.12) {
-        m.transform = ([x, y, z]) => head(0.12 + x * (0.57 + 0.43 * pant), y, -0.077 + z - jaw * x * 4.9)
+        // Keep the bend past the chin even when only the tip is showing.
+        m.transform = ([x, y, z]) =>
+          head(mix(0.212, x, 0.48 + 0.52 * pant), y * (0.58 + 0.42 * pant), -0.083 - 0.44 * jaw + z * pant)
         m.stamp(kit.tongue)
       }
     }
